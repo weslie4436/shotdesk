@@ -60,6 +60,13 @@ def lines_in(lines, a, b):
     return sorted(hit, key=lambda l: l["at"])
 
 
+def moved(lines, c, shift):
+    """嘴整段慢幾格，就把這個 cut 裡畫面上的人講的話往後挪幾格（負的往前）。畫面外的人不動。"""
+    def mine(l):
+        return l["kind"] in ("say", "breath") and not (l.get("face") or "cam").startswith("off") and c["in"] - 0.05 <= l["at"] < c["out"] - 0.05
+    return [{**l, "at": round(l["at"] + shift / FPS, 3)} if shift and mine(l) else l for l in lines or []]
+
+
 def takes_of(takes, scene, cut):
     return sorted((t for t in takes if t["scene"] == scene["id"] and t["cut"] == cut["id"]), key=lambda t: t["n"])
 

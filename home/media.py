@@ -172,6 +172,17 @@ def encode(frames, sound, out, fps=core.FPS, exact=False):
     return out
 
 
+def resound(video, x):
+    """只換聲音，畫面一格都不動。"""
+    wav, part = video + ".wav", video + ".part.mp4"
+    save(wav, x)
+    try:
+        ff("-i", video, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", part)
+        os.replace(part, video)
+    finally:
+        os.remove(wav)
+
+
 def last_frame(video, out):
     ff("-i", video, "-vf", "select=eq(n\\,%d)" % (count(video) - 1), "-frames:v", "1", out)
     return out

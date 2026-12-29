@@ -621,10 +621,12 @@ class Night:
         parts, sounds, hole, soft = [], [], [], set()
         for sc in scenes:
             takes, t0, t1 = self.store.takes(film["id"], sc["id"]), sc["cuts"][0]["in"], sc["cuts"][-1]["out"]
-            own = []
+            own, said = [], sc.get("lines") or []
             for i, c in enumerate(sc["cuts"]):
                 n, t = core.rnd(c["out"] * core.FPS) - core.rnd(c["in"] * core.FPS), core.passed(takes, sc, c)
                 p = self.store.media_path(t["id"]) if t else None
+                if p and t.get("shift"):
+                    said = core.moved(said, c, t["shift"])
                 if p and c.get("lock") is False:
                     own.append((c, p))
                 if not p:
@@ -632,7 +634,7 @@ class Night:
                     p = self.store.media_path(self.first_id(film, sc, i)[0]) or self.store.media_path(c.get("last")) or self.grey(size)
                 parts.append((p, max(1, n)))
             # 沒鎖聲音的 cut 用影片自己的聲音，那段時間裡我們的台詞就不要再疊上去
-            lines = [l for l in sc.get("lines") or [] if not any(c["in"] - 0.05 <= l["at"] and l["at"] + l["dur"] <= c["out"] + 0.05 for c, _ in own)]
+            lines = [l for l in said if not any(c["in"] - 0.05 <= l["at"] and l["at"] + l["dur"] <= c["out"] + 0.05 for c, _ in own)]
             x = media.mix(lines, t0, t1, self.store.media_path)
             for c, p in own:
                 y, at = media.load(p, ch=2), round((c["in"] - t0) * media.SR)

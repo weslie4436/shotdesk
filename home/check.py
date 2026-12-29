@@ -9,7 +9,10 @@ import threading
 import traceback
 
 import core
+import media
 import proc
+
+SLOW = 0x4000 if proc.WIN else 0                       # Windows 的「低於標準」優先權，你在用電腦時不會卡
 
 
 class Checker:
@@ -60,12 +63,30 @@ class Checker:
             return None
         import qa
         job = qa.job(self.store, film, sc, i, lib, t)
-        job["models"] = self.cfg.path("models", "check")
+        job.update(models=self.cfg.path("models", "check"), sheet=os.path.join(self.store.scene_dir(film["id"], sc["id"], "takes"), tid + "_sheet.jpg"), limit=self.cfg.get("check") or {})
         p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.join(core.ROOT, "home", "qa.py")], input=json.dumps(job, ensure_ascii=False).encode("utf-8"),
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, creationflags=proc.HIDE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, creationflags=proc.HIDE | SLOW)
         if p.returncode:
             raise RuntimeError(p.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if p.stderr.strip() else "沒說原因")
-        return json.loads(p.stdout.decode("utf-8"))
+        rows = json.loads(p.stdout.decode("utf-8"))
+        if os.path.isfile(job["sheet"]):
+            self.store.add_media(tid + "_sheet", "sheet", job["sheet"], type="image/jpeg", size=os.path.getsize(job["sheet"]))
+            self.store.patch_take(tid, sheet=tid + "_sheet")
+        self.mend(sc["cuts"][i], sc.get("lines"), t, rows)
+        return rows
+
+    def mend(self, c, lines, t, rows):
+        """能修就修：嘴整段慢幾格或快幾格，挪聲音就救得回來，不用重拍。"""
+        r = next((r for r in rows if r["key"] == "lips" and r.get("fix")), None)
+        video = self.store.media_path(t["id"])
+        if not r or not video or t.get("shift"):
+            return
+        try:
+            media.resound(video, media.mix(core.moved(lines, c, r["fix"]), c["in"], c["in"] + t["frames"] / core.FPS, self.store.media_path))
+        except (OSError, RuntimeError):                # 修不成就照原樣，那一行還是會叫你看
+            return
+        self.store.patch_take(t["id"], shift=r["fix"])
+        r.update(level="ok", text="嘴比聲音%s %d 格，已經把聲音往%s挪 %d 格對上了" % (("慢", abs(r["fix"]), "後", abs(r["fix"])) if r["fix"] > 0 else ("快", abs(r["fix"]), "前", abs(r["fix"]))))
 
     def look(self, writer, stop):
         """看得懂圖的 AI 只看「要你看」的那幾支，而且等影片全部拍完才開。"""
