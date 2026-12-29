@@ -438,6 +438,10 @@ class NightTest(unittest.TestCase):
         self.assertTrue({"ACT01_S01", "ACT02_S04"} <= {m["id"] for m in self.s.changes("F002", 0)["media"]})      # 開著別支片的手機也拿得到
         pics = [sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets]
         self.assertEqual(pics, [1, 1, 2])             # 全身正面不給它看雲端的全身照；衣服狀態才拿正面去改
+        self.s.add_job("", "voice", "v1", person="ACT02", count=3)
+        self.s.add_job("", "voice", "v2", person="ACT09", count=3)
+        self.go()
+        self.assertEqual((self.v.made, [j["id"] for j in self.s.jobs()]), (["ACT02"] * 3, ["p2"]))     # 編三個聲音給他挑；不在的人直接收掉
 
     def test_one_heavy_program_at_a_time(self):
         self.film(self.cut(1, takes=1))

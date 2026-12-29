@@ -171,12 +171,27 @@ class Takes(unittest.TestCase):
     def test_acting_twice(self):
         got = [m["by"] for _, m in self.v.line(self.line(), {"id": "ACT01", "sex": "F", "age": 31})]
         self.assertEqual(got, ["acting", "acting"])
-        self.assertTrue(os.path.isfile(os.path.join(self.v.keep, "made_ACT01.wav")))       # 沒有錄音：先編一個，存起來
-        self.assertEqual({a[3] for a in self.asked[1:]}, {"made_ACT01"})
+        self.assertTrue(self.store.media_path("ACT01_M01"))                                # 沒有錄音：先編一個，存起來，選角板聽得到
+        self.assertEqual({a[3] for a in self.asked[1:]}, {"ACT01_M01"})
         n = len(self.asked)
         list(self.v.line(self.line(), {"id": "ACT01", "sex": "F", "age": 31}, 2))
         self.assertEqual(len(self.asked), n + 2)                                           # 第二次不用再編
         self.assertEqual(len({a[2] for a in self.asked[1:]}), 4)                           # 每個版本的種子都不同
+
+    def test_pick_a_voice(self):
+        """選角板編了三個，他挑第二個：每句都照第二個。編的聲音不算「錄了這種語氣」，也不能商用。"""
+        who = {"id": "ACT02", "sex": "M", "age": 62}
+        self.assertEqual([self.v.invent(who) for _ in range(3)], ["ACT02_M01", "ACT02_M02", "ACT02_M03"])
+        self.assertEqual(len({a[2] for a in self.asked}), 3)                               # 三個不同的人
+        self.assertTrue(all(m["nc"] and m["dur"] > 0 for m in self.store.media("ACT02_M", "voice")))
+        self.assertEqual(self.v.ref(who, "chat")[0]["key"], "ACT02_M01")                   # 還沒挑：用第一個，不會再編
+        ref, same = self.v.ref({**who, "voice": {"chat": "ACT02_M02"}}, "chat")
+        self.assertEqual((ref["key"], ref["nc"], same, len(self.asked)), ("ACT02_M02", True, False, 3))
+        mine = os.path.join(self.tmp.name, "data", "library", "ACT02", "ACT02_anchor_Rabc.wav")
+        voice.media.save(mine, talk(12), SR)
+        self.store.add_media("ACT02_anchor_Rabc", "voice", mine)
+        ref, same = self.v.ref({**who, "voice": {"anchor": "ACT02_anchor_Rabc", "chat": "ACT02_M02"}}, "anchor")
+        self.assertEqual((ref["key"], ref["nc"], same), ("ACT02_anchor_Rabc", False, True))
 
     def test_marks_go_to_basic(self):
         got = list(self.v.line(self.line(text="校長說好。", spell="校長[:ㄓㄤ3]說好。"), {"id": "ACT01", "sex": "F", "age": 31}))

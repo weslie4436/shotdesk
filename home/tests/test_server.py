@@ -149,9 +149,11 @@ class ServerTest(unittest.TestCase):
         for key, more in (("c3", {"person": "../x", "view": "view_front"}), ("c4", {"person": "ACT02", "view": "anchor_face"}), ("c5", {"person": "ACT02"}), ("c6", {"person": "ACT02", "view": "expr_1", "text": "字" * 401})):
             self.assertEqual(ask(key, **more), 400, more)
         self.assertEqual([(j["person"], j["view"], j.get("text")) for j in self.s.jobs()], [("ACT02", "view_front", None), ("ACT02", "outfit", "外套脫到一半")])
+        self.assertEqual([ask("c8", kind="voice", person="ACT02", film="", count=3), ask("c9", kind="voice", person="../x", film=""), ask("c10", kind="write", person="ACT02", film="")], [200, 400, 400])      # 編聲音也是選角
+        self.assertEqual([(j["kind"], j["person"], j["film"], j["count"]) for j in self.s.jobs()][-1], ("voice", "ACT02", "", 3))
         self.assertEqual(self.ask("POST", "/api/op", {"key": "c7", "op": "job", "job": {"id": "jc7", "kind": "still", "film": "", "scene": "SC01", "cut": "C010"}})[0], 400)
         self.s.add_job("F001", "voice", "v1", scene="SC01", line="L010")
-        for film, want in (("F001", ["jc1", "jc2", "v1"]), ("F002", ["jc1", "jc2"])):      # 哪支片開著都看得到選角的單子
+        for film, want in (("F001", ["jc1", "jc2", "jc8", "v1"]), ("F002", ["jc1", "jc2", "jc8"])):      # 哪支片開著都看得到選角的單子
             self.assertEqual(sorted(j["id"] for j in self.ask("GET", "/api/sync?film=%s&since=0" % film)[1]["jobs"]), want)
 
     def test_judge(self):

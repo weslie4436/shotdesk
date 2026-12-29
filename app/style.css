@@ -221,7 +221,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
   td button.txt, figcaption button.txt, li button.txt, p button.txt { padding: 10px 8px; margin: -10px -8px; }
   .toast { bottom: calc(64px + env(safe-area-inset-bottom)); width: max-content; }
   .main:has(> .lineup) { display: block; overflow: hidden auto; } .main > .lineup + .body { overflow: visible; } .main:has(> .lineup) > .head { position: sticky; top: 0; z-index: 2; background: var(--bg); }
-  .voices li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 0 7px; } .voices li > b { width: auto; } .voices li > div { grid-row: 2; grid-column: 1 / -1; }
+  .voices:not(.short) li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 0 7px; } .voices:not(.short) li > b { width: auto; } .voices:not(.short) li > div { grid-row: 2; grid-column: 1 / -1; }
   .lineup { --h: 210px; } .lineup button { width: 56px; } .says.many .l { display: block; } .says .who::after { content: "："; } .queue .grp td { padding-top: 12px; }
 }
 .digits { display: inline-flex; overflow: hidden; }

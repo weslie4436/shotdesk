@@ -104,6 +104,10 @@ class Voices:
     def stop(self):
         self.up = False
 
+    def invent(self, person):
+        self.up, self.last = True, person["id"]
+        self.made = getattr(self, "made", []) + [person["id"]]
+
     def line(self, l, person, start):
         """跟真的一樣：表演聲音兩個版本，標了注音的多一個基本聲音。"""
         self.up, self.last = True, (l, person)

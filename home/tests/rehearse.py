@@ -81,6 +81,11 @@ class Voices(fakes.Voices):
     def __init__(self, cfg, store, folder):
         super().__init__()
         self.real, self.heard = voice.Voices(cfg, store), os.path.join(folder, "heard.json")
+        self.real.ask_acting = lambda text, say, cfg_scale, ref, seed: 0.3 * np.sin(2 * np.pi * (120 + seed % 200) * np.arange(24000 * 5) / 24000).astype(np.float32)
+
+    def invent(self, person):
+        self.up = True
+        return self.real.invent(person)
 
     def line(self, l, person, start):
         self.up = True

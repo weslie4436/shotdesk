@@ -282,7 +282,7 @@ class Night:
     # ------------------------------------------------------------ 小工作
     def small(self, j):
         self.store.patch_job(j["id"], state="running")
-        self.info = "正在%s" % WHAT[j["kind"]]
+        self.info = "正在%s" % ("編角色的聲音" if j["kind"] == "voice" and j.get("person") else WHAT[j["kind"]])
         try:
             done = getattr(self, "do_" + j["kind"])(j)
             if done is None:
@@ -314,6 +314,13 @@ class Night:
         return self.writer.script(j.get("idea") or "", lib.get("people", []), sc.get("title") or "")
 
     def do_voice(self, j):
+        if j.get("person"):                                  # 選角：編幾個聲音給他挑，不屬於哪支片
+            p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
+            if p:
+                self.only("voice")
+                for _ in range(max(1, min(6, j.get("count") or 3))):
+                    self.voices.invent(p)
+            return
         film, lib = self.film(j["film"])
         sc = next((s for s in film["scenes"] if s["id"] == j.get("scene")), None)
         l = next((x for x in (sc or {}).get("lines", []) if x["id"] == j.get("line")), None)

@@ -5,13 +5,13 @@
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
   const KIND = { voice: "唸台詞", still: "出靜圖", write: "寫劇本", join: "接片", video: "拍影片" };
   const WAIT = ["queued", "wait"];
-  const text = (j) => (j.kind === "video" ? `${j.scene} ${j.cut}` : j.kind === "join" ? (j.scene ? j.scene + " 這一場" : "整支片") : j.kind === "voice" ? `${j.scene} ${j.line}` : j.kind === "still" && j.person ? `${SD.nameOf(j.person)}，選角 ${j.count || 4} 張` : j.kind === "still" ? `${j.scene} ${j.cut} ${j.which === "last" ? "尾幀" : "首幀"}，${j.count || 4} 張` : j.kind === "write" ? `${j.scene}：${(j.idea || "").slice(0, 24)}` : j.scene || "");
+  const text = (j) => (j.kind === "video" ? `${j.scene} ${j.cut}` : j.kind === "join" ? (j.scene ? j.scene + " 這一場" : "整支片") : j.kind === "voice" ? (j.person ? `${SD.nameOf(j.person)}，編 ${j.count || 3} 個聲音` : `${j.scene} ${j.line}`) : j.kind === "still" && j.person ? `${SD.nameOf(j.person)}，選角 ${j.count || 4} 張` : j.kind === "still" ? `${j.scene} ${j.cut} ${j.which === "last" ? "尾幀" : "首幀"}，${j.count || 4} 張` : j.kind === "write" ? `${j.scene}：${(j.idea || "").slice(0, 24)}` : j.scene || "");
   const plan = () => {
     const run = A.home.run, live = A.jobs.find((j) => j.kind === "video" && j.state === "running"), per = SD.minutesPer(A.takes, A.home.pace);
     /* 開跑之後照主機手上的工作單，還沒開跑才用推算的 */
     const known = (j) => A.film.scenes.some((s) => s.id === j.scene && s.cuts.some((c) => c.id === j.cut));
     const list = run ? SD.order(A.jobs.filter((j) => j.kind === "video" && WAIT.includes(j.state) && known(j))).map((j) => ({ scene: j.scene, cut: j.cut, lap: j.lap || 0, frames: j.frames, job: j.id, hold: j.state === "wait" ? j.say || "等圖傳回家" : "" })) : SD.tonight(A.film, A.takes, A.jobs);
-    const small = A.jobs.filter((j) => j.kind !== "video" && j.state !== "done" && j.state !== "failed").map((j) => ({ j, m: { voice: R.guess_minutes.voice, still: R.guess_minutes.still * (j.count || 4), write: 1, join: 0.5 }[j.kind] || 1 }));
+    const small = A.jobs.filter((j) => j.kind !== "video" && j.state !== "done" && j.state !== "failed").map((j) => ({ j, m: { voice: R.guess_minutes.voice * (j.person ? j.count || 3 : 1), still: R.guess_minutes.still * (j.count || 4), write: 1, join: 0.5 }[j.kind] || 1 }));
     /* 已經在跑，就從現在往後算；還沒開始，就從設定的時間往後算 */
     const now = new Date(), clock = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0"), from = run ? clock : A.night.start, len = SD.nightLength(from, A.night.end);
     let t = live ? live.left || 0 : 0;

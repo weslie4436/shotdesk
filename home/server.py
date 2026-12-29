@@ -123,7 +123,7 @@ class App:
         elif kind == "job":
             j, film = b.get("job") or {}, ""
             if j.get("person"):                      # 選角：不屬於哪支片
-                good = j.get("kind") == "still" and re.match(r"^ACT\d{2,3}$", str(j["person"])) and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400
+                good = re.match(r"^ACT\d{2,3}$", str(j["person"])) and (j.get("kind") == "voice" or j.get("kind") == "still" and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400)
             else:
                 film = str(j.get("film"))
                 good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film)

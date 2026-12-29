@@ -78,7 +78,21 @@
   };
   const tagOf = (p, how) => `people/${p.id}/${how.key}`;
   const say1 = (p, how) => SD.sound.record(tagOf(p, how), async (b) => keepVoice(p, how, await SD.addSound(p.id + "_" + how.key, b)));
-  const voices = (p) => h("div", { class: "col" }, h("h3", null, "聲音參考"), h("p", { class: "dim sm" }, "不錄也行，機器會照性別和年齡編一個聲音。想指定就錄一段「播報」或「講話」，5 到 10 秒，每種語氣都會用它當底。哪種語氣機器演不像，再補錄那一種。用你自己的聲音，或同意的人的。"),
+  /* 機器編的聲音：每句話都照它學，所以要先聽過、挑過。都沒挑就用第一個 */
+  const making = (p) => A.jobs.some((j) => j.kind === "voice" && j.person === p.id && (j.state === "queued" || j.state === "running"));
+  const make = (p) => {
+    if (!p.age) return SD.say("先填年齡，機器才知道要編幾歲的聲音");
+    SD.addJob("voice", { person: p.id, count: 3 });
+    SD.say(SD.home && SD.home.on() ? "排進去了，編好會放在這裡讓你聽" : "記下來了，電腦接上後會編 3 個給你聽");
+  };
+  const made = (p) => {
+    const l = SD.mediaOf(p.id, "voice").filter((m) => /_M\d+$/.test(m.id)), v = p.voice || {}, now = v.chat || (!Object.keys(v).length && l.length && l[0].id);
+    return [h("div", { class: "row" }, SD.btn(!making(p) ? (l.length ? "再編 3 個" : "請機器編 3 個來聽") : SD.home && SD.home.on() ? "編聲音中" : "等電腦接上", () => make(p), { off: making(p) }), h("span", { class: "dim sm grow" }, l.length > 1 ? "咬字糊的、年紀不對的不要用，每句台詞都會照它學。" : "照性別和年齡編，每個都是不同的人。")),
+      l.length > 0 && h("ul", { class: "voices short" }, l.map((m, i) => h("li", { key: m.id }, h("b", null, `第 ${i + 1} 個`), h("div", { class: "grow" }, now === m.id ? h("span", { class: "dim" }, "現在用這個") : SD.btn("用這個", () => { put("換聲音", (x) => { x.voice = { ...(x.voice || {}), chat: m.id }; x.said = { ...(x.said || {}) }; delete x.said.chat; }, "", p.id); SD.say("換好了。已經唸過的台詞不會變，要換就再請機器唸一次"); }, { txt: true })),
+        h("span", { class: "row g4" }, h("span", { class: "dim sm nw" }, (m.dur || 0).toFixed(1) + " 秒"), SD.btn("", () => SD.guard(SD.sound.one({ id: m.id, audio: m.id, face: "cam" })), { icon: "play", bare: true, title: "聽" })))))];
+  };
+  const voices = (p) => h("div", { class: "col" }, h("h3", null, "聲音參考"), h("p", { class: "dim sm" }, "每句台詞都照這裡的聲音學。請機器編幾個來挑，或自己錄。都沒有的話，機器會自己編一個來用。"), made(p),
+    h("p", { class: "dim sm" }, "要錄就錄一段「播報」或「講話」，5 到 10 秒，每種語氣都會用它當底。哪種語氣機器演不像，再補錄那一種。用你自己的聲音，或同意的人的。"),
     h("ul", { class: "voices" }, R.how.map((x) => {
       const id = p.voice && p.voice[x.key], on = SD.sound.recording === tagOf(p, x), text = ((p.said || {})[x.key]) || x.read, sec = ((A.media.get(id) || {}).dur) || 0;
       return h("li", { key: x.key }, h("b", null, x.label), h("div", { class: "col g4 grow" }, id ? h("input", { type: "text", value: text, "aria-label": x.label + "這段錄音講的字", oninput: (e) => put("改錄音的字", (y) => { y.said = { ...(y.said || {}), [x.key]: e.target.value }; }, "said" + x.key) }) : h("p", { class: "dim" }, "照著唸：「" + x.read + "」"), id && sec > 0 && !fits(sec, text) && h("p", { class: "sm warn" }, "字數跟錄音長度對不起來，看一下是不是漏字")),

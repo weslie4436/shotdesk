@@ -256,30 +256,48 @@ class Voices:
 
     # ------------------------------------------------------------ 用誰的聲音當底
     def ref(self, person, how, name=""):
-        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的；一段都沒有就用編的。回傳 (錄音, 是不是正好這種語氣)。"""
+        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的；一段都沒有就用編的。回傳 (錄音, 是不是真的錄了這種語氣)。"""
         mine = (person or {}).get("voice") or {}
         for k in [how, "anchor", "chat"] + list(mine):
             p = self.store.media_path(mine.get(k)) if mine.get(k) else None
             if p:
                 text = ((person.get("said") or {}).get(k) or "").strip() or HOW[k]["read"]
                 x = media.load(p, SR)[:SR * 20, 0]
-                return {"key": mine[k], "text": text, "wav": pack(x), "who": person.get("id"), "sec": len(x) / SR}, k == how
+                made = any(m["id"] == mine[k] and m.get("nc") for m in self.store.media(mine[k], "voice"))      # 挑的是機器編的
+                return {"key": mine[k], "text": text, "wav": pack(x), "who": person.get("id"), "sec": len(x) / SR, "nc": made}, k == how and not made
         return self.stand_in(person, name), False
 
     def stand_in(self, person, name=""):
-        """還沒有錄音的角色：請表演聲音照性別和年齡編一個（試聽過，像），一個人一種。編好就固定，不會每句換一個人。"""
-        man = person.get("sex") == "M" if person else not re.search(r"[女姐姊妹媽婆她]|小姐|阿姨|太太", name or "")
-        who = (person or {}).get("id") or "extra_" + hashlib.sha1((name or "").encode()).hexdigest()[:6]
-        path, text = os.path.join(self.keep, "made_%s.wav" % who), HOW["chat"]["read"]
-        if not os.path.isfile(path):
-            age = (person or {}).get("age") or 45
-            say = "A Taiwanese %s, about %d years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", age)
-            x = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(who.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
-            if x is None:
-                raise RuntimeError("編不出「%s」的聲音" % ((person or {}).get("name") or name or "路人"))
-            media.save(path, x, SR)
+        """沒有錄音、也還沒挑的：用編好的第一個，沒編過就先編一個。編好就固定，不會每句換一個人。"""
+        if person:
+            key = next((m["id"] for m in self.store.media(person["id"] + "_M", "voice") if self.store.media_path(m["id"])), None) or self.invent(person)
+            path = self.store.media_path(key)
+        else:
+            key = "extra_" + hashlib.sha1((name or "").encode()).hexdigest()[:6]
+            path = os.path.join(self.keep, key + ".wav")
+            if not os.path.isfile(path):
+                media.save(path, self.made_up(not re.search(r"[女姐姊妹媽婆她]|小姐|阿姨|太太", name or ""), 45, key), SR)
         with open(path, "rb") as f:
-            return {"key": "made_" + who, "text": text, "wav": f.read(), "who": who, "sec": 6, "nc": True}
+            return {"key": key, "text": HOW["chat"]["read"], "wav": f.read(), "who": (person or {}).get("id") or key, "sec": 6, "nc": True}
+
+    def invent(self, person):
+        """照性別和年齡編一個聲音，存進他的資料夾。選角板聽得到，用哪個由他挑。"""
+        mid = self.store.next_media(person["id"], "M")
+        x = self.made_up(person.get("sex") == "M", person.get("age") or 45, mid)
+        path = self.store.path("library", person["id"], mid + ".wav")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        media.save(path, x, SR)
+        self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / SR, 2), nc=True)
+        return mid
+
+    def made_up(self, man, age, seed):
+        """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。"""
+        text = HOW["chat"]["read"]
+        say = "A Taiwanese %s, about %d years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", age)
+        x = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
+        if x is None:
+            raise RuntimeError("編出來是空的，再按一次試試")
+        return x
 
     # ------------------------------------------------------------ 唸一句
     def line(self, l, person, start=0):
@@ -295,7 +313,7 @@ class Voices:
             x = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
                           (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), act["say"], act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
             if x is not None:
-                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc")), **self.stand(ref)}
+                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc"))}
 
     def breathe(self, l, person, start):
         """呼吸跟旁邊那句話（beside）一起生，再把話切掉。旁邊沒有人講話，就借這種語氣的稿子。
@@ -304,7 +322,7 @@ class Voices:
         import prompt
         b, near = prompt.breath(l.get("text")), l.get("beside") or {}
         how, n = HOW.get(near.get("how") or "chat", HOW["chat"]), 0
-        if not b["tag"]:                              # 試過 3 次，出來的是「嗯」「啊」，不是吞口水
+        if not b["tag"]:                              # 試過 3 次：兩次變成「嗯」「噢」，一次沒聲音
             raise RuntimeError("機器做不出「%s」的聲音，按「自己演一次」錄一段" % l["text"])
         ref, _ = self.ref(person, "chat" if how["key"] == "whisper" else how["key"], l.get("name"))      # 氣音沒有音高，會分不出哪裡開始講話
         text = ""
@@ -317,7 +335,7 @@ class Voices:
             x = breath_of(self.ask_acting(b["tag"][k % 2] + " " + text + "。", b["say"], 3, ref, 11 + 7 * k + 1009 * start), how["db"],
                           len(text), bool(b.get("voiced")))
             if x is not None:
-                yield x[:SR * 4], {"by": "acting", "nc": True, **self.stand(ref)}
+                yield x[:SR * 4], {"by": "acting", "nc": True}
                 n += 1
                 if n == 2:
                     return
@@ -333,11 +351,6 @@ class Voices:
             if x is not None and want * 0.45 < len(x) / SR < want * 2.6 + 1:
                 break
         return x
-
-    @staticmethod
-    def stand(ref):
-        """這個聲音是編的，不是角色自己的錄音。"""
-        return {"stand": True} if ref["key"].startswith("made_") else {}
 
 
 def said(l):
