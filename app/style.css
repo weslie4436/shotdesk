@@ -33,6 +33,7 @@ h3 { font-size: var(--f); font-weight: 600; }
 ul, ol { list-style: none; }
 svg { display: block; flex: none; }
 img, video { display: block; }
+img[src=""] { visibility: hidden; }        /* 灰模還在畫：位置先留著，不要閃破圖 */
 b { font-weight: 600; }
 .sm { font-size: var(--f1); } .dim { color: var(--ink2); } .dim3 { color: var(--ink3); } .nw { white-space: nowrap; }
 .cut1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

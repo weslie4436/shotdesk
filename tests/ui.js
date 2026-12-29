@@ -34,8 +34,16 @@ const see = (p, what) => p.waitForSelector(what, { timeout: 5000 });
 const waitDraw = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
 
 step("打開是示範片，六個板都點得開", async (p) => {
-  for (const n of ["聲音軌", "選角", "首尾幀", "佇列", "挑片", "分鏡"]) { await nav(p, n); await waitDraw(p); await see(p, ".main"); }
+  /* 從點下去那一格開始看：圖還沒好的時候可以空著，不能閃破圖 */
+  await app(p, () => { window.torn = new Set(); (function look() { for (const i of document.querySelectorAll("img")) if (i.complete && !i.naturalWidth && getComputedStyle(i).visibility !== "hidden") torn.add(SD.app.ui.board + "：" + (i.alt || i.className)); if (window.torn) requestAnimationFrame(look); })(); });
+  for (const n of ["聲音軌", "選角", "首尾幀", "佇列", "挑片", "分鏡"]) { await nav(p, n); await waitDraw(p); await see(p, ".main"); await p.waitForTimeout(250); }
+  assert.deepEqual(await app(p, () => { const l = [...window.torn]; window.torn = null; return l; }), []);
   assert.equal(await p.locator(".shots tbody tr").count(), 4);
+});
+step("示範片只改了選角、沒動片子，下次打開也還在", async (p) => {
+  await app(p, () => SD.resetDemo()); const was = await app(p, () => SD.app.lib.people[0].note || ""); await app(p, () => SD.editLib("改備註", (l) => { l.people[0].note = "眉毛再淡一點"; }, "note"));
+  await app(p, () => SD.flush()); await p.reload(); await p.waitForFunction(() => window.SD && SD.app && SD.app.ready); assert.equal(await app(p, () => SD.app.lib.people[0].note), "眉毛再淡一點");
+  await app(p, () => SD.resetDemo()); assert.equal(await app(p, () => SD.app.lib.people[0].note || ""), was); await nav(p, "分鏡"); await waitDraw(p);
 });
 step("選角：身高線畫在真的高度上", async (p) => {
   await nav(p, "選角"); await waitDraw(p);

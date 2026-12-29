@@ -79,11 +79,13 @@
   const touched = {};
   SD.touched = (id) => touched[id] || 0;
   const store = (what, wait) => {
-    const doc = what === "lib" ? A.lib : A.film, key = what === "lib" ? libKey() : A.film.id, demo = A.film.demo;
+    const film = A.film, demo = film.demo, doc = what === "lib" ? A.lib : film, key = what === "lib" ? libKey() : film.id;
     touched[key] = SD.touched(key) + 1;
     later(key, async () => {
       try {
         await box.put("doc", key, { id: key, rev: revs[key] || 0, dirty: !demo, updated: Date.now(), doc: copy(doc) });
+        /* 示範片只改了選角的話，片子也要存一份。打開的時候是看片子才知道這份選角是哪一版示範的 */
+        if (demo && what === "lib") await box.change("doc", film.id, (x) => (x && x.doc.stamp === film.stamp ? null : { id: film.id, rev: 0, dirty: false, updated: Date.now(), doc: copy(film) }));
         if (!demo && SD.home) SD.home.push();
       } catch (e) { SD.say("這台裝置存不進去：" + (e && e.message ? e.message : "空間可能滿了") + "。先用「匯出」把片子留下來。"); }
     }, wait);
