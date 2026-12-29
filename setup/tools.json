@@ -21,7 +21,7 @@
       "unpack": "zip", "inside": "ffmpeg-9.1-essentials_build", "place": "tools", "to": "ffmpeg", "proof": "bin/ffmpeg.exe", "unpacked_gb": 0.4
     },
     {
-      "key": "breezy", "name": "台灣腔聲音引擎 codec.cpp", "ver": "0.1.0", "by": "mybigday（社群）", "license": "MIT",
+      "key": "breezy", "name": "基本聲音引擎 codec.cpp", "ver": "0.1.0", "by": "mybigday（社群）", "license": "MIT",
       "url": "https://github.com/mybigday/codec.cpp/releases/download/v0.1.0/codec-v0.1.0-bin-windows-x64-vulkan.zip",
       "bytes": 33921080, "sha256": "d8a193bf1866dc5d887c18b3b22d0a12d0efd15cef1d4452bd1e59a7f8d3d36c",
       "unpack": "zip", "inside": "codec-v0.1.0-bin-windows-x64-vulkan", "place": "tools", "to": "codec", "proof": "bin/tts-server.exe", "unpacked_gb": 0.1

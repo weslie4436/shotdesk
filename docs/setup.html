@@ -30,7 +30,7 @@
 <tr><td class="nw">1 檢查電腦</td><td>看顯示卡、驅動、記憶體、硬碟、網路，還有 Windows 會不會半夜自動重開。只看，不改任何東西</td><td data-l="多久" class="nw">半分鐘</td><td data-l="好了">「可以裝了。」</td></tr>
 <tr><td class="nw">2 安裝工具</td><td>下載引擎和小工具 4 GB，解開，建設定檔，最後問引擎看不看得到那張顯示卡</td><td data-l="多久" class="nw">看網速，加解開幾分鐘</td><td data-l="好了">「工具裝好了。」</td></tr>
 <tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就抓「一定要」的 86 GB。每個檔都會跟官方的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
-<tr><td class="nw">試跑</td><td>唸兩句、翻一段、出一張圖、拍 3 支、自動檢查，走的是晚上拍片同一套程式。量一支要多久、記憶體用到多少，再告訴你下一步</td><td data-l="多久" class="nw">大概半小時到一小時</td><td data-l="好了">「3 支都跑得完，先不用買 64GB。」</td></tr>
+<tr><td class="nw">試跑</td><td>唸三句、吸一口氣、翻一段、出一張圖、拍 3 支、自動檢查，走的是晚上拍片同一套程式。量一支要多久、記憶體用到多少，再告訴你下一步</td><td data-l="多久" class="nw">大概半小時到一小時</td><td data-l="好了">「3 支都跑得完，先不用買 64GB。」</td></tr>
 <tr><td class="nw">啟動</td><td>主機程式在背景跑，沒有視窗。第一次會問以後要不要登入就自己開，建議要</td><td data-l="多久" class="nw">十幾秒</td><td data-l="好了">「主機程式在背景跑了。」</td></tr>
 </tbody>
 </table>
@@ -77,8 +77,8 @@
 <tr><td>影片：看懂提示詞</td><td>H3 配的 Qwen3-VL 32B</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>影片：畫面和聲音轉換</td><td>H3 的兩個 VAE</td><td data-l="大小" class="nw">3.4 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>首尾幀靜圖</td><td>FLUX.2 klein 4B，三個檔</td><td data-l="大小" class="nw">12.4 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">可商用</td></tr>
-<tr><td>台灣腔聲音</td><td>BreezyVoice，8 位元 GGUF</td><td data-l="大小" class="nw">0.7 GB</td><td data-l="來源">社群轉檔，底子是聯發科</td><td data-l="授權">可商用</td></tr>
-<tr><td>表演聲音</td><td>Breeze TTS 2，8 位元 GGUF</td><td data-l="大小" class="nw">3.6 GB</td><td data-l="來源">社群轉檔，底子是 BreezeBlue</td><td data-l="授權" class="warn">只能非商用</td></tr>
+<tr><td>表演聲音，唸台詞的主力</td><td>Breeze TTS 2，8 位元 GGUF</td><td data-l="大小" class="nw">3.6 GB</td><td data-l="來源">社群轉檔，底子是 BreezeBlue</td><td data-l="授權" class="warn">只能非商用</td></tr>
+<tr><td>基本聲音，照注音唸</td><td>BreezyVoice，8 位元 GGUF</td><td data-l="大小" class="nw">0.7 GB</td><td data-l="來源">社群轉檔，底子是聯發科</td><td data-l="授權">可商用</td></tr>
 <tr><td>本地副導</td><td>Gemma 4 12B</td><td data-l="大小" class="nw">8 GB</td><td data-l="來源">Ollama 官方</td><td data-l="授權">可商用</td></tr>
 <tr><td>自動檢查</td><td>找臉、認臉、對嘴、找人、找手、找字，六個小模型</td><td data-l="大小" class="nw">106 MB</td><td data-l="來源">OpenCV 官方、牛津大學</td><td data-l="授權">可商用</td></tr>
 </tbody>
@@ -103,7 +103,7 @@
 <h3>跟你原本列的不一樣的地方</h3>
 <ul>
 <li><b>都用官方版，不用 abliterated 版。</b>H3 的授權禁止拿掉或繞過它的安全限制，那類內容我也不幫忙做。你清單上的日常劇情、換外套、別麥克風，官方版就能拍。</li>
-<li><b>聲音多一顆。</b>BreezyVoice 可以用注音指定讀音，但聽不懂「小聲一點」「喘著講」。Breeze TTS 2 聽得懂，試過真的會用氣音講話。它像不像台灣人，文件沒寫，要靠你的耳朵。</li>
+<li><b>聲音的主力換成 Breeze TTS 2。</b>你兩邊都聽過：它 6 段都像台灣人，BreezyVoice 5 段只有 1 段像。它也聽得懂「小聲一點」「喘著講」。代價是<span class="warn">做出來的聲音只能非商用</span>。BreezyVoice 留著，破音字要用注音指定讀音的時候用它。</li>
 <li><b>多一條備案：你演，機器換人。</b>嘴型如果跟不上聲音，就換你用手機演一遍，模型把你換成主播，嘴、表情、動作照你的走。影片只留在你電腦裡。作者自己寫還在實驗，臉和時間點可能會飄。</li>
 <li><b>副導先用小的。</b>12B 整顆放得進顯示卡，寫得快、卸得也快。比較大的 26B 留著當比較組。</li>
 <li><b>BlueMagpie 先不裝。</b>這顆台灣團隊做的聲音能精確控制停頓和長度，很適合我們，但官方目前只寫支援 Linux 和 Mac。等它出 Windows 版再比。</li>
@@ -117,7 +117,7 @@
 <li><b>不能拿 H3 的成品去訓練別的模型。</b>所以角色 LoRA 的素材要用靜圖模型出的圖，不要從 H3 影片裡截；除非訓練的就是 H3 自己的 LoRA。</li>
 <li><b>公開時要標明是 AI 生成的。</b></li>
 </ul>
-<p class="dim sm">原文：<a href="https://github.com/OpenVDN/vdn-minimax-h3/blob/main/licenses/MiniMax-H3-Community-License-Agreement.txt">MiniMax H3 Community License</a>。Breeze TTS 2 的聲音也只能非商用，要賣的片子得換回 BreezyVoice 或真人錄音。</p>
+<p class="dim sm">原文：<a href="https://github.com/OpenVDN/vdn-minimax-h3/blob/main/licenses/MiniMax-H3-Community-License-Agreement.txt">MiniMax H3 Community License</a>。Breeze TTS 2 的聲音只能非商用，要拿來賺錢的片子，台詞得換成 BreezyVoice 或真人錄音。</p>
 
 <h2 id="card">顯示卡怎麼指定</h2>
 <p>用名字找，不用編號。設定檔寫的是「5060 Ti」，程式每次啟動都去找名字裡有這幾個字的卡，記下它的身分碼，再把其他卡藏起來，引擎就只看得到這一張。之後加插第二張卡、換插槽、更新驅動，都不會跑到別張去。</p>

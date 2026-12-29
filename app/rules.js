@@ -28,7 +28,7 @@ window.SD_RULES = {
     { "key": "face", "label": "臉漂移", "fix": "先換一張臉更清楚的首幀，或改用「參考圖」拍法多給臉部參考。修好再跑。" },
     { "key": "age", "label": "年齡感跑掉", "fix": "檢查首幀本身的年齡感對不對；提示詞只寫實際歲數，不要寫「成熟」「年輕」這類字。" },
     { "key": "body", "label": "身體比例漂移", "fix": "首尾幀的身高和肩寬要先對過；鏡頭拉近或縮短這個 cut 通常有用。" },
-    { "key": "hand", "label": "手部錯誤", "fix": "讓手的動作在首幀就已經開始，或把手移到桌面下、畫面外，再剪一個手部特寫。" },
+    { "key": "hand", "label": "手部錯誤", "fix": "讓手的動作在首幀就已經開始，或把手移到畫面外，再剪一個手部特寫。" },
     { "key": "cloth", "label": "衣物狀態錯誤", "fix": "首尾幀各放一種衣物狀態；中間變化太大就拆成兩個 cut，用剪接藏掉。" },
     { "key": "scene", "label": "背景漂移", "fix": "改用同一個機位的空景圖當參考；鏡頭設成不動。" },
     { "key": "text", "label": "文字亂碼", "fix": "不用重跑。把那塊螢幕或紙張留白，後製貼上正確的字。" },
@@ -44,21 +44,21 @@ window.SD_RULES = {
     { "key": "room", "label": "環境" }
   ],
   "how": [
-    { "key": "anchor", "label": "播報", "rate": 5.0, "words": ["播報", "主播腔", "字正腔圓"], "en": "a composed professional news-anchor delivery", "by": "basic", "db": -22, "read": "各位觀眾晚安，歡迎收看晚間新聞。今天北部整天都有雨，出門記得帶把傘。", "act": { "tag": "", "say": "Speak like a composed television news anchor, clear and steady.", "cfg": 1 } },
-    { "key": "chat", "label": "講話", "rate": 4.6, "words": ["聊天", "平常", "講話"], "en": "a natural conversational voice", "by": "basic", "db": -23, "read": "欸，你等一下要不要順便買便當？我想吃雞腿的，飯少一點就好。", "act": { "tag": "", "say": "Speak casually, like talking to a colleague right next to you.", "cfg": 1.5 } },
-    { "key": "whisper", "label": "氣音", "rate": 3.9, "words": ["氣音", "小聲", "悄悄", "低聲", "壓低"], "en": "a hushed, breathy whisper", "by": "acting", "db": -31, "read": "小聲一點，前面還在錄。你的麥克風沒關，等一下我幫你弄。", "act": { "tag": "(whispering)", "say": "Speak in a breathy, hushed whisper.", "cfg": 3 } },
-    { "key": "tired", "label": "疲累", "rate": 3.8, "words": ["累", "疲", "沒力", "有氣無力"], "en": "a low, tired voice at a slow pace", "by": "acting", "db": -26, "read": "今天真的好累，我坐一下再走。你們先回去，門我來關就好。", "act": { "tag": "", "say": "Tired and low on energy, speaking slowly after a long day.", "cfg": 2.5 } },
-    { "key": "pant", "label": "喘", "rate": 3.6, "words": ["喘", "上氣不接下氣"], "en": "a slightly out-of-breath voice", "by": "acting", "db": -25, "read": "等一下，讓我喘一口氣。電梯壞掉了，我從一樓跑上來的。", "act": { "tag": "(breathing heavily)", "say": "Out of breath after running, panting between words.", "cfg": 3 } },
-    { "key": "forced", "label": "強裝鎮定", "rate": 4.7, "words": ["強裝", "硬撐", "僵", "鎮定"], "en": "a professional voice that is slightly too controlled", "by": "basic", "db": -22, "read": "沒有問題，我們繼續看下一則。剛剛的畫面，請各位不要在意。", "act": { "tag": "", "say": "A news anchor trying hard to stay professional while holding back a nervous laugh.", "cfg": 2 } },
-    { "key": "rush", "label": "急", "rate": 5.6, "words": ["急", "趕", "快快"], "en": "a hurried voice", "by": "basic", "db": -21, "read": "快一點快一點，還有三十秒就要開播了，稿子在哪裡？", "act": { "tag": "", "say": "In a hurry, urgent and fast.", "cfg": 2 } }
+    { "key": "anchor", "label": "播報", "rate": 5.0, "words": ["播報", "主播腔", "字正腔圓"], "en": "a composed professional news-anchor delivery", "db": -22, "read": "各位觀眾晚安，歡迎收看晚間新聞。今天北部整天都有雨，出門記得帶把傘。", "act": { "tag": "", "say": "Speak like a composed television news anchor, clear and steady.", "cfg": 1 } },
+    { "key": "chat", "label": "講話", "rate": 4.6, "words": ["聊天", "平常", "講話"], "en": "a natural conversational voice", "db": -23, "read": "欸，你等一下要不要順便買便當？我想吃雞腿的，飯少一點就好。", "act": { "tag": "", "say": "Speak casually, like talking to a colleague right next to you.", "cfg": 1.5 } },
+    { "key": "whisper", "label": "氣音", "rate": 3.9, "words": ["氣音", "小聲", "悄悄", "低聲", "壓低"], "en": "a hushed, breathy whisper", "db": -31, "read": "小聲一點，前面還在錄。你的麥克風沒關，等一下我幫你弄。", "act": { "tag": "(whispering)", "say": "Speak in a breathy, hushed whisper.", "cfg": 3 } },
+    { "key": "tired", "label": "疲累", "rate": 3.8, "words": ["累", "疲", "沒力", "有氣無力"], "en": "a low, tired voice at a slow pace", "db": -26, "read": "今天真的好累，我坐一下再走。你們先回去，門我來關就好。", "act": { "tag": "", "say": "Tired and low on energy, speaking slowly after a long day.", "cfg": 2.5 } },
+    { "key": "pant", "label": "喘", "rate": 3.6, "words": ["喘", "上氣不接下氣"], "en": "a slightly out-of-breath voice", "db": -25, "read": "等一下，讓我喘一口氣。電梯壞掉了，我從一樓跑上來的。", "act": { "tag": "(breathing heavily)", "say": "Out of breath after running, panting between words.", "cfg": 3 } },
+    { "key": "forced", "label": "強裝鎮定", "rate": 4.7, "words": ["強裝", "硬撐", "僵", "鎮定"], "en": "a professional voice that is slightly too controlled", "db": -22, "read": "沒有問題，我們繼續看下一則。剛剛的畫面，請各位不要在意。", "act": { "tag": "", "say": "A news anchor trying hard to stay professional while holding back a nervous laugh.", "cfg": 2 } },
+    { "key": "rush", "label": "急", "rate": 5.6, "words": ["急", "趕", "快快"], "en": "a hurried voice", "db": -21, "read": "快一點快一點，還有三十秒就要開播了，稿子在哪裡？", "act": { "tag": "", "say": "In a hurry, urgent and fast.", "cfg": 2 } }
   ],
   "breaths": [
-    { "words": ["喘"], "tag": "(breathing heavily)", "say": "Out of breath, breathing hard.", "en": "breathes heavily" },
-    { "words": ["嘆"], "tag": "(sigh)", "say": "Tired, letting out a long breath.", "en": "lets out a long sigh" },
-    { "words": ["咳"], "tag": "(cough)", "say": "A small dry cough.", "en": "coughs once" },
-    { "words": ["喉嚨"], "tag": "(clears throat)", "say": "Clearing the throat quietly.", "en": "clears her throat" },
-    { "words": ["吞口水"], "tag": "(gulp)", "say": "Swallowing nervously.", "en": "swallows nervously" },
-    { "words": ["吸", "氣", "呼"], "tag": "(inhales)", "say": "Taking an audible breath in before speaking.", "en": "takes an audible breath in" }
+    { "words": ["喘"], "tag": ["(breathing heavily)", "[喘气]"], "say": "Out of breath after running. Pants loudly several times, clearly audible, pauses, then starts speaking.", "en": "breathes heavily" },
+    { "words": ["嘆"], "voiced": true, "tag": ["(sigh)", "[叹气]"], "say": "Tired. Lets out a long, loud, clearly audible sigh, pauses, then starts speaking.", "en": "lets out a long sigh" },
+    { "words": ["咳"], "voiced": true, "tag": ["(cough)", "[咳嗽]"], "say": "Coughs once, loud and clearly audible, pauses, then starts speaking.", "en": "coughs once" },
+    { "words": ["喉嚨"], "voiced": true, "tag": ["(clears throat)", "[清嗓子]"], "say": "Clears the throat, loud and clearly audible, pauses, then starts speaking.", "en": "clears her throat" },
+    { "words": ["吞口水"], "tag": null, "en": "swallows nervously" },
+    { "words": ["吸", "氣", "呼"], "tag": ["(inhales)", "[深吸一口气]"], "say": "Takes a deep, loud, clearly audible breath in through the mouth, pauses, then starts speaking.", "en": "takes an audible breath in" }
   ],
   "face": [
     { "key": "cam", "label": "對鏡頭", "en": "looks into the camera", "pan": 0, "cut": 16000, "wet": 0.04, "gain": 1 },

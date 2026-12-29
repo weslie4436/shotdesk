@@ -148,15 +148,16 @@
       SD.seg(l.kind, R.kinds, (v) => setLine(l.id, "改種類", { kind: v })),
       SD.field(say ? "台詞" : "說明", SD.text(l.text, (v) => edit("改台詞", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.text = v; if (!x.audio) SD.setDur(sc, l.id, SD.speakSec(v, x.how, x.kind)); }, "text" + l.id), { area: 3 })),
       say && h("div", { class: "pair" }, SD.field("誰講的", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: x.name })), (v) => setLine(l.id, "改誰講的", { who: v, name: "" }), { none: l.name || "路人" })), SD.field("怎麼講", SD.pickOne(l.how, R.how, (v) => edit("改語氣", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.how = v; if (!x.audio) SD.setDur(sc, l.id, SD.speakSec(x.text, v)); })))),
+      l.kind === "breath" && SD.field("誰的呼吸", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: x.name })), (v) => setLine(l.id, "改誰的呼吸", { who: v, name: "" }), { none: l.name || "跟旁邊那句同一個人" })),
       say && SD.field("往哪邊講", facePad(l), "左右是畫面的左右。聲音會跟著偏一邊、變悶、退後。"),
       h("div", { class: "pair" }, SD.field("從第幾秒", SD.num(l.at, (v) => setLine(l.id, "移動台詞", { at: SD.r2(v) }), { min: 0, step: 0.1 })), SD.field("幾秒", SD.num(l.dur, (v) => edit("改長度", (sc) => SD.setDur(sc, l.id, v)), { min: 0.2, step: 0.1 }), l.audio ? "" : "照語速估的")),
       h("hr"),
       h("h3", null, "聲音"),
       vers.length > 0 && h("ul", { class: "col g4" }, vers.map((m, i) => h("li", { key: m.id, class: "row" }, h("label", { class: "tick grow" }, h("input", { type: "radio", name: "ver", checked: l.audio === m.id, onchange: () => useSound(s, l, m.id, m.dur, /_R/.test(m.id) ? "rec" : "tts") }), h("span", null, m.name || `${/_R/.test(m.id) ? "你錄的" : m.by === "acting" ? "表演聲音" : m.by === "basic" ? "基本聲音" : "機器唸的"} ${i + 1}`, h("span", { class: "dim3" }, " " + m.dur.toFixed(1) + " 秒"), !same(l, m.id) && h("span", { class: "warn sm" }, " 舊的詞"))), SD.btn("", () => SD.guard(SD.sound.one({ ...l, audio: m.id, id: m.id })), { icon: "play", bare: true, title: "聽" })))),
       h("div", { class: "tri" }, SD.btn(rec ? `停止 ${SD.sound.recSec().toFixed(1)}` : "自己演一次", () => SD.guard(record(s, l)), { icon: rec ? "stop" : "mic", pri: rec }), SD.btn("傳檔案", () => SD.file("audio/*", false, ([f]) => SD.guard(SD.addSound(full(s, l), f, { name: f.name }).then((r) => useSound(s, l, r.id, r.dur, "up")))), { icon: "upload" }), (say || l.kind === "breath") && SD.btn("請機器唸", () => { SD.addJob("voice", { scene: s.id, line: l.id }); SD.say(SD.home && SD.home.on() ? "排進去了，唸好會放在上面讓你選" : "記下來了，電腦接上後會唸"); }, { off: !(l.text || "").trim() || A.jobs.some((j) => j.kind === "voice" && j.scene === s.id && j.line === l.id && going(j)) })),
-      vers.some((m) => m.nc) && h("p", { class: "sm dim3" }, "「表演聲音」那顆模型只准非商用，要拿來賺錢的片子不要用它的版本。"),
-      say && h("p", { class: "sm dim" }, ref ? `機器會模仿「${p.name}」的參考錄音，語氣就是那段錄音的語氣。` : p ? `「${p.name}」還沒有參考錄音。機器的語氣完全跟著參考錄音走，要氣音就要有一段氣音的參考。到選角板加。` : "路人的聲音會用預設的。"),
-      say && SD.field("破音字怎麼唸", SD.text(l.spell || "", (v) => setLine(l.id, "改唸法", { spell: v }, "spell"), { place: "例：長[:ㄓㄤ3]官好" }), "只給機器看。在字後面加 [:注音聲調]，字幕不受影響。"),
+      vers.some((m) => m.nc) && h("p", { class: "sm dim3" }, "「表演聲音」只准非商用，要拿來賺錢的片子不要用它的版本。"),
+      (say || l.kind === "breath") && h("p", { class: "sm dim" }, !say ? "機器會把呼吸跟旁邊那句話一起唸，再切出呼吸那段，聽起來才像同一個人。" : ref ? `聲音照「${p.name}」的錄音，語氣照上面選的「怎麼講」。` : p ? `「${p.name}」還沒有錄音，機器會照性別和年齡編一個，之後每句都是同一個聲音。想指定就到選角板放一段。` : "路人的聲音是機器編的，同一個路人每句都一樣。"),
+      say && SD.field("破音字怎麼唸", SD.text(l.spell || "", (v) => setLine(l.id, "改唸法", { spell: v }, "spell"), { place: "例：長[:ㄓㄤ3]官好" }), "只給機器看。在字後面加 [:注音聲調]，字幕不受影響。標了會多唸一個「基本聲音」的版本，只有它看得懂注音。"),
       l.audio && SD.btn("拿掉聲音，改回估計", () => edit("拿掉聲音", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.audio = null; x.src = "est"; }), { txt: true }));
   };
   SD.boards = [{ key: "sound", label: "聲音軌", icon: "sound", view, side, count: () => 0 }];

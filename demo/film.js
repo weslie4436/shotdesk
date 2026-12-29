@@ -35,9 +35,9 @@
 （吸一口氣）
 女主播（播報）：水公司說，最快要到半夜才修得好。`, cuts: [
       [5.0, "A2", "still", "女主播低頭把稿子對齊，抬頭看鏡頭，開始播報。", seat("sit_down"), seat("sit_read"), "none"],
-      [8.3, "A", "still", "看著鏡頭播報，手指壓著稿子，頭輕輕點一下。", seat("sit_read"), seat("sit_read"), "none"],
-      [11.3, "A", "still", "繼續播報，眼睛往稿子掃一眼又抬起來。", seat("sit_read"), seat("sit_read"), "still"],
-      [15.6, "A", "still", "吸一口氣，把最後一句播完，低頭收稿子。", seat("sit_read"), seat("sit_down"), "still"]
+      [8.3, "A3", "still", "看著鏡頭播報，手指壓著稿子，頭輕輕點一下。", seat("sit_read"), seat("sit_read"), "none"],
+      [11.3, "A3", "still", "繼續播報，眼睛往稿子掃一眼又抬起來。", seat("sit_read"), seat("sit_read"), "still"],
+      [15.6, "A3", "still", "吸一口氣，把最後一句播完，低頭收稿子。", seat("sit_read"), seat("sit_down"), "still"]
     ] },
     { id: "SC02", title: "播到一半被干擾", light: "L1", script: `女主播（播報）：接下來看到天氣，北部明天下午有短暫陣雨。
 導播（畫面外左邊，急）：稿子反了，第二張。
@@ -47,8 +47,8 @@
 女主播（播報）：我們先休息一下，馬上回來。`, cuts: [
       [4.9, "A", "still", "看著鏡頭播報天氣，語氣平穩。", seat("sit_read"), seat("sit_read"), "none"],
       [8.0, "B", "hand", "聽到導播的聲音，眼睛先往旁邊瞄，頭才跟著轉一點。", seat("sit_read"), seat("sit_left"), "none"],
-      [12.6, "A", "still", "轉回鏡頭，笑容僵在臉上，硬把句子接下去。", seat("sit_left"), seat("sit_read"), "none"],
-      [16.9, "A", "still", "清喉嚨，坐直，恢復播報的樣子。", seat("sit_read"), seat("sit_down"), "still"]
+      [12.6, "A3", "still", "轉回鏡頭，笑容僵在臉上，硬把句子接下去。", seat("sit_left"), seat("sit_read"), "none"],
+      [16.9, "A3", "still", "清喉嚨，坐直，恢復播報的樣子。", seat("sit_read"), seat("sit_down"), "still"]
     ] },
     { id: "SC03", title: "收工走人", light: "L2", script: `△ 燈暗下來，女主播鬆一口氣，靠到椅背上。
 （停 1 秒）

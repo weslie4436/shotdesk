@@ -11,8 +11,8 @@
   "sets": [
     { "key": "main", "when": "must", "name": "影片主線", "why": "首尾幀版和參考圖版各一顆，第一層三種拍法都靠它們。" },
     { "key": "still", "when": "must", "name": "首尾幀靜圖", "why": "出候選靜圖給你挑。整顆放得進 16GB，出圖快。" },
-    { "key": "voice", "when": "must", "name": "台灣腔聲音", "why": "你指定的主線。可以用注音指定讀音，但聽不懂表演指示。" },
-    { "key": "acting", "when": "must", "name": "表演聲音", "why": "補 BreezyVoice 做不到的：小聲、喘氣、嘆氣，也能把你演的錄音換成角色的聲音。口音要實測。" },
+    { "key": "acting", "when": "must", "name": "表演聲音", "why": "唸台詞的主力，你試聽六段都說像台灣人。聽得懂小聲、喘、嘆氣。只能非商用。" },
+    { "key": "voice", "when": "must", "name": "基本聲音", "why": "可以用注音指定讀音，破音字唸錯時用它。聽不懂表演指示，你試聽五段只有一段像。" },
     { "key": "writer", "when": "must", "name": "本地副導", "why": "拆劇本、寫提示詞。寫完就卸載，不跟影片搶顯卡。" },
     { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字。" },
     { "key": "small", "when": "later", "name": "省記憶體版", "why": "同一顆主模型的小一號。32GB 記憶體跑主線會當掉或太慢，才換這組。" },
@@ -36,7 +36,6 @@
     { "set": "still", "repo": "Comfy-Org/flux2-klein", "path": "split_files/vae/flux2-vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
 
     { "set": "voice", "repo": "BricksDisplay/BreezyVoice-GGUF", "match": "*q8_0*.gguf", "place": "voice", "to": "breezy", "gb": 0.7, "by": "社群轉檔，原模型是聯發科", "lic": "apache", "what": "BreezyVoice，兩個檔一組" },
-    { "set": "voice", "url": "https://raw.githubusercontent.com/mtkresearch/BreezyVoice/d592c9d3e8927a0f53f68616387060dcd32a05ea/data/example.wav", "bytes": 549644, "sha256": "ccc4fd149dfa0c6126f178f496193b6c8fee56f3e49af0e67950440a91164624", "place": "voice", "to": "sample", "gb": 0.0, "by": "聯發科官方", "lic": "apache", "what": "官方示範聲音，角色還沒有聲音時先用它" },
     { "set": "acting", "repo": "HoppouAI/Breeze-TTS-2.cpp", "match": "breeze-tts-2-q8_0.gguf", "place": "voice", "to": "acting", "gb": 3.6, "by": "社群轉檔，原模型是 BreezeBlue", "lic": "breeze2", "what": "Breeze TTS 2" },
     { "set": "writer", "ollama": "gemma4:12b", "gb": 8.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 12B" },
     { "set": "writer2", "ollama": "gemma4:26b", "gb": 18.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 26B" },

@@ -59,6 +59,27 @@ class Same(unittest.TestCase):
             self.assertEqual(home, web["cuts"][0])
             self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"])], web["tonight"])
 
+    def test_every_pose_and_place_can_be_described(self):
+        """網頁上選得到的站位和姿勢，主機都要講得出英文；更衣室裡不能講成主播桌。"""
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);
+const S = SD_STUDIO; console.log(JSON.stringify({ marks: S.marks.map((m) => [m.id, m.room || "", SD.PV.posesAt(m).map((p) => p.key)]), any: SD.PV.ANY, cams: S.cams.map((c) => [c.id, SD.PV.marksOf(S, c.id).map((m) => m.id)]) }));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        import prompt
+        web = json.loads(out.stdout)
+        for mark, room, poses in web["marks"]:
+            self.assertTrue(poses, mark)
+            for pose in poses:
+                say = prompt.stance({"who": "ACT01", "mark": mark, "pose": pose})
+                self.assertTrue(say and say.isascii(), (mark, pose, say))
+                self.assertFalse(room and ("at the desk" in say or "facing the camera" in say), (mark, pose, say))
+        self.assertTrue(all(prompt.stance({"pose": p}) for p in web["any"]))
+        rooms = {m: room for m, room, _ in web["marks"]}
+        for cam, marks in web["cams"]:
+            self.assertEqual({rooms[m] for m in marks}, {prompt.CAMS[cam].get("room", "")}, cam)
+            self.assertEqual(bool(prompt.open_desk({"cam": cam}, False)), bool(prompt.CAMS[cam].get("legs")), cam)
+        self.assertEqual(prompt.open_desk({"cam": "A"}, True), "")
+
 
 if __name__ == "__main__":
     unittest.main()

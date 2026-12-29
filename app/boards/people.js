@@ -78,7 +78,7 @@
   };
   const tagOf = (p, how) => `people/${p.id}/${how.key}`;
   const say1 = (p, how) => SD.sound.record(tagOf(p, how), async (b) => keepVoice(p, how, await SD.addSound(p.id + "_" + how.key, b)));
-  const voices = (p) => h("div", { class: "col" }, h("h3", null, "聲音參考"), h("p", { class: "dim sm" }, "機器模仿的是錄音裡的語氣，不看文字指令。一種語氣錄一段，5 到 10 秒，先錄播報和氣音最划算。用你自己的聲音，或同意的人的。"),
+  const voices = (p) => h("div", { class: "col" }, h("h3", null, "聲音參考"), h("p", { class: "dim sm" }, "不錄也行，機器會照性別和年齡編一個聲音。想指定就錄一段「播報」或「講話」，5 到 10 秒，每種語氣都會用它當底。哪種語氣機器演不像，再補錄那一種。用你自己的聲音，或同意的人的。"),
     h("ul", { class: "voices" }, R.how.map((x) => {
       const id = p.voice && p.voice[x.key], on = SD.sound.recording === tagOf(p, x), text = ((p.said || {})[x.key]) || x.read, sec = ((A.media.get(id) || {}).dur) || 0;
       return h("li", { key: x.key }, h("b", null, x.label), h("div", { class: "col g4 grow" }, id ? h("input", { type: "text", value: text, "aria-label": x.label + "這段錄音講的字", oninput: (e) => put("改錄音的字", (y) => { y.said = { ...(y.said || {}), [x.key]: e.target.value }; }, "said" + x.key) }) : h("p", { class: "dim" }, "照著唸：「" + x.read + "」"), id && sec > 0 && !fits(sec, text) && h("p", { class: "sm warn" }, "字數跟錄音長度對不起來，看一下是不是漏字")),
@@ -129,7 +129,7 @@
   const side = () => {
     const p = me();
     if (A.ui.tab === "places" && where().cams) return h("div", { class: "insp" }, h("h2", null, where().name), h("p", { class: "dim" }, where().cams.length ? `${where().cams.length} 個機位。` : "還沒有照片。"), h("p", { class: "dim" }, "要在這裡拍的場次，到分鏡板的「場景」選它。"), inUse(where()).length > 0 && h("p", null, "這支片用到：" + inUse(where()).join("、")));
-    if (A.ui.tab === "places") { const S = window.SD_STUDIO, r = S.room; return h("div", { class: "insp" }, h("h2", null, "尺寸"), h("p", null, `${(r.x[1] - r.x[0]).toFixed(1)} × ${(r.y[1] - r.y[0]).toFixed(1)} 公尺，挑高 ${r.h.toFixed(1)}`), h("p", { class: "dim" }, `桌面高 ${S.desk.top * 100} 公分。椅子照每個人的腿長調，${S.seat.min * 100} 到 ${S.seat.max * 100} 公分。`), h("hr"), h("h3", null, "站位"), h("ul", { class: "col g4" }, S.marks.map((m) => h("li", { key: m.id }, m.name)))); }
+    if (A.ui.tab === "places") { const S = window.SD_STUDIO, size = (r) => `${SD.r2(r.x[1] - r.x[0])} × ${SD.r2(r.y[1] - r.y[0])} 公尺，挑高 ${r.h}`; return h("div", { class: "insp" }, h("h2", null, "尺寸"), h("p", null, "攝影棚 " + size(S.room), h("br"), "更衣室 " + size(S.side)), h("p", { class: "dim" }, `主播桌高 ${S.desk.top * 100} 公分，底下是空的，看得到腿和鞋。椅子照每個人的腿長調，${S.seat.min * 100} 到 ${S.seat.max * 100} 公分。`), h("hr"), [["", "攝影棚的站位"], ["side", "更衣室的站位"]].map(([r, t]) => h("div", { key: t, class: "col" }, h("h3", null, t), h("ul", { class: "col g4" }, S.marks.filter((m) => (m.room || "") === r).map((m) => h("li", { key: m.id }, m.name)))))); }
     if (!p) return h("div", { class: "insp" });
     return h("div", { class: "insp", key: p.id },
       h("div", { class: "row" }, h("h2", null, "基本資料"), h("span", { class: "dim3 grow" }, p.id), SD.btn("", () => { const n = p.name; SD.editLib("拿掉角色", (lib) => { lib.people = lib.people.filter((x) => x.id !== p.id); lib.gone = [...new Set([...(lib.gone || []), p.id])]; }); SD.go({ person: "", sheet: false }); SD.say("拿掉了 " + n, { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "拿掉這個角色" })),

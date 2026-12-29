@@ -96,7 +96,7 @@ class Engine:
 
 class Voices:
     def __init__(self):
-        self.up = False
+        self.up, self.last = False, None
 
     def loaded(self):
         return self.up
@@ -105,9 +105,10 @@ class Voices:
         self.up = False
 
     def line(self, l, person, start):
-        self.up = True
-        for k in range(2):
-            yield np.zeros(24000, np.float32) + 0.1, {"by": "basic", "nc": False}
+        """跟真的一樣：表演聲音兩個版本，標了注音的多一個基本聲音。"""
+        self.up, self.last = True, (l, person)
+        for by in ["acting", "acting"] + ["basic"] * ("[:" in (l.get("spell") or "")):
+            yield np.zeros(24000, np.float32) + 0.1, {"by": by, "nc": by == "acting"}
 
 
 class Writer:

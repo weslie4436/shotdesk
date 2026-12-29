@@ -91,7 +91,7 @@ class Voices(fakes.Voices):
             with open(self.heard, "w", encoding="utf-8") as f:
                 json.dump({"key": r["key"], "text": r["text"], "same": same, "sec": round(r["sec"], 2), "peak": round(float(np.abs(x).max()), 3)}, f, ensure_ascii=False)
         n = int(24000 * (0.5 + 0.21 * len(l.get("text") or "")))
-        for k, by in enumerate(("basic", "acting")):
+        for k, by in enumerate(("acting", "acting")):          # 跟真的一樣：表演聲音兩個版本
             t = np.arange(int(n * (1 + 0.1 * k))) / 24000
             yield (0.25 * np.sin(2 * np.pi * (180 + 40 * k) * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 4 * t))).astype(np.float32), {"by": by, "nc": by == "acting"}
 

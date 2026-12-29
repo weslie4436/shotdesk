@@ -94,7 +94,7 @@ class TrialTest(unittest.TestCase):
     def test_all_good(self):
         code, out = self.go()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.files(), ["1 播報.wav", "2 小聲.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4"])
+        self.assertEqual(self.files(), ["1 播報.wav", "2 吸氣.wav", "2 小聲.wav", "2 照注音.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4"])
         for word in ("影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
             self.assertIn(word, out)
         self.assertNotIn("不行", out)
@@ -152,7 +152,7 @@ class TrialTest(unittest.TestCase):
         self.w.dead, self.v.line = True, mock.Mock(side_effect=proc.Dead("聲音開不起來"))
         code, out = self.go(count=1)
         self.assertEqual(code, 1)
-        for word in ("台灣腔聲音：聲音開不起來", "本地副導（中文動作翻成英文）：副導開不起來", "影片第 1 支，", "不行的有：台灣腔聲音、表演聲音（小聲講話）、本地副導（中文動作翻成英文）"):
+        for word in ("表演聲音（播報）：聲音開不起來", "本地副導（中文動作翻成英文）：副導開不起來", "影片第 1 支，", "不行的有：表演聲音（播報）、表演聲音（小聲講話）、表演聲音（吸一口氣）、基本聲音（照注音唸）、本地副導（中文動作翻成英文）"):
             self.assertIn(word, out)
 
     def test_not_installed(self):

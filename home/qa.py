@@ -23,7 +23,7 @@ import core                       # noqa: E402
 
 FPS = core.FPS
 # 起始值。face 是認臉模型官方的門檻；其他是拿灰人偶片段、真人講話片段、H3 官方範例量出來的，等你判過第一、二層的片再校準
-LIMIT = {"see": 0.45, "face": 0.363, "face_share": 0.9, "face_drop": 0.12, "lag": 3, "lips": 2.0, "small": 0.09, "cloth": 0.3, "jump": 14, "skip": 2.9, "freeze": 8, "flicker": 1.2, "scene": 0.55, "body": 5, "seam": 8, "tall": 0.1, "shift": 0.05}
+LIMIT = {"see": 0.45, "face": 0.363, "face_share": 0.9, "face_drop": 0.12, "lag": 3, "lips": 2.0, "small": 0.09, "cloth": 0.3, "jump": 14, "skip": 2.4, "freeze": 8, "flicker": 1.2, "scene": 0.55, "body": 5, "seam": 8, "tall": 0.1, "shift": 0.05}
 
 
 def job(store, film, sc, i, lib, t):
@@ -127,10 +127,21 @@ class Look:
         return (cv.resize(o[1] - o[0], (big.shape[1], big.shape[0])) > 0).astype(np.uint8)[y:y + self.h, x:x + self.w].copy()
 
     def figure(self, im):
-        """畫面上最大的那個人的外框 (左, 上, 寬, 高)，太小就當沒有。"""
-        n, _, st, _ = self.cv.connectedComponentsWithStats(self.people(im))
+        """畫面上最大的那個人 (左, 上, 寬, 高, 頭在左右哪裡)，太小就當沒有。手邊的手機、稿子有時候會被一起圈進來，
+        外框的中間就歪了，所以人站在哪看頭，不看外框。"""
+        n, lab, st, _ = self.cv.connectedComponentsWithStats(self.people(im))
         k = 1 + int(st[1:, 4].argmax()) if n > 1 else 0
-        return tuple(int(a) for a in st[k][:4]) if k and st[k][4] > self.w * self.h * 0.015 else None
+        if not k or st[k][4] <= self.w * self.h * 0.015:
+            return None
+        x, y, w, h = (int(a) for a in st[k][:4])
+        return x, y, w, h, float(np.flatnonzero((lab[y:y + max(4, h // 6)] == k).any(0)).mean())
+
+    def grew(self, a, b):
+        """同一個人從外框 a 變成外框 b，大了幾成。桌子底下是空的，腿有時候圈得到、有時候圈不到，
+        所以只比兩張都圈到的那一段：頭頂到比較高的那個下緣。"""
+        low = min(a[1] + a[3], b[1] + b[3])
+        p, q = low - a[1], low - b[1]
+        return q / p - 1 if min(p, q) > 0.3 * max(a[3], b[3]) else 0.0
 
     def tracks(self):
         """每個人的臉從頭到尾的位置。回傳 [{格: 臉}]，照人數最多留幾條。"""
@@ -218,7 +229,7 @@ def motion(v):
             else:
                 p, q = v.figure(im), v.figure(v.x[k])
                 if p and q:
-                    tall, shift = q[3] / p[3] - 1, max(abs(q[1] - p[1]) / v.h, abs(q[0] + q[2] / 2 - p[0] - p[2] / 2) / v.w)
+                    tall, shift = v.grew(p, q), max(abs(q[1] - p[1]) / v.h, abs(q[4] - p[4]) / v.w)
                     if abs(tall) > v.limit["tall"]:
                         out.append(v.pair(row("motion", "warn", "%s的人比你選的圖%s了大約 %d%%" % (name, "高" if tall > 0 else "矮", round(abs(tall) * 100)), at=round(k / FPS, 2), v=round(tall, 2)), im, k, ("你選的圖", name)))
                     elif shift > v.limit["shift"]:
@@ -228,8 +239,9 @@ def motion(v):
     who = v.job["who"][0]["spot"] if len(v.job["who"]) == 1 else None
     if not v.job.get("last") and v.job["move"] in ("still", "hand") and who and who[0] and who[1] and (who[0].get("mark"), who[0].get("pose")) == (who[1].get("mark"), who[1].get("pose")):
         p, q = v.figure(v.x[0]), v.figure(v.x[-1])
-        if p and q and abs(q[3] / p[3] - 1) > v.limit["tall"]:
-            out.append(v.pair(row("motion", "warn", "到結尾時，人%s了大約 %d%%" % ("變大" if q[3] > p[3] else "縮小", round(abs(q[3] / p[3] - 1) * 100)), at=round((v.n - 1) / FPS, 2), v=round(q[3] / p[3] - 1, 2)), 0, v.n - 1, ("開頭", "結尾")))
+        tall = v.grew(p, q) if p and q else 0
+        if abs(tall) > v.limit["tall"]:
+            out.append(v.pair(row("motion", "warn", "到結尾時，人%s了大約 %d%%" % ("變大" if tall > 0 else "縮小", round(abs(tall) * 100)), at=round((v.n - 1) / FPS, 2), v=round(tall, 2)), 0, v.n - 1, ("開頭", "結尾")))
     return out or [row("motion", "ok", "長度對，沒有停格、跳格、閃爍")]
 
 
@@ -453,12 +465,6 @@ def lips(v):
 
 
 # ---------------------------------------------------------------- 身高：攝影棚用鏡頭位置換算，自己拍的場景用你擺灰模的位置和大小換算
-def studio():
-    with open(os.path.join(core.ROOT, "specs", "studio.js"), encoding="utf-8") as f:
-        s = f.read()
-    return json.loads(s[s.index("{", s.index("window.")):s.rindex("}") + 1])
-
-
 def height(cam, w, h, at, px, py):
     """畫面上一個點，如果它在地上 at 這個位置的正上方，離地幾公尺。跟 app/previz.js 用同一套鏡頭。"""
     pos, look = np.array(cam["pos"], float), np.array(cam["look"], float)
@@ -472,14 +478,19 @@ def height(cam, w, h, at, px, py):
     return float(pos[2] + t * d[2])
 
 
+def stood(m):
+    """站在這個位置的人，腳在哪裡。有椅子的位置站起來會往後讓一點，跟 app/previz.js 的 PV.scene 一樣。"""
+    return m["at"] if not m.get("sit") else m.get("up") or [m["at"][0], m["at"][1] + 0.1]
+
+
 def body(v):
     """站著的人有多高。用人形遮罩量頭頂，側臉、背對也量得到。"""
     who = [w for w in v.job["who"] if w.get("height")]
     if not who or v.job["move"] in ("in", "follow"):
         return []
-    st = {} if v.job.get("photo") else studio()
+    st = {} if v.job.get("photo") else core.studio()
     cam = next((c for c in st.get("cams") or [] if c["id"] == v.job["cam"]), None)
-    marks = {m["id"]: m["at"] for m in st.get("marks") or []}
+    marks = {m["id"]: stood(m) for m in st.get("marks") or [] if m.get("room") == (cam or {}).get("room")}
     if st and not cam:
         return [row("body", "none", "這個機位不在攝影棚的設定裡，身高沒辦法換算")]
     if not st and not any(s for w in who for s in w["spot"]):
@@ -549,6 +560,21 @@ def project(cam, w, h, p):
 
 
 # ---------------------------------------------------------------- 字
+def laps(v):
+    """坐著的人，桌子底下的腿、鞋、椅腳在畫面哪一塊 [(左, 上, 右, 下)]，0～1。照攝影棚的尺寸算。"""
+    st, out = {} if v.job.get("photo") else core.studio(), []
+    cam = next((c for c in st.get("cams") or [] if c["id"] == v.job["cam"]), None)
+    for m in st.get("marks") or []:
+        if not cam or m.get("room") != cam.get("room") or not any(s and s["sit"] and s.get("mark") == m["id"] for w in v.job["who"] for s in w["spot"]):
+            continue
+        a, f = math.radians(m["yaw"]), np.subtract(cam["look"], cam["pos"])
+        p = [[m["at"][0] - math.sin(a) * y + math.cos(a) * x, m["at"][1] + math.cos(a) * y + math.sin(a) * x, z] for x in (-0.38, 0.38) for y in (-0.4, 0.8) for z in (0, 0.7)]
+        if min(np.subtract(q, cam["pos"]) @ f for q in p) > 0:
+            q = np.array([project(cam, v.w, v.h, i) for i in p]) / (v.w, v.h)
+            out.append((*q.min(0), *q.max(0)))
+    return out
+
+
 def text(v):
     cv = v.cv
     net = cv.dnn.TextDetectionModel_DB(v.model("text_detection_cn_ppocrv3_2023may"))
@@ -568,7 +594,14 @@ def text(v):
             if (b[0] - a[0]) * v.w * v.zoom > 14 and (b[1] - a[1]) * v.h * v.zoom > 7:
                 out.append((*a, *b))
         return out
-    ref = [b for im in (v.picture(v.job.get("plate")), v.picture(v.job.get("first")), v.picture(v.job.get("last"))) if im is not None for b in boxes(im)]
+    low = laps(v)
+
+    def leg(b):
+        """桌子底下的腿和鞋。橫的長條不算，它有時候會在桌子前面畫一塊寫著字的板子。"""
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        return (b[2] - b[0]) * v.w < 2.5 * (b[3] - b[1]) * v.h and any(r[0] < cx < r[2] and r[1] < cy < r[3] for r in low)
+    given = [im for im in (v.picture(v.job.get("plate")), v.picture(v.job.get("first")), v.picture(v.job.get("last"))) if im is not None]
+    ref = [b for im in given or [v.x[0]] for b in boxes(im) if not leg(b)]      # 一張圖都沒給，就跟它自己的開頭比
     seen = []
     for k in np.linspace(0, v.n - 1, 8).astype(int):
         mask = v.people(v.x[k])
@@ -576,13 +609,13 @@ def text(v):
             cx, cy = (a[0] + a[2]) / 2, (a[1] + a[3]) / 2
             if mask[int(a[1] * v.h):int(a[3] * v.h) + 1, int(a[0] * v.w):int(a[2] * v.w) + 1].mean() > 0.4:
                 continue                                                # 在人身上：手指、五官、領口常被當成字
-            if not any(r[0] - 0.03 < cx < r[2] + 0.03 and r[1] - 0.03 < cy < r[3] + 0.03 for r in ref):
+            if not leg(a) and not any(r[0] - 0.03 < cx < r[2] + 0.03 and r[1] - 0.03 < cy < r[3] + 0.03 for r in ref):
                 seen.append((int(k), cx, cy))
     fresh = [a for a in seen if any(b[0] != a[0] and abs(a[1] - b[1]) < 0.06 and abs(a[2] - b[2]) < 0.04 for b in seen)]     # 同一個地方出現兩次才算
     if not fresh:
         return [row("text", "ok", "沒有冒出多的字")]
     k, x, y = fresh[0]
-    return [v.pair(row("text", "warn", "%s，%s多了像字的東西，你給的圖上沒有" % (sec(k), where(x, y)), at=round(k / FPS, 2), v=len(fresh)), 0, k, ("開頭", sec(k)), (float(x), float(y)))]
+    return [v.pair(row("text", "warn", "%s，%s多了像字的東西，%s沒有" % (sec(k), where(x, y), "你給的圖上" if given else "開頭"), at=round(k / FPS, 2), v=len(fresh)), 0, k, ("開頭", sec(k)), (float(x), float(y)))]
 
 
 # ---------------------------------------------------------------- 手：只負責找出來放大

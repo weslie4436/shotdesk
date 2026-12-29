@@ -4,7 +4,8 @@
 
 ## 第一次開網站
 - 專案開好、推上去，網站還不會自己出現。要到 GitHub 專案的 Settings → Pages，Branch 選 `main`、資料夾選 `/ (root)`，按 Save，等一兩分鐘。這個只有他按得到，雲端的 AI 碰不到這個設定。
-- 免費帳號要公開的專案才有網站。
+- 免費帳號要公開的專案才有網站。改成私人，網站就會關掉（[GitHub 的說明](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)）。
+- 公開或私人也只有他按得到：Settings 拉到最下面 Danger Zone → Change visibility。雲端的 AI 試過，會被擋（403）。
 - 網址會多一層專案名稱（`…github.io/專案名/`），網頁裡的路徑一律用相對的，開頭不能是 `/`。
 
 ## 通道

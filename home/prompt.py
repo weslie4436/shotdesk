@@ -232,7 +232,7 @@ class Script:
             pose.append("%s %s." % (cap(self.short(who[0])), face[0 if which == "first" else -1]))
         note = self.en((self.film.get("look") or {}).get("note"))
         return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + pose
-                        + ["Screens, papers and signs are blank."]), pics
+                        + [x for x in (open_desk(c, self.photo),) if x] + ["Screens, papers and signs are blank."]), pics
 
     def places(self):
         """看參考圖的拍法沒有首幀可以照，站位要寫進去。"""
@@ -241,6 +241,8 @@ class Script:
         for b in block:
             if b.get("who") in (self.cut.get("who") or []) and stance(b):
                 out.append("%s %s." % (self.who(b["who"]), stance(b)))
+        if out and open_desk(self.cut, self.photo):
+            out.append(open_desk(self.cut, self.photo))
         return " ".join(out) if "first" not in dict(self.pictures()) else ""
 
     def pictures(self):
@@ -321,9 +323,17 @@ def cast(p, view, text="", layout=None, say=None):
 
 
 def stance(b):
-    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」。"""
-    turn = next((t["en"] for t in R["turns"] if t["key"] == b.get("turn")), "")
-    return ", ".join(x for x in (POSE.get(b.get("pose") or ""), turn) if x) if b.get("pose") in POSE else ""
+    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」；在更衣室，桌子就是化妝台。"""
+    words, turn = POSE.get(b.get("pose") or "", ""), next((t["en"] for t in R["turns"] if t["key"] == b.get("turn")), "")
+    if b.get("mark") in SIDE:
+        words = words.replace("at the desk facing the camera", "at the make-up table").replace("the desk", "the make-up table")
+    return ", ".join(x for x in (words, turn) if x) if words else ""
+
+
+def open_desk(cut, photo):
+    """主播桌底下是空的。拍得到腿的機位要講，不然模型會自己補一片板子把腿遮起來。"""
+    cam = CAMS.get(cut.get("cam") or "A", {})
+    return "" if photo or not cam.get("legs") else "The desk is a thin top on an open metal frame with nothing in front of it, so the legs and shoes of the person sitting there are visible under it."
 
 
 # 站位板的姿勢（app/previz.js 的 POSE）換成英文。左右是畫面的左右
@@ -332,11 +342,11 @@ POSE = {
     "sit_phone": "sits looking down at a phone held in both hands",
     "sit_eat": "sits eating, one hand raised to the mouth",
     "stand_phone": "stands looking down at a phone held in one hand",
-    "sit_read": "sits behind the desk facing the camera, hands resting on the script",
-    "sit_down": "sits behind the desk with head lowered, reading the script",
-    "sit_left": "sits behind the desk with the head turned to the left of the frame",
-    "sit_right": "sits behind the desk with the head turned to the right of the frame",
-    "sit_sip": "sits behind the desk raising a cup to the lips",
+    "sit_read": "sits at the desk facing the camera, hands resting on the script",
+    "sit_down": "sits at the desk with head lowered, reading the script",
+    "sit_left": "sits at the desk with the head turned to the left of the frame",
+    "sit_right": "sits at the desk with the head turned to the right of the frame",
+    "sit_sip": "sits at the desk raising a cup to the lips",
     "sit_back": "sits leaning back in the chair",
     "sit_collar": "sits with head lowered, both hands at the collar undoing a clip-on microphone",
     "sit_roll": "sits rolling up a shirt sleeve",
@@ -350,7 +360,12 @@ POSE = {
     "jacket_b": "stands with the jacket halfway off the shoulders",
     "roll": "stands rolling up a shirt sleeve",
     "carry": "stands holding a plastic bag of boxed meals",
+    "sit_makeup": "sits at the make-up table touching up face powder, looking into a mirror just outside the frame",
+    "sit_shoes": "sits on a stool, bending down to put on a shoe",
+    "stand_rail": "stands at the clothes rail, reaching for a jacket on a hanger",
 }
+STUDIO = core.studio()
+SIDE, CAMS = {m["id"] for m in STUDIO["marks"] if m.get("room")}, {c["id"]: c for c in STUDIO["cams"]}
 
 
 def cap(s):

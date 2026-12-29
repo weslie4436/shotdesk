@@ -26,8 +26,9 @@ from check import Checker
 from store import Store, now
 
 TALK, SOFT = "清潔隊今天起調整收垃圾的時間。", "欸，便當到了沒？"
+MARKED = "校長說，明天照常上課。", "校長[:ㄓㄤ3]說，明天照常上課。"
 NOTE = "小小的新聞攝影棚，手機從旁邊拍的感覺，主播沒有置中，桌上有喝到一半的水和幾張稿子，燈光有點不平均"
-ACT = "主播坐在主播台後面，看著鏡頭播報，偶爾眨眼，肩膀隨著呼吸微微起伏"
+ACT = "主播坐在主播台，看著鏡頭播報，偶爾眨眼，肩膀隨著呼吸微微起伏"
 WHO = {"id": "ACT98", "name": "頂替主播", "sex": "F", "age": 31, "height": 163, "hair": "bob", "build": {}, "img": {}, "outfits": [], "voice": {}}
 SLOW = core.js_json(os.path.join(core.ROOT, "specs", "ladder.js"))["rule"]["max_minutes"]      # 一支超過這麼久，一個晚上就跑不完
 FAIL = (proc.Dead, eng.Refused, RuntimeError, KeyError, OSError, ValueError)
@@ -155,12 +156,17 @@ class Trial:
             return {"id": "L010", "kind": "say", "who": "ACT98", "text": text, "how": how, "face": "cam", "at": 0.5, "dur": d, "audio": audio}
         scenes = [{"id": "SC0%d" % n, "title": t, "lines": [] if self.mute else [line(TALK, "anchor", self.voice, self.dur)], "cuts": [dict(cut)]}
                   for n, t in ((1, "主模型"), (2, "小一號"), (3, "快速預覽"))]
-        scenes.append({"id": "SC09", "title": "小聲", "lines": [line(SOFT, "whisper")], "cuts": []})
+        scenes.append({"id": "SC09", "title": "聲音", "cuts": [], "lines": [
+            line(SOFT, "whisper"), {**line("吸一口氣", "chat"), "id": "L020", "kind": "breath", "who": "", "at": 2.0, "dur": 0.7},
+            {**line(MARKED[0], "chat"), "id": "L030", "at": 2.8, "dur": 2.0, "spell": MARKED[1]}]})
         self.store.save_film({"id": "F001", "title": "試跑", "ratio": "9:16", "look": {"note": NOTE}, "scenes": scenes}, self.store.film("F001")[0])
 
-    def speak(self, scene, name):
-        self.crew.do_voice({"film": "F001", "scene": scene, "line": "L010"})
-        m = self.store.media("F001_%s_L010_V" % scene, "voice")[0]
+    def speak(self, scene, name, line="L010", by="acting"):
+        """唸一句，把指定那顆模型唸的第一個版本放到最外面。"""
+        self.crew.do_voice({"film": "F001", "scene": scene, "line": line})
+        m = next((x for x in self.store.media("F001_%s_%s_V" % (scene, line), "voice") if x.get("by") == by), None)
+        if not m:
+            raise RuntimeError("唸出來是空的")
         self.copy(m["id"], name)
         return m
 
@@ -300,10 +306,12 @@ def main(cfg, make, count=3, check=None):
 
 
 def run(t, s, count):
-    if not t.step("台灣腔聲音", t.talk):
+    if not t.step("表演聲音（播報）", t.talk):
         t.mute = True                                         # 沒有聲音也照樣試影片，拍不講話的
         t.save()
     t.step("表演聲音（小聲講話）", lambda: t.speak("SC09", "2 小聲") and None)
+    t.step("表演聲音（吸一口氣）", lambda: t.speak("SC09", "2 吸氣", "L020") and None)
+    t.step("基本聲音（照注音唸）", lambda: t.speak("SC09", "2 照注音", "L030", "basic") and None)
     t.step("本地副導（中文動作翻成英文）", t.write)
     if not t.step("出一張靜圖", t.still):
         t.grey()

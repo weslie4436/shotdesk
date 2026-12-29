@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""唸台詞。兩顆聲音模型分工：
+"""唸台詞。主力是表演聲音，基本聲音補它做不到的：
 
-  基本聲音（BreezyVoice）      台灣腔，讀音可以用注音指定。聽不懂「小聲一點」這種指示，語氣完全跟著參考錄音走。
-  表演聲音（Breeze TTS 2）     聽得懂表演指示，會氣音、嘆氣、喘。只能非商用，口音要用耳朵確認。
+  表演聲音（Breeze TTS 2）     聽得懂表演指示，會氣音、嘆氣、喘。只能非商用。試聽六段，導演六段都說像台灣人。
+  基本聲音（BreezyVoice）      讀音可以用注音指定。聽不懂「小聲一點」這種指示，語氣完全跟著參考錄音走。試聽五段只有一段像。
 
-平常的話用基本聲音唸兩個版本；氣音、疲累、喘和呼吸用表演聲音唸兩個版本。版本都留著給你挑。
+每句用表演聲音唸兩個版本。標了注音的、或角色正好有這種語氣的錄音，再加一個基本聲音的版本。版本都留著給你挑。
+呼吸不單獨生（試聽過，不像真人），跟旁邊那句話一起生，再把話切掉。
 """
 import hashlib
 import json
@@ -117,6 +118,69 @@ def tidy(x, db):
     return x * (0.89 / top) if top > 0.89 else x
 
 
+def look(x):
+    """每 0.01 秒一格：多大聲（dB），有沒有音高（0～1，講話的母音接近 1，氣聲接近 0）。"""
+    n, w = SR // 100, SR // 25
+    m = len(x) // n
+    db = 20 * np.log10(np.maximum(np.sqrt((x[:m * n].reshape(m, n) ** 2).mean(1)), 1e-6))
+    s = np.pad(x, w // 2)[np.arange(m)[:, None] * n + np.arange(w)]
+    s = s - s.mean(1, keepdims=True)
+    a = np.fft.irfft(np.abs(np.fft.rfft(s, 2048)) ** 2)
+    return db, np.where(a[:, 0] > 1e-7, a[:, SR // 420:SR // 75].max(1) / np.maximum(a[:, 0], 1e-7), 0)
+
+
+def words(db, tone, top):
+    """大概幾個字：有音高、夠大聲的小山頂在哪幾格。"""
+    k = np.hanning(7)
+    e, out, low = np.convolve(np.pad(db, 3, mode="edge"), k / k.sum(), "valid"), [], db[0]
+    for i in range(1, len(e) - 1):
+        low = min(low, e[i])
+        if not (e[i - 1] <= e[i] > e[i + 1] and e[i] > top - 20 and tone[max(0, i - 2):i + 3].max() > 0.5):
+            continue
+        if out and i - out[-1] < 8:                   # 同一個字的兩個小尖，算高的那個
+            if e[i] > e[out[-1]]:
+                out[-1], low = i, e[i]
+        elif e[i] - low > 2:
+            out.append(i)
+            low = e[i]
+    return out
+
+
+def breath_of(x, db, n=8, voiced=False):
+    """「呼吸＋一句話」只留前面那口氣，切不出來回 None。n 是那句話有幾個字，voiced 是這種聲音本來就帶音（嘆氣、咳嗽、清喉嚨）。
+
+    照 0.3 秒以上的空白分成一口一口，再看哪一口是呼吸、哪裡開始是話。寧可不要，也不能把字留在裡面：
+    - 吸氣、喘氣沒有音高，每個中文字都有。所以完全沒有音高的那一段一定不是話，挑最長的。
+    - 嘆氣、咳嗽有音高，只能靠字數和停頓：縫後面的字數跟稿子一樣多，或是縫夠長、前面頂多一兩個音。挑最大聲的那一口。
+    大小聲照它自己跟那句話的比例，話調到 db 的時候這口氣該多大就多大：吸氣很輕，嘆氣跟講話差不多。
+    """
+    f = SR // 100
+    if len(x) < SR // 2:
+        return None
+    level, tone = look(x)
+    top = np.percentile(level, 95)
+    peaks = words(level, tone, top)
+
+    def runs(on, least):
+        e = np.flatnonzero(np.diff(np.concatenate(([0], on.astype(int), [0]))))
+        return [(a, b) for a, b in zip(e[::2], e[1::2]) if b - a >= least]
+    hush, air = runs(level < top - 44, 30), []
+    for a, b in hush + runs(level < top - 34, 5):
+        after = sum(p >= b for p in peaks)
+        if not (after >= n or (b - a >= 30 and after >= n * 0.6 and len(peaks) - after <= 2) if voiced else after >= 3):
+            continue
+        for s, e in zip([0] + [v for _, v in hush], [u for u, _ in hush] + [len(level)]):      # 這條縫前面的每一口
+            e = min(e, b - 3)
+            sound = (level[s:e] > top - 42).sum() if e > s else 0                              # 太短就聽不出來是什麼
+            if sound >= (15 if voiced else 25) and (voiced or ((tone[s:e] > 0.6) & (level[s:e] > top - 20)).sum() <= 3):
+                air.append(((10 ** (level[s:e] / 10)).sum() if voiced else sound, s, e, b))
+    if not air:
+        return None
+    _, s, e, b = max(air)
+    gap = media.loud(x[b * f:, None]) - media.loud(x[s * f:e * f, None])
+    return tidy(x[s * f:e * f], db - min(14, max(0, gap)))
+
+
 def form(fields, files):
     """網頁表單的格式。files：{欄位: (檔名, 內容)}。"""
     cut = "----shotdesk" + os.urandom(8).hex()
@@ -137,7 +201,7 @@ class Voices:
         os.makedirs(self.keep, exist_ok=True)
         self.at = "http://127.0.0.1:%d" % v["breezy_port"]
         self.at2 = "http://127.0.0.1:%d" % v["acting_port"]
-        self.basic = proc.Server("台灣腔聲音", [cfg.path("tools", "codec", "bin", "tts-server" + exe), "--backbone", cfg.path("voice", "breezy", "breezyvoice-lm-q8_0.gguf"),
+        self.basic = proc.Server("基本聲音", [cfg.path("tools", "codec", "bin", "tts-server" + exe), "--backbone", cfg.path("voice", "breezy", "breezyvoice-lm-q8_0.gguf"),
                                                "--model", cfg.path("voice", "breezy", "breezyvoice-codec-q8_0.gguf"), "--port", v["breezy_port"], "--voice-dir", self.keep, "--allow-voice-create"]
                                  + (["--n-threads", max(2, (os.cpu_count() or 4) - 1)] if cpu else ["--gpu"]),
                                  cfg.path("logs", "voice-basic.log"), ready=lambda: proc.call(self.at + "/v1/audio/voices", wait=5) is not None, env=env, wait=180)
@@ -192,7 +256,7 @@ class Voices:
 
     # ------------------------------------------------------------ 用誰的聲音當底
     def ref(self, person, how, name=""):
-        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的；一段都沒有就用頂替的。回傳 (錄音, 是不是正好這種語氣)。"""
+        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的；一段都沒有就用編的。回傳 (錄音, 是不是正好這種語氣)。"""
         mine = (person or {}).get("voice") or {}
         for k in [how, "anchor", "chat"] + list(mine):
             p = self.store.media_path(mine.get(k)) if mine.get(k) else None
@@ -203,20 +267,16 @@ class Voices:
         return self.stand_in(person, name), False
 
     def stand_in(self, person, name=""):
-        """還沒有錄音的角色：女的先用聯發科公開的範例錄音，男的先請表演聲音照年齡編一個。編好就固定，不會每句換一個人。"""
+        """還沒有錄音的角色：請表演聲音照性別和年齡編一個（試聽過，像），一個人一種。編好就固定，不會每句換一個人。"""
         man = person.get("sex") == "M" if person else not re.search(r"[女姐姊妹媽婆她]|小姐|阿姨|太太", name or "")
-        sample = self.cfg.path("voice", "sample", "example.wav")
-        if not man and os.path.isfile(sample):
-            with open(sample, "rb") as f:
-                return {"key": "sample", "text": SAMPLE, "wav": pack(media.load(sample, SR)[:, 0]), "who": "", "sec": 17}
         who = (person or {}).get("id") or "extra_" + hashlib.sha1((name or "").encode()).hexdigest()[:6]
         path, text = os.path.join(self.keep, "made_%s.wav" % who), HOW["chat"]["read"]
         if not os.path.isfile(path):
             age = (person or {}).get("age") or 45
             say = "A Taiwanese %s, about %d years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", age)
-            x = tidy(self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(who.encode()).hexdigest()[:6], 16)), -23)
+            x = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(who.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
             if x is None:
-                raise RuntimeError("編不出頂替的聲音")
+                raise RuntimeError("編不出「%s」的聲音" % ((person or {}).get("name") or name or "路人"))
             media.save(path, x, SR)
         with open(path, "rb") as f:
             return {"key": "made_" + who, "text": text, "wav": f.read(), "who": who, "sec": 6, "nc": True}
@@ -224,38 +284,65 @@ class Voices:
     # ------------------------------------------------------------ 唸一句
     def line(self, l, person, start=0):
         """一句話或一段呼吸，做幾個版本。一次給一個：(聲音, 說明)。start 是已經做過幾個，種子才不會重複。"""
-        how = HOW.get(l.get("how") or "chat", HOW["chat"])
         if l["kind"] == "breath":
-            import prompt
-            b = prompt.breath(l.get("text"))
-            ref, _ = self.ref(person, "chat", l.get("name"))
-            for k in range(2):
-                x = tidy(self.ask_acting(b["tag"], b["say"], 2.5, ref, 11 + 7 * (start + k)), -33)
-                if x is not None:
-                    yield x[:SR * 4], {"by": "acting", "nc": True}
+            yield from self.breathe(l, person, start)
             return
-        plain = MARK.sub("", l.get("spell") or "") or l.get("text") or ""
-        marked = aloud(l.get("spell") or l.get("text"))
+        how = HOW.get(l.get("how") or "chat", HOW["chat"])
+        plain, marked, act = said(l), aloud(l.get("spell") or l.get("text")), how["act"]
         ref, same = self.ref(person, how["key"], l.get("name"))
-        want = max(0.4, len(re.sub(r"\W", "", plain)) / how["rate"])
-        act = how["by"] == "acting"
-        plan = [("acting", k) for k in range(2)] * act + [("basic", k) for k in range(2 if not act else 1)] * (not act or same)
-        for by, k in plan:
-            for again in range(3):                    # 偶爾會唸到一半就停、或一直拖，長度不合理就換一次
-                seed = 7 + 13 * (start + k) + 1009 * again
-                if by == "basic":
-                    x = self.ask_basic(marked, ref, seed)
-                else:
-                    a = how["act"]
-                    x = self.ask_acting((a["tag"] + " " + aloud(plain)).strip(), a["say"], a["cfg"], ref, seed)
-                x = tidy(x, how["db"])
-                if x is not None and want * 0.45 < len(x) / SR < want * 2.6 + 1:
-                    break
+        for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
+            seed = 7 + 13 * (start + k)
+            x = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
+                          (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), act["say"], act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
             if x is not None:
-                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc")), **({"stand": True} if ref["key"] == "sample" or ref["key"].startswith("made_") else {})}
+                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc")), **self.stand(ref)}
+
+    def breathe(self, l, person, start):
+        """呼吸跟旁邊那句話（beside）一起生，再把話切掉。旁邊沒有人講話，就借這種語氣的稿子。
+
+        指令要寫得很白：很大聲、聽得到、停一下再講（rules.js 的 breaths）。寫含蓄了它會跳過呼吸，直接開口。"""
+        import prompt
+        b, near = prompt.breath(l.get("text")), l.get("beside") or {}
+        how, n = HOW.get(near.get("how") or "chat", HOW["chat"]), 0
+        if not b["tag"]:                              # 試過 3 次，出來的是「嗯」「啊」，不是吞口水
+            raise RuntimeError("機器做不出「%s」的聲音，按「自己演一次」錄一段" % l["text"])
+        ref, _ = self.ref(person, "chat" if how["key"] == "whisper" else how["key"], l.get("name"))      # 氣音沒有音高，會分不出哪裡開始講話
+        text = ""
+        for part in re.split(r"[\W_]+", (re.sub(r"^[欸誒喂嗨哈啊喔哦嗯唉哎好\W]+", "", said(near)) + "，" + how["read"]).strip("，")):
+            text += part                              # 八個字就夠它入戲。標點和開頭的「欸、好」拿掉，它才不會講一個字就停，被當成呼吸
+            if len(text) >= 8:
+                break
+        text = text[:16]
+        for k in range(6):
+            x = breath_of(self.ask_acting(b["tag"][k % 2] + " " + text + "。", b["say"], 3, ref, 11 + 7 * k + 1009 * start), how["db"],
+                          len(text), bool(b.get("voiced")))
+            if x is not None:
+                yield x[:SR * 4], {"by": "acting", "nc": True, **self.stand(ref)}
+                n += 1
+                if n == 2:
+                    return
+        if not n:
+            raise RuntimeError("試了 6 次都沒有呼吸聲。換個寫法，或按「自己演一次」錄一段")
+
+    @staticmethod
+    def sane(ask, db, text, rate):
+        """偶爾會唸到一半就停、或一直拖，長度不合理就換一次。三次都不合理就用最後那次。"""
+        want, x = max(0.4, len(re.sub(r"\W", "", text)) / rate), None
+        for again in range(3):
+            x = tidy(ask(again), db)
+            if x is not None and want * 0.45 < len(x) / SR < want * 2.6 + 1:
+                break
+        return x
+
+    @staticmethod
+    def stand(ref):
+        """這個聲音是編的，不是角色自己的錄音。"""
+        return {"stand": True} if ref["key"].startswith("made_") else {}
 
 
-SAMPLE = "在密碼學中，加密是將明文資訊改變為難以讀取的密文內容，使之不可讀的方法。只有擁有解密方法的對象,經由解密過程才能將密文還原為正常可讀的內容。"      # 聯發科附的範例錄音的稿子，一個標點都不要改
+def said(l):
+    """這句話實際要唸的字：拿掉注音，數字寫成國字。"""
+    return aloud(MARK.sub("", l.get("spell") or "") or l.get("text") or "")
 
 
 def pack(x):

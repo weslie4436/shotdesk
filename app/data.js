@@ -262,6 +262,15 @@
   /* 場景：攝影棚照規格的尺寸算。自己拍的空景有 cams，一張照片就是一個機位 [{ id, name, pic }] */
   SD.placeOf = (scene) => A.lib.places.find((p) => p.id === (scene || {}).place) || A.lib.places[0] || {};
   SD.camsOf = (scene) => SD.placeOf(scene).cams || studio().cams;
+  /* 換到另一間的機位，原本站在這間的人跟著換位置。cam 是機位編號 */
+  SD.fitPeople = (cam, people) => {
+    const all = SD.PV.marksOf(studio(), cam), spare = all[0].room ? ["vanity", "rail", "shoes"] : ["seat", "seat2", "deskR"];
+    return people.map((p, k) => {
+      if (all.some((m) => m.id === p.mark)) return p;
+      const m = all.find((x) => x.id === (spare[k] || spare[0])), ok = SD.PV.posesAt(m).some((x) => x.key === p.pose);
+      return { who: p.who, mark: m.id, pose: ok ? p.pose : m.sit ? "sit" : "stand", ...(p.top ? { top: p.top } : {}) };
+    });
+  };
   const eye = (scene, cam) => { const l = SD.placeOf(scene).cams; if (!l) return { cam: cam || "A" }; const k = l.find((x) => x.id === cam) || l[0] || {}; return { cam: k.id || "", photo: true, pic: k.pic || "" }; };
   const yawOf = (p) => (R.turns.find((t) => t.key === p.turn) || R.turns[0]).yaw;
   /* 還沒擺過的先給個位置，一個人也不放正中間 */
@@ -300,15 +309,15 @@
       compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")).then((b) => { grays.set(key, URL.createObjectURL(b)); SD.draw(); }).catch(() => setTimeout(() => { grays.delete(key); SD.draw(); }, 5000));
       return "";
     }
-    const key = SD.hash(JSON.stringify([cam, spec.light || "L1", cast, w, h]));
-    return later2(key, () => SD.PV.render(SD.PV.scene(S, cast, cam), cam, w, h, { ss: size > 500 ? 1 : 2, light: spec.light || "L1" }), size < 260);
+    const key = SD.hash(JSON.stringify([S.ver, cam, spec.light || "L1", cast, w, h]));
+    return later2(key, () => SD.PV.render(SD.PV.scene(S, cast, cam, spec.light || "L1"), cam, w, h, { ss: size > 500 ? 1 : 2, light: spec.light || "L1" }), size < 260);
   };
   /* 站位灰模圖跟著工作單一起回家，出圖的模型照它擺位置。同一個站位只存一次 */
   SD.grayPicture = async (owner, spec) => {
     const S = studio(), cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
-    const id = owner + "_G" + SD.hash(JSON.stringify(spec.photo ? [spec.pic, cast, w, h] : [cam, spec.light || "L1", cast, w, h])).slice(0, 8);
+    const id = owner + "_G" + SD.hash(JSON.stringify(spec.photo ? [spec.pic, cast, w, h] : [S.ver, cam, spec.light || "L1", cast, w, h])).slice(0, 8);
     if (A.media.has(id)) return id;
-    const blob = await (spec.photo ? compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")) : toFile(paint(SD.PV.render(SD.PV.scene(S, cast, cam), cam, w, h, { ss: 1, light: spec.light || "L1" })), "image/png"));
+    const blob = await (spec.photo ? compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")) : toFile(paint(SD.PV.render(SD.PV.scene(S, cast, cam, spec.light || "L1"), cam, w, h, { ss: 1, light: spec.light || "L1" })), "image/png"));
     return SD.putMedia({ id, kind: "layout", w, h }, blob);
   };
   /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠 */
@@ -325,7 +334,7 @@
     const b = SD.block(A.film, scene, i, which);
     const near = (q) => ({ x: Math.min(0.95, Math.max(0.05, q.x)), y: Math.min(0.95, Math.max(0.05, q.y)) }), one = b.people[0];
     if (b.photo) { if (!one) return { x: 0.5, y: 0.4 }; const s = SD.PV.solo(body(one.who), { ...one, yaw: yawOf(one) }, 480, A.film.ratio === "16:9" ? 270 : 864); return near(what === "face" ? s.head : { x: (s.hands[0].x + s.hands[1].x) / 2, y: (s.hands[0].y + s.hands[1].y) / 2 }); }
-    const S = studio(), cam = S.cams.find((c) => c.id === b.cam) || S.cams[0], M = SD.PV.scene(S, b.people.map((p) => ({ ...p, who: body(p.who) })), cam), sp = M.spots[0];
+    const S = studio(), cam = S.cams.find((c) => c.id === b.cam) || S.cams[0], M = SD.PV.scene(S, b.people.map((p) => ({ ...p, who: body(p.who) })), cam, b.light), sp = M.spots[0];
     if (!sp) return { x: 0.5, y: 0.4 };
     const [w, h] = A.film.ratio === "16:9" ? [864, 480] : [480, 864], q = what === "face" ? SD.PV.project(cam, w, h, sp.head) : (() => { const a = SD.PV.project(cam, w, h, sp.hands[0]), c = SD.PV.project(cam, w, h, sp.hands[1]); return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }; })();
     return near({ x: q.x / w, y: q.y / h });
@@ -336,11 +345,10 @@
     const who = { height: p.height || 165, sex: p.sex, hair: p.hair, build: p.build || {}, tone: toneOf(p.id) };
     return later2(SD.hash(JSON.stringify([who, h, tall, yaw])), () => SD.PV.lineup([who], Math.round(h * 0.42), h, { tall, yaw }), true);
   };
-  /* 這個 cut 的站位 → 灰模。沒設定站位就用「主角坐在主播位」頂著 */
+  /* 這個 cut 的站位 → 灰模。沒設定站位就用「主角坐在主播位」頂著，在更衣室就坐在化妝台前 */
   SD.block = (film, scene, i, which) => {
-    const c = scene.cuts[i], b = (c.block || {})[which];
-    const people = b || c.who.slice(0, 2).map((who, k) => ({ who, mark: k ? "seat2" : "seat", pose: "sit_read" })), at = eye(scene, c.cam);
-    return { ...at, light: scene.light || "L1", ratio: film.ratio, people: people.map((p, k) => (at.photo ? onPhoto(p, k, people.length) : p.mark ? p : { who: p.who, pose: p.pose, mark: ["seat", "seat2", "deskR"][k] || "seat" })) };
+    const c = scene.cuts[i], at = eye(scene, c.cam), people = (c.block || {})[which] || c.who.slice(0, 2).map((who) => ({ who, pose: "sit_read" }));
+    return { ...at, light: scene.light || "L1", ratio: film.ratio, people: at.photo ? people.map((p, k) => onPhoto(p, k, people.length)) : SD.fitPeople(at.cam, people) };
   };
   /* 首幀或尾幀要顯示哪張：有選好的圖就用圖，沒有就用灰模（回傳會註明是哪一種） */
   SD.frameOf = (scene, i, which, size) => {

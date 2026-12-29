@@ -28,6 +28,11 @@ def table(key):
     return {x["key"]: x for x in R[key]}
 
 
+def studio():
+    """攝影棚和更衣室的尺寸、機位、站位。網頁的灰模看同一份。"""
+    return js_json(os.path.join(ROOT, "specs", "studio.js"))
+
+
 def rnd(x):
     """和 JavaScript 的 Math.round 一樣，.5 一律往上。Python 內建的 round 會四捨六入五成雙，兩邊會對不起來。"""
     return math.floor(x + 0.5)
@@ -58,6 +63,17 @@ def keep_frames(cut):
 def lines_in(lines, a, b):
     hit = [l for l in lines or [] if l["at"] < b - 0.05 and l["at"] + l["dur"] > a + 0.05]
     return sorted(hit, key=lambda l: l["at"])
+
+
+def beside(sc, l):
+    """這口氣是接著哪句話的。先看後面（吸氣是為了講話），隔超過 1.5 秒才看前面；寫明是誰的，就只找他講的。"""
+    say = [x for x in sc.get("lines") or [] if x["kind"] == "say" and (x.get("text") or "").strip() and (not (l.get("who") or l.get("name")) or (x.get("who") or "", x.get("name") or "") == (l.get("who") or "", l.get("name") or ""))]
+    end = l["at"] + l["dur"]
+    after, before = [x for x in say if x["at"] >= l["at"]], [x for x in say if x["at"] < l["at"]]
+    a, b = min(after, key=lambda x: x["at"], default=None), max(before, key=lambda x: x["at"], default=None)
+    if a and b and a["at"] - end > 1.5 and l["at"] - b["at"] - b["dur"] <= 1.5:
+        return b
+    return a or b
 
 
 def moved(lines, c, shift):

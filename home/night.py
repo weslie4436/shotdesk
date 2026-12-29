@@ -319,6 +319,9 @@ class Night:
         l = next((x for x in (sc or {}).get("lines", []) if x["id"] == j.get("line")), None)
         if not l:
             return
+        if l["kind"] == "breath":                            # 呼吸要跟旁邊那句話一起生。劇本沒寫是誰的，就是講那句話的人
+            near = core.beside(sc, l)
+            l = {**l, "beside": near, "who": l.get("who") or (near or {}).get("who"), "name": l.get("name") or (near or {}).get("name")}
         p = next((x for x in lib.get("people", []) if x["id"] == l.get("who")), None)
         self.only("voice")
         own, n = core.full(film, sc, l), 0

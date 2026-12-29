@@ -15,8 +15,8 @@
 
   /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
   class Mesh {
-    constructor() { this.v = []; this.tone = []; this.flat = []; }
-    tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); }
+    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.z = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣
+    tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); }
     quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
     /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑 */
     loft(rings, tone, n = 14, sq = 2, cap = true) {
@@ -104,18 +104,18 @@
 
   /* ---------- 姿勢：全部是數字，兩個姿勢之間可以平滑過去。左右一律是「主鏡頭看過去的畫面左右」 ---------- */
   /* 手的位置：[離身體中線多遠, 往前多遠, 高度]。高度 <1 是身高的比例；桌上的用 desk 標記 */
-  const P0 = { sit: 0, lean: 2, side: 0, twist: 0, hy: 0, hp: 0, lh: [0.118, 0.04, 0.47], rh: [0.118, 0.04, 0.47], step: 0, desk: 0, top: 1, mouth: 0 };
+  const P0 = { sit: 0, lean: 2, side: 0, twist: 0, hy: 0, hp: 0, lh: [0.118, 0.04, 0.47], rh: [0.118, 0.04, 0.47], step: 0, lift: 0, desk: 0, top: 1, mouth: 0 };
   const POSE = (PV.POSE = {
-    sit_read: { label: "坐著播報", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
-    sit_down: { label: "低頭看稿", sit: 1, lean: 14, hp: 32, lh: [0.12, 0.35, 0], rh: [0.07, 0.4, 0], desk: 1 },
-    sit_left: { label: "轉向畫面左邊", sit: 1, lean: 6, hy: -42, twist: -8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
-    sit_right: { label: "轉向畫面右邊", sit: 1, lean: 6, hy: 42, twist: 8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
-    sit_sip: { label: "喝水", sit: 1, lean: 4, hp: -10, lh: [0.13, 0.36, 0], rh: [0.03, 0.13, 0.72], desk: 0.5 },
+    sit_read: { label: "坐著播報", at: ["seat", "seat2", "vanity"], sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_down: { label: "低頭看稿", at: ["seat", "seat2", "vanity"], sit: 1, lean: 14, hp: 32, lh: [0.12, 0.35, 0], rh: [0.07, 0.4, 0], desk: 1 },
+    sit_left: { label: "轉向畫面左邊", at: ["seat", "seat2"], sit: 1, lean: 6, hy: -42, twist: -8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_right: { label: "轉向畫面右邊", at: ["seat", "seat2"], sit: 1, lean: 6, hy: 42, twist: 8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_sip: { label: "喝水", at: ["seat", "seat2", "vanity"], sit: 1, lean: 4, hp: -10, lh: [0.13, 0.36, 0], rh: [0.03, 0.13, 0.72], desk: 0.5 },
     sit_back: { label: "靠著椅背", sit: 1, lean: -14, hp: -4, lh: [0.12, 0.16, 0.36], rh: [0.12, 0.16, 0.36] },
     sit_collar: { label: "低頭拆麥克風", sit: 1, lean: 5, hp: 26, lh: [0.045, 0.12, 0.5], rh: [0.04, 0.13, 0.53] },
     sit_roll: { label: "坐著捲袖子", sit: 1, lean: 8, hp: 28, lh: [0.05, 0.2, 0.5], rh: [0.04, 0.22, 0.53] },
     stand: { label: "站著" },
-    stand_desk: { label: "站著，手撐桌子", lean: 20, hp: 4, lh: [0.16, 0.34, 0], rh: [0.16, 0.34, 0], desk: 1 },
+    stand_desk: { label: "站著，手撐桌子", at: ["seat", "seat2", "deskL", "deskR", "vanity"], lean: 20, hp: 4, lh: [0.16, 0.34, 0], rh: [0.16, 0.34, 0], desk: 1 },
     stand_paper: { label: "站著收稿子", lean: 8, hp: 24, lh: [0.09, 0.2, 0.6], rh: [0.09, 0.2, 0.6] },
     stand_talk: { label: "站著講話", lean: 2, hy: 6, lh: [0.13, 0.05, 0.46], rh: [0.16, 0.2, 0.66] },
     wave: { label: "招手示意", lean: 3, lh: [0.13, 0.05, 0.46], rh: [0.2, 0.18, 0.86] },
@@ -127,11 +127,18 @@
     sit: { label: "坐著", sit: 1, lean: 4, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
     sit_phone: { label: "坐著滑手機", sit: 1, lean: 10, hp: 30, lh: [0.04, 0.2, 0.46], rh: [0.03, 0.21, 0.47] },
     sit_eat: { label: "坐著吃東西", sit: 1, lean: 10, hp: 8, lh: [0.1, 0.22, 0.38], rh: [0.03, 0.17, 0.59] },
-    stand_phone: { label: "站著滑手機", lean: 3, hp: 28, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.18, 0.66] }
+    stand_phone: { label: "站著滑手機", lean: 3, hp: 28, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.18, 0.66] },
+    sit_makeup: { label: "對著鏡子補妝", at: ["vanity"], sit: 1, lean: 9, hp: -3, lh: [0.12, 0.38, 0], rh: [0.05, 0.115, 0.64], desk: 0.5 },
+    sit_shoes: { label: "彎腰穿鞋", sit: 1, lean: 62, hp: 14, lh: [0.02, 0.27, 0.09], rh: [0.07, 0.24, 0.1], lift: 0.075 },
+    stand_rail: { label: "從衣桿拿衣服", at: ["rail"], lean: 5, hp: 2, lh: [0.09, 0.25, 0.86], rh: [0.07, 0.27, 0.9] }
   });
   /* 哪裡都做得出來的姿勢，給自己拍的場景用。其他的要有主播台 */
   PV.ANY = ["stand", "stand_talk", "stand_phone", "walk", "wave", "carry", "sit", "sit_phone", "sit_eat", "jacket_a", "jacket_b", "roll"];
   for (const k in POSE) POSE[k] = { ...P0, ...POSE[k], key: k };
+  /* 這個位置做得出來的姿勢：要有椅子才能坐，要有桌子手才有地方放 */
+  PV.posesAt = (m) => Object.values(POSE).filter((p) => (m.sit || !p.sit) && (!p.at || p.at.includes(m.id)));
+  /* 同一間的位置。在更衣室拍的機位，人只能在更衣室 */
+  PV.marksOf = (set, cam) => { const r = ((typeof cam === "string" ? set.cams.find((c) => c.id === cam) : cam) || {}).room || ""; return set.marks.filter((m) => (m.room || "") === r); };
   PV.blend = (a, b, t) => {
     const o = {}, k = t * t * (3 - 2 * t);
     for (const n in P0) o[n] = Array.isArray(P0[n]) ? mix3(a[n], b[n], k) : mix(a[n], b[n], k);
@@ -205,12 +212,13 @@
       if (body !== shirt && who.hair !== "mask") mesh.decal(torso, 4.05, 8, (t) => 4 + 52 * Math.pow(t, 1.5), shirt, 2.2, 0.003 * H);
       mesh.limb(add(neck, dirOf(hi), -0.02 * H), b.neck, add(hc, hu, -h * 0.25), b.neck * 0.94, skin);
 
-      /* 頭：上寬下窄，加鼻子和耳朵就看得出往哪邊看。不畫五官，免得被當成角色長相 */
+      /* 頭：上寬下窄，加鼻子和耳朵就看得出往哪邊看。平常不畫五官，免得被當成角色長相；示範片（eyes）才畫眼睛眉毛，自動檢查要認得出是臉 */
       const hw = h * 0.365, hd = h * 0.43, face = who.hair === "mask" ? 0.2 : skin;
       const egg = [[-0.5, 0.3, 0.34, 0.12], [-0.46, 0.5, 0.52, 0.11], [-0.36, 0.72, 0.74, 0.07], [-0.2, 0.9, 0.92, 0.02], [0, 0.99, 1, 0], [0.16, 1, 1, 0], [0.32, 0.9, 0.92, 0], [0.43, 0.66, 0.7, 0], [0.49, 0.32, 0.36, 0], [0.5, 0.04, 0.04, 0]];
       mesh.loft(egg.map(([z, x, y, f]) => ({ c: add(add(hc, hu, h * z), hf, h * f), x: sv(hr, hw * x), y: sv(hf, hd * y) })), face, 16, 2, false);
       mesh.ball(add(add(hc, hf, hd * 1.0), hu, -h * 0.09), sv(hr, h * 0.045), sv(hf, h * 0.06), sv(hu, h * 0.08), face - 0.03, 8);
       if (who.hair === "mask") mesh.ball(add(add(hc, hf, hd * 0.86), hu, h * 0.03), sv(hr, hw * 0.66), sv(hf, h * 0.09), sv(hu, h * 0.055), skin, 10);   // 頭套露出眼睛，才看得出臉朝哪邊
+      if (who.eyes) for (const s of [-1, 1]) for (const [up, w, t, tone] of [[0.02, 0.062, 0.024, 0.12], [0.1, 0.085, 0.011, 0.26]]) mesh.ball(add(add(add(hc, hf, hd * 0.9), hr, s * hw * 0.41), hu, h * up), sv(hr, h * w), sv(hf, h * 0.018), sv(hu, h * t), tone, 8);
       if (pose.mouth > 0.03) mesh.ball(add(add(hc, hf, hd * 0.86), hu, -h * 0.275), sv(hr, h * 0.075), sv(hf, h * 0.05), sv(hu, h * (0.008 + 0.05 * pose.mouth)), 0.16, 8);
       for (const s of [-1, 1]) {
         if (who.hair !== "mask") mesh.ball(add(add(hc, hr, s * hw * 1.0), hu, -h * 0.03), sv(hr, h * 0.03), sv(hf, h * 0.055), sv(hu, h * 0.09), skin - 0.06, 8);
@@ -237,14 +245,14 @@
         spot.hands.push(add(hand, dv, 0.03 * H));
         mesh.limb(add(hand, dv, 0.004 * H), b.arm * 0.6, add(hand, dv, 0.045 * H), b.arm * 0.5, skin, 8);
       }
-      /* 腿和鞋 */
+      /* 腿和鞋。坐著的時候男生腳打開到骨盆寬，女生膝蓋併攏、兩腳往畫面右邊收一點。lift 是把右腳抬起來 */
       for (const s of [-1, 1]) {
-        const A = add(add(pel, rt, s * b.hips * 0.52), [0, 0, -1], 0.012 * H), st2 = pose.step * (s < 0 ? 1 : -1);
-        const F = W(s * b.hips * mix(0.55, 0.75, sit), mix(0.17 * st2 * H, 0.225 * H, sit), 0.045 * H + Math.max(0, -st2) * 0.03 * H);
+        const A = add(add(pel, rt, s * b.hips * 0.52), [0, 0, -1], 0.012 * H), st2 = pose.step * (s < 0 ? 1 : -1), up = s > 0 ? pose.lift : 0;
+        const F = W(mix(s * b.hips * 0.55, b.m ? s * b.hips * 0.75 : s * 0.03 * H + 0.035 * H, sit), mix(0.17 * st2 * H, 0.225 * H, sit), 0.045 * H + Math.max(0, -st2) * 0.03 * H + up * H);
         const ll = ((b.hip - 0.057 * H) / 2) * 1.004, [K, foot] = bend(A, F, ll, ll, add(fw, [0, 0, 1], 0.3));
         mesh.limb(A, b.leg, K, b.leg * 0.7, dark); mesh.limb(add(K, sub(foot, K), 0.02), b.leg * 0.665, foot, b.leg * 0.44, dark);
-        const toe = add([foot[0], foot[1], 0.022 * H], fw, 0.105 * H);
-        mesh.limb([foot[0], foot[1], 0.024 * H], 0.024 * H, toe, 0.018 * H, 0.14, 8);
+        const toe = add([foot[0], foot[1], (0.022 + up) * H], fw, 0.105 * H);
+        mesh.limb([foot[0], foot[1], (0.024 + up) * H], 0.024 * H, toe, 0.018 * H, 0.14, 8);
       }
     };
     /* 駝背、低頭都不改「設定身高」的意思：站直量出來要等於身高，所以先量再縮放 */
@@ -259,38 +267,57 @@
   PV.chair = (M, set, p, at, yaw) => {
     const z = PV.seat(set, p), y0 = yaw * D, f = [-Math.sin(y0), Math.cos(y0)], P = (n, h) => [at[0] + f[0] * n, at[1] + f[1] * n, h];
     M.box(P(-0.02, z - 0.035), [0.48, 0.46, 0.07], 0.27, yaw); M.box(P(-0.27, z + 0.36), [0.44, 0.05, 0.52], 0.27, yaw);
-    M.limb(P(0, z - 0.06), 0.03, P(0, 0.08), 0.03, 0.3, 8); M.box(P(0, 0.05), [0.5, 0.5, 0.05], 0.24, yaw + 30);
+    M.limb(P(0, z - 0.06), 0.03, P(0, 0.1), 0.03, 0.3, 8);
+    for (let i = 0; i < 5; i++) {                            // 桌子底下是空的，五爪和輪子看得到
+      const a = y0 + (i * 72 + 36) * D, e = [at[0] - Math.sin(a) * 0.28, at[1] + Math.cos(a) * 0.28];
+      M.limb([at[0], at[1], 0.105], 0.026, [e[0], e[1], 0.075], 0.018, 0.24, 6); M.ball([e[0], e[1], 0.03], [0.026, 0, 0], [0, 0.026, 0], [0, 0, 0.03], 0.16, 6);
+    }
   };
 
-  /* 場景：棚＋人。people: [{who, mark, pose, yaw, at}] */
-  PV.scene = (set, people = [], cam = null) => {
-    const M = new Mesh(), rx = set.room.x, ry = set.room.y, h = set.room.h, flat = [0, 0, 1];
+  /* 場景：棚、旁邊的更衣室、人。people: [{who, mark, pose, yaw, at}]。light 是哪一種燈光，更衣室的門開不開、哪盞燈亮跟著它 */
+  PV.scene = (set, people = [], cam = null, light = "L1") => {
+    const M = new Mesh(), hole = set.side && set.gap, v = (x, y, z, n) => [x, y, z, ...n], grid = 0.9;
     M.spots = [];
-    const v = (x, y, z, n) => [x, y, z, ...n];
-    const grid = 0.9;                                       // 地面切小塊，近的地方才不會算歪
-    for (let x = rx[0]; x < rx[1] - 1e-6; x += grid) for (let y = ry[0]; y < ry[1] - 1e-6; y += grid) {
-      const X = Math.min(x + grid, rx[1]), Y = Math.min(y + grid, ry[1]);
-      M.quad(v(x, y, 0, flat), v(X, y, 0, flat), v(X, Y, 0, flat), v(x, Y, 0, flat), 0.4);
+    /* 一間房：地板切小塊，近的地方才不會算歪。open 是門洞開在左牆（0）還是右牆（1） */
+    const room = ({ x: rx, y: ry, h }, open) => {
+      const flat = [0, 0, 1], wall = 0.6;
+      for (let x = rx[0]; x < rx[1] - 1e-6; x += grid) for (let y = ry[0]; y < ry[1] - 1e-6; y += grid) {
+        const X = Math.min(x + grid, rx[1]), Y = Math.min(y + grid, ry[1]);
+        M.quad(v(x, y, 0, flat), v(X, y, 0, flat), v(X, Y, 0, flat), v(x, Y, 0, flat), 0.4);
+      }
+      for (const [y, n] of [[ry[1], -1], [ry[0], 1]]) M.quad(v(rx[0], y, 0, [0, n, 0]), v(rx[1], y, 0, [0, n, 0]), v(rx[1], y, h, [0, n, 0]), v(rx[0], y, h, [0, n, 0]), wall);
+      [0, 1].forEach((k) => {
+        const x = rx[k], n = [k ? -1 : 1, 0, 0], q = (a, b, lo, hi) => M.quad(v(x, a, lo, n), v(x, b, lo, n), v(x, b, hi, n), v(x, a, hi, n), wall);
+        if (!hole || k !== open) return q(ry[0], ry[1], 0, h);
+        q(ry[0], hole.y[0], 0, h); q(hole.y[1], ry[1], 0, h); q(hole.y[0], hole.y[1], hole.h, h);
+      });
+      M.quad(v(rx[0], ry[1], h, [0, 0, -1]), v(rx[1], ry[1], h, [0, 0, -1]), v(rx[1], ry[0], h, [0, 0, -1]), v(rx[0], ry[0], h, [0, 0, -1]), 0.36);
+    };
+    room(set.room, 0);
+    if (hole) {
+      const a = set.side.x[1], b = set.room.x[0], [y0, y1] = hole.y, t = hole.h;      // 牆的厚度，在門洞裡看得到
+      M.z = 1; room(set.side, 1);
+      M.quad(v(a, y0, 0, [0, 1, 0]), v(b, y0, 0, [0, 1, 0]), v(b, y0, t, [0, 1, 0]), v(a, y0, t, [0, 1, 0]), 0.56); M.quad(v(a, y1, 0, [0, -1, 0]), v(b, y1, 0, [0, -1, 0]), v(b, y1, t, [0, -1, 0]), v(a, y1, t, [0, -1, 0]), 0.56);
+      M.quad(v(a, y0, t, [0, 0, -1]), v(b, y0, t, [0, 0, -1]), v(b, y1, t, [0, 0, -1]), v(a, y1, t, [0, 0, -1]), 0.5); M.quad(v(a, y0, 0, [0, 0, 1]), v(b, y0, 0, [0, 0, 1]), v(b, y1, 0, [0, 0, 1]), v(a, y1, 0, [0, 0, 1]), 0.36);
     }
-    const wall = 0.6;
-    M.quad(v(rx[0], ry[1], 0, [0, -1, 0]), v(rx[1], ry[1], 0, [0, -1, 0]), v(rx[1], ry[1], h, [0, -1, 0]), v(rx[0], ry[1], h, [0, -1, 0]), wall);
-    M.quad(v(rx[1], ry[0], 0, [0, 1, 0]), v(rx[0], ry[0], 0, [0, 1, 0]), v(rx[0], ry[0], h, [0, 1, 0]), v(rx[1], ry[0], h, [0, 1, 0]), wall);
-    M.quad(v(rx[0], ry[0], 0, [1, 0, 0]), v(rx[0], ry[1], 0, [1, 0, 0]), v(rx[0], ry[1], h, [1, 0, 0]), v(rx[0], ry[0], h, [1, 0, 0]), wall);
-    M.quad(v(rx[1], ry[1], 0, [-1, 0, 0]), v(rx[1], ry[0], 0, [-1, 0, 0]), v(rx[1], ry[0], h, [-1, 0, 0]), v(rx[1], ry[1], h, [-1, 0, 0]), wall);
-    M.quad(v(rx[0], ry[1], h, [0, 0, -1]), v(rx[1], ry[1], h, [0, 0, -1]), v(rx[1], ry[0], h, [0, 0, -1]), v(rx[0], ry[0], h, [0, 0, -1]), 0.36);
     for (const p of set.parts) {
-      if (cam && p.hide && p.hide.includes(cam.id)) continue;
-      if (p.round) M.can(p.at, p.size, p.tone); else M.box(p.at, p.size, p.tone, p.turn || 0, p.light ? 1 : 0);
+      if (p.extra || (cam && p.hide && p.hide.includes(cam.id)) || (p.only && !p.only.includes(light))) continue;
+      M.z = hole && p.at[0] < set.side.x[1] ? 1 : 0;
+      if (p.round) M.can(p.at, p.size, p.tone); else M.box(p.at, p.size, p.tone, p.turn || 0, p.light === true || (p.light || []).includes(light) ? 1 : 0);
     }
     const seated = new Set();
     for (const q of people) {
       const m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0];
       const pose = typeof q.pose === "string" ? POSE[q.pose] || POSE.stand : q.pose || POSE.stand;
       const yaw = q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw;
-      if (m.sit) { PV.chair(M, set, q.who, m.at, m.yaw); seated.add(m.id); }
-      const back = m.sit && pose.sit < 0.5 ? 0.1 : 0;
-      M.spots.push(PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, [m.at[0], m.at[1] + back], yaw, set));
+      /* 更衣室是固定高度的圓凳和化妝台，不是會升降的辦公椅和主播桌 */
+      const here = m.seat ? { ...set, seat: { min: m.seat, max: m.seat }, desk: { ...set.desk, top: m.top || set.desk.top } } : set;
+      M.z = m.room || (hole && m.at[0] < set.side.x[1]) ? 1 : 0;
+      const up = m.sit ? 1 - pose.sit : 0, k = up * 0.42, to = m.up || [m.at[0], m.at[1] + 0.1];      // 站起來的時候人往後讓一點，椅子往後滑
+      if (m.sit && !m.seat) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
+      M.spots.push(PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], yaw, here));
     }
+    M.z = 0;
     const main = set.marks.find((x) => x.id === "seat");
     if (main && !seated.has("seat")) PV.chair(M, set, { height: 165 }, main.at, main.yaw - 24);
     return M;
@@ -316,9 +343,12 @@
     const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), near = 0.06;
     const L1 = unit([-0.62, -0.62, 0.62]), L2 = unit([0.7, -0.6, 0.35]), L3 = unit([0.1, 0.85, 0.5]);
     const lit = opt.light === "L3" ? [0.12, 0.3, 0.1, 0.32] : opt.light === "L2" ? [0.34, 0.26, 0.14, 0.44] : [0.56, 0.2, 0.18, 0.36];
-    const shade = (n, t, flat) => {
+    /* 更衣室：頭上一片平板燈，鏡子旁一排燈泡。不跟著棚燈變，只有收工的時候燈泡關掉 */
+    const N1 = unit([-0.8, -0.1, 0.25]), N2 = unit([0.2, -0.3, 0.9]), N3 = unit([0.6, -0.7, 0.25]), glow = opt.light === "L3" ? 0.06 : 0.34;
+    const shade = (n, t, flat, zone) => {
       if (flat) return Math.min(1, t);
-      const d = Math.max(0, dot(n, L1)) * lit[0] + Math.max(0, dot(n, L2)) * lit[1] + Math.max(0, dot(n, L3)) * lit[2] + (lit[3] + 0.16 * n[2]);
+      const d = zone ? Math.max(0, dot(n, N1)) * glow + Math.max(0, dot(n, N2)) * 0.34 + Math.max(0, dot(n, N3)) * 0.16 + 0.44 + 0.08 * n[2]
+        : Math.max(0, dot(n, L1)) * lit[0] + Math.max(0, dot(n, L2)) * lit[1] + Math.max(0, dot(n, L3)) * lit[2] + (lit[3] + 0.16 * n[2]);
       return Math.min(0.97, t * (0.16 + d * 1.04));
     };
     const vv = M.v, cam3 = (p) => { const q = [p[0] - B.pos[0], p[1] - B.pos[1], p[2] - B.pos[2]]; return [dot(q, B.r), dot(q, B.u), dot(q, B.f)]; };
@@ -348,7 +378,7 @@
         const p = vv[i + j], q = cam3(p);
         let n = [p[3], p[4], p[5]];
         if (n[0] * (p[0] - B.pos[0]) + n[1] * (p[1] - B.pos[1]) + n[2] * (p[2] - B.pos[2]) > 0 && flat) n = [-n[0], -n[1], -n[2]];
-        q.push(shade(n, tone, flat)); if (q[2] < near) out++; P.push(q);
+        q.push(shade(n, tone, flat, M.zone[t])); if (q[2] < near) out++; P.push(q);
       }
       if (out === 3) continue;
       if (!out) { draw(P[0], P[1], P[2]); continue; }

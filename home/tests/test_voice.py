@@ -1,11 +1,17 @@
 # -*- coding: utf-8 -*-
-"""數字要唸得像台灣人。基本聲音不會自己轉，丟數字給它會亂唸。"""
+"""數字要唸得像台灣人；呼吸要從「呼吸＋一句話」切得出來，而且不能帶到字。引擎是替身，聲音是算出來的。"""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np
+import config
+import core
+import media
 import voice
+from store import Store
 
 SAY = {
     "2026年12月29日": "二零二六年十二月二十九日",
@@ -73,6 +79,144 @@ class Numbers(unittest.TestCase):
 
     def test_bopomofo_marks_stay(self):
         self.assertEqual(voice.aloud("校長[:ㄓㄤ3]有2個"), "校長[:ㄓㄤ3]有兩個")
+
+
+SR = voice.SR
+
+
+def talk(n, sec=0.2):
+    """n 個字：每個字是一小段有音高的聲音，中間收小。一個字拉很長就是「啊——」。"""
+    t = np.arange(int(SR * sec)) / SR
+    one = sum(np.sin(2 * np.pi * 190 * k * t) / k for k in range(1, 8)) * np.sin(np.pi * np.minimum(t / sec / 0.9, 1)) ** 2 * 0.2
+    return np.tile(one, n).astype(np.float32)
+
+
+def air(sec, loud=0.02, seed=1):
+    """一口氣：沒有音高的沙沙聲，慢慢起來、慢慢收掉。"""
+    n = int(SR * sec)
+    return (np.random.RandomState(seed).randn(n) * np.hanning(n) * loud).astype(np.float32)
+
+
+def hush(sec):
+    return np.zeros(int(SR * sec), np.float32)
+
+
+def join(*x):
+    return np.concatenate(x)
+
+
+def seconds(x):
+    return None if x is None else round(len(x) / SR, 1)
+
+
+class Breath(unittest.TestCase):
+    def test_only_the_breath_is_left(self):
+        x = voice.breath_of(join(air(0.6), hush(0.2), talk(8)), -22)
+        self.assertTrue(0.4 < len(x) / SR < 0.8, seconds(x))
+        self.assertLess(voice.look(x)[1].max(), 0.5)                                       # 切出來的那段沒有人在講話
+        self.assertLess(media.loud(x[:, None]), -26)                                       # 比話小聲
+
+    def test_sigh_may_have_a_tone(self):
+        x = join(talk(1, 0.9), hush(0.4), talk(9))                                         # 「啊——」嘆氣有音高
+        self.assertTrue(0.6 < len(voice.breath_of(x, -22, 9, True)) / SR < 1.1)
+        self.assertIsNone(voice.breath_of(x, -22, 9))                                      # 要的是吸氣就不行，吸氣沒有音高
+        self.assertIsNone(voice.breath_of(join(talk(4), hush(0.4), talk(5)), -22, 9, True))      # 講到一半停下來，前半句不是嘆氣
+
+    def test_pant_keeps_every_breath(self):
+        x = voice.breath_of(join(air(0.4), hush(0.15), air(0.4, seed=3), hush(0.15), air(0.4, seed=4), hush(0.1), talk(8)), -22)
+        self.assertTrue(1.2 < len(x) / SR < 1.7, seconds(x))
+
+    def test_grunt_before_the_breath_is_dropped(self):
+        x = voice.breath_of(join(talk(1, 0.4), hush(0.5), air(0.6), hush(0.3), talk(8)), -22)      # 「嗯」一聲才吸氣：只要吸氣
+        self.assertTrue(0.4 < len(x) / SR < 0.8, seconds(x))
+        self.assertLess(voice.look(x)[1].max(), 0.5)
+
+    def test_forgot_to_breathe(self):
+        self.assertIsNone(voice.breath_of(talk(9), -22))                                   # 一開口就是話
+        self.assertIsNone(voice.breath_of(join(talk(4), hush(0.3), talk(5)), -22))         # 中間停一下，前半句不是呼吸
+        self.assertIsNone(voice.breath_of(join(air(0.1), hush(0.2), talk(9)), -22))        # 太短，聽不出來
+        self.assertIsNone(voice.breath_of(hush(3), -22))
+        self.assertIsNone(voice.breath_of(hush(0.1), -22))
+
+    def test_noise_long_before_is_dropped(self):
+        x = voice.breath_of(join(air(0.3), hush(0.6), air(0.5, seed=2), hush(0.15), talk(8)), -22)
+        self.assertTrue(0.3 < len(x) / SR < 0.7, seconds(x))
+
+
+class Takes(unittest.TestCase):
+    """一句話叫哪顆模型唸幾次、呼吸跟誰一起生。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        cfg = config.load("沒有這個檔")
+        cfg["base"] = self.tmp.name
+        self.store = Store(cfg.path("data"))
+        self.v, self.asked = voice.Voices(cfg, self.store), []
+        self.v.ask_acting = lambda text, say, cfg_, ref, seed: self.asked.append(("acting", text, seed, ref and ref["key"])) or self.sound(text)
+        self.v.ask_basic = lambda text, ref, seed: self.asked.append(("basic", text, seed, ref["key"])) or talk(10)
+        self.breaths = [True] * 9
+
+    def tearDown(self):
+        self.store.db.close()
+        self.tmp.cleanup()
+
+    def sound(self, text):
+        if text[0] not in "([" or text.startswith("(whisper"):
+            return talk(len(text))
+        return join(air(0.6), hush(0.2), talk(8)) if self.breaths.pop(0) else talk(8)
+
+    def line(self, **l):
+        return {"id": "L010", "kind": "say", "who": "ACT01", "text": "清潔隊今天起調整時間。", "how": "anchor", "at": 1.0, "dur": 2.0, **l}
+
+    def test_acting_twice(self):
+        got = [m["by"] for _, m in self.v.line(self.line(), {"id": "ACT01", "sex": "F", "age": 31})]
+        self.assertEqual(got, ["acting", "acting"])
+        self.assertTrue(os.path.isfile(os.path.join(self.v.keep, "made_ACT01.wav")))       # 沒有錄音：先編一個，存起來
+        self.assertEqual({a[3] for a in self.asked[1:]}, {"made_ACT01"})
+        n = len(self.asked)
+        list(self.v.line(self.line(), {"id": "ACT01", "sex": "F", "age": 31}, 2))
+        self.assertEqual(len(self.asked), n + 2)                                           # 第二次不用再編
+        self.assertEqual(len({a[2] for a in self.asked[1:]}), 4)                           # 每個版本的種子都不同
+
+    def test_marks_go_to_basic(self):
+        got = list(self.v.line(self.line(text="校長說好。", spell="校長[:ㄓㄤ3]說好。"), {"id": "ACT01", "sex": "F", "age": 31}))
+        self.assertEqual([m["by"] for _, m in got], ["acting", "acting", "basic"])
+        self.assertTrue(all("[:" not in a[1] for a in self.asked if a[0] == "acting"))
+        self.assertIn("[:ㄓㄤ3]", self.asked[-1][1])
+        self.assertTrue(all(m["nc"] for _, m in got))                                      # 底子是編的聲音，基本聲音學它也算非商用
+
+    def test_breath_comes_with_words(self):
+        self.breaths = [False, True, False, True]
+        near = self.line(text="水公司說，最快要到半夜才修得好。")
+        got = list(self.v.line({**self.line(kind="breath", text="吸一口氣"), "beside": near}, {"id": "ACT01", "sex": "F", "age": 31}))
+        self.assertEqual(len(got), 2)
+        said = [a[1] for a in self.asked[1:]]
+        self.assertEqual(said, ["(inhales) 水公司說最快要到半夜才修得好。", "[深吸一口气] 水公司說最快要到半夜才修得好。"] * 2)
+        self.assertTrue(all(len(x) / SR < 1 for x, _ in got))
+
+    def test_no_breath_says_so(self):
+        self.breaths = [False] * 6
+        with self.assertRaisesRegex(RuntimeError, "沒有呼吸聲"):
+            list(self.v.line(self.line(kind="breath", text="嘆氣"), None))
+        n = len(self.asked)
+        with self.assertRaisesRegex(RuntimeError, "做不出「吞口水」"):                      # 知道做不出來的，不要浪費時間試
+            list(self.v.line(self.line(kind="breath", text="吞口水"), None))
+        self.assertEqual(len(self.asked), n)
+
+
+class Beside(unittest.TestCase):
+    def pick(self, l, *say):
+        lines = [{"id": i, "kind": "say", "who": w, "text": "好。", "at": a, "dur": 1.0} for i, w, a in say]
+        return (core.beside({"lines": lines + [l]}, l) or {}).get("id")
+
+    def test_beside(self):
+        b = {"id": "B", "kind": "breath", "who": "", "at": 5.0, "dur": 0.7}
+        self.assertEqual(self.pick(b, ("前", "甲", 3.5), ("後", "乙", 5.8)), "後")          # 吸氣是為了講下一句
+        self.assertEqual(self.pick(b, ("前", "甲", 3.5), ("後", "乙", 9.0)), "前")          # 下一句還很久，就是剛講完的人
+        self.assertEqual(self.pick(b, ("前", "甲", 1.0), ("後", "乙", 9.0)), "後")
+        self.assertEqual(self.pick({**b, "who": "甲"}, ("前", "甲", 3.5), ("後", "乙", 5.8)), "前")
+        self.assertIsNone(self.pick({**b, "who": "丙"}, ("前", "甲", 3.5)))
+        self.assertIsNone(self.pick(b))
 
 
 if __name__ == "__main__":
