@@ -71,17 +71,54 @@ class NightTest(unittest.TestCase):
 
     # ------------------------------------------------------------
     def test_fast_first(self):
-        """第 1 輪先用快速版；加速外掛沒抓就照正常的拍，不能整晚退件。"""
+        """第 1 輪先用快速版；要的檔案沒抓就照正常的拍，不能整晚退件。"""
         self.film(self.cut(1))
         self.n.plan({"fast": True})
         self.go()
         self.assertEqual([bool(t.get("fast")) for t in self.s.takes("F001")], [False, False])
-        self.assertFalse(self.n.status()["fast"])
-        self.film(self.cut(2))
-        self.n.fast_at, self.n.fast_is, self.see.at = 1e12, True, self.see.at + datetime.timedelta(days=1)
+        self.assertEqual(self.n.status()["fast"], [])
+
+        def shot(n, have, **say):
+            """再拍一個 cut，回傳 (兩支各用哪種, 第一支的工作單)。"""
+            self.film(self.cut(n))
+            self.n.plan(say)
+            self.n.fast_at, self.n.fast_is, self.see.at, k = 1e12, have, self.see.at + datetime.timedelta(days=1), len(self.e.sheets)
+            self.go()
+            return [t.get("fast") for t in self.s.takes("F001", "SC01", "C%03d" % (n * 10))], {x["class_type"]: x["inputs"] for x in self.e.sheets[k].values()}
+        kinds, sheet = shot(2, ["turbo"])
+        self.assertEqual((kinds, "UNETLoader" in sheet, "LoraLoaderModelOnly" in sheet, sheet["BasicScheduler"]["steps"]), (["turbo", ""], True, True, 8))
+        kinds, sheet = shot(3, ["flash", "turbo"])                       # 兩種都有，先用規格指名的那一種
+        self.assertEqual((kinds, sheet["HyperFlowSigmas"]["steps"], sheet["KSamplerSelect"]["sampler_name"]), (["flash", ""], 6, "euler"))
+        self.assertIn("fl2va_hyperflow", sheet["HyperFlowLoader"]["unet_name"])
+        self.assertFalse({"UNETLoader", "BasicScheduler", "EasyCache", "LoraLoaderModelOnly"} & set(sheet))
+        self.assertEqual(shot(4, ["flash", "turbo"], by="turbo")[0], ["turbo", ""])       # 你選了另一種
+        self.assertEqual(shot(5, ["flash"])[0], ["flash", ""])                            # 選的那種不見了就用有的
+        self.assertEqual(shot(6, ["flash"], fast=False)[0], ["", ""])
+
+    def test_fast_breaks(self):
+        """快速預覽在這台跑不起來：當一次就改照正常的拍，不能連錯三支就整晚收工，也不能害正常的被換成省記憶體設定。"""
+        self.film(self.cut(1), self.cut(2), self.cut(3))
+        self.n.plan({"fast": True})
+        self.n.fast_at, self.n.fast_is, self.e.hate = 1e12, ["flash"], "HyperFlowLoader"
+        self.assertEqual(self.go(), ["C010_1", "C020_1", "C030_1", "C010_2", "C020_2", "C030_2"])
+        self.assertEqual({(t["state"], t["fast"]) for t in self.s.takes("F001")}, {("done", "")})
+        self.assertEqual((self.e.level, sum(any(x["class_type"] == "HyperFlowLoader" for x in g.values()) for g in self.e.sheets), len(self.e.sheets)), (0, 1, 7))
+        self.assertIn("快速預覽的 HyperFlow 跑不起來（假裝當機），今晚改照正常的拍", self.n.last)
+        self.film(self.cut(4))                                            # 隔天再給它一次機會；兩種都有就換另一種
+        self.n.fast_is, self.see.at = ["flash", "turbo"], self.see.at + datetime.timedelta(days=1)
         self.go()
-        self.assertEqual([bool(t.get("fast")) for t in self.s.takes("F001", "SC01", "C020")], [True, False])
-        self.assertIn("LoraLoaderModelOnly", {x["class_type"] for x in self.e.sheets[2].values()})
+        self.assertEqual([t["fast"] for t in self.s.takes("F001", "SC01", "C040")], ["turbo", ""])
+        self.assertIn("HyperFlow 跑不起來", self.n.last)
+
+    def test_fast_not_blamed(self):
+        """這個 cut 自己有問題，照正常的拍也被退件：不能怪到快速預覽頭上，後面的 cut 照樣用它。"""
+        self.film(self.cut(1), self.cut(2))
+        self.n.plan({"fast": True})
+        self.n.fast_at, self.n.fast_is, self.e.bad = 1e12, ["flash"], "EN(act1)"
+        self.go()
+        self.assertEqual([(t["state"], t["say"]) for t in self.s.takes("F001", "SC01", "C010")], [("error", "引擎不收：假裝退件")])
+        self.assertEqual([t["fast"] for t in self.s.takes("F001", "SC01", "C020")], ["flash", ""])
+        self.assertNotIn("HyperFlow", self.n.last)
 
     def test_pace(self):
         """一支幾分鐘：先用試跑的，拍滿 3 支改用自己的；3 秒的 cut 也是生滿 124 格，不能算成比較慢。"""
@@ -365,6 +402,37 @@ class NightTest(unittest.TestCase):
         self.assertEqual(sorted(m["id"] for m in self.s.media("F001_") if m["kind"] != "film" and "_U" not in m["id"]),
                          ["F001_SC01_C010_S01", "F001_SC01_C010_S02", "F001_SC01_C010_S03", "F001_SC01_C010_S04", "F001_SC01_L010_V01", "F001_SC01_L010_V02"])
         self.assertEqual(media.count(self.s.media_path("F001_X01")), 72)
+
+    def cast(self, *people):
+        """選角板：每個人的錨點圖都放好。"""
+        for p in people:
+            for k, mid in p["img"].items():
+                to = self.s.path("library", p["id"])
+                os.makedirs(to, exist_ok=True)
+                Image.new("RGB", (300, 400), (200, 180, 160)).save(os.path.join(to, mid + ".png"))
+                self.s.add_media(mid, "still", os.path.join(to, mid + ".png"), type="image/png")
+        self.s.save_library({"v": 1, "people": list(people), "places": []}, self.s.library()[0])
+
+    def test_casting(self):
+        """在本地重新出演員：排在一起的先一次翻完，圖放進那個人的資料夾，每一台都看得到。"""
+        def person(i, **more):
+            a = "ACT%02d" % i
+            return {"id": a, "name": "演員%d" % i, "sex": "F", "age": 30, "height": 160, "wear": "動作%d" % i, "img": {"anchor_head": a + "_anchor_head", "view_front": a + "_view_front"}, **more}
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        self.cast(person(1), person(2), person(3, img={}))
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        for n, (who, view) in enumerate((("ACT01", "view_front"), ("ACT02", "view_front"), ("ACT03", "view_front"), ("ACT09", "view_front"), ("ACT02", "outfit"))):
+            self.s.add_job("F001", "still", "p%d" % n, person=who, view=view, count=2, **({"text": "外套脫到一半"} if view == "outfit" else {}))
+        self.go()
+        self.assertEqual({j["id"]: (j["state"], j["say"]) for j in self.s.jobs()}, {"p2": ("failed", "還沒有頭部錨點，出來會是另一個人")})        # 不在的人直接收掉，沒有臉的講清楚
+        self.assertEqual((self.w.asked, self.e.starts), (["動作1", "動作2", "外套脫到一半"], 1))     # 副導只開一次，引擎也只開一次
+        made = {m["id"]: (m["view"], m["label"], m["w"], m["h"]) for m in self.s.media("ACT") if "_S" in m["id"]}
+        self.assertEqual(made, {"ACT01_S01": ("view_front", "", 880, 1184), "ACT01_S02": ("view_front", "", 880, 1184), "ACT02_S01": ("view_front", "", 880, 1184), "ACT02_S02": ("view_front", "", 880, 1184),
+                                "ACT02_S03": ("outfit", "外套脫到一半", 880, 1184), "ACT02_S04": ("outfit", "外套脫到一半", 880, 1184)})
+        self.assertTrue(self.s.media_path("ACT01_S01").startswith(self.s.path("library", "ACT01")))
+        self.assertTrue({"ACT01_S01", "ACT02_S04"} <= {m["id"] for m in self.s.changes("F002", 0)["media"]})      # 開著別支片的手機也拿得到
+        pics = [sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets]
+        self.assertEqual(pics, [1, 1, 2])             # 全身正面不給它看雲端的全身照；衣服狀態才拿正面去改
 
     def test_one_heavy_program_at_a_time(self):
         self.film(self.cut(1, takes=1))

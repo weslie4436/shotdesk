@@ -60,6 +60,7 @@
   /* 參考圖先照角色帶入。沒有就空著，到首尾幀板再選 */
   T.guess = (s, c, key, lib) => {
     const p = lib.people.find((x) => x.id === c.who[0]), pl = lib.places.find((x) => x.id === s.place) || lib.places[0];
+    if (key === "plate" && pl && pl.cams) return (pl.cams.find((x) => x.id === c.cam) || pl.cams[0] || {}).pic || null;
     if (key === "plate") return (pl && pl.img && pl.img[(c.cam || "A") + "_" + (s.light || "L1")]) || null;
     return (p && { face: p.img.face_front || p.img.anchor_face, body: p.img.view_front, expr: p.img.expr_1 }[key]) || null;
   };
@@ -112,15 +113,15 @@
       ps.length ? L.cast.map((c) => SD.field(c.label, SD.pickOne(cast[c.key], list, (v) => { cast[c.key] = v; SD.draw(); }, { none: { lead: "先用頂替的，163 公分", tall: "先用頂替的，185 公分", off: "用頂替的聲音" }[c.key] }), c.hint)) : h("p", { class: "dim" }, "選角板還沒有人，先用兩個頂替的：女主播 163 公分、高的人 185 公分。種子庫匯入之後，再開一支新的就好。"),
       h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("開始", () => { if (cast.lead && cast.lead === cast.tall) return SD.say("主播和高的人要選不同的人"); SD.shut(); SD.guard(T.make(cast)); }, { pri: true }))]);
   };
-  T.make = async (cast) => {
-    const d = (await SD.box.get("doc", "library")) || { rev: 0, doc: { v: 1, people: [], places: [] } }, lib = d.doc;
-    if (!cast.lead || !cast.tall) {
+  T.make = async (picked) => {
+    let cast = picked;
+    const lib = await SD.changeLib((l) => {
+      cast = { ...picked };
+      if (cast.lead && cast.tall) return;
       const P = (id, name, sex, age, height, hair, build) => ({ id, name, sex, age, height, hair, build, marks: "", note: "頂替用，種子庫匯入後可以刪", img: {}, outfits: [], voice: {}, local: false });
       const spare = { lead: P("ACT98", "頂替主播", "F", 31, 163, "bob", {}), tall: P("ACT99", "頂替高個子", "M", 34, 185, "short", { shoulder: 1.5, frame: 1 }) };
-      cast = { ...cast };
-      for (const k of ["lead", "tall"]) if (!cast[k]) { cast[k] = spare[k].id; if (!lib.people.some((p) => p.id === spare[k].id)) lib.people.push(spare[k]); }
-      await SD.box.put("doc", "library", { ...d, id: "library", dirty: true, updated: Date.now() });
-    }
+      for (const k of ["lead", "tall"]) if (!cast[k]) { cast[k] = spare[k].id; if (!l.people.some((p) => p.id === spare[k].id)) l.people.push(spare[k]); }
+    });
     const film = { ladder: { cast, win: "", open: ["SC00", "SC01"] }, scenes: [] }, scout = L.layers.find((y) => y.scout);
     for (const id of film.ladder.open) T.scenes(film, id, lib);
     if (scout) T.scenes(film, scout.id, lib, true);

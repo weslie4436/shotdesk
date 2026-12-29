@@ -13,6 +13,12 @@ import engine as eng  # noqa: E402
 import proc  # noqa: E402
 
 
+def touch(path):
+    """放一個空檔，當作抓好了。"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, "a").close()
+
+
 class Sense:
     def __init__(self):
         self.away, self.gpu, self.at, self.on, self.disk = 60, False, datetime.datetime(2026, 12, 30, 1, 0), None, 100
@@ -34,11 +40,11 @@ class Sense:
 
 
 class Engine:
-    """假引擎：收工作單，吐出對的格數。die 是接下來幾次要當掉，bad 是哪個 cut 的工作單要退件。"""
+    """假引擎：收工作單，吐出對的格數。die 是接下來幾次要當掉，bad 是哪個 cut 的工作單要退件，hate 是看到哪種節點就當掉。"""
 
     def __init__(self, work):
         self.work, self.up, self.die, self.bad, self.sheets, self.starts, self.level, self.hook = work, False, 0, None, [], 0, 0, None
-        self.stops = 0
+        self.stops, self.hate = 0, ""
 
     def alive(self):
         return self.up
@@ -67,8 +73,8 @@ class Engine:
             f = x["inputs"].get("image") if x["class_type"] == "LoadImage" else x["inputs"].get("audio") if x["class_type"] == "LoadAudio" else x["inputs"].get("file") if x["class_type"] == "LoadVideo" else None
             assert f is None or os.path.isfile(os.path.join(self.work, "input", f)), "少素材 " + str(f)
         self.sheets.append(graph)
-        if self.die:
-            self.die -= 1
+        if self.die or self.hate in {x["class_type"] for x in graph.values()}:
+            self.die = max(0, self.die - 1)
             self.up = False
             raise proc.Dead("假裝當機")
         text = " ".join(str(x["inputs"].get("prompt") or "") for x in graph.values())

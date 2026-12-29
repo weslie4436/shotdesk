@@ -39,7 +39,7 @@
   };
   const upload = (s, i, which) => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = await SD.addPicture(owner(s, s.cuts[i]), f, { which }).catch((e) => { SD.say(e.message); return ""; }); one = one || id; } if (one) setPic(s, i, which, one); });
   /* 站位的灰模圖一起附上，出圖的模型照它擺人 */
-  const order = async (s, c, which) => { const layout = await SD.grayPicture(owner(s, c), { ...SD.block(A.film, s, s.cuts.indexOf(c), which), cam: c.cam || "A" }); SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4, layout }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
+  const order = async (s, c, which) => { const layout = await SD.grayPicture(owner(s, c), SD.block(A.film, s, s.cuts.indexOf(c), which)); SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4, layout }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
 
   const under = (s, i, which) => {
     const c = s.cuts[i], f = SD.firstOf(s, i), id = which === "last" ? c.last : f.id, m = id && A.media.get(id), prev = s.cuts[i - 1];
@@ -54,7 +54,7 @@
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
   const choices = (s, c, key) => {
-    if (key === "plate") return A.lib.places.flatMap((pl) => Object.entries(pl.img || {}).map(([k, id]) => ({ id, label: pl.name + " " + k.replace("_", " ") })));
+    if (key === "plate") return [SD.placeOf(s), ...A.lib.places.filter((x) => x !== SD.placeOf(s))].flatMap((pl) => (pl.cams ? pl.cams.map((x) => ({ id: x.pic, label: pl.name + " " + x.name })) : Object.entries(pl.img || {}).map(([k, id]) => ({ id, label: pl.name + " " + k.replace("_", " ") }))));
     const g = { face: ["錨點", "臉部"], body: ["三視圖"], expr: ["表情"] }[key];
     return c.who.flatMap((w) => { const p = SD.who(w); return p ? [...R.views.filter((v) => g.includes(v.group) && p.img[v.key]).map((v) => ({ id: p.img[v.key], label: p.name + " " + v.label })), ...(key === "body" ? (p.outfits || []).map((o) => ({ id: o.id, label: p.name + " " + o.name })) : [])] : []; });
   };
@@ -69,7 +69,7 @@
     const st = SD.stateOf(s, i), route = SD.ROUTE[c.route];
     return h("div", { class: "insp", key: s.id + c.id }, h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), h("p", null, c.act || h("span", { class: "warn" }, "還沒寫動作")), h("div", { class: "says" }, SD.linesOf(s, c).map((l) => h("p", { key: l.id, class: "dim" }, l.kind === "say" ? "「" + l.text + "」" : `（${l.text}）`))),
       st.missing.length > 0 && h("p", { class: "sm" }, "還缺：" + st.missing.join("、")),
-      h("hr"), refs(s, c), h("hr"), SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => edit("換拍法", (sc, x) => { x.route = v; })), route.hint), SD.field("機位", SD.pickOne(c.cam, window.SD_STUDIO.cams.map((x) => ({ key: x.id, label: x.id + " " + x.name })), (v) => edit("換機位", (sc, x) => { x.cam = v; }), { none: "還沒選" })), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
+      h("hr"), refs(s, c), h("hr"), SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => edit("換拍法", (sc, x) => { x.route = v; })), route.hint), SD.camPick(s, c), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
   };
 
   const view = () => {

@@ -25,16 +25,16 @@
 ## 候補模型（都還沒在這台跑過）
 | 名字 | 是什麼 | 大小 | 接進程式了嗎 |
 |---|---|---|---|
-| `minimax_h3_fl2v_turbo_8step` | lightx2v 做的加速外掛，ComfyUI 官方收錄 | 2 GB | 有，叫「快速預覽」 |
+| `minimax_h3_fl2v_turbo_8step` | lightx2v 做的加速外掛，ComfyUI 官方收錄 | 首尾幀、參考圖各 2 GB | 有，快速預覽的一種 |
 | w6a8 小一號主模型 | ComfyUI 官方轉檔，比較省記憶體 | 16 GB | 有，試跑會自動比 |
 | FastH3 8-step v2 | FastVideo 做的加速版主模型 | 22.1 GB | 還沒 |
 | H3 Character Swap v1.5 | 把影片裡的人換成你的角色，作者說還在實驗 | 155 MB | 還沒 |
-| HyperFlow H3 Flash | 第三方蒸餾的小模型，要另外裝外掛 | 約 9 GB | 還沒 |
+| HyperFlow H3 Flash | Video Rebirth 濃縮過的模型，6 步。要裝它自己的引擎外掛 | 首尾幀 16.0 GB、參考圖 16.4 GB | 有，快速預覽的另一種。作者只量過 24GB 以上的顯卡：4090 拍 5.2 秒、1344×768 約 153 秒 |
 | Singularity V3 | 社群改的參考圖版，出自 DataifyResearch | 21 GB | 還沒 |
 | `MiniMaxH3ContextWindows` | 引擎內建，一次生比較長 | 不用下載 | 還沒，第五層可以比 |
 | H3-Anti-Burn-LoRA | 社群，接很多段時防止越接越焦 | 小 | 還沒 |
 
-出處：https://huggingface.co/Comfy-Org/MiniMax-H3 、https://huggingface.co/FastVideo/FastVideo-FastH3-Comfy 、https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA 、https://github.com/Video-Rebirth/hyperflow-h3-flash 、https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3
+出處：https://huggingface.co/Comfy-Org/MiniMax-H3 、https://huggingface.co/FastVideo/FastVideo-FastH3-Comfy 、https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA 、https://github.com/Video-Rebirth/hyperflow-h3-flash （數字在它的 `integrations/README.md`）、https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash 、https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3
 
 拿掉安全限制的版本一律不收：H3 的授權禁止，這個專案也用不到。
 

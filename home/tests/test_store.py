@@ -209,6 +209,19 @@ class SeedTest(unittest.TestCase):
         self.assertEqual((p["age"], p["height"], p["img"]["anchor_face"]), (31, 164, "ACT01_local"))
         s.db.close()
 
+    def test_clothes_from_the_table_or_the_page(self):
+        """穿著可以寫在表格，也可以在網頁上打。表格空著就不要把網頁上打的洗掉。"""
+        self.table("編號,名字,性別,身高,特徵,穿著,備註\nACT01,小安,女,163,,灰色帽T、牛仔褲,\nACT02,阿明,男,185,,,\n")
+        s = Store(os.path.join(self.tmp.name, "data"))
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        rev, lib = s.library()
+        self.assertEqual([p["wear"] for p in lib["people"]], ["灰色帽T、牛仔褲", ""])
+        lib["people"][1]["wear"] = "白襯衫"
+        s.save_library(lib, rev)
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual([p["wear"] for p in s.library()[1]["people"]], ["灰色帽T、牛仔褲", "白襯衫"])
+        s.db.close()
+
     def test_import_again_keeps_what_you_did_on_the_page(self):
         """再匯入一次：你換過的圖、錄音的逐字稿都不能被種子庫洗掉，拿掉的人的號碼也不能發給別人。"""
         self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\nACT02,阿明,男,34,185\n")

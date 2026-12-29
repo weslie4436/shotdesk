@@ -192,13 +192,13 @@ class Trial:
         shutil.copy(self.crew.grey(tuple(core.R["sizes"]["9:16"])), p)
         self.use(self.store.add_media("F001_SC01_C010_S99", "still", p, type="image/png"))
 
-    def shoot(self, scene, what, count, small=False, fast=False):
+    def shoot(self, scene, what, count, small=False, fast=""):
         """同一個鏡頭拍幾支。回傳 {per 一支幾分鐘, first 第一支幾分鐘, n 拍成幾支, falls 當過幾次, why 為什麼停}。"""
         self.cfg["video"]["small"], was, took, why = small, self.falls, [], ""
         for k in range(count):
             self.name, self.since = "%s第 %d 支" % (what, k + 1), time.time()
             j = self.store.add_job("F001", "video", scene=scene, cut="C010", lap=k, frames=0, model="")
-            self.crew.video(j, {"fast": fast})
+            self.crew.video(j, {"fast": bool(fast), "by": fast, "only": True})
             t = (self.store.takes("F001", scene) or [{}])[-1]
             label, self.name = self.name, ""
             if t.get("state") != "done":
@@ -242,7 +242,7 @@ def advice(main, small, has, ram):
     if use:
         out.append("主模型在這台%s，小一號的可以，之後會自動用小一號的。" % ("跑不完" if main["why"] else "太慢"))
     if pick["per"] > SLOW:
-        rest = [k for k in ("small", "turbo") if not has[k]]
+        rest = [k for k in ("small", "turbo") if not has[k] and not (k == "turbo" and has["flash"])]
         out.append("一支超過 %d 分鐘，一個晚上拍不了幾支。" % SLOW + ("下一步：點「3 下載模型」，打 %s 按 Enter，抓完再點一次「試跑」，會自動比給你看。" % ",".join(rest) if rest else "先少排幾個 cut，片子短一點。"))
     elif ram < 48:
         out.append("這台 %d GB 記憶體，%d 支都跑得完，先不用買 64GB。" % (round(ram), pick["n"]))
@@ -307,24 +307,25 @@ def run(t, s, count):
     t.step("本地副導（中文動作翻成英文）", t.write)
     if not t.step("出一張靜圖", t.still):
         t.grey()
-    has = {k: not kit.missing(t.cfg, k) for k in ("small", "turbo")}
-    main_, small, fast = t.shoot("SC01", "影片", count), None, None
+    has = {k: not kit.missing(t.cfg, k) for k in ("small", "turbo", "flash")}
+    main_, small, fast = t.shoot("SC01", "影片", count), None, []
     if main_["n"]:
         t.step("自動檢查", t.look)
     if has["small"] and (main_["why"] or main_["per"] > SLOW):
         small = t.shoot("SC02", "小一號的影片", 2, small=True)
     use, words = advice(main_, small, has, t.ram["total"])
     best = small if use else main_
-    if has["turbo"] and best["n"]:
-        fast = t.shoot("SC03", "快速預覽", 1, small=use, fast=True)
+    if best["n"]:
+        fast = [{"by": k, **t.shoot("SC03", "快速預覽（%s）" % night.QUICK[k], 1, small=use, fast=k)} for k in night.QUICK if has[k]]
     n, level = t.cfg["night"], t.store.get("memory_level", 0)
     long = (core.minutes(n["end"]) - core.minutes(n["start"])) % 1440 or 1440
     s.say()
     s.say("結果")
     if best["n"]:
         s.say("  一支 5 秒的片大約 %.1f 分鐘，一個晚上（%s 到 %s）大約 %d 支。" % (best["per"], n["start"], n["end"], long / max(0.1, best["per"])))
-    if fast and fast["n"]:
-        s.say("  快速預覽版（含換模型）%.1f 分鐘。" % fast["per"])
+    for f in fast:
+        if f["n"]:
+            s.say("  快速預覽版（%s，含換模型）%.1f 分鐘。" % (night.QUICK[f["by"]], f["per"]))
     used, mode = t.ram["total"] - t.low, t.crew.engine.level
     s.say("  記憶體最多用到 %.0f GB（共 %.0f GB）%s。" % (used, t.ram["total"], "，用的是省記憶體設定" if (mode() if callable(mode) else mode) else ""))
     if t.falls and best["n"]:

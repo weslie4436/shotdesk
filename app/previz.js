@@ -123,8 +123,14 @@
     jacket_a: { label: "脫外套（剛開始）", lean: 2, hp: 10, lh: [0.09, 0.1, 0.76], rh: [0.09, 0.1, 0.76] },
     jacket_b: { label: "脫外套（脫一半）", lean: 6, twist: 16, hy: -14, lh: [0.2, -0.12, 0.6], rh: [0.15, -0.12, 0.56] },
     roll: { label: "捲袖子", lean: 5, hp: 24, lh: [0.03, 0.19, 0.6], rh: [0.02, 0.2, 0.62] },
-    carry: { label: "提著便當", lean: 2, lh: [0.14, 0.03, 0.45], rh: [0.15, 0.12, 0.44] }
+    carry: { label: "提著便當", lean: 2, lh: [0.14, 0.03, 0.45], rh: [0.15, 0.12, 0.44] },
+    sit: { label: "坐著", sit: 1, lean: 4, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
+    sit_phone: { label: "坐著滑手機", sit: 1, lean: 10, hp: 30, lh: [0.04, 0.2, 0.46], rh: [0.03, 0.21, 0.47] },
+    sit_eat: { label: "坐著吃東西", sit: 1, lean: 10, hp: 8, lh: [0.1, 0.22, 0.38], rh: [0.03, 0.17, 0.59] },
+    stand_phone: { label: "站著滑手機", lean: 3, hp: 28, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.18, 0.66] }
   });
+  /* 哪裡都做得出來的姿勢，給自己拍的場景用。其他的要有主播台 */
+  PV.ANY = ["stand", "stand_talk", "stand_phone", "walk", "wave", "carry", "sit", "sit_phone", "sit_eat", "jacket_a", "jacket_b", "roll"];
   for (const k in POSE) POSE[k] = { ...P0, ...POSE[k], key: k };
   PV.blend = (a, b, t) => {
     const o = {}, k = t * t * (3 - 2 * t);
@@ -397,9 +403,16 @@
   /* 選角板的身高線：正面、不變形 */
   PV.lineup = (people, w, h, opt = {}) => {
     const M = new Mesh(), n = people.length, step = opt.step || 0.62, tall = opt.tall || 2.0;
-    people.forEach((p, i) => PV.figure(M, p, POSE.stand, [(i - (n - 1) / 2) * step, 0], opt.yaw || 180, null));
+    people.forEach((p, i) => PV.figure(M, p, POSE.stand, [(i - (n - 1) / 2) * step, 0], opt.yaw === undefined ? 180 : opt.yaw, null));
     const cam = { pos: [0, -60, tall / 2], look: [0, 0, tall / 2], mm: (36 * 60) / (Math.max(w, h) * (tall / h)) };
     return PV.render(M, cam, w, h, { ss: 2, light: "L1", clear: true });
+  };
+  /* 一個人單獨畫，背景透明，貼到你自己拍的空景上。q：腳踩在畫面的 (x, y)，一公尺佔畫面高的 m 倍，朝 yaw。
+     spot 是臉和手的位置，也換算成畫面的 0 到 1 */
+  PV.solo = (who, q, w, h) => {
+    const M = new Mesh(), X = ((0.5 - q.x) * w) / (h * q.m), Z = (q.y - 0.5) / q.m, cam = { pos: [X, -60, Z], look: [X, 0, Z], mm: (36 * 60 * h * q.m) / Math.max(w, h) };
+    const s = PV.figure(M, who, POSE[q.pose] || POSE.stand, [0, 0], q.yaw, null), at = (p) => ({ x: q.x + (p[0] * q.m * h) / w, y: q.y - p[2] * q.m });
+    return { head: at(s.head), hands: s.hands.map(at), draw: (ss = 1) => PV.render(M, cam, w, h, { ss, light: "L1", clear: true }) };
   };
   PV.Mesh = Mesh;
 })();

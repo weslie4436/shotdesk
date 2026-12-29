@@ -81,6 +81,25 @@ class Check(unittest.TestCase):
         self.assertAlmostEqual(bad["motion"]["at"], 1.42, delta=0.1)
         self.assertFalse([r for r in good.values() if r["level"] in ("warn", "bad")], good)
 
+    def test_height_in_your_own_place(self):
+        """在你自己拍的場景裡：照你擺灰模的位置和大小，量兩個人差幾公分。一張對，一張高的那個畫矮了。"""
+        spot = {"y": 0.94, "m": 0.42, "pose": "stand", "turn": "front"}
+        block = [{"who": "ACT01", "x": 0.3, **spot}, {"who": "ACT19", "x": 0.7, **spot}]
+        self.store.save_library({"v": 1, "people": [{"id": "ACT01", "name": "女主播", "height": 163, "img": {}}, {"id": "ACT19", "name": "高大男", "height": 185, "img": {}}],
+                                 "places": [{"id": "SET01", "name": "小新聞棚", "studio": "SET01", "img": {}}, {"id": "SET02", "name": "房間", "cams": [{"id": "P1", "name": "門口", "pic": None}]}]}, self.store.library()[0])
+        cut = {"id": "C010", "in": 0, "out": 3, "act": "", "cam": "P1", "move": "still", "who": ["ACT01", "ACT19"], "link": "none", "refs": {}, "block": {"first": block, "last": block}}
+        self.store.save_film({"id": "F002", "title": "", "ratio": "9:16", "look": {}, "scenes": [{"id": "SC01", "place": "SET02", "lines": [], "cuts": [cut]}]}, 0)
+        got = []
+        for n, name in enumerate(("two_ok", "two_short"), 1):
+            tid = "F002_SC01_C010_T%02d" % n
+            path = os.path.join(self.store.scene_dir("F002", "SC01", "takes"), tid + ".mp4")
+            media.ff("-y", "-loop", "1", "-framerate", "24", "-t", "3", "-i", os.path.join(HERE, name + ".jpg"), "-pix_fmt", "yuv420p", path)
+            self.store.put_take({"id": tid, "film": "F002", "scene": "SC01", "cut": "C010", "n": n, "frames": 72, "state": "done"})
+            self.store.add_media(tid, "video", path, type="video/mp4")
+            got.append(self.rows(tid)["body"])
+        self.assertEqual([g["level"] for g in got], ["ok", "warn"], got)
+        self.assertIn("設定是差 22", got[1]["text"])
+
     def test_broken_take_runs_again(self):
         tid, asked = "F000_SC02_C020_T02", []
         self.store.patch_take(tid, frames=self.store.take(tid)["frames"] + 20)

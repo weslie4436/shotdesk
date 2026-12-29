@@ -31,12 +31,13 @@ def film(rng):
                      "cam": pick(["A", "B", ""]), "move": pick(["still", "hand"]), "who": rng.sample(["ACT01", "ACT02"], rng.randint(0, 2)),
                      "link": pick(["none", "still", "take", "motion"]), "first": pick([None, "F001_SC01_C010_S01"]), "last": pick([None, "F001_SC01_C010_U0a9z"]),
                      "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), "takes": pick([2, 2, 1, 5]), "auto": pick([False, True]), "all": pick([False, False, True]), "hear": pick([False, True]),
-                     "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]}])})
+                     "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]},
+                                    {"first": [{"who": "ACT02", "pose": "sit", "turn": "back", "x": 0.4, "y": 0.9, "m": 0.4}]}])})
         t += d
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
                       "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"])})
-    f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
+    f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
     return {"film": f, "takes": takes}
 

@@ -255,7 +255,7 @@ class Store:
             q += " AND state IN (%s)" % ",".join("?" * len(states))
             a += states
         if film:
-            q += " AND film=?"
+            q += " AND film IN (?, '')"               # 選角的單子不屬於哪支片，每支片都看得到
             a.append(film)
         with self.lock:
             return [json.loads(r[0]) for r in self.db.execute(q + " ORDER BY made, id", a).fetchall()]

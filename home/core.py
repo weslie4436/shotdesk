@@ -135,8 +135,13 @@ def _block_text(c):
     if c.get("route", "fl") == "fl":
         return ""
     b = c.get("block") or {}
-    return "|".join(";".join(",".join(p.get(k) or "" for k in ("who", "mark", "pose", "top")) for p in b.get(w) or [])
+    return "|".join(";".join(",".join([p.get(k) or "" for k in ("who", "mark", "pose", "top")] + ([p["turn"]] if p.get("turn") else [])) for p in b.get(w) or [])
                     for w in ("first", "last"))
+
+
+def _where(scene):
+    place = scene.get("place") or "SET01"
+    return ("" if place == "SET01" else place + " ") + (scene.get("light") or "L1")
 
 
 def fingerprint(film, scene, i):
@@ -150,7 +155,7 @@ def fingerprint(film, scene, i):
            "free" if c.get("lock") is False else "hear" if c.get("hear") else "lock", c.get("cam") or "", c.get("move") or "", c.get("act") or "",
            c.get("note") or "", c.get("link") or "", f["id"] or "", c.get("last") or ""]
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
-    bag += [fr(c["out"] - c["in"]), scene.get("light") or "L1", _block_text(c)]
+    bag += [fr(c["out"] - c["in"]), _where(scene), _block_text(c)]
     for l in lines_in(scene.get("lines"), c["in"], c["out"]):
         bag += [l["kind"], l.get("who") or "", l.get("text") or "", l.get("how") or "", l.get("face") or "",
                 l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]

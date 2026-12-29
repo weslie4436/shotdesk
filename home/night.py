@@ -29,6 +29,7 @@ from store import now
 SMALL = ("write", "voice", "still", "join")
 WHAT = {"write": "寫劇本", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
 NOTHING = "沒有料齊的 cut"
+QUICK = {"flash": "HyperFlow", "turbo": "加速外掛"}            # 快速預覽有這兩種，先用排前面的
 
 
 class Broken(eng.Refused):
@@ -79,7 +80,7 @@ class Night:
         self.run, self.force, self.paused, self.info = None, False, False, ""
         self.skip, self.bad_row, self.used, self.last_plan = set(), 0, 0, 0
         self.no_writer, self.raw, self.late = "", set(), 0
-        self.fast_at, self.fast_is = 0, False
+        self.fast_at, self.fast_is, self.off = 0, [], {}             # off：今晚跑不起來的快速預覽和原因
         self.held = ""                                # 今晚還沒開拍的原因
         self.tonight, self.closed, self.last = None, False, ""       # 哪一晚、今晚是不是提早收了、收工時說的話
         # 上次關機或當機時做到一半的：影片重新排，小工作重做
@@ -100,13 +101,18 @@ class Night:
     def status(self, film=""):
         s, b = self.settings(), self.store.get("backup") or {}
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "night": s, "fast": self.fast_ok(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
+        return {"run": self.run, "info": self.info, "night": s, "fast": self.quicks(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
 
-    def fast_ok(self):
-        """快速預覽要的加速外掛抓好了沒。沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
+    def quicks(self):
+        """快速預覽有哪幾種可以用，先用的排前面。都還沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
         if time.time() - self.fast_at > 60:
-            self.fast_at, self.fast_is = time.time(), not kit.missing(self.cfg, "turbo")
+            self.fast_at, self.fast_is = time.time(), [k for k in QUICK if not kit.missing(self.cfg, k)]
         return self.fast_is
+
+    def quick_one(self, s, lap):
+        """這支要不要用快速預覽、用哪一種。只有第 1 輪用；挑的那種沒抓好、或今晚跑不起來，就用另一種。"""
+        have = [k for k in self.quicks() if k not in self.off] if s["fast"] and lap == 0 else []
+        return s["by"] if s.get("by") in have else (have or [""])[0]
 
     def plan(self, d):
         s = self.settings()
@@ -118,6 +124,8 @@ class Night:
         for k in ("fast", "on"):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
+        if d.get("by") in QUICK:
+            s["by"] = d["by"]
         s["off_at"] = None if s["on"] else (s.get("off_at") or now())
         if not s["on"]:
             self.force = False
@@ -284,7 +292,8 @@ class Night:
             again = isinstance(e, proc.Dead) and not j.get("again")
             if not isinstance(e, (proc.Dead, eng.Refused, RuntimeError, KeyError)):
                 traceback.print_exc()
-            self.rest()
+            if not isinstance(e, Broken):             # 只是那張單子的料不對，模型不用重開
+                self.rest()
             self.store.patch_job(j["id"], state="queued" if again else "failed", again=True, say=plain(e))
         self.info = ""
 
@@ -383,26 +392,56 @@ class Night:
                             self.tail(p, sc["cuts"][i - 1])
 
     def do_still(self, j):
-        film, lib = self.film(j["film"])
-        sc, i = core.find(film, j.get("scene"), j.get("cut"))
-        if sc is None:
+        self.no_writer = ""
+        sheet = self.sheet(j)
+        if not sheet:
             return
-        which, c, self.no_writer = "last" if j.get("which") == "last" else "first", sc["cuts"][i], ""
-        before = self.first_id(film, sc, i)[0] if which == "last" else None
-        s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
-        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None)
+        if self.writer.loaded():                      # 副導已經開著，後面排隊的也一起翻完，不然每張單子都要把兩個模型輪流開關一次
+            for q in self.store.jobs("queued"):
+                if q["kind"] == "still" and q["id"] != j["id"]:
+                    try:
+                        self.sheet(q)
+                    except Exception:                 # 那張單子有問題，輪到它的時候會講
+                        pass
+        text, pics, size, owner, folder, more = sheet
         self.only("engine")
         self.engine.start()
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
-        own = core.full(film, sc, c)
-        w, h = core.R["sizes"][film.get("ratio") or "9:16"]
-        big = (800, 1440) if h > w else (1440, 800)
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
-        for f in self.engine.run(graph.still(self.files, {"prompt": text, "size": big, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})):
-            mid = self.store.next_media(own, "S")
-            path = os.path.join(self.store.scene_dir(film["id"], sc["id"], "stills"), mid + ".png")
+        os.makedirs(folder, exist_ok=True)
+        for f in self.engine.run(graph.still(self.files, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})):
+            mid = self.store.next_media(owner, "S")
+            path = os.path.join(folder, mid + ".png")
             shutil.move(f, path)
-            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=big[0], h=big[1], which=which, seed=seed)
+            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, **more)
+
+    def sheet(self, j):
+        """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
+        if j.get("person"):
+            return self.casting(j)
+        film, lib = self.film(j["film"])
+        sc, i = core.find(film, j.get("scene"), j.get("cut"))
+        if sc is None:
+            return None
+        which = "last" if j.get("which") == "last" else "first"
+        before = self.first_id(film, sc, i)[0] if which == "last" else None
+        s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
+        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None)
+        w, h = core.R["sizes"][film.get("ratio") or "9:16"]
+        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which}
+
+    def casting(self, j):
+        """選角：照頭部錨點和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
+        p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
+        if not p:
+            return None
+        view, img = j.get("view") or "view_front", p.get("img") or {}
+        if view == "outfit" and not img.get("view_front"):
+            raise Broken("要先有全身正面，才出得了衣服狀態")
+        if not any(img.get(k) for k in ("anchor_head", "anchor_face", "face_front")):
+            raise Broken("還沒有頭部錨點，出來會是另一個人")
+        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words)
+        return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {"view": view, "label": j.get("text") or ""}
 
     def picture(self, mid, name, size=None):
         """素材圖放進引擎。size 有給就裁成剛好那個大小，沒給就只轉正、縮到夠用。"""
@@ -482,7 +521,7 @@ class Night:
         self.paused = False
         if not self.run:
             if day != self.tonight or self.force:         # 新的一晚（或你按了現在就跑），昨晚拿掉的、出錯的都重新來
-                self.tonight, self.closed, self.last, self.skip, self.raw = day, False, "", set(), set()
+                self.tonight, self.closed, self.last, self.skip, self.raw, self.off = day, False, "", set(), set(), {}
                 for j in self.store.jobs("failed"):
                     if j["kind"] == "video":
                         self.store.drop_job(j["id"])
@@ -565,7 +604,8 @@ class Night:
                 self.store.drop_job(j["id"])
         note = self.save()
         self.run, self.force, self.paused = None, False, False
-        self.info = self.last = "。".join(x for x in (say, note) if x)
+        off = "，".join("快速預覽的 %s 跑不起來（%s）" % (QUICK[k], why) for k, why in self.off.items())
+        self.info = self.last = "。".join(x for x in (say, off and off + "，今晚改照正常的拍", note) if x)
 
     # ------------------------------------------------------------ 拍一支
     def wanted(self, film, sc, i, takes, j):
@@ -584,7 +624,7 @@ class Night:
         if not self.wanted(film, sc, i, takes, j):
             self.store.drop_job(j["id"])
             return False
-        c, fp, fast = sc["cuts"][i], core.fingerprint(film, sc, i), bool(s["fast"] and j.get("lap", 0) == 0 and self.fast_ok())
+        c, fp, fast = sc["cuts"][i], core.fingerprint(film, sc, i), self.quick_one(s, j.get("lap", 0))
         self.info = "正在準備 %s %s" % (sc["id"], c["id"])
         prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words).text()       # 還沒翻過的先翻，引擎開了就不再叫副導
         self.only("engine")
@@ -596,7 +636,14 @@ class Night:
             first[0] = first[0] or time.time()
             spent = time.time() - first[0]
             self.store.patch_job(j["id"], progress=round(p, 3), left=round(spent / p * (1 - p) / 60 + 0.7, 1) if p > 0.05 else 0)
-        for go in range(3):
+
+        def lost(say):
+            for k in tried:                           # 照正常的拍也一樣壞，那是這個 cut 的問題，不是快速預覽的，下一支照樣用
+                self.off.pop(k, None)
+            return self.broke(j, t, say, fp)
+        go, tried = 0, []
+        while True:
+            first[0] = 0
             try:
                 self.engine.start()                   # 開引擎會清掉上一輪的半成品，所以素材每次都重新放
                 shot, clip, src = self.shot(film, sc, i, lib, seed, fast)
@@ -606,14 +653,27 @@ class Night:
                 self.info = "正在拍 %s %s 第 %d 支" % (sc["id"], c["id"], t["n"])
                 files = self.engine.run(graph.video(self.files, shot), on=on)
                 break
-            except eng.Refused as e:
-                return self.broke(j, t, ("" if isinstance(e, Broken) else "引擎不收：") + str(e), fp)
-            except proc.Dead as e:
-                self.engine.stop()
-                if go == 2 or self.over.is_set():
+            except (eng.Refused, proc.Dead) as e:
+                dead = isinstance(e, proc.Dead)
+                if dead:
+                    self.engine.stop()
+                if fast and not isinstance(e, Broken) and not self.over.is_set():
+                    # 快速預覽只是加分，不能為了它賠掉整晚：當一次或被退件一次，今晚就不再用，這支改照正常的拍，記憶體設定也不動
+                    self.off[fast] = plain(e)
+                    tried.append(fast)
+                    if s.get("only"):                 # 試跑是要看它行不行，不要換別種頂替
+                        return self.broke(j, t, plain(e))
+                    fast = self.quick_one(s, j.get("lap", 0))
+                    if t:
+                        self.store.patch_take(t["id"], fast=fast)
+                    continue
+                if not dead:
+                    return lost(("" if isinstance(e, Broken) else "引擎不收：") + str(e))
+                go += 1
+                if go == 3 or self.over.is_set():
                     if level != self.store.get("memory_level", 0):
                         self.store.set("memory_level", level)      # 換省記憶體也沒救，表示不是記憶體的問題，換回來
-                    return self.broke(j, t, "連當 %d 次：%s" % (go + 1, plain(e)), fp)
+                    return lost("連當 %d 次：%s" % (go, plain(e)))
                 self.engine.step_down()
                 self.info = "引擎當了，換一種記憶體設定再試一次"
         try:

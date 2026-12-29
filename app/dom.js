@@ -68,16 +68,22 @@
   const kids = (el, list, svg) => {
     const keyed = new Map(), loose = [];
     for (const n of el.childNodes) { const w = n.__v; if (!w) continue; if (w.key !== undefined) keyed.set(w.key, n); else loose.push(n); }
-    let at = el.firstChild, li = 0;
-    for (const v of list) {
+    let li = 0;
+    const use = list.map((v) => {
       let n = null;
       if (v.key !== undefined) { n = keyed.get(v.key) || null; if (n && !same(n, v)) n = null; if (n) keyed.delete(v.key); }
       else { for (let i = li; i < loose.length; i++) if (loose[i] && same(loose[i], v)) { n = loose[i]; loose[i] = null; if (i === li) li++; break; } }
+      return n;
+    });
+    /* 用不到的要先拿掉再排位置。留到最後才拿的話，它後面的都會被搬一次家：搬過家的影片會停，開著的視窗會掉到頁面底下 */
+    for (const n of [...keyed.values(), ...loose]) if (n) { gone(n); n.remove(); }
+    let at = el.firstChild;
+    list.forEach((v, i) => {
+      let n = use[i];
       if (n) update(n, v, svg); else n = make(v, svg);
       if (n === at) at = at.nextSibling;
       else el.insertBefore(n, at);
-    }
-    for (const n of [...keyed.values(), ...loose]) if (n) { gone(n); if (n === at) at = at.nextSibling; n.remove(); }
+    });
   };
   SD.mount = (el, list) => kids(el, flat([list], []), false);
 })();

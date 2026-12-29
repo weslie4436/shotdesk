@@ -45,6 +45,8 @@ class Script:
 
     def __init__(self, film, scene, i, lib, clip, say=None):
         self.film, self.scene, self.i, self.clip = film, scene, i, clip
+        place = next((p for p in lib.get("places") or [] if p.get("id") == scene.get("place")), None)
+        self.photo = bool(place) and place.get("cams") is not None    # 你自己拍的空景，不是照規格算的攝影棚
         self.cut = scene["cuts"][i]
         self.people = {p["id"]: p for p in lib.get("people", [])}
         self.say = say or (lambda t: t)
@@ -205,7 +207,9 @@ class Script:
                 say.append(words.replace("@", "Image %d" % len(pics)))
         name = {w: "the " + person(self.people.get(w)) for w in who}
         add(before, "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
-        add(layout, "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
+        add(layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
+                    "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." if self.photo else
+            "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
         for j, w in enumerate(who):
             img = (self.people.get(w) or {}).get("img") or {}
             face = (refs.get("face") if j == 0 else None) or img.get("anchor_face") or img.get("face_front") or img.get("anchor_head")
@@ -215,7 +219,7 @@ class Script:
                 add(body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
         if not before:
             add(refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
-        pose = [("%s %s." % (cap(self.short(b["who"])), POSE[b["pose"]])) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and b.get("pose") in POSE]
+        pose = ["%s %s." % (cap(self.short(b["who"])), stance(b)) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b)]
         tall = [(self.people.get(w) or {}).get("height") for w in who]
         if len(who) == 2 and all(tall) and abs(tall[0] - tall[1]) >= 4:
             pose.append("%s is %d cm tall and %s is %d cm tall; the height difference is clearly visible." % (cap(self.short(who[0])), tall[0], self.short(who[1]), tall[1]))
@@ -235,9 +239,8 @@ class Script:
         out = []
         block = (self.cut.get("block") or {}).get("first") or []
         for b in block:
-            pose = POSE.get(b.get("pose") or "")
-            if b.get("who") in (self.cut.get("who") or []) and pose:
-                out.append("%s %s." % (self.who(b["who"]), pose))
+            if b.get("who") in (self.cut.get("who") or []) and stance(b):
+                out.append("%s %s." % (self.who(b["who"]), stance(b)))
         return " ".join(out) if "first" not in dict(self.pictures()) else ""
 
     def pictures(self):
@@ -258,8 +261,77 @@ class Script:
         return out[:core.L["max_refs"]]
 
 
+# ------------------------------------------------------------ 選角：在本地重新出
+CAST = ("A plain casting photo taken on a phone in an empty room with a light grey wall and flat, even light. An ordinary real person, not a model and not an influencer. "
+        "Real skin with visible pores and small blemishes, no retouching.")
+STAND = "Full body from head to shoes with the feet visible, standing still with the arms relaxed at the sides, "
+VIEW = {
+    "view_front": STAND + "facing the camera.",
+    "view_side": STAND + "in profile, facing the right of the frame.",
+    "view_back": STAND + "seen from behind.",
+    "face_front": "Head and shoulders, facing the camera, neutral expression, mouth closed.",
+    "face_3q": "Head and shoulders, the head turned halfway to the right of the frame, neutral expression, mouth closed.",
+    "face_side": "Head and shoulders in profile, facing the right of the frame, neutral expression, mouth closed.",
+}
+
+
+def shape(p):
+    """體型寫成字。灰模已經照比例畫了還要再講，因為出圖的模型會把每個人都往同一個身材靠。"""
+    out = ["%g cm tall" % p["height"]] if p.get("height") else []
+    for b in R["build"]:
+        v = (p.get("build") or {}).get(b["key"]) or 0
+        say = b["en"][v > 0]
+        if abs(v) > 0.4 and say:
+            out.append(say.replace("@", "slightly " if abs(v) < 0.9 else "" if abs(v) < 1.5 else "very "))
+    return join(out)
+
+
+def cast(p, view, text="", layout=None, say=None):
+    """在本地重新出這個人的一個角度、一個表情或一種衣服狀態。回傳 (提示詞, [要給它看的圖])。
+    雲端的全身照不拿來用：那邊每個人都往同一個身材靠，拿來參考就白調了。在本地挑過的正面，才拿去出側面和背面。"""
+    say, img, pics, out = say or (lambda t: t), p.get("img") or {}, [], []
+    name, man, body, dress = "the " + person(p), p.get("sex") == "M", view.startswith("view_"), view == "outfit"
+    own = img.get("view_front") if dress or (body and p.get("local") and view != "view_front") else None
+    head, face = (next((img[k] for k in ks if img.get(k)), None) for ks in (("anchor_head", "anchor_face", "face_front"), ("anchor_face", "face_front", "anchor_head")))
+
+    def add(mid, words):
+        if mid and mid not in pics:
+            pics.append(mid)
+            out.append(words.replace("@", "Image %d" % len(pics)))
+    if own:
+        add(own, "@ shows %s from head to shoes. Keep the same body and the same clothes%s." % (name, " except for the change described below" if dress else ""))
+    if body:
+        add(layout, "@ is a grey mannequin with the exact body of this person. Copy its head-to-body ratio, shoulder width, waist, hips, leg length, posture, direction and size in the frame. "
+                    "Ignore the clothes of the mannequin. Do not make the body slimmer, taller or more model-like than it is.")
+    for mid in [head, img.get("face_side") if view == "view_side" else None] if body or dress else [face, head]:
+        add(mid, "@ shows the head of %s. Keep this exact face, age, skin and hair." % name)
+
+    end = ["In the picture: %s. %s" % (name, "The same framing and pose as Image 1." if dress else VIEW.get(view, "Head and shoulders, facing the camera."))]
+    if (body or dress) and shape(p):
+        end.append("The body: %s." % shape(p))
+    if body and not own:
+        end.append("%s clothes: %s." % ("His" if man else "Her", say(p["wear"]) if p.get("wear") else "plain everyday clothes that fit an ordinary person"))
+    if text:
+        end.append(("The clothes right now: %s. Everything else stays the same." if dress else "The expression: %s.") % say(text).rstrip("。."))
+    if p.get("marks"):
+        end.append("Distinctive marks: %s." % say(p["marks"]).rstrip("。."))
+    if p.get("age"):
+        end.append("%s looks exactly %d years old, not older and not younger." % ("He" if man else "She", p["age"]))
+    return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics
+
+
+def stance(b):
+    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」。"""
+    turn = next((t["en"] for t in R["turns"] if t["key"] == b.get("turn")), "")
+    return ", ".join(x for x in (POSE.get(b.get("pose") or ""), turn) if x) if b.get("pose") in POSE else ""
+
+
 # 站位板的姿勢（app/previz.js 的 POSE）換成英文。左右是畫面的左右
 POSE = {
+    "sit": "sits with the hands resting on the thighs",
+    "sit_phone": "sits looking down at a phone held in both hands",
+    "sit_eat": "sits eating, one hand raised to the mouth",
+    "stand_phone": "stands looking down at a phone held in one hand",
     "sit_read": "sits behind the desk facing the camera, hands resting on the script",
     "sit_down": "sits behind the desk with head lowered, reading the script",
     "sit_left": "sits behind the desk with the head turned to the left of the frame",

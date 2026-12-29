@@ -503,11 +503,13 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
         b = self.box()
         self.lists(b)
         Site.files["Some-Node/archive/abc123.zip"] = pack({"Some-Node-abc123/__init__.py": "x"})
-        b.write("tools.json", {"tools": [], "python": [], "nodes": [{"set": "voice", "name": "SomeNode", "repo": "drop/Some-Node", "commit": "abc123", "pip": ["gg==1"]}]})
+        b.write("tools.json", {"tools": [], "python": [], "nodes": [{"set": "voice", "name": "SomeNode", "repo": "drop/Some-Node", "commit": "abc123", "pip": ["gg==1"]},
+                                                                      {"set": "voice", "name": "Plain", "repo": "drop/Plain", "commit": "def456", "pip": []}]})
+        Site.files["Plain/archive/def456.zip"] = pack({"Plain-def456/__init__.py": "y"})
         with open(os.path.join(b.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
             f.write("\nfunction Get-Python { Get-Place 'engine' 'python.exe' }\n")
         code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
-        self.assertEqual(code, 1, out)
+        self.assertEqual(code, 2, out)                                   # 回傳幾個沒抓成
         self.assertIn("先執行「2 安裝工具」", out)
         os.makedirs(b.at("engine"))
         with open(b.at("engine", "python.exe"), "w") as f:
@@ -516,7 +518,8 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
         code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
         self.assertEqual(code, 0, out)
         self.assertEqual(b.read("work", "custom_nodes", "SomeNode", "__init__.py"), b"x")
-        self.assertIn(b"gg==1", b.read("pip.txt"))
+        self.assertEqual(b.read("work", "custom_nodes", "Plain", "installed-version.txt"), b"def456")     # 主機看有沒有這個檔，決定能不能用
+        self.assertEqual([b"gg==1" in x for x in b.read("pip.txt").splitlines()], [True])                  # 不用另外裝東西的外掛，就不要去叫 pip
         self.assertIn("已經裝好", b.run("models.ps1", "-Yes", "-Set", "voice")[1])
 
     def test_models_needs_room(self):

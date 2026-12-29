@@ -69,14 +69,14 @@ class TrialTest(unittest.TestCase):
                     raise proc.Dead("假裝記憶體不夠")
                 return super().run(graph, on)
         self.e = E(cfg.path("work"))
-        self.e.die = self.die
+        self.e.die, self.e.hate = self.die, self.hate
         return self.e
 
-    def go(self, die=0, broken="", ram=32, count=3):
-        self.die, self.broken, self.used, out = die, broken, [], io.StringIO()
+    def go(self, die=0, broken="", ram=32, count=3, hate=""):
+        self.die, self.broken, self.used, self.hate, out = die, broken, [], hate, io.StringIO()
         real = trial.Trial.shoot
 
-        def shoot(me, scene, what, n, small=False, fast=False):
+        def shoot(me, scene, what, n, small=False, fast=""):
             r = real(me, scene, what, n, small, fast)
             return {**r, "per": self.slow["fast" if fast else "small" if small else "main"]} if self.slow and r["n"] else r
         with mock.patch.object(parts, "report", lambda cfg: self.rows), mock.patch.object(parts, "missing", lambda cfg, k: [] if k in self.have else ["缺"]), \
@@ -127,11 +127,26 @@ class TrialTest(unittest.TestCase):
         self.slow = {"main": 22, "small": 9, "fast": 4}
         code, out = self.go(count=2)
         self.assertIn("打 small,turbo 按 Enter", out)
-        self.have = {"small", "turbo"}
+        self.have = {"flash"}
+        self.assertIn("打 small 按 Enter", self.go(count=2)[1])                   # 已經有一種快速預覽，就不用再叫他抓另一種
+        self.have = {"small", "turbo", "flash"}
         code, out = self.go(count=2)
         self.assertEqual((code, self.kept["small"], self.kept["trial"]["per"]), (0, True, 9))
         self.assertIn("主模型在這台太慢，小一號的可以", out)
-        self.assertIn("快速預覽版（含換模型）4.0 分鐘", out)
+        for name in ("HyperFlow", "加速外掛"):
+            self.assertIn("快速預覽版（%s，含換模型）4.0 分鐘" % name, out)
+        self.assertEqual([(f["by"], f["n"]) for f in self.kept["trial"]["fast"]], [("flash", 1), ("turbo", 1)])
+        self.assertIn("6 快速預覽（HyperFlow）第 1 支.mp4", self.files())
+
+    def test_quick_dead(self):
+        """快速預覽跑不起來：講得出來，不拿別種頂替，不影響主模型的結論，記憶體設定也不動。"""
+        self.have = {"flash", "turbo"}
+        code, out = self.go(count=1, hate="HyperFlowLoader")
+        self.assertEqual((code, self.kept["memory_level"], self.kept["trial"]["main"]["n"]), (1, 0, 1), out)
+        self.assertEqual([(f["by"], f["n"]) for f in self.kept["trial"]["fast"]], [("flash", 0), ("turbo", 1)])
+        self.assertIn("快速預覽（HyperFlow）第 1 支：假裝當機", out)
+        self.assertIn("快速預覽版（加速外掛，含換模型）", out)
+        self.assertNotIn("快速預覽版（HyperFlow", out)
 
     def test_voice_and_writer_dead(self):
         self.w.dead, self.v.line = True, mock.Mock(side_effect=proc.Dead("聲音開不起來"))
@@ -172,6 +187,12 @@ class PartsTest(unittest.TestCase):
                 os.replace(p + ".part", p)
             self.assertTrue(all(ok for _, ok, _ in parts.tools(cfg)))
             self.assertEqual([gone for _, gone in parts.models(cfg)], [[] for _ in parts.models(cfg)])
+            for n in parts.table("tools.json")["nodes"]:                       # 模型在、它要的引擎外掛沒裝好，也算缺
+                self.assertEqual(parts.missing(cfg, n["set"]), ["引擎外掛 " + n["name"]])
+                p = cfg.path("work", "custom_nodes", n["name"], "installed-version.txt")
+                os.makedirs(os.path.dirname(p))
+                open(p, "w").close()
+                self.assertEqual(parts.missing(cfg, n["set"]), [])
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ import core
 from store import Store
 
 PICS = (".png", ".jpg", ".jpeg", ".webp")
-COLS = {"編號": "id", "名字": "name", "性別": "sex", "年齡": "age", "身高": "height", "髮型": "hair", "特徵": "marks", "備註": "note",
+COLS = {"編號": "id", "名字": "name", "性別": "sex", "年齡": "age", "身高": "height", "髮型": "hair", "特徵": "marks", "穿著": "wear", "備註": "note",
         "肩寬": "shoulder", "骨架": "frame", "腰": "waist", "臀": "hip", "腿長": "legs", "駝背": "stoop"}
 BUILD = [b["key"] for b in core.R["build"]]
 HAIR = {"短髮": "short", "長髮": "long", "鮑伯頭": "bob", "及肩": "bob", "包頭": "bun", "光頭": "bald", "帽子": "cap", "蒙面": "mask"}
@@ -96,7 +96,7 @@ def person(row):
     return {"id": row["id"], "name": row.get("name") or row["id"], "sex": "M" if sex in ("男", "M", "m") else "F",
             "age": int(age) if age else None, "height": h, "hair": HAIR.get(row.get("hair", ""), "short" if sex in ("男", "M", "m") else "long"),
             "build": {k: max(-2.0, min(2.0, _num(row.get(k)) or 0.0)) for k in BUILD},
-            "marks": row.get("marks", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False}
+            "marks": row.get("marks", ""), "wear": row.get("wear", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False}
 
 
 def which_view(name):
@@ -188,6 +188,7 @@ def bring_in(store, people):
             p["img"], p["outfits"], p["voice"], p["local"] = old.get("img", {}), old.get("outfits", []), old.get("voice", {}), old.get("local", False)
             if old.get("said"):                      # 錄音裡實際講的字，丟了的話會拿稿子去對，學歪掉
                 p["said"] = old["said"]
+            p["wear"] = p.get("wear") or old.get("wear") or ""
         if not p["local"]:
             d = store.path("library", p["id"])
             os.makedirs(d, exist_ok=True)

@@ -38,7 +38,7 @@
 <li>不需要系統管理員，不改系統設定，也不碰你其他專案的東西。</li>
 <li>全部裝在 <code>F:\shotdesk-home</code>，至少要留 145 GB。不想要了，把那個資料夾刪掉就乾淨。</li>
 <li>抓模型那段時間電腦不會自己睡著，但你還是可以正常用。</li>
-<li>角色圖整理好之後，把資料夾拖到「匯入角色」上面放開。</li>
+<li>角色圖整理好之後，把資料夾拖到「匯入角色」上面放開，再到選角板按「都出全身」，讓每個人在本地重新出一次，你來挑。21 位我估 2 小時，還沒實測。</li>
 <li>試跑拍的人是隨便生的，不是你的角色，也不會混進你的片子。它只回答機器跑不跑得動。</li>
 <li>試跑太慢或跑不完，它會叫你多抓一組小一號的模型，再點一次就會自動比較，之後晚上用跑得動的那組。</li>
 </ul>
@@ -83,13 +83,13 @@
 </table>
 
 <h3>之後再抓，要用到那一層才需要</h3>
-<p>點「3 下載模型」時打代號就會抓那一組。現在抓了就能用的只有 <code>small</code>、<code>turbo</code> 和 <code>writer2</code>；其他五組要等走到那一步，我再接進主機程式，先不用抓。</p>
+<p>點「3 下載模型」時打代號就會抓那一組。現在抓了就能用的是 <code>small</code>、<code>turbo</code>、<code>flash</code> 和 <code>writer2</code>；其他四組要等走到那一步，我再接進主機程式，先不用抓。</p>
 <table class="stack">
 <thead><tr><th>代號</th><th>是什麼</th><th>大小</th><th>什麼時候抓</th><th>來源</th></tr></thead>
 <tbody>
 <tr><td class="mono nw">small</td><td>主模型的小一號，兩顆</td><td data-l="大小" class="nw">32 GB</td><td data-l="什麼時候">32GB 記憶體跑主線會當、或太慢</td><td data-l="來源">ComfyUI 官方轉檔</td></tr>
-<tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
-<tr><td class="mono nw">flash</td><td>HyperFlow H3 Flash，兩顆</td><td data-l="大小" class="nw">18.3 GB</td><td data-l="什麼時候">跟 turbo 比誰快、誰比較不崩</td><td data-l="來源">Video Rebirth，不是 MiniMax。底子是 H3</td></tr>
+<tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步。佇列板勾「第 1 輪先用快速預覽版」就會用</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
+<tr><td class="mono nw">flash</td><td>HyperFlow H3 Flash，兩顆，6 步拍完。快速預覽的另一種，會順便裝它的引擎外掛</td><td data-l="大小" class="nw">32.4 GB</td><td data-l="什麼時候">跟 turbo 比誰快、誰比較不崩。兩種都抓的話，試跑會各拍一支比時間。<span class="warn">作者只量過 24GB 以上的顯卡</span>，在你那台當掉的話，當晚會自動改照正常的拍</td><td data-l="來源">Video Rebirth，不是 MiniMax。底子是 H3</td></tr>
 <tr><td class="mono nw">swap</td><td>你用手機演一遍，模型把你換成角色</td><td data-l="大小" class="nw">0.2 GB</td><td data-l="什麼時候">第一層三種拍法都不行</td><td data-l="來源">社群，ComfyUI 官方文件有教。底子是官方參考圖版</td></tr>
 <tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">4.5 GB</td><td data-l="什麼時候">第三層，攝影棚建好之後</td><td data-l="來源">阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔</td></tr>
 <tr><td class="mono nw">still2</td><td>靜圖比較組 Qwen-Image-Edit-2511</td><td data-l="大小" class="nw">30.2 GB</td><td data-l="什麼時候">第一組出的靜圖臉不夠像</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td></tr>

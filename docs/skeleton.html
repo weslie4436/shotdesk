@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="doc.css">
 </head>
 <body>
-<nav class="toc"><div><a href="#where">放在哪</a><a href="#names">檔名</a><a href="#states">狀態</a><a href="#seeds">角色匯入</a><a href="#config">設定</a><a href="#tested">測過什麼</a></div></nav>
+<nav class="toc"><div><a href="#where">放在哪</a><a href="#names">檔名</a><a href="#states">狀態</a><a href="#seeds">角色匯入</a><a href="#places">自己拍的場景</a><a href="#config">設定</a><a href="#tested">測過什麼</a></div></nav>
 <main>
 <h1>東西放哪、檔名怎麼看、角色怎麼匯入</h1>
 <p class="lead">對照用的，不用背。你真正要動手的只有「<a href="#seeds">角色匯入</a>」那一段，現在就可以先整理，不用等電腦回來。</p>
@@ -31,7 +31,7 @@
 <div>
 <h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
 <ul class="tree">
-<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖</span></li>
+<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。你自己拍的場景在旁邊，像 <code>SET02\</code></span></li>
 <li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
 <li><span class="mono">data\trash\</span><span>刪掉的片子先放這，在網頁按「放回來」就會回去</span></li>
@@ -81,7 +81,9 @@
 <li>做一個資料夾，裡面放身高設定表 <code>people.csv</code>。Excel 存成 CSV 就好，一般的和 UTF-8 的都讀得到。</li>
 <li>每位角色一個子資料夾，名字用編號開頭，例如 <code>ACT01_王小姐</code>，圖丟進去。</li>
 <li>電腦裝好以後，把整個資料夾拖到 <code>setup</code> 裡的「匯入角色」上放開。它會先檢查，有問題會列出來，沒問題才匯入。</li>
+<li>到選角板按「都出全身」，機器會在本地幫每個人重新出全身，一位 4 張。你挑一張，再叫它照那張出側面和背面。</li>
 </ol>
+<p>第 4 步是為了把身材拉開。雲端的全身照每個人都往同一個身材靠，所以這一步只拿頭部錨點認臉，身材照你在表上填的肩寬、骨架、腰、臀、腿長。挑的時候，臉、你設定的體型、候選圖會並排給你比。</p>
 <p class="dim">你原本的檔案不會動，是複製一份進去。之後重新匯入也不會蓋掉已經在本地重新選角的人。</p>
 
 <h3>身高設定表的欄位</h3>
@@ -94,6 +96,7 @@
 <tr><td class="nw">髮型</td><td>短髮、長髮、及肩、包頭、光頭、帽子、蒙面</td></tr>
 <tr><td class="nw">肩寬、骨架、腰、臀、腿長、駝背</td><td>-2 到 2，空白就是一般。例如肩寬 2 是很寬，腰 -1 是偏細。這幾欄就是把每個人拉開、不要同一個模子的地方。</td></tr>
 <tr><td class="nw">特徵、備註</td><td>自己看得懂就好，例如「左眉尾有一顆小痣」</td></tr>
+<tr><td class="nw">穿著</td><td>平常穿什麼，例如「灰色帽T、牛仔褲」。在本地重新出全身的時候照這個穿，空白就是普通的便服</td></tr>
 </tbody>
 </table>
 <p><button type="button" id="copy">複製空白表（21 列）</button> <span id="copied" class="dim sm" role="status"></span></p>
@@ -120,6 +123,14 @@
 </table>
 <p>不齊也能匯入，會告訴你缺哪幾張。短邊小於 512 像素會提醒，因為當參考圖臉會糊。</p>
 
+<h2 id="places">拿自己拍的地方當場景</h2>
+<ol>
+<li>空屋、自己的房間都可以，先拍空景。畫面裡不要有人，家人的照片先收起來或避開。</li>
+<li>到選角板的「場景」按「加場景」，把照片放進去。一個角度一張，每張就是一個機位。</li>
+<li>到分鏡板，把那場戲的場景換成它，灰模會站到照片上。拖位置、拉遠近，讓人跟門、桌子的大小對得起來。</li>
+</ol>
+<p class="dim">灰模擺多大，機器就當那裡的人有多大，拍完量身高也照這個算。照片只在你的裝置和家裡的電腦，不會上 GitHub。</p>
+
 <h2 id="config">可以改的設定</h2>
 <p>預設值在 <code>home\config.default.json</code>。要改的話，另外做一個 <code>home\config.json</code>，只寫你要改的那幾行，更新工具時才不會被蓋掉。</p>
 <table class="stack">
@@ -144,8 +155,8 @@
 </ul>
 </main>
 <script>
-const COLS = "編號,名字,性別,年齡,身高,髮型,肩寬,骨架,腰,臀,腿長,駝背,特徵,備註".split(",");
-const rows = [COLS]; for (let i = 1; i <= 21; i++) rows.push(["ACT" + String(i).padStart(2, "0"), "", i < 19 ? "女" : "男", ...Array(11).fill("")]);
+const COLS = "編號,名字,性別,年齡,身高,髮型,肩寬,骨架,腰,臀,腿長,駝背,特徵,穿著,備註".split(",");
+const rows = [COLS]; for (let i = 1; i <= 21; i++) rows.push(["ACT" + String(i).padStart(2, "0"), "", i < 19 ? "女" : "男", ...Array(12).fill("")]);
 document.getElementById("copy").addEventListener("click", async () => {
   const say = document.getElementById("copied");
   try { await navigator.clipboard.writeText(rows.map((r) => r.join("\t")).join("\n")); say.textContent = "已複製，到 Excel 貼上"; }

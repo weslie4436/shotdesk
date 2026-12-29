@@ -292,11 +292,12 @@
     return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
   };
   /* 只看首尾幀的拍法，站位已經在圖裡了；看參考圖的拍法才會把站位寫進提示詞 */
-  const blockText = (c) => (c.route === "fl" ? "" : ["first", "last"].map((w) => ((c.block || {})[w] || []).map((p) => [p.who || "", p.mark || "", p.pose || "", p.top || ""].join(",")).join(";")).join("|"));
+  const blockText = (c) => (c.route === "fl" ? "" : ["first", "last"].map((w) => ((c.block || {})[w] || []).map((p) => [p.who || "", p.mark || "", p.pose || "", p.top || "", ...(p.turn ? [p.turn] : [])].join(",")).join(";")).join("|"));
+  const where = (s) => (s.place && s.place !== "SET01" ? s.place + " " : "") + (s.light || "L1");
   SD.print = (film, scene, i) => {
     const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
     const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : c.hear ? "hear" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
-      ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), scene.light || "L1", blockText(c)];
+      ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), where(scene), blockText(c)];
     for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", l.text, l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
     return SD.hash(bag.join("\u0001"));
   };

@@ -115,7 +115,13 @@ def main(folder):
     os.environ["SHOTDESK_CONFIG"] = path
     import config
     import main as host
+    import parts
     cfg = config.load()
+    for f in parts.table("models.json")["files"]:                      # 當作「快速預覽」已經抓好：檔名對、內容是空的
+        if f["set"] == "flash":
+            fakes.touch(cfg.path(f["place"], f["to"], f["path"].split("/")[-1]))
+    for n in parts.table("tools.json")["nodes"]:
+        fakes.touch(cfg.path("work", "custom_nodes", n["name"], "installed-version.txt"))
     core.R["sizes"].update({"9:16": [96, 160], "16:9": [160, 96]})      # 小圖，排演才跑得快
     print(json.dumps({"url": "http://127.0.0.1:%d/?k=%s" % (cfg["server"]["port"], KEY), "folder": folder}), flush=True)
     return host.main({"key": KEY, "sense": Sense(folder), "engine": lambda c, s: Engine(c.path("work", "engine"), folder), "voices": lambda c, s: Voices(c, s, folder), "writer": lambda c, s: Writer()})

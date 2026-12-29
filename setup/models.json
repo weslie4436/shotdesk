@@ -16,8 +16,8 @@
     { "key": "writer", "when": "must", "name": "本地副導", "why": "拆劇本、寫提示詞。寫完就卸載，不跟影片搶顯卡。" },
     { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字。" },
     { "key": "small", "when": "later", "name": "省記憶體版", "why": "同一顆主模型的小一號。32GB 記憶體跑主線會當掉或太慢，才換這組。" },
-    { "key": "turbo", "when": "later", "name": "快速預覽：加速外掛", "why": "裝在主模型上，20 步縮到 4～8 步。不用另外裝東西，先試這個。" },
-    { "key": "flash", "when": "later", "name": "快速預覽：HyperFlow H3 Flash", "why": "你指定的第二佇列。整顆換掉的小模型，要多裝兩個外掛；官方還沒量過 16GB 顯卡。" },
+    { "key": "turbo", "when": "later", "name": "快速預覽：加速外掛", "why": "裝在主模型上，20 步縮到 4～8 步。檔案最小，先試這個。" },
+    { "key": "flash", "when": "later", "name": "快速預覽：HyperFlow H3 Flash", "why": "你指定的第二佇列。整顆換成別家濃縮過的模型，6 步拍完，會順便裝它的引擎外掛。作者只量過 24GB 以上的顯卡，16GB 要自己試。" },
     { "key": "still2", "when": "later", "name": "靜圖比較組", "why": "如果第一組的臉不夠像，換這組比。" },
     { "key": "swap", "when": "later", "name": "你演一遍，換成角色", "why": "第一層的備案：你用手機演一遍，模型把你換成主播，嘴型和表情照你的走。作者自己寫還在實驗，臉和時間點可能會飄。" },
     { "key": "depth", "when": "later", "name": "深度圖控制", "why": "第三層才用：用攝影棚的深度圖釘住構圖和走位。" },
@@ -54,8 +54,8 @@
     { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "首尾幀版，8 步" },
     { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "參考圖版，4 步" },
 
-    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf", "place": "models", "to": "diffusion_models", "gb": 9.1, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "首尾幀版" },
-    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "ref2va_gguf/minimax_h3_ref2va_hyperflow_flash_14b-Q4_K_M.gguf", "place": "models", "to": "diffusion_models", "gb": 9.2, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "參考圖版" },
+    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "fl2va_int8_convrot_comfyui/minimax_h3_fl2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "首尾幀版，6 步" },
+    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "ref2va_int8_convrot_comfyui/minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.4, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "參考圖版，6 步" },
 
     { "set": "still2", "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI", "path": "split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 20.5, "by": "ComfyUI 官方轉檔，原模型是阿里", "lic": "apache", "what": "出圖 Qwen-Image-Edit-2511" },
     { "set": "still2", "repo": "Comfy-Org/Qwen-Image_ComfyUI", "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "place": "models", "to": "text_encoders", "gb": 9.4, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "看懂提示詞和參考圖" },

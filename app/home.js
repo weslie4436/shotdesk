@@ -69,8 +69,10 @@
       }
       /* 對不上號碼、內容卻是我自己送的：上次其實存到了，只是回音在路上斷掉。不用拿這個煩你 */
       if (r.clash && theirs !== text) again = true;
-      const saved = await SD.box.change("doc", d.id, (x) => x && { ...x, rev: r.rev, dirty: x.updated !== d.updated || (r.clash && theirs !== text) });
-      if (saved) SD.base(d.id, saved.rev);
+      await SD.alone(() => {
+        SD.base(d.id, r.rev);                              /* 手上的號碼要先換。存進去的那一瞬間你又改了一筆的話，那筆會帶著舊號碼，變成自己跟自己打架 */
+        return SD.box.change("doc", d.id, (x) => x && { ...x, rev: r.rev, dirty: x.updated !== d.updated || (r.clash && theirs !== text) });
+      });
       delete tried[d.id];
     }
     if (A.nightNew) { const n = JSON.stringify(A.night); await call("PUT", "/api/night", A.night); if (JSON.stringify(A.night) === n) { A.nightNew = false; await SD.box.del("kv", "nightNew"); } }
@@ -132,7 +134,8 @@
       for (const d of await SD.box.all("doc")) {
         const x = home.get(d.id), gone = (all.gone || {})[d.id] || 0, same = x && JSON.stringify(x.doc) === JSON.stringify(d.doc);
         if (!d.rev || d.id === "F000" || d.id === "library-demo" || (!x && gone >= d.rev)) continue;
-        await SD.box.change("doc", d.id, (o) => o && { ...o, rev: x ? (same ? x.rev : BACK) : 0, dirty: !same });
+        const rev = x ? (same ? x.rev : BACK) : 0;
+        await SD.alone(() => { SD.base(d.id, rev); return SD.box.change("doc", d.id, (o) => o && { ...o, rev, dirty: !same || o.updated !== d.updated }); });
       }
       const own = (x) => A.out.some((o) => o.take === x.id || (o.job && o.job.id === x.id));
       for (const s of ["take", "job"]) for (const x of await SD.box.all(s)) if (x.film !== "F000" && !own(x)) await SD.box.del(s, x.id);
@@ -148,39 +151,44 @@
     const here = () => !A.film.demo && A.film.id === film, fresher = (id) => (told.get(id) || 0) >= began;      /* fresher：這次問的時候還沒送到，家裡的回答是舊的 */
     let turned = false, listed = false;
     await SD.flush();                                       /* 你正在打的字先記下來，才不會被家裡的版本蓋過去 */
-    for (const d of r.docs || []) {
-      if (SD.pending(d.id) || A.out.some((o) => o.op === "dropfilm" && o.film === d.id)) continue;
-      if (!await SD.box.change("doc", d.id, (x) => (x && (x.dirty || x.rev >= d.rev) ? null : { id: d.id, rev: d.rev, dirty: false, updated: d.updated, doc: d.doc }))) continue;
-      if (d.id !== "library") listed = true;
-      /* 存進去的那一瞬間你又打了字：手上這份照舊的號碼存，等一下送回家會問你要留哪一份 */
-      if (A.film.demo || SD.pending(d.id) || (d.id !== A.film.id && d.id !== "library")) continue;
-      SD.adopt(d); turned = true;
-    }
+    for (const d of r.docs || []) await SD.alone(async () => {
+      if (SD.pending(d.id) || A.out.some((o) => o.op === "dropfilm" && o.film === d.id)) return;
+      const n = SD.touched(d.id), shown = !A.film.demo && (d.id === A.film.id || d.id === "library");
+      /* 寫進去和換掉手上這份要在同一刻。分兩步的話，中間你改的那一筆會不見。你剛好改了就不換，送回家的時候會問你要留哪一份 */
+      const got = await SD.box.change("doc", d.id, (x) => {
+        if ((x && (x.dirty || x.rev >= d.rev)) || SD.touched(d.id) !== n) return null;
+        if (shown) { SD.adopt(d); turned = true; }
+        return { id: d.id, rev: d.rev, dirty: false, updated: d.updated, doc: d.doc };
+      });
+      if (got && d.id !== "library") listed = true;
+    });
     await SD.usedFilm(...Object.keys(r.gone || {}));       /* 別台用過又刪掉的號碼也不能再發 */
     for (const [id, rev] of Object.entries(r.gone || {})) {
+      await SD.flush();
       const was = await SD.box.get("doc", id);
       if (!was || !was.rev || was.rev > rev) continue;
-      if (was.dirty) await SD.keepFilm(id); else await SD.dropFilm(id, true);
-      SD.say(was.dirty ? `${H.nameOf(id, was.doc)}在別台裝置拿掉了，但這台還有沒存回家的改動，所以留著` : `${H.nameOf(id, was.doc)}在別台裝置拿掉了`);
+      const kept = await (was.dirty ? SD.keepFilm(id) : SD.dropFilm(id, true));
+      SD.say(kept ? `${H.nameOf(id, was.doc)}在別台裝置拿掉了，但這台還有沒存回家的改動，所以留著` : `${H.nameOf(id, was.doc)}在別台裝置拿掉了`);
     }
     if (listed) await SD.listFilms();
-    const mine = new Set(A.out.map((o) => o.take).filter(Boolean));
-    for (const t of r.takes || []) {
-      const i = here() ? A.takes.findIndex((x) => x.id === t.id) : -1, my = i >= 0 && (mine.has(t.id) || fresher(t.id)) ? A.takes[i] : null;
-      const x = my ? { ...t, verdict: my.verdict, why: my.why, note: my.note } : t;                       /* 你剛判的先留著，其他照家裡的 */
-      if (here()) { if (i < 0) A.takes.push(x); else A.takes[i] = x; A.takeRev++; }
-      await SD.box.put("take", x.id, x);
-    }
-    for (const m of r.media || []) {
-      const was = A.media.get(m.id), x = { ...m, sent: true };
-      if (!was) { A.media.set(m.id, x); await SD.box.put("media", m.id, x); } else if (was.sent && was.made !== m.made) await SD.renew(x);
-    }
-    if (film && here()) {
-      const was = A.jobs, off = (id) => A.out.some((o) => o.op === "drop" && o.job === id) || (fresher(id) && !was.some((j) => j.id === id));
-      const own = was.filter((j) => fresher(j.id) || A.out.some((o) => o.op === "job" && o.job.id === j.id));
-      A.jobs = [...r.jobs.filter((j) => !off(j.id)), ...own.filter((j) => !r.jobs.some((x) => x.id === j.id))];
-      if (JSON.stringify(was) !== JSON.stringify(A.jobs)) { A.jobRev++; for (const j of was) if (!A.jobs.some((x) => x.id === j.id)) await SD.box.del("job", j.id); for (const j of A.jobs) await SD.box.put("job", j.id, j); }
-    }
+    await SD.alone(async () => {
+      for (const t of r.takes || []) {
+        const i = here() ? A.takes.findIndex((x) => x.id === t.id) : -1, my = i >= 0 && (A.out.some((o) => o.take === t.id) || fresher(t.id)) ? A.takes[i] : null;
+        const x = my ? { ...t, verdict: my.verdict, why: my.why, note: my.note } : t;                       /* 你剛判的先留著，其他照家裡的 */
+        if (here()) { if (i < 0) A.takes.push(x); else A.takes[i] = x; A.takeRev++; }
+        await SD.box.put("take", x.id, x);
+      }
+      for (const m of r.media || []) {
+        const was = A.media.get(m.id), x = { ...m, sent: true };
+        if (!was) { A.media.set(m.id, x); await SD.box.put("media", m.id, x); } else if (was.sent && was.made !== m.made) await SD.renew(x);
+      }
+      if (film && here()) {
+        const was = A.jobs, off = (id) => A.out.some((o) => o.op === "drop" && o.job === id) || (fresher(id) && !was.some((j) => j.id === id));
+        const own = was.filter((j) => fresher(j.id) || A.out.some((o) => o.op === "job" && o.job.id === j.id));
+        A.jobs = [...r.jobs.filter((j) => !off(j.id)), ...own.filter((j) => !r.jobs.some((x) => x.id === j.id))];
+        if (JSON.stringify(was) !== JSON.stringify(A.jobs)) { A.jobRev++; for (const j of was) if (!A.jobs.some((x) => x.id === j.id)) await SD.box.del("job", j.id); for (const j of A.jobs) await SD.box.put("job", j.id, j); }
+      }
+    });
     if (turned) SD.go({});
   };
   H.pull = async () => {
@@ -193,7 +201,7 @@
       const d = A.film.demo ? null : await SD.box.get("doc", A.film.id), film = d && d.rev ? d.id : "", from = film || "-", began = Date.now();
       const r = await call("GET", `/api/sync?film=${film}&since=${H.seq[from] || 0}`);
       if (await moved(r.era)) { retry = true; return; }
-      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast !== false, site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
+      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast || [], site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
       await take(r, film, began);
       H.seq[from] = r.seq;
       const first = !H.on(); miss = 0; set("on"); if (first || late) { late = false; H.push(); } SD.draw();

@@ -99,6 +99,15 @@ window.SD_RULES = {
     { "key": "plate", "label": "空場景" }
   ],
 
+  "turns": [
+    { "key": "front", "label": "面對鏡頭", "yaw": 180, "en": "facing the camera" },
+    { "key": "fl", "label": "斜向左邊", "yaw": 135, "en": "turned halfway to the left of the frame" },
+    { "key": "fr", "label": "斜向右邊", "yaw": 225, "en": "turned halfway to the right of the frame" },
+    { "key": "left", "label": "朝左邊", "yaw": 90, "en": "in profile, facing the left of the frame" },
+    { "key": "right", "label": "朝右邊", "yaw": 270, "en": "in profile, facing the right of the frame" },
+    { "key": "back", "label": "背對鏡頭", "yaw": 0, "en": "with the back to the camera" }
+  ],
+
   "views": [
     { "key": "anchor_face", "label": "臉錨點", "group": "錨點", "words": ["臉錨", "核准臉", "anchor_face", "face_anchor"] },
     { "key": "anchor_head", "label": "頭部錨點", "group": "錨點", "words": ["頭部錨", "頭錨", "anchor_head", "head_anchor"] },
@@ -108,17 +117,17 @@ window.SD_RULES = {
     { "key": "face_front", "label": "臉正面", "group": "臉部", "words": ["臉正", "face_front"] },
     { "key": "face_3q", "label": "臉斜側", "group": "臉部", "words": ["臉斜", "臉45", "臉四分之三", "face_3q", "face_45"] },
     { "key": "face_side", "label": "臉側面", "group": "臉部", "words": ["臉側", "face_side"] },
-    { "key": "expr_1", "label": "表情 1", "group": "表情", "words": ["表情1", "expr_1", "expr1"] },
-    { "key": "expr_2", "label": "表情 2", "group": "表情", "words": ["表情2", "expr_2", "expr2"] },
-    { "key": "expr_3", "label": "表情 3", "group": "表情", "words": ["表情3", "expr_3", "expr3"] },
-    { "key": "expr_4", "label": "表情 4", "group": "表情", "words": ["表情4", "expr_4", "expr4"] }
+    { "key": "expr_1", "label": "表情 1", "group": "表情", "words": ["表情1", "expr_1", "expr1"], "say": "淺淺地笑" },
+    { "key": "expr_2", "label": "表情 2", "group": "表情", "words": ["表情2", "expr_2", "expr2"], "say": "皺著眉，有點不耐煩" },
+    { "key": "expr_3", "label": "表情 3", "group": "表情", "words": ["表情3", "expr_3", "expr3"], "say": "嚇一跳" },
+    { "key": "expr_4", "label": "表情 4", "group": "表情", "words": ["表情4", "expr_4", "expr4"], "say": "很累，眼皮有點垂" }
   ],
   "build": [
-    { "key": "shoulder", "label": "肩寬", "low": "窄", "high": "寬" },
-    { "key": "frame", "label": "骨架", "low": "細", "high": "粗" },
-    { "key": "waist", "label": "腰", "low": "細", "high": "粗" },
-    { "key": "hip", "label": "臀", "low": "窄", "high": "寬" },
-    { "key": "legs", "label": "腿長", "low": "短", "high": "長" },
-    { "key": "stoop", "label": "駝背", "low": "直", "high": "駝" }
+    { "key": "shoulder", "label": "肩寬", "low": "窄", "high": "寬", "en": ["@narrow shoulders", "@broad shoulders"] },
+    { "key": "frame", "label": "骨架", "low": "細", "high": "粗", "en": ["a @small, fine-boned frame", "a @large, heavy-boned frame"] },
+    { "key": "waist", "label": "腰", "low": "細", "high": "粗", "en": ["a @slim waist", "a @thick waist and belly"] },
+    { "key": "hip", "label": "臀", "low": "窄", "high": "寬", "en": ["@narrow hips", "@wide hips"] },
+    { "key": "legs", "label": "腿長", "low": "短", "high": "長", "en": ["@short legs for the height", "@long legs for the height"] },
+    { "key": "stoop", "label": "駝背", "low": "直", "high": "駝", "en": ["", "a @stooped, rounded upper back"] }
   ]
 };

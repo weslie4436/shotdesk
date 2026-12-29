@@ -38,6 +38,11 @@
      手上的內容真的換成那一版，才改這個號碼。光是讀到不算，不然舊內容會頂著新號碼存回去，把別台改的蓋掉 */
   const revs = {};
   SD.base = (id, rev) => { revs[id] = rev || 0; };
+  /* 手上這份、它的號碼、這台存的那份，三樣要一起換。所以開片、收別台的新版本、送回家之後換號碼，一件做完才輪下一件。
+     插隊的話，舊內容會配到新號碼，把別台改的蓋掉；或新內容配到舊號碼，變成自己跟自己打架。
+     裡面不能再排一次隊（SD.open 自己會排），不然會互相等到天荒地老 */
+  let line = Promise.resolve();
+  SD.alone = (f) => { const p = line.then(f); line = p.catch(() => {}); return p; };
   /* 同一台裝置開了兩個分頁：一頁存了就喊一聲，另一頁重讀 */
   let wire = null;
   try { wire = new BroadcastChannel("shotdesk"); } catch (e) { /* 舊瀏覽器沒有，換回那一頁的時候會自己重讀 */ }
@@ -70,8 +75,12 @@
   const later = (key, f, wait = 350) => { clearTimeout(saving[key]); waiting[key] = f; saving[key] = setTimeout(() => run(key), wait); };
   SD.flush = () => Promise.all(Object.keys(waiting).map(run));
   SD.pending = (id) => !!waiting[id];
+  /* 每份資料你改過幾次。要換掉手上那份之前看一下，數字變了就是你剛好又改了一筆 */
+  const touched = {};
+  SD.touched = (id) => touched[id] || 0;
   const store = (what, wait) => {
     const doc = what === "lib" ? A.lib : A.film, key = what === "lib" ? libKey() : A.film.id, demo = A.film.demo;
+    touched[key] = SD.touched(key) + 1;
     later(key, async () => {
       try {
         await box.put("doc", key, { id: key, rev: revs[key] || 0, dirty: !demo, updated: Date.now(), doc: copy(doc) });
@@ -100,10 +109,11 @@
   };
   SD.undo = () => { const l = undo.length && undo[undo.length - 1].label; swap(undo, redo); if (l) SD.say("已復原：" + l); };
   SD.redo = () => swap(redo, undo);
+  const withPlace = (lib) => { if (!(lib.places || []).length) lib.places = [{ id: "SET01", name: "小新聞棚", studio: "SET01", note: "", img: {} }]; return lib; };
   /* 換成別台或別頁存的版本。之前的復原對不上了要清掉，不然按下去會把人家改的洗掉 */
   SD.adopt = (d) => {
     const lib = d.id !== A.film.id;
-    if (lib) A.lib = copy(d.doc); else A.film = copy(d.doc);
+    if (lib) A.lib = withPlace(copy(d.doc)); else A.film = copy(d.doc);
     SD.base(d.id, d.rev);
     for (const l of [undo, redo]) for (let i = l.length; i--;) if (l[i].what === (lib ? "lib" : "film")) l.splice(i, 1);
     last = { key: "", at: 0 }; A.rev = (A.rev || 0) + 1;
@@ -111,13 +121,18 @@
   /* 別的分頁存過了，把手上這份換成新的 */
   const reread = async (id) => {
     if (!A.ready) return;
-    if (id !== A.film.id && id !== libKey()) { if (/^F\d{3}$/.test(id)) { await listFilms(); SD.draw(); } return; }
-    if (waiting[id]) return;                                 /* 這頁正在打字，等一下會自己存 */
-    const n = A.rev, d = await box.get("doc", id);
-    if (A.rev !== n || waiting[id]) return reread(id);       /* 讀的時候你又改了一筆 */
-    if (!d) { if (id === A.film.id && !A.film.demo) await SD.open(id); return; }
-    if (JSON.stringify(d.doc) === JSON.stringify(id === A.film.id ? A.film : A.lib)) return SD.base(id, d.rev);
-    SD.adopt(d); fixUi(); SD.draw();
+    const mine = () => id === A.film.id || id === libKey();
+    if (!mine()) { if (/^F\d{3}$/.test(id)) { await listFilms(); SD.draw(); } return; }
+    const lost = await SD.alone(async () => {
+      while (mine() && !waiting[id]) {                       /* 這頁正在打字就不管，等一下會自己存 */
+        const n = A.rev, d = await box.get("doc", id);
+        if (A.rev !== n || waiting[id]) continue;            /* 讀的時候你又改了一筆 */
+        if (!d) return id === A.film.id && !A.film.demo;
+        if (JSON.stringify(d.doc) === JSON.stringify(id === A.film.id ? A.film : A.lib)) SD.base(id, d.rev); else { SD.adopt(d); fixUi(); SD.draw(); }
+        return false;
+      }
+    });
+    if (lost) await SD.open(id);
   };
   if (wire) wire.onmessage = (e) => { reread(e.data).catch(() => {}); };
   const back = async () => {
@@ -204,20 +219,27 @@
     }
     return SD.home && SD.home.on() ? SD.home.media(id) : "";
   };
+  /* 拿檔案本身。這台沒有就跟家裡要，都沒有就報錯 */
+  SD.blob = async (id) => {
+    const at = (A.media.get(id) || {}).url || (SD.home && SD.home.on() ? SD.home.media(id) : "");
+    const b = (await box.get("blob", id)) || (at && (await fetch(at).then((r) => (r.ok ? r.blob() : null)).catch(() => null)));
+    if (!b || !b.size) throw new Error("這張圖還沒載到這台，連上家裡再試一次");
+    return b;
+  };
   /* 家裡重新匯入過，同一個檔名換了內容：手上的舊圖丟掉，下次重拿 */
   SD.renew = async (m) => { A.media.set(m.id, m); urls.delete(m.id); asked.delete(m.id); await box.del("blob", m.id); await box.put("media", m.id, m); };
   SD.mediaOf = (owner, kind) => [...A.media.values()].filter((m) => m.id.startsWith(owner + "_") && (!kind || m.kind === kind)).sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
 
   /* ---------- 灰模圖：排隊慢慢畫，畫過的留著 ---------- */
-  const grays = new Map(), todo = [];
+  const grays = new Map(), todo = [], small = [];            /* small 是縮圖，一整排都等著看，所以先畫，從左邊開始 */
   let drawing = false;
   const pump = () => {
-    if (drawing || !todo.length) return;
+    if (drawing || !(small.length + todo.length)) return;
     drawing = true;
     const run = () => {
       const t0 = performance.now();
-      while (todo.length && performance.now() - t0 < 24) { const j = todo.shift(); try { j(); } catch (e) { console.error(e); } }
-      drawing = false; SD.draw(); if (todo.length) pump();
+      while (small.length + todo.length && performance.now() - t0 < 24) { const j = (small.length ? small : todo).shift(); try { j(); } catch (e) { console.error(e); } }
+      drawing = false; SD.draw(); if (small.length + todo.length) pump();
     };
     (window.requestIdleCallback || ((f) => setTimeout(f, 16)))(run, { timeout: 200 });
   };
@@ -226,34 +248,81 @@
     if (grays.has(key)) return grays.get(key);
     grays.set(key, "");
     const job = () => { const c = paint(make()); c.toBlob((b) => { grays.set(key, URL.createObjectURL(b)); SD.draw(); }, "image/png"); };
-    if (first) todo.unshift(job); else todo.push(job);
+    (first ? small : todo).push(job);
     pump();
     return "";
   };
   const studio = () => window.SD_STUDIO;
+  /* 場景：攝影棚照規格的尺寸算。自己拍的空景有 cams，一張照片就是一個機位 [{ id, name, pic }] */
+  SD.placeOf = (scene) => A.lib.places.find((p) => p.id === (scene || {}).place) || A.lib.places[0] || {};
+  SD.camsOf = (scene) => SD.placeOf(scene).cams || studio().cams;
+  const eye = (scene, cam) => { const l = SD.placeOf(scene).cams; if (!l) return { cam: cam || "A" }; const k = l.find((x) => x.id === cam) || l[0] || {}; return { cam: k.id || "", photo: true, pic: k.pic || "" }; };
+  const yawOf = (p) => (R.turns.find((t) => t.key === p.turn) || R.turns[0]).yaw;
+  /* 還沒擺過的先給個位置，一個人也不放正中間 */
+  const spread = [[0.42], [0.3, 0.7], [0.2, 0.5, 0.8]];
+  const onPhoto = (p, k, n) => ({ who: p.who, pose: SD.PV.ANY.includes(p.pose) ? p.pose : "stand", turn: p.turn || "front", x: p.x === undefined ? (spread[n - 1] || [])[k] || 0.5 : p.x, y: p.y === undefined ? 0.94 : p.y, m: p.m || 0.4 });
+  /* 照片縮小留最後三張，手機才不會吃光記憶體 */
+  const plates = new Map(), plate = (id) => {
+    const p = plates.get(id) || (async () => {
+      const u = URL.createObjectURL(await SD.blob(id)), im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("這張照片打不開，換一張")); i.src = u; }).finally(() => setTimeout(() => URL.revokeObjectURL(u), 500));
+      const k = Math.min(1, 1440 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      return c;
+    })();
+    plates.delete(id); plates.set(id, p); p.catch(() => plates.delete(id));
+    if (plates.size > 3) plates.delete(plates.keys().next().value);
+    return p;
+  };
+  /* 你拍的空景當底，灰模照你擺的位置和大小貼上去，大的（比較近的）在前面 */
+  const compose = async (pic, cast, w, h) => {
+    const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = w; c.height = h; g.fillStyle = "#8c8c8c"; g.fillRect(0, 0, w, h);
+    if (pic) { const im = await plate(pic), k = Math.max(w / im.width, h / im.height); g.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }
+    for (const p of [...cast].sort((a, b) => a.m - b.m)) g.drawImage(paint(SD.PV.solo(p.who, { ...p, yaw: yawOf(p) }, w, h).draw(w > 300 ? 1 : 2)), 0, 0);
+    return c;
+  };
+  const toFile = (c, type) => new Promise((ok) => c.toBlob(ok, type, 0.9));
+  /* 站位板上可以拖的那個人：高 2.2 公尺的框，腳離下緣 0.1 公尺 */
+  SD.figure = (p, h = 420) => { const who = body(p.who), yaw = yawOf(p), w = Math.round(h * 0.8); return later2(SD.hash(JSON.stringify(["solo", who, p.pose, yaw, h])), () => SD.PV.solo(who, { pose: p.pose, yaw, x: 0.5, y: 2.1 / 2.2, m: 1 / 2.2 }, w, h).draw(1), true); };
   /* spec: {cam, light, ratio, people:[{who, mark, pose}]}；who 用角色編號，身高體型從選角資料拿 */
   SD.gray = (spec, size) => {
     const S = studio(), cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], wide = spec.ratio === "16:9";
     const h = wide ? Math.round((size * 9) / 16 / 8) * 8 : Math.round(size / 8) * 8, w = wide ? Math.round(size / 8) * 8 : Math.round((size * 9) / 16 / 8) * 8;
     const cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
+    if (spec.photo) {
+      const key = SD.hash(JSON.stringify([spec.pic, cast, w, h]));
+      if (grays.has(key)) return grays.get(key);
+      grays.set(key, "");                                     /* 照片還沒載到就先空著，過幾秒再試 */
+      compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")).then((b) => { grays.set(key, URL.createObjectURL(b)); SD.draw(); }).catch(() => setTimeout(() => { grays.delete(key); SD.draw(); }, 5000));
+      return "";
+    }
     const key = SD.hash(JSON.stringify([cam, spec.light || "L1", cast, w, h]));
     return later2(key, () => SD.PV.render(SD.PV.scene(S, cast, cam), cam, w, h, { ss: size > 500 ? 1 : 2, light: spec.light || "L1" }), size < 260);
   };
   /* 站位灰模圖跟著工作單一起回家，出圖的模型照它擺位置。同一個站位只存一次 */
   SD.grayPicture = async (owner, spec) => {
     const S = studio(), cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
-    const id = owner + "_G" + SD.hash(JSON.stringify([cam, spec.light || "L1", cast, w, h])).slice(0, 8);
+    const id = owner + "_G" + SD.hash(JSON.stringify(spec.photo ? [spec.pic, cast, w, h] : [cam, spec.light || "L1", cast, w, h])).slice(0, 8);
     if (A.media.has(id)) return id;
-    const blob = await new Promise((ok) => paint(SD.PV.render(SD.PV.scene(S, cast, cam), cam, w, h, { ss: 1, light: spec.light || "L1" })).toBlob(ok, "image/png"));
+    const blob = await (spec.photo ? compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")) : toFile(paint(SD.PV.render(SD.PV.scene(S, cast, cam), cam, w, h, { ss: 1, light: spec.light || "L1" })), "image/png"));
     return SD.putMedia({ id, kind: "layout", w, h }, blob);
+  };
+  /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠 */
+  SD.bodyPicture = async (p, view) => {
+    const yaw = { view_front: 180, view_side: 270, view_back: 0 }[view], who = body(p.id), w = 440, h = 592, id = p.id + "_G" + SD.hash(JSON.stringify([who, yaw, w, h])).slice(0, 8);
+    if (A.media.has(id)) return id;
+    const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = w; c.height = h; g.fillStyle = "#d6d6d6"; g.fillRect(0, 0, w, h);
+    g.drawImage(paint(SD.PV.solo(who, { pose: "stand", yaw, x: 0.5, y: 0.965, m: 0.47 }, w, h).draw(2)), 0, 0);
+    return SD.putMedia({ id, kind: "layout", w, h }, await toFile(c, "image/png"));
   };
   const body = (id) => { const p = SD.who(id) || {}; return { height: p.height || 165, sex: p.sex || "F", hair: p.hair || "long", build: p.build || {}, tone: toneOf(id) }; };
   /* 臉和手大概在畫面哪裡（0 到 1），放大檢查的時候一按就到 */
   SD.spotOf = (scene, i, which, what) => {
-    const b = SD.block(A.film, scene, i, which), S = studio(), cam = S.cams.find((c) => c.id === b.cam) || S.cams[0], M = SD.PV.scene(S, b.people.map((p) => ({ ...p, who: body(p.who) })), cam), sp = M.spots[0];
+    const b = SD.block(A.film, scene, i, which);
+    const near = (q) => ({ x: Math.min(0.95, Math.max(0.05, q.x)), y: Math.min(0.95, Math.max(0.05, q.y)) }), one = b.people[0];
+    if (b.photo) { if (!one) return { x: 0.5, y: 0.4 }; const s = SD.PV.solo(body(one.who), { ...one, yaw: yawOf(one) }, 480, A.film.ratio === "16:9" ? 270 : 864); return near(what === "face" ? s.head : { x: (s.hands[0].x + s.hands[1].x) / 2, y: (s.hands[0].y + s.hands[1].y) / 2 }); }
+    const S = studio(), cam = S.cams.find((c) => c.id === b.cam) || S.cams[0], M = SD.PV.scene(S, b.people.map((p) => ({ ...p, who: body(p.who) })), cam), sp = M.spots[0];
     if (!sp) return { x: 0.5, y: 0.4 };
     const [w, h] = A.film.ratio === "16:9" ? [864, 480] : [480, 864], q = what === "face" ? SD.PV.project(cam, w, h, sp.head) : (() => { const a = SD.PV.project(cam, w, h, sp.hands[0]), c = SD.PV.project(cam, w, h, sp.hands[1]); return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }; })();
-    return { x: Math.min(0.95, Math.max(0.05, q.x / w)), y: Math.min(0.95, Math.max(0.05, q.y / h)) };
+    return near({ x: q.x / w, y: q.y / h });
   };
   const toneOf = (id) => 0.3 + (((parseInt((/\d+/.exec(id || "") || ["0"])[0], 10) * 7) % 10) / 10) * 0.24;
   SD.toneOf = toneOf;
@@ -264,8 +333,8 @@
   /* 這個 cut 的站位 → 灰模。沒設定站位就用「主角坐在主播位」頂著 */
   SD.block = (film, scene, i, which) => {
     const c = scene.cuts[i], b = (c.block || {})[which];
-    const people = b || (c.who.length ? c.who : []).slice(0, 2).map((who, k) => ({ who, mark: k ? "seat2" : "seat", pose: "sit_read" }));
-    return { cam: c.cam || "A", light: scene.light || "L1", ratio: film.ratio, people };
+    const people = b || c.who.slice(0, 2).map((who, k) => ({ who, mark: k ? "seat2" : "seat", pose: "sit_read" })), at = eye(scene, c.cam);
+    return { ...at, light: scene.light || "L1", ratio: film.ratio, people: people.map((p, k) => (at.photo ? onPhoto(p, k, people.length) : p.mark ? p : { who: p.who, pose: p.pose, mark: ["seat", "seat2", "deskR"][k] || "seat" })) };
   };
   /* 首幀或尾幀要顯示哪張：有選好的圖就用圖，沒有就用灰模（回傳會註明是哪一種） */
   SD.frameOf = (scene, i, which, size) => {
@@ -279,7 +348,7 @@
     if (m) return { id, src: SD.url(id, size), gray: !!m.gray, set: true };
     const f = SD.firstOf(scene, i);
     const from = which === "first" && f.prev ? SD.block(A.film, scene, i - 1, "last") : SD.block(A.film, scene, i, which);
-    if (which === "first" && f.prev) from.cam = scene.cuts[i].cam || from.cam;
+    if (which === "first" && f.prev && scene.cuts[i].cam) Object.assign(from, eye(scene, scene.cuts[i].cam));
     return { id: "", src: SD.gray(from, size), gray: true, set: false };
   };
 
@@ -311,7 +380,7 @@
   };
   SD.unjudge = (before) => { for (const b of before) { const t = A.takes.find((x) => x.id === b.id); if (t && (t.verdict !== b.verdict || t.note !== b.note)) SD.judge(b.id, b.verdict, b.why || [], b.note || ""); } SD.draw(); };
   SD.addJob = (kind, more) => {
-    const j = { id: "w" + Date.now().toString(36) + rand(), film: A.film.id, kind, state: "queued", made: Date.now(), ...more };
+    const j = { id: "w" + Date.now().toString(36) + rand(), film: more.person && !A.film.demo ? "" : A.film.id, kind, state: "queued", made: Date.now(), ...more };
     A.jobs.push(j); A.jobRev = (A.jobRev || 0) + 1; box.put("job", j.id, j).catch(() => {});
     putOut({ op: "job", job: j }); SD.draw();
     return j;
@@ -327,9 +396,8 @@
     A.films = all.map((d) => ({ id: d.id, title: d.doc.title, updated: d.updated, demo: !!d.doc.demo, ladder: !!d.doc.ladder })).filter((f) => !f.demo).sort((a, b) => b.updated - a.updated);
     A.kept = SD.home ? await SD.home.kept() : [];
   };
-  SD.open = async (id) => {
-    if (SD.sound && SD.sound.recording) await SD.sound.finish();
-    let film = null, lib = null, takes = [], jobs = [], media = [];
+  const load = async (id) => {
+    let film = null, lib = null, takes = [], jobs = [], media = [], base = null;
     if (id === "F000") {
       const saved = await box.get("doc", "F000"), demo = window.SD_DEMO;
       if (saved && saved.doc.stamp === demo.stamp) { film = saved.doc; lib = ((await box.get("doc", "library-demo")) || {}).doc; }
@@ -340,15 +408,28 @@
       media = [...media, ...(await box.all("media")).filter((m) => m.id.startsWith("F000_") || m.demo)];
     } else {
       const d = await box.get("doc", id), l = await box.get("doc", "library");
-      if (!d) return SD.open("F000");
-      film = d.doc; lib = (l || {}).doc || { v: 1, people: [], places: [] }; SD.base(id, d.rev); SD.base("library", l && l.rev);
-      takes = (await box.all("take")).filter((t) => t.film === id); jobs = (await box.all("job")).filter((j) => j.film === id);
+      if (!d) return null;
+      film = d.doc; lib = (l || {}).doc || { v: 1, people: [], places: [] }; base = { [id]: d.rev, library: l && l.rev };
+      takes = (await box.all("take")).filter((t) => t.film === id); jobs = (await box.all("job")).filter((j) => j.film === id || j.film === "");
       media = (await box.all("media")).filter((m) => !m.demo && !m.id.startsWith("F000_"));
     }
-    if (!lib.places.length) lib.places = [{ id: "SET01", name: "小新聞棚", studio: "SET01", note: "", img: {} }];
-    Object.assign(A, { film, lib, takes, jobs, media: new Map(media.map((m) => [m.id, m])) });
-    A.rev = (A.rev || 0) + 1; A.takeRev = (A.takeRev || 0) + 1; A.jobRev = (A.jobRev || 0) + 1;
-    undo.length = redo.length = 0; fixUi(); await listFilms(); SD.go({}); if (SD.home && !film.demo) SD.home.pull();
+    return { base, now: { film, lib: withPlace(lib), takes, jobs, media: new Map(media.map((m) => [m.id, m])) } };
+  };
+  SD.open = async (id) => {
+    if (SD.sound && SD.sound.recording) await SD.sound.finish();
+    const ok = await SD.alone(async () => {
+      for (const tag = () => [A.rev, A.takeRev, A.jobRev].join(); ;) {
+        await SD.flush();
+        const n = tag(), x = await load(id);
+        if (!x) return false;
+        if (tag() !== n) continue;                           /* 讀的時候你又改了一筆：先存好，再讀一次 */
+        Object.assign(A, x.now); for (const k in x.base) SD.base(k, x.base[k]);
+        A.rev = (A.rev || 0) + 1; A.takeRev = (A.takeRev || 0) + 1; A.jobRev = (A.jobRev || 0) + 1;
+        undo.length = redo.length = 0; fixUi(); return true;
+      }
+    });
+    if (!ok) return SD.open("F000");
+    await listFilms(); SD.go({}); if (SD.home && !A.film.demo) SD.home.pull();
   };
   /* 片子號碼用過就不再發：別台裝置上可能還留著舊片的 take，會掛到新片頭上 */
   const isFilm = (d) => /^F\d{3}$/.test(d.id) && d.id !== "F000", numOf = (id) => +String(id).slice(1);
@@ -366,10 +447,13 @@
     for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x.film === id) await box.del(s, x.id);
     for (const m of await box.all("media")) if (m.id.startsWith(id + "_") && m.sent) { if (await box.get("blob", m.id)) await box.put("media", m.id, { ...m, sent: false }); else await box.del("media", m.id); }
     if (A.film.id === id) await SD.open(id);
+    return true;
   };
   /* 這台裝置上跟這支片有關的全部拿掉。told 是家裡已經知道了（別台刪的），就不用再講一次 */
   SD.dropFilm = async (id, told) => {
+    await SD.flush();                                        /* 還沒存的字先存掉，不然刪完它才存，片子又冒出來 */
     const d = await box.get("doc", id);
+    if (told && d && d.dirty) return SD.keepFilm(id);        /* 剛存進去的那幾個字還沒送回家：不刪，留著 */
     await SD.usedFilm(id); await box.del("doc", id);
     for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x.film === id) await box.del(s, x.id);
     for (const m of await box.all("media")) if (m.id.startsWith(id + "_")) { await box.del("blob", m.id); await box.del("media", m.id); }
@@ -412,12 +496,29 @@
       out[kind] = out[kind] || [];
       const h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
       if (!h && !used) { out[kind].push(p); continue; }
-      if (h && h.name === p.name && p.name !== "還沒取名") { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
+      if (h && h.name === p.name && p.name !== "還沒取名" && JSON.stringify(h.cams) === JSON.stringify(p.cams)) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
       const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])].filter((x) => String(x.id || x).startsWith(p.id.slice(0, 3))), p.id.slice(0, 3));
       await moved(p.id, to); out[kind].push(swapId(p, p.id, to));
     }
   };
+  /* 不是在選角板上改、是程式自己要加人進選角（匯入、開驗證片）。手上那份也一起換，不然你接著改一筆，剛加的人就不見了 */
+  SD.changeLib = async (f) => {
+    await SD.flush();
+    return SD.alone(async () => {
+      for (;;) {
+        const n = SD.touched("library"), d = (await box.get("doc", "library")) || { rev: 0, doc: { v: 1, people: [], places: [] } }, was = JSON.stringify(d.doc);
+        await f(d.doc);
+        if (SD.touched("library") !== n) { await SD.flush(); continue; }      /* 加到一半你也改了選角：先存好你的，再從頭加一次。所以 f 要能重做 */
+        if (JSON.stringify(d.doc) === was) return d.doc;
+        const x = { ...d, id: "library", dirty: true, updated: Date.now() };
+        if (A.film && !A.film.demo) SD.adopt(x);                               /* 手上先換、馬上存，中間沒有空隙 */
+        await box.put("doc", "library", x);
+        return copy(d.doc);
+      }
+    });
+  };
   SD.resetDemo = async () => {
+    await SD.flush();
     for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x && x.film === "F000") await box.del(s, x.id);
     for (const m of await box.all("media")) if (m.demo || m.id.startsWith("F000_")) { await box.del("blob", m.id); await box.del("media", m.id); }
     await box.del("doc", "F000"); await box.del("doc", "library-demo"); await SD.open("F000"); SD.say("示範片已經恢復原狀");
@@ -432,8 +533,8 @@
       if ((!used.has('"' + m.id + '"') && !m.id.startsWith(A.film.id + "_")) || m.kind === "video") continue;
       if (m.gray) { media.push(m); continue; }               /* 灰模不用帶圖，打開的時候會照站位重畫 */
       /* 別台裝置傳的、機器做的，這台沒有存，跟家裡要 */
-      const b = (await box.get("blob", m.id)) || (await fetch(m.url || (SD.home && SD.home.on() ? SD.home.media(m.id) : "")).then((r) => (r.ok ? r.blob() : null)).catch(() => null));
-      if (b && b.size) media.push({ ...m, url: undefined, data: await b64(b) }); else { lost++; media.push(m); }
+      const b = await SD.blob(m.id).catch(() => null);
+      if (b) media.push({ ...m, url: undefined, data: await b64(b) }); else { lost++; media.push(m); }
     }
     const text = JSON.stringify({ kind: "shotdesk", v: 1, film: A.film, library: A.lib, takes: A.takes, media });
     return { file: new Blob([text], { type: "application/json" }), lost };
@@ -443,14 +544,13 @@
     if (j.kind !== "shotdesk" || !j.film) throw new Error("這不是從這裡匯出的檔案");
     const was = j.film.id, taken = was === "F000" || (await box.get("doc", was)) || numOf(was) <= (await SD.usedFilm());
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
-    let x = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
-    delete x.film.demo; delete x.film.stamp;
+    const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
+    delete first.film.demo; delete first.film.stamp;
+    let x = first;
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
-    const lib = (await box.get("doc", "library")) || { rev: 0, doc: { v: 1, people: [], places: [] } };
-    await addPeople(lib.doc, j.library || {}, async (a, b) => { x = swapId(x, a, b); });
+    await SD.changeLib((lib) => { x = first; return addPeople(lib, copy(j.library || {}), async (a, b) => { x = swapId(x, a, b); }); });
     if (taken) x = swapId(x, was, await nextFilm()); else await SD.usedFilm(was);
     const id = x.film.id;
-    await box.put("doc", "library", { ...lib, id: "library", dirty: true, updated: Date.now() });
     for (const [k, m] of x.media.entries()) { const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec); }
     for (const t of x.takes) await box.put("take", t.id, { ...t, film: id });
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: x.film });

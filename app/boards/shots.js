@@ -1,8 +1,8 @@
 /* 分鏡：一列一個 cut，首幀、尾幀、台詞、時間、狀態排在一起，一眼看完整場戲。 */
 (() => {
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
-  const cams = () => window.SD_STUDIO.cams;
-  const camName = (c) => { const k = cams().find((x) => x.id === c.cam); return k ? k.id + " " + k.name : c.cam || "沒選機位"; };
+  const cams = SD.camsOf, camLabel = (x) => (x.pic ? x.name : x.id + " " + x.name);
+  const camName = (c, s = SD.scene()) => { const k = cams(s).find((x) => x.id === c.cam); return k ? camLabel(k) : "沒選機位"; };
   /* at：要等一下才好的事（傳圖）要講明是哪一場哪個 cut，不然中途點了別的會放錯 */
   const edit = (label, f, key, at = { scene: SD.scene().id, cut: A.ui.cut }) => SD.edit(label, (film) => { const s = film.scenes.find((x) => x.id === at.scene), c = s && s.cuts.find((x) => x.id === at.cut); return c && f(s, c); }, key);
   SD.editCut = edit; SD.camName = camName;
@@ -40,7 +40,7 @@
         const on = h("input", { type: "checkbox", checked: c.on !== false, "aria-label": c.id + " 今晚要跑", title: "今晚要跑", onclick: (e) => e.stopPropagation(), onchange: (e) => SD.edit(e.target.checked ? "排進今晚" : "今晚不跑", (f) => { f.scenes.find((x) => x.id === s.id).cuts[i].on = e.target.checked; }) });
         if (small) return h("tr", props, h("td", { style: "width:118px;padding-right:0" }, thumbs(s, i)), h("td", null, h("div", { class: "row", style: "margin-bottom:4px" }, h("b", null, c.id), h("span", { class: "dim" }, d.toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), talk, h("div", { class: "sm dim", style: "margin-top:4px" }, why(st, c), " ", jump(c, st))));
         return h("tr", props, h("td", null, on), h("td", { class: "nw" }, h("b", null, c.id), h("div", { class: SD.offLength(c) ? "warn" : "" }, d.toFixed(1) + " 秒"), h("div", { class: "dim3 sm", title: "從整場的第幾秒開始" }, SD.tc(c.in))), h("td", null, thumbs(s, i)), h("td", { style: "width:100%;min-width:200px" }, talk),
-          h("td", { class: "nw" }, camName(c), odd(c).map((x) => h("div", { key: x, class: "dim sm" }, x))),
+          h("td", { class: "nw" }, camName(c, s), odd(c).map((x) => h("div", { key: x, class: "dim sm" }, x))),
           h("td", { style: "min-width:128px" }, SD.st(st.key), h("div", { class: "sm dim", style: "margin-top:2px" }, why(st, c)), jump(c, st)));
       })));
   };
@@ -58,29 +58,55 @@
     ];
   };
 
+  /* ---------- 場景和機位：整場一個場景，每個 cut 選機位 ---------- */
+  /* 換場景、機位、燈光，空場景參考圖跟著換。你自己另外選的那張不動 */
+  const follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (SD.placeOf(sc).cams && !x.refs.plate)) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
+  const setPlace = (id) => edit("換場景", (sc) => { sc.place = id; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; follow(sc, x); } });
+  SD.placePick = (s) => h("div", { class: "pair" }, SD.field("場景（整場）", SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace)), !SD.placeOf(s).cams && SD.field("燈光（整場）", SD.pickOne(s.light || "L1", window.SD_STUDIO.states.map((x) => ({ key: x.id, label: x.name })), (v) => edit("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }))));
+  SD.camPick = (s, c) => SD.field("機位", SD.pickOne(c.cam, cams(s).map((x) => ({ key: x.id, label: camLabel(x) })), (v) => edit("換機位", (sc, x) => { x.cam = v; follow(sc, x); }), { none: "還沒選" }), !cams(s).length && "這個場景還沒有空景照片，到選角板的「場景」放");
+
+  /* 自己拍的場景：把灰模拖到照片上。拖的時候只有這裡在動，放開才存 */
+  let mv = null;
+  const between = (v, a, b) => Math.min(b, Math.max(a, v)), live = (p, k) => (mv && mv.k === k ? { ...p, ...mv } : p);
+  /* 灰模的圖四周是透明的，會互相蓋到。所以看按下去的地方離誰的身體最近（換算成公尺），不是看按到哪張圖 */
+  const under = (l, x, y, wh) => l.map((p, k) => ({ k, side: (Math.abs(x - p.x) * wh) / p.m, up: (p.y - y) / p.m })).filter((q) => q.side < 0.5 && q.up > -0.15 && q.up < 2.1).sort((a, b) => a.side - b.side)[0];
+  const grab = (b, put) => (e) => {
+    const r = e.currentTarget.getBoundingClientRect(), hit = under(b.people, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, r.width / r.height);
+    if (!hit) return;
+    const { k } = hit, o = b.people[k];
+    SD.drag(e, (dx, dy) => { mv = { k, x: between(o.x + dx / r.width, -0.4, 1.4), y: between(o.y + dy / r.height, 0.1, 4) }; SD.draw(); }, (moved) => { const to = mv; mv = null; if (moved && to) put("移動位置", (l) => Object.assign(l[k], { x: SD.r2(to.x), y: SD.r2(to.y) })); else SD.draw(); });
+  };
+  const stage = (b, put) => h("div", { class: "stage", style: `aspect-ratio:${A.film.ratio.replace(":", "/")}` + (wide() ? "" : ";width:190px"), onpointerdown: grab(b, put) }, b.pic && h("img", { class: "plate", src: SD.url(b.pic, 700), alt: "空景", draggable: "false" }), b.people.map((o, k) => {
+    const p = live(o, k);
+    return h("img", { key: k, class: "who", src: SD.figure(p), alt: SD.nameOf(p.who), draggable: "false", style: `left:${p.x * 100}%;top:${(p.y - 2.1 * p.m) * 100}%;height:${220 * p.m}%;z-index:${Math.round(p.m * 100)}` });
+  }));
+  /* 拉近拉遠的時候頭留在原地，不然一拉人就跑出畫面 */
+  const nearer = (o, m) => { const tall = (((SD.who(o.who) || {}).height || 165) / 100) * (/^sit/.test(o.pose) ? 0.77 : 1); return { m: SD.r2(m), y: SD.r2(between(o.y + (m - o.m) * tall, 0.1, 4)) }; };
+
   /* ---------- 檢視器：這個 cut 的內容 ---------- */
   const blockEditor = (s, c, i) => {
     const b = SD.block(A.film, s, i, A.ui.which === "last" ? "last" : "first"), which = A.ui.which === "last" ? "last" : "first", S = window.SD_STUDIO;
-    const put = (label, f) => edit(label, (sc, x) => { x.block = x.block || { first: SD.copy(SD.block(A.film, s, i, "first").people), last: SD.copy(SD.block(A.film, s, i, "last").people) }; f(x.block[which]); x.who = [...new Set([...x.block.first, ...x.block.last].map((p) => p.who))]; });
-    const poses = Object.entries(SD.PV.POSE).map(([key, p]) => ({ key, label: p.label }));
+    const put = (label, f) => edit(label, (sc, x) => { x.block = { first: SD.copy(SD.block(A.film, s, i, "first").people), last: SD.copy(SD.block(A.film, s, i, "last").people) }; f(x.block[which]); x.who = [...new Set([...x.block.first, ...x.block.last].map((p) => p.who))]; });
+    const poses = (b.photo ? SD.PV.ANY : Object.keys(SD.PV.POSE)).map((key) => ({ key, label: SD.PV.POSE[key].label }));
     return h("div", { class: "col" },
       h("div", { class: "row" }, h("h3", { class: "grow" }, "站位"), SD.seg(which, [{ key: "first", label: "開始" }, { key: "last", label: "結束" }], (v) => SD.go({ which: v }))),
-      SD.pic(SD.gray({ ...b, cam: c.cam || "A" }, 360), { alt: "灰模站位", style: wide() ? "width:100%;aspect-ratio:16/9" : "width:150px;height:267px;margin:0 auto" }),
-      b.people.map((p, k) => h("div", { key: k, class: "col g4" }, h("div", { class: "row g4" }, SD.pickOne(p.who, A.lib.people.map((x) => ({ key: x.id, label: x.name + " " + (x.height || "") })), (v) => put("換人", (l) => { l[k].who = v; }), { label: "誰" }), SD.btn("", () => put("拿掉一個人", (l) => l.splice(k, 1)), { icon: "x", bare: true, title: "這個人不在畫面裡" })), h("div", { class: "pair", style: "gap:4px" }, SD.pickOne(p.mark, S.marks.map((m) => ({ key: m.id, label: m.name })), (v) => put("換位置", (l) => { l[k].mark = v; }), { label: "站在哪" }), SD.pickOne(p.pose, poses, (v) => put("換姿勢", (l) => { l[k].pose = v; }), { label: "姿勢" })))),
-      h("div", { class: "row wrap" }, SD.btn("加一個人", () => put("加一個人", (l) => { const used = l.map((x) => x.who), q = A.lib.people.find((x) => !used.includes(x.id)); if (q) l.push({ who: q.id, mark: "deskR", pose: "stand" }); }), { icon: "plus", off: b.people.length > 2 || !A.lib.people.length })),
-      h("p", { class: "sm dim3" }, "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
+      b.photo ? stage(b, put) : SD.pic(SD.gray(b, 360), { alt: "灰模站位", style: wide() ? "width:100%;aspect-ratio:16/9" : "width:150px;height:267px;margin:0 auto" }),
+      b.people.map((p, k) => h("div", { key: k, class: "col g4" }, h("div", { class: "row g4" }, SD.pickOne(p.who, A.lib.people.map((x) => ({ key: x.id, label: x.name + " " + (x.height || "") })), (v) => put("換人", (l) => { l[k].who = v; }), { label: "誰" }), SD.btn("", () => put("拿掉一個人", (l) => l.splice(k, 1)), { icon: "x", bare: true, title: "這個人不在畫面裡" })), h("div", { class: "pair", style: "gap:4px" }, !b.photo && SD.pickOne(p.mark, S.marks.map((m) => ({ key: m.id, label: m.name })), (v) => put("換位置", (l) => { l[k].mark = v; }), { label: "站在哪" }), SD.pickOne(p.pose, poses, (v) => put("換姿勢", (l) => { l[k].pose = v; }), { label: "姿勢" }), b.photo && SD.pickOne(p.turn, R.turns, (v) => put("換方向", (l) => { l[k].turn = v; }), { label: "朝哪邊" })),
+        b.photo && h("label", { class: "slide" }, h("span", null, "遠近"), h("small", null, "遠"), h("input", { type: "range", min: 0.12, max: 1.8, step: 0.01, value: live(p, k).m, oninput: (e) => { mv = { k, ...nearer(p, +e.target.value) }; SD.draw(); }, onchange: (e) => { const to = nearer(p, +e.target.value); mv = null; put("拉近拉遠", (l) => Object.assign(l[k], to)); } }), h("small", null, "近")))),
+      h("div", { class: "row wrap" }, SD.btn("加一個人", () => put("加一個人", (l) => { const used = l.map((x) => x.who), q = A.lib.people.find((x) => !used.includes(x.id)); if (q) l.push(b.photo ? { who: q.id, pose: "stand", turn: "front", x: 0.74, y: (l[0] || {}).y || 0.94, m: (l[0] || {}).m || 0.4 } : { who: q.id, mark: "deskR", pose: "stand" }); }), { icon: "plus", off: b.people.length > 2 || !A.lib.people.length })),
+      h("p", { class: "sm dim3" }, b.photo ? "拖灰模到人要站的地方，遠近一樣的話，身高差就是真的。出首尾幀的時候會照這個擺。" : "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
   };
   const side = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
     if (!c) return h("div", { class: "insp" }, h("p", { class: "dim" }, "選一個 cut。"));
-    const st = SD.stateOf(s, i), link = SD.LINK[c.link], route = SD.ROUTE[c.route], cam = cams().find((x) => x.id === c.cam);
+    const st = SD.stateOf(s, i), link = SD.LINK[c.link], route = SD.ROUTE[c.route], cam = cams(s).find((x) => x.id === c.cam);
     return h("div", { class: "insp", key: s.id + c.id },
       h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, `${SD.tc(c.in)} 到 ${SD.tc(c.out)}`), h("span", { class: "end" }, SD.st(st.key))),
       (st.key === "fail" || st.key === "stuck") && h("div", { class: "col g4" }, st.why.map((k) => h("p", { key: k, class: "sm" }, h("b", null, SD.FAIL[k].label + "："), SD.FAIL[k].fix)), st.key === "stuck" && h("p", { class: "sm bad" }, "同樣的設定已經跑滿 " + R.limits.max_tries + " 次，再跑也一樣。先改上面任何一項，次數會重新算。")),
       st.key === "short" && h("p", { class: "sm" }, "還缺：" + st.missing.join("、"), "。 ", jump(c, st)),
       SD.field("動作（只寫鏡頭拍得到的）", SD.text(c.act, (v) => setCut("改動作", { act: v }, "act"), { area: 3, place: "例：低頭把稿子對齊，抬頭看鏡頭。" })),
-      h("div", { class: "pair" }, SD.field("機位", SD.pickOne(c.cam, cams().map((x) => ({ key: x.id, label: x.id + " " + x.name })), (v) => setCut("換機位", { cam: v }), { none: "還沒選" })), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
-      cam && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
+      SD.placePick(s), h("div", { class: "pair" }, SD.camPick(s, c), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
+      cam && cam.use && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
       SD.field("跟前一個 cut 怎麼接", SD.pickOne(c.link, R.links, (v) => setCut("換接法", { link: v })), i ? link.hint : "這是第一個 cut，前面沒有東西可以接。"),
       i > 0 && ["take", "motion"].includes(c.link) && h("div", { class: "field" }, SD.tick(!!c.auto, (v) => setCut("改要不要等我挑", { auto: v }), "不等我挑，前一支拍完就接著拍"), h("small", null, c.auto ? "一個晚上就能連拍好幾段，但前一支歪了，後面會跟著歪。適合先試接不接得起來。" : "等你把前一個 cut 挑好，隔天晚上才拍這個。比較穩，但一段要等一天。")),
       SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => setCut("換拍法", { route: v })), route.hint),

@@ -57,16 +57,21 @@ def video(files, shot):
     route  fl／ref／both        prompt  英文提示詞        size (寬, 高)     length  格數      seed
     first, last  檔名（已經裁成剛好的大小）       pin  尾幀釘在第幾格（最後一格也會釘同一張，多的那段才不會亂跑）
     motion  前一支最後 22 格的影片檔名（可以沒有）  refs  參考圖檔名清單     audio  要鎖住的聲音檔名（可以沒有）
-    steps, sampler, speedup, small, fast（快速預覽版）、prefix"""
+    steps, sampler, speedup, small, prefix
+    fast  快速預覽版用哪一種：flash 整顆換成 HyperFlow，turbo 在主模型上加外掛，空的就是正常拍"""
     g, (w, h), route = Graph(), shot["size"], shot["route"]
-    task = "fl2va" if route == "fl" else "ref2va"
-    unet = g.add("UNETLoader", unet_name=pick(files, "small" if shot.get("small") else "main", "diffusion_models", task), weight_dtype="default")
-    model, steps = unet, shot.get("steps", 20)
-    if shot.get("fast"):
-        model = g.add("LoraLoaderModelOnly", model=model, lora_name=pick(files, "turbo", "loras", "fl2v" if route == "fl" else "ref2v"), strength_model=1.0)
-        steps = 8 if route == "fl" else 4
-    elif shot.get("speedup"):
-        model = g.add("EasyCache", model=model, reuse_threshold=0.3, start_percent=0.2, end_percent=0.9, verbose=False)
+    task, fast, sampler = "fl2va" if route == "fl" else "ref2va", shot.get("fast"), shot.get("sampler", "res_multistep")
+    if fast == "flash":                           # 走幾步、每步多大，都要照它訓練時的那一套，不能用平常的
+        model, sampler = g.add("HyperFlowLoader", unet_name=pick(files, "flash", "diffusion_models", task)), "euler"
+        sigmas = g.add("HyperFlowSigmas", model=model, steps=6)
+    else:
+        model, steps = g.add("UNETLoader", unet_name=pick(files, "small" if shot.get("small") else "main", "diffusion_models", task), weight_dtype="default"), shot.get("steps", 20)
+        if fast:
+            model = g.add("LoraLoaderModelOnly", model=model, lora_name=pick(files, "turbo", "loras", "fl2v" if route == "fl" else "ref2v"), strength_model=1.0)
+            steps = 8 if route == "fl" else 4
+        elif shot.get("speedup"):
+            model = g.add("EasyCache", model=model, reuse_threshold=0.3, start_percent=0.2, end_percent=0.9, verbose=False)
+        sigmas = g.add("BasicScheduler", model=model, scheduler="simple", steps=steps, denoise=1.0)
     clip_ = g.add("CLIPLoader", clip_name=pick(files, "main", "text_encoders"), type="minimax", device="default")
     vae = g.add("VAELoader", vae_name=pick(files, "main", "vae", "video"))
     avae = g.add("VAELoader", vae_name=pick(files, "main", "vae", "audio"))
@@ -101,8 +106,7 @@ def video(files, shot):
         fixed = g.add("SetLatentNoiseMask", samples=g.add("VAEEncodeAudio", audio=sound, vae=avae), mask=g.add("SolidMask", value=0.0, width=64, height=64))
         latent = g.add("LTXVConcatAVLatent", video_latent=latent, audio_latent=fixed)
     done = g.add("SamplerCustomAdvanced", noise=g.add("RandomNoise", noise_seed=shot["seed"]), guider=g.add("BasicGuider", model=model, conditioning=cond),
-                 sampler=g.add("KSamplerSelect", sampler_name=shot.get("sampler", "res_multistep")), sigmas=g.add("BasicScheduler", model=model, scheduler="simple", steps=steps, denoise=1.0),
-                 latent_image=latent)
+                 sampler=g.add("KSamplerSelect", sampler_name=sampler), sigmas=sigmas, latent_image=latent)
     g.add("SaveImage", images=g.add("VAEDecode", samples=done, vae=vae), filename_prefix=shot.get("prefix", "take"))
     if not sound:                                 # 沒鎖聲音才要存模型自己配的聲音
         g.add("SaveAudio", audio=g.add("VAEDecodeAudio", samples=done, vae=avae), filename_prefix=shot.get("prefix", "take"))

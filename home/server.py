@@ -19,6 +19,7 @@ from store import MEDIA_ID, Conflict
 
 OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看
 TOP = ("index.html", "config.js", "manifest.json")
+CAST = {v["key"] for v in core.R["views"] if v["group"] != "錨點"} | {"outfit"}      # 選角可以請機器出的圖。錨點只能你自己放
 EXT = core.R["files"]                                                        # 網頁收得進來的檔案，兩邊看同一份表
 # 檔案種類自己列，不問系統：Windows 會去查登錄檔，裝過別的軟體可能把 .js、.css 改成純文字，瀏覽器就不肯執行，整頁空白
 KIND = {**{ext: kind for kind, ext in reversed(list(EXT.items()))}, ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}
@@ -104,11 +105,16 @@ class App:
             except ValueError as e:
                 raise Say(str(e)) from None
         elif kind == "job":
-            j = b.get("job") or {}
-            if j.get("kind") not in ("voice", "still", "write", "join") or not re.match(r"^F\d{3}$", str(j.get("film"))) or not re.match(r"^[A-Za-z0-9]{3,40}$", str(j.get("id"))):
+            j, film = b.get("job") or {}, ""
+            if j.get("person"):                      # 選角：不屬於哪支片
+                good = j.get("kind") == "still" and re.match(r"^ACT\d{2,3}$", str(j["person"])) and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400
+            else:
+                film = str(j.get("film"))
+                good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film)
+            if not good or not re.match(r"^[A-Za-z0-9]{3,40}$", str(j.get("id"))):
                 raise Say("這件事主機不會做")
-            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout") if k in j}
-            s.add_job(j["film"], j["kind"], j["id"], **keep)
+            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "person", "view", "text") if k in j}
+            s.add_job(film, j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
             self.drop_doc(str(b.get("film")), b.get("rev"))
         elif kind == "drop":

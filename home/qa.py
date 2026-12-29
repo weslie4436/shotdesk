@@ -40,7 +40,8 @@ def job(store, film, sc, i, lib, t):
         who.append({"id": w, "name": p.get("name") or w, "height": p.get("height"), "faces": [x for x in map(find, ids) if x], "spot": spot})
     lines = [{**l, "path": find(l["audio"])} for l in core.moved(core.lines_in(sc.get("lines"), c["in"], c["out"]), c, t.get("shift")) if l.get("audio") and l["kind"] == "say" and not (l.get("face") or "cam").startswith("off")
              and l.get("who") in (c.get("who") or [])]
-    return {"id": t["id"], "video": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "frames": t["frames"], "route": c.get("route", "fl"), "move": c.get("move") or "still", "cam": c.get("cam") or "",
+    place = next((p for p in (lib or {}).get("places") or [] if p["id"] == sc.get("place")), {})
+    return {"id": t["id"], "photo": place.get("cams") is not None, "video": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "frames": t["frames"], "route": c.get("route", "fl"), "move": c.get("move") or "still", "cam": c.get("cam") or "",
             "lock": c.get("lock") is not False, "in": c["in"], "lines": [l for l in lines if l["path"]], "who": who, "first": find(t.get("first") or (prev["tail"] if prev else f["id"])), "last": find(c.get("last")),
             "own": f["from"] == "own", "plate": find((c.get("refs") or {}).get("plate")), "limit": {}}
 
@@ -451,7 +452,7 @@ def lips(v):
     return [row("lips", "ok", "嘴有跟上聲音，差 %d 格" % abs(lag), **num)]
 
 
-# ---------------------------------------------------------------- 身高：用攝影棚的鏡頭位置換算
+# ---------------------------------------------------------------- 身高：攝影棚用鏡頭位置換算，自己拍的場景用你擺灰模的位置和大小換算
 def studio():
     with open(os.path.join(core.ROOT, "specs", "studio.js"), encoding="utf-8") as f:
         s = f.read()
@@ -476,20 +477,30 @@ def body(v):
     who = [w for w in v.job["who"] if w.get("height")]
     if not who or v.job["move"] in ("in", "follow"):
         return []
-    st = studio()
-    cam = next((c for c in st["cams"] if c["id"] == v.job["cam"]), None)
-    marks = {m["id"]: m["at"] for m in st["marks"]}
-    if not cam:
+    st = {} if v.job.get("photo") else studio()
+    cam = next((c for c in st.get("cams") or [] if c["id"] == v.job["cam"]), None)
+    marks = {m["id"]: m["at"] for m in st.get("marks") or []}
+    if st and not cam:
         return [row("body", "none", "這個機位不在攝影棚的設定裡，身高沒辦法換算")]
+    if not st and not any(s for w in who for s in w["spot"]):
+        return [row("body", "none", "這個 cut 還沒擺站位，身高沒有東西可以換算")]
+
+    def ruler(spot, tall):
+        """這個人站的地方：頭頂應該在畫面哪裡、一公尺多少點、還有把畫面上一個點換算成離地幾公尺的算法。"""
+        if not st:
+            foot, one = spot["y"] * v.h, spot["m"] * v.h
+            return spot["x"] * v.w, foot - tall * one, one, lambda x, y: (foot - y) / one
+        at = marks[spot["mark"]]
+        x, y = project(cam, v.w, v.h, [*at, tall])
+        return x, y, abs(project(cam, v.w, v.h, [*at, tall - 0.5])[1] - y) / 0.5, lambda px, py: height(cam, v.w, v.h, at, px, py)
     tall = {}
     for end, ks in ((0, (0, 3, 6)), (1, (v.n - 7, v.n - 4, v.n - 1))):
-        up = [(w, marks[w["spot"][end]["mark"]]) for w in who if w["spot"][end] and not w["spot"][end]["sit"] and w["spot"][end].get("mark") in marks]
-        for w, at in up:
-            got = []
-            for k in ks:
-                top = head_top(v, v.people(v.x[k]), cam, at, w["height"] / 100)
-                if top:
-                    got.append(height(cam, v.w, v.h, at, *top) * 100)
+        for w in who:
+            spot = w["spot"][end]
+            if not spot or spot["sit"] or not (spot.get("m") if not st else spot.get("mark") in marks):
+                continue
+            x, y, one, real = ruler(spot, w["height"] / 100)
+            got = [real(*top) * 100 for top in (head_top(v, v.people(v.x[k]), x, y, one) for k in ks) if top]
             if got:
                 tall[(w["id"], end)] = float(np.median(got))
     if not tall:
@@ -508,10 +519,8 @@ def body(v):
     return out or [row("body", "ok", "站著的身高對得上（" + "、".join("%s 約 %.0f" % (name[i], x) for (i, e), x in tall.items() if e == max(k[1] for k in tall if k[0] == i)) + "）", v=0)]
 
 
-def head_top(v, mask, cam, at, tall):
-    """這個人應該站的位置附近，人形最高的那一點。頭被切掉就不量。"""
-    x, y = project(cam, v.w, v.h, [*at, tall])
-    one = abs(project(cam, v.w, v.h, [*at, tall - 0.5])[1] - y) / 0.5       # 1 公尺在畫面上多高
+def head_top(v, mask, x, y, one):
+    """這個人應該站的位置附近，人形最高的那一點。頭被切掉就不量。頭頂應該在 (x, y)，一公尺在畫面上 one 點高。"""
     a, b = max(0, int(x - one * 0.3)), min(v.w, int(x + one * 0.3))
     if b - a < 4 or not -one * 0.1 < y < v.h:
         return None

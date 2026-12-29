@@ -45,6 +45,9 @@ def missing(cfg, key):
             ok = os.path.isdir(folder) and fnmatch.filter(os.listdir(folder), want)
         if not ok:
             out.append(f["what"] + ("（%s GB）" % f["gb"] if f["gb"] >= 0.1 else ""))
+    for n in table("tools.json").get("nodes") or []:          # 有的模型要多裝一個引擎外掛才跑得動，裝完才會有這個檔
+        if n["set"] == key and not os.path.isfile(cfg.path("work", "custom_nodes", n["name"], "installed-version.txt")):
+            out.append("引擎外掛 " + n["name"])
     return out
 
 
