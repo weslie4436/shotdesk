@@ -28,6 +28,7 @@
   const timeline = (s) => {
     const len = Math.max(SD.sceneEnd(s), 6), T = SD.sound, k = pps(), ci = SD.cutAt(), cut = s.cuts[ci];
     const step = k > 90 ? 1 : k > 34 ? 2 : 5, marks = [];
+    requestAnimationFrame(T.head);
     for (let t = 0; t <= len; t += step) marks.push(t);
     const lanes = [["say", "對白", (l) => l.kind === "say" && !l.face.startsWith("off")], ["off", "畫面外", (l) => l.kind === "say" && l.face.startsWith("off")], ["breath", "呼吸", (l) => l.kind === "breath"], ["fx", "音效", (l) => l.kind === "fx"], ["room", "環境", (l) => l.kind === "room"]]
       .filter(([key, , f]) => key === "say" || key === "breath" || s.lines.some(f));
@@ -49,7 +50,7 @@
         SD.btn("", () => { const c = [...s.cuts].reverse().find((x) => x.in < T.at - 0.3); T.seek(c ? c.in : 0); SD.draw(); }, { icon: "prev", bare: true, title: "回到前一個切點" }),
         SD.btn("", () => (T.playing ? T.stop() : SD.guard(T.play(s, T.at >= len - 0.05 ? 0 : T.at, len))), { icon: T.playing ? "pause" : "play", title: "播放整場（空白鍵）" }),
         SD.btn("", () => { const c = s.cuts.find((x) => x.in > T.at + 0.05); if (c) { T.seek(c.in); SD.draw(); } }, { icon: "next", bare: true, title: "到下一個切點" }),
-        h("span", { class: "time" }, SD.tc(T.at), !SD.small() && h("span", { class: "dim3" }, " / " + SD.tc(len))),
+        h("span", { class: "time" }, h("span", { "data-now": "", raw: true, ref: () => requestAnimationFrame(T.head) }), !SD.small() && h("span", { class: "dim3" }, " / " + SD.tc(len))),
         SD.btn(SD.slim() ? "" : "在這裡切開", () => { const i = s.cuts.findIndex((c) => T.at > c.in && T.at < c.out); const c = s.cuts[i]; if (!c || T.at - c.in < 1 || c.out - T.at < 1) return SD.say("播放頭離前後切點至少要 1 秒，才切得開"); edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, T.at)); if (n) A.ui.cut = n.id; }); }, { icon: "split", title: "在播放頭的位置多切一刀" }),
         SD.btn(SD.slim() ? "" : "跟下一個合併", () => { const a = s.cuts[ci], b = s.cuts[ci + 1]; edit(`合併 ${a.id} 和 ${b.id}`, (sc) => SD.mergeCut(sc, ci)); }, { icon: "merge", title: "把選到的 cut 和下一個併成一個", off: !cut || ci >= s.cuts.length - 1 }),
         h("span", { class: "end row g4" }, SD.btn("", () => SD.go({ pps: Math.max(20, k * 0.75) }), { icon: "minus", bare: true, title: "縮小" }), SD.btn("", () => SD.go({ pps: Math.min(220, k * 1.33) }), { icon: "plus", bare: true, title: "放大" }))),

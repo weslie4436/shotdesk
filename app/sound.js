@@ -47,12 +47,15 @@
     return low;
   };
   let live = [], tick = 0, t0 = 0, from = 0, till = 0;
+  /* 播放頭和秒數每一格都要動，直接改那兩個地方，不用整個畫面重算 */
+  const head = () => { for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at); for (const el of document.querySelectorAll("[data-now]")) { const x = SD.tc(S.at); if (el.textContent !== x) el.textContent = x; } };
+  S.head = head;
   S.stop = () => { for (const s of live) { try { s.stop(); } catch (e) { /* 已經停了 */ } } live = []; cancelAnimationFrame(tick); if (S.playing) { S.playing = false; SD.draw(); } };
   const move = () => {
     if (!S.playing) return;
     S.at = Math.min(till, from + Math.max(0, ctx.currentTime - t0));
-    for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at);
-    if (S.at >= till) { S.stop(); S.at = from; for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at); SD.draw(); return; }
+    head();
+    if (S.at >= till) { S.stop(); S.at = from; head(); SD.draw(); return; }
     const now = SD.now && SD.now(S.at);
     if (now !== S.now) { S.now = now; SD.draw(); }
     tick = requestAnimationFrame(move);
@@ -76,7 +79,7 @@
     s.buffer = b; s.connect(chain(line.face)); s.start(); live = [s]; S.solo = line.id; SD.draw();
     s.onended = () => { if (S.solo === line.id) { S.solo = ""; SD.draw(); } };
   };
-  S.seek = (t) => { const was = S.playing; if (was) S.stop(); S.at = Math.max(0, t); for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at); return was; };
+  S.seek = (t) => { const was = S.playing; if (was) S.stop(); S.at = Math.max(0, t); head(); return was; };
 
   /* ---------- 錄音：你自己先演一遍 ---------- */
   S.canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
