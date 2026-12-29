@@ -7,12 +7,12 @@
   SD.tight = () => mm(1280); /* 橫拿的 iPad、小筆電：劇本和台詞分兩頁 */
 
   const P = {
-    sound: "M2 8h1.5M5.5 4.5v7M8 2v12M10.5 5v6M13 7v2", board: "M2 3h5v4H2zM9 3h5v4H9zM2 9.5h5v3.5H2zM9 9.5h5v3.5H9z", people: "M6 7.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8M1.8 13.5c0-2.6 1.8-4 4.2-4s4.2 1.4 4.2 4M10.6 7a2 2 0 1 0-.6-3.9M11.6 9.7c1.6.3 2.6 1.6 2.6 3.8",
-    frames: "M2 2.5h4.5v11H2zM9.5 2.5H14v11H9.5zM6.5 8h3", queue: "M2 4h7M2 8h7M2 12h5M13.8 11.3a3 3 0 0 1-3.6-3.9 3.2 3.2 0 1 0 3.6 3.9", pick: "M2 3h12v10H2zM5.2 8.2l2 2 3.8-4.2",
+    sound: "M2 8h1.5M5.5 4.5v7M8 2v12M10.5 5v6M13 7v2", board: "M1.8 2.8h5.2v5H1.8zM9 2.8h5.2v5H9zM1.8 10.6h5.2M1.8 13.2h3M9 10.6h5.2M9 13.2h3", people: "M5.8 6.4a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4M2 13.8v-1.6a3.8 3.8 0 0 1 7.6 0v1.6M12.2 2v11.8M12.2 2.7h2.1M12.2 6.2h1.3M12.2 9.7h2.1M12.2 13.2h1.3",
+    frames: "M2 2.5h4.5v11H2zM9.5 2.5H14v11H9.5zM6.5 8h3", queue: "M2 4h7M2 8h7M2 12h5M13.8 11.3a3 3 0 0 1-3.6-3.9 3.2 3.2 0 1 0 3.6 3.9", pick: "M9.6 9.4V2.4H2v11.2h5.2M4.6 5.6v4.8l3.6-2.4zM9 12.2l1.8 1.8 3.4-4.2",
     play: "M4.5 2.8v10.4L13 8z", pause: "M5 3v10M11 3v10", stop: "M4 4h8v8H4z", prev: "M10.5 3.5 6 8l4.5 4.5", next: "M5.5 3.5 10 8l-4.5 4.5", undo: "M5.5 3 2.5 6l3 3M2.8 6H9a4 4 0 0 1 0 8H6", redo: "M10.5 3l3 3-3 3M13.2 6H7a4 4 0 0 0 0 8h3",
     plus: "M8 3v10M3 8h10", minus: "M3 8h10", x: "M4 4l8 8M12 4l-8 8", check: "M3 8.5 6.5 12 13 4.5", trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5", up: "M8 13V3.5M4 7l4-4 4 4", down: "M8 3v9.5M4 9l4 4 4-4", upload: "M8 11V3M5 5.5 8 2.5l3 3M2.5 10.5v3h11v-3", save: "M8 2.5v8M5 8l3 3 3-3M2.5 10.5v3h11v-3",
     mic: "M8 9.5A2 2 0 0 0 10 7.5v-3a2 2 0 1 0-4 0v3a2 2 0 0 0 2 2M4 7.5a4 4 0 0 0 8 0M8 11.5V14", split: "M8 2v12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5", merge: "M8 2v3M8 11v3M2 8h4M10 8h4M4.5 5.5 7 8l-2.5 2.5M11.5 5.5 9 8l2.5 2.5", link: "M6.5 9.5l3-3M7 5l1.6-1.6a2.6 2.6 0 0 1 3.7 3.7L10.7 8.7M9 11l-1.6 1.6a2.6 2.6 0 0 1-3.7-3.7L5.3 7.3",
-    swap: "M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13", zoom: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M10.3 10.3 14 14", more: "M3.5 8h.01M8 8h.01M12.5 8h.01", loop: "M3 8.5V7a2.5 2.5 0 0 1 2.5-2.5H12M9.8 2.3 12 4.5 9.8 6.7M13 7.5V9a2.5 2.5 0 0 1-2.5 2.5H4M6.2 13.7 4 11.5l2.2-2.2", gear: "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4", house: "M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5", edit: "M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2z", warn: "M8 2.5 14.5 13.5h-13zM8 6.5v3.2M8 11.6h.01", film: "M2.5 3h11v10h-11zM5 3v10M11 3v10M2.5 6.3H5M2.5 9.7H5M11 6.3h2.5M11 9.7h2.5"
+    swap: "M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13", zoom: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M10.3 10.3 14 14", more: "M3.5 8h.01M8 8h.01M12.5 8h.01", loop: "M3 8.5V7a2.5 2.5 0 0 1 2.5-2.5H12M9.8 2.3 12 4.5 9.8 6.7M13 7.5V9a2.5 2.5 0 0 1-2.5 2.5H4M6.2 13.7 4 11.5l2.2-2.2", clock: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12M8 4.8V8l2.3 1.6", gear: "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4", house: "M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5", edit: "M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2z", warn: "M8 2.5 14.5 13.5h-13zM8 6.5v3.2M8 11.6h.01", film: "M2.5 3h11v10h-11zM5 3v10M11 3v10M2.5 6.3H5M2.5 9.7H5M11 6.3h2.5M11 9.7h2.5"
   };
   SD.icon = (n, size = 16) => h("svg", { viewBox: "0 0 16 16", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": n === "more" ? 2.2 : 1.4, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h("path", { d: P[n] || "" }));
 
@@ -55,6 +55,9 @@
     const up = (v) => { if (v.pointerId !== id) return; window.removeEventListener("pointermove", go); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); if (end) end(moved, v); };
     window.addEventListener("pointermove", go); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
   };
+  /* 數字真的變了才滾一下；剛打開不滾 */
+  SD.digits = (v) => h("span", { class: "digits", ref: (el) => setTimeout(() => el.classList.add("live"), 300) }, [...String(v)].map((c, i, all) => h("span", { key: all.length - i + c }, c)));
+  SD.takeName = (id) => "第 " + parseInt(id.slice(-2), 10) + " 支";
   SD.mins = (m) => (m < 1 ? "不到 1 分鐘" : m < 60 ? Math.round(m) + " 分鐘" : Math.floor(m / 60) + " 小時" + (Math.round(m % 60) ? " " + Math.round(m % 60) + " 分" : ""));
   SD.clock = (start, add) => { const [a, b] = start.split(":").map(Number), t = (a * 60 + b + Math.round(add)) % 1440; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
 })();

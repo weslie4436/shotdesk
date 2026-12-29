@@ -23,7 +23,7 @@
       SD.btn(small ? "" : SD.home.label(), SD.home.dialog, { bare: true, icon: A.home.state === "on" ? "house" : A.home.state === "none" || A.film.demo ? "house" : "warn", title: SD.home.label() }));
   };
   const addScene = () => { SD.edit("加一場", (f) => { const s = SD.newScene(f.scenes); f.scenes.push(s); A.ui.scene = s.id; A.ui.cut = ""; }); SD.go({ board: "sound", tab2: "script" }); };
-  const nav = () => h("nav", { class: "nav", "aria-label": "工作板" }, boards.map((b) => { const n = b.count(); return h("button", { type: "button", key: b.key, "aria-current": b === now() ? "page" : null, title: b.label, onclick: () => open(b.key) }, SD.icon(b.icon, SD.small() ? 20 : 16), h("span", null, b.label), n > 0 && h("span", { class: "n" }, n)); }),
+  const nav = () => h("nav", { class: "nav", "aria-label": "工作板" }, boards.map((b) => { const n = b.count(); return h("button", { type: "button", key: b.key, "aria-current": b === now() ? "page" : null, title: b.label, onclick: () => open(b.key) }, SD.icon(b.icon, SD.small() ? 20 : 16), h("span", null, b.label), n > 0 && h("span", { class: "n" }, SD.digits(n))); }),
     h("h3", null, "場次", SD.btn("", addScene, { icon: "plus", bare: true, title: "加一場" })), A.film.scenes.map((s) => h("button", { type: "button", key: s.id, class: "scn", "aria-current": s === SD.scene() ? "page" : null, onclick: () => { const b = now(); if (b.leave) b.leave(); SD.sound.stop(); SD.sound.at = 0; SD.go({ scene: s.id, cut: "", line: "", take: "" }); } }, h("span", { class: "cut1" }, s.id + " " + (s.title || "還沒取名")), h("span", { class: "dots" }, s.cuts.map((c, i) => { const st = SD.stateOf(s, i); return h("span", { key: c.id, class: "st " + st.key, title: c.id + " " + SD.STATE[st.key].label }, SD.glyph(st.key)); })))));
 
   const shell = () => {
@@ -42,6 +42,7 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { if (typing(e)) return; e.preventDefault(); if (e.shiftKey) SD.redo(); else SD.undo(); return; }
     if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target.tagName === "BUTTON" && (e.key === " " || e.key === "Enter" || e.key === "Tab")) return;
+    if (e.target.type === "checkbox" && (e.key === " " || e.key === "Tab")) return;
     const b = now();
     if (b.keys && b.keys(e)) { e.preventDefault(); return; }
     if (e.key === " " && b.key === "sound") { e.preventDefault(); const s = SD.scene(), T = SD.sound, len = SD.sceneEnd(s); if (T.playing) T.stop(); else SD.guard(T.play(s, T.at >= len - 0.05 ? 0 : T.at, len)); return; }

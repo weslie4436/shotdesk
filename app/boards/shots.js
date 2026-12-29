@@ -18,7 +18,7 @@
     if (st.key === "ready") return c.on === false ? "今晚不跑" : "今晚跑 " + Math.min(st.left, c.takes || R.limits.takes) + " 支";
     if (st.key === "review") return st.takes.filter((t) => t.state === "done" && !t.verdict).length + " 支等你看";
     if (st.key === "fail" || st.key === "stuck") return st.why.map((k) => SD.FAIL[k].label).join("、");
-    if (st.key === "pass") return st.changed ? "選定之後內容又改過" : "用 " + (st.takes.find((t) => t.verdict === "pass") || {}).id.slice(-3);
+    if (st.key === "pass") return st.changed ? "選定之後內容又改過" : "用" + SD.takeName((st.takes.find((t) => t.verdict === "pass") || {}).id);
     return "";
   };
   SD.whyOf = why;
@@ -27,17 +27,19 @@
   const thumbs = (s, i) => { const f = SD.frameOf(s, i, "first", 240), l = SD.frameOf(s, i, "last", 240); return h("div", { class: "pair2" }, SD.pic(f.src, { alt: "首幀", tag: f.set ? "" : "站位" }), h("span", { class: "arrow" }, SD.icon("next", 10)), SD.pic(l.src, { alt: "尾幀", tag: l.set ? "" : "站位" })); };
   const pick = (c) => () => { SD.go({ cut: c.id, sheet: SD.small() }); };
 
+  /* 跟平常不一樣的才寫：鏡頭有動、有接前一個、不是用首尾幀拍 */
+  const odd = (c) => [c.move !== "still" && "鏡頭" + (R.moves.find((m) => m.key === c.move) || {}).label, c.link !== "none" && SD.LINK[c.link].label, c.route !== "fl" && "用" + (SD.ROUTE[c.route] || {}).label + "拍"].filter(Boolean);
   const table = (s) => {
-    const small = SD.slim();
+    const small = SD.slim(), many = new Set(s.lines.filter((l) => l.kind === "say").map(nameOf)).size > 1; /* 整場只有一個人講話，就不用每列都寫名字 */
     return h("table", { class: "shots" + (wide() ? " wide" : "") },
       !small && h("thead", null, h("tr", null, h("th", null, ""), h("th", null, "cut"), h("th", null, "首幀到尾幀"), h("th", null, "動作和台詞"), h("th", null, "怎麼拍"), h("th", null, "狀態"))),
       h("tbody", null, s.cuts.map((c, i) => {
         const st = SD.stateOf(s, i), d = c.out - c.in, props = { key: c.id, class: "pickable" + (c.on === false ? " off" : ""), "aria-selected": String(c.id === A.ui.cut), onclick: pick(c) };
-        const talk = h("div", { class: "says" }, h("p", { class: "dim", style: "margin-bottom:3px" }, c.act || h("span", { class: "warn" }, "還沒寫動作")), says(s, c).map((l) => h("p", { key: l.id, class: "l" }, h("span", { class: "who cut1" }, l.kind === "say" ? nameOf(l) : ""), h("span", null, lineText(l)))));
+        const talk = h("div", { class: "says" + (many ? " many" : "") }, h("p", { class: "dim" }, c.act || h("span", { class: "warn" }, "還沒寫動作")), says(s, c).map((l) => h("p", { key: l.id, class: "l" }, many && l.kind === "say" ? h("span", { class: "who cut1" }, nameOf(l)) : many && !small && h("span"), h("span", null, lineText(l)))));
         const on = h("input", { type: "checkbox", checked: c.on !== false, "aria-label": c.id + " 今晚要跑", title: "今晚要跑", onclick: (e) => e.stopPropagation(), onchange: (e) => SD.edit(e.target.checked ? "排進今晚" : "今晚不跑", (f) => { f.scenes.find((x) => x.id === s.id).cuts[i].on = e.target.checked; }) });
-        if (small) return h("tr", props, h("td", { style: "width:118px;padding-right:0" }, thumbs(s, i)), h("td", null, h("div", { class: "row", style: "margin-bottom:4px" }, h("b", null, c.id), h("span", { class: "dim sm" }, d.toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), talk, h("div", { class: "sm dim", style: "margin-top:4px" }, why(st, c), " ", jump(c, st))));
-        return h("tr", props, h("td", null, on), h("td", { class: "nw" }, h("b", null, c.id), h("div", { class: "dim sm" }, SD.tc(c.in), h("br"), SD.tc(c.out)), h("div", { class: d > R.limits.cut_max + 0.05 || d < R.limits.cut_min - 0.05 ? "warn" : "" }, d.toFixed(1) + " 秒")), h("td", null, thumbs(s, i)), h("td", { style: "width:100%;min-width:200px" }, talk),
-          h("td", { class: "nw" }, camName(c), h("div", { class: "dim sm" }, (R.moves.find((m) => m.key === c.move) || {}).label), c.link !== "none" && h("div", { class: "dim sm" }, SD.LINK[c.link].label), h("div", { class: "dim sm" }, "拍法：" + (SD.ROUTE[c.route] || {}).label)),
+        if (small) return h("tr", props, h("td", { style: "width:118px;padding-right:0" }, thumbs(s, i)), h("td", null, h("div", { class: "row", style: "margin-bottom:4px" }, h("b", null, c.id), h("span", { class: "dim" }, d.toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), talk, h("div", { class: "sm dim", style: "margin-top:4px" }, why(st, c), " ", jump(c, st))));
+        return h("tr", props, h("td", null, on), h("td", { class: "nw" }, h("b", null, c.id), h("div", { class: d > R.limits.cut_max + 0.05 || d < R.limits.cut_min - 0.05 ? "warn" : "" }, d.toFixed(1) + " 秒"), h("div", { class: "dim3 sm", title: "從整場的第幾秒開始" }, SD.tc(c.in))), h("td", null, thumbs(s, i)), h("td", { style: "width:100%;min-width:200px" }, talk),
+          h("td", { class: "nw" }, camName(c), odd(c).map((x) => h("div", { key: x, class: "dim sm" }, x))),
           h("td", { style: "min-width:128px" }, SD.st(st.key), h("div", { class: "sm dim", style: "margin-top:2px" }, why(st, c)), jump(c, st)));
       })));
   };
@@ -50,7 +52,7 @@
     const s = SD.scene(), mode = A.ui.mode || "list", n = {};
     s.cuts.forEach((c, i) => { const k = SD.stateOf(s, i).key; n[k] = (n[k] || 0) + 1; });
     return [
-      h("div", { class: "head" }, !SD.small() && h("h2", null, s.id + " " + s.title), h("span", { class: "row wrap g12 sm" }, R.states.filter((x) => n[x.key]).map((x) => h("span", { key: x.key }, SD.st(x.key, x.label + " " + n[x.key])))), h("span", { class: "end" }, SD.seg(mode, [{ key: "list", label: "清單" }, { key: "wall", label: "圖牆" }], (v) => SD.go({ mode: v })))),
+      h("div", { class: "head" }, !SD.small() && h("h2", null, s.id + " " + s.title), h("span", { class: "row wrap g12" }, R.states.filter((x) => n[x.key]).map((x) => h("span", { key: x.key }, SD.st(x.key, x.label + " " + n[x.key])))), h("span", { class: "end" }, SD.seg(mode, [{ key: "list", label: "清單" }, { key: "wall", label: "圖牆" }], (v) => SD.go({ mode: v })))),
       h("div", { class: "body" }, s.cuts.length ? (mode === "wall" ? wall(s) : table(s)) : h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到聲音軌寫劇本，按「照劇本排時間」，cut 會照聲音切好放到這裡。"), SD.btn("去聲音軌", () => SD.go({ board: "sound" }), { pri: true })))
     ];
   };

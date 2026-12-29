@@ -29,6 +29,21 @@ step("打開是示範片，六個板都點得開", async (p) => {
   for (const n of ["聲音軌", "選角", "首尾幀", "佇列", "挑片", "分鏡"]) { await nav(p, n); await waitDraw(p); assert(await p.isVisible(".main"), n); }
   assert.equal(await p.locator(".shots tbody tr").count(), 4);
 });
+step("選角：身高線畫在真的高度上", async (p) => {
+  await nav(p, "選角"); await waitDraw(p);
+  const r = await app(p, () => { const im = [...document.querySelectorAll(".lineup button img")].map((x) => x.getBoundingClientRect()), base = im[0].bottom, h = im[0].height; return [...document.querySelectorAll(".lineup .cm")].map((x, k) => [150 + k * 10, ((base - x.getBoundingClientRect().top) / h) * 200]); });
+  for (const [cm, at] of r) assert(Math.abs(cm - at) < 1.2, `${cm} 公分的線畫在 ${at.toFixed(1)}`);
+});
+step("佇列：一格一支，拿掉一支格子就少一個；開跑後看得到進度", async (p) => {
+  await nav(p, "佇列"); await waitDraw(p);
+  const n = () => app(p, () => document.querySelectorAll(".cells i:not(.free)").length), want = await app(p, () => SD.tonight(SD.app.film, SD.app.takes, SD.app.jobs).length);
+  assert.equal(await n(), want); assert.equal(await p.innerText(".hero .digits"), String(want));
+  await p.locator('.queue button[title="今晚不跑這支"]').last().click(); await waitDraw(p); assert.equal(await n(), want - 1); await p.click(".toast button"); await waitDraw(p); assert.equal(await n(), want);
+  await app(p, () => { const A = SD.app, s = A.film.scenes[0]; A.home.run = { since: Date.now() - 3600000 }; A.jobs.push({ id: "J1", kind: "video", state: "running", scene: s.id, cut: "C040", progress: 0.4, left: 5 }); A.takes.push({ id: "F000_SC03_C010_T01", scene: "SC03", cut: "C010", state: "done", made: Date.now() - 1000, frames: 124 }); A.jobRev++; A.takeRev++; SD.draw(); }); await waitDraw(p);
+  assert.equal(await p.locator(".cells .done").count(), 1); assert.equal(await p.locator(".cells .run").count(), 1); assert.match(await p.innerText(".hero"), /1.*拍好了/s);
+  if (process.env.SHOT_RUN) await p.screenshot({ path: process.env.SHOT_RUN });
+  await app(p, () => { const A = SD.app; A.home.run = null; A.jobs = A.jobs.filter((j) => j.id !== "J1"); A.takes = A.takes.filter((t) => t.id !== "F000_SC03_C010_T01"); A.jobRev++; A.takeRev++; SD.draw(); });
+});
 step("挑片：播放會同步，按通過後那個 cut 變通過，可以復原", async (p) => {
   await nav(p, "挑片"); await app(p, () => SD.go({ scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
   await p.waitForFunction(() => [...document.querySelectorAll(".takes video")].length === 2 && [...document.querySelectorAll(".takes video")].every((v) => v.readyState >= 2));

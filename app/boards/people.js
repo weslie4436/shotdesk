@@ -13,7 +13,7 @@
 
   const lineup = (list) => {
     const H = SD.small() ? 210 : 240, lo = 0, hi = 200, y = (cm) => ((cm - lo) / (hi - lo)) * H, marks = [150, 160, 170, 180, 190];
-    return h("div", { class: "lineup" }, h("div", { class: "lineup-in" }, marks.map((m) => h("div", { key: "m" + m, class: "cm", style: `bottom:${34 + y(m)}px` }, m)),
+    return h("div", { class: "lineup" }, h("div", { class: "lineup-in" }, marks.map((m) => h("div", { key: "m" + m, class: "cm", style: `bottom:${38 + y(m)}px` }, (!SD.small() || m % 20 === 10) && h("span", null, m))),
       list.map((p) => h("button", { type: "button", key: p.id, "aria-pressed": String(p.id === A.ui.person), title: `${p.name} ${p.height} 公分`, onclick: () => SD.go({ person: p.id, sheet: false }) }, h("img", { src: SD.mannequin(p, H * 2), alt: "", draggable: "false" }), h("span", null, p.name, h("br"), h("b", { style: "font-weight:400;color:var(--ink2)" }, p.height || "沒填"))))));
   };
   const pictures = (p) => {
@@ -34,8 +34,8 @@
 
   const detail = (p) => {
     const have = R.views.filter((v) => p.img[v.key]).length;
-    return h("div", { class: "pad col", style: "gap:20px", key: p.id }, h("div", { class: "row top g12 wrap" }, p.img.anchor_head ? SD.pic(SD.url(p.img.anchor_head, 400), { alt: "頭部錨點", style: "width:150px;height:200px" }) : h("div", { class: "row", style: "gap:0" }, [180, 215, 270].map((y) => h("img", { key: y, src: SD.mannequin(p, 440, 1.95, y), alt: "灰模", style: "height:220px;margin:0 -6px" }))),
-      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", { style: "font-size:var(--f3)" }, p.name), h("p", { class: "dim" }, [p.id, p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", p.height && p.height + " 公分"].filter(Boolean).join("，")), h("p", null, R.build.filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => b.label + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || "體型都是一般，跟別人容易撞"), p.marks && h("p", null, "特徵：" + p.marks), twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${R.views.length} 張`, p.local ? "，已在本地重新選角" : "，還沒在本地重新選角"))),
+    return h("div", { class: "pad col", style: "gap:20px", key: p.id }, h("div", { class: "row top wrap", style: "gap:16px" }, p.img.anchor_head ? SD.pic(SD.url(p.img.anchor_head, 400), { alt: "頭部錨點", style: "width:150px;height:200px" }) : h("div", { class: "row", style: "gap:0" }, [180, 215, 270].map((y) => h("img", { key: y, src: SD.mannequin(p, 440, 1.95, y), alt: "灰模", style: "height:220px;margin:0 -6px" }))),
+      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", null, p.name), h("p", { class: "dim" }, [p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", p.height && p.height + " 公分"].filter(Boolean).join("，")), h("p", null, R.build.filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => b.label + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || "體型都是一般，跟別人容易撞"), p.marks && h("p", null, "特徵：" + p.marks), twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${R.views.length} 張`, p.local ? "，已在本地重新選角" : "，還沒在本地重新選角"))),
       pictures(p), outfits(p), voices(p));
   };
 
@@ -62,11 +62,11 @@
     if (A.ui.tab === "places") { const S = window.SD_STUDIO, r = S.room; return h("div", { class: "insp" }, h("h2", null, "尺寸"), h("p", null, `${(r.x[1] - r.x[0]).toFixed(1)} × ${(r.y[1] - r.y[0]).toFixed(1)} 公尺，挑高 ${r.h.toFixed(1)}`), h("p", { class: "dim" }, `桌面高 ${S.desk.top * 100} 公分。椅子照每個人的腿長調，${S.seat.min * 100} 到 ${S.seat.max * 100} 公分。`), h("hr"), h("h3", null, "站位"), h("ul", { class: "col g4" }, S.marks.map((m) => h("li", { key: m.id }, m.name)))); }
     if (!p) return h("div", { class: "insp" });
     return h("div", { class: "insp", key: p.id },
-      h("div", { class: "row" }, h("h2", { class: "grow" }, p.id), SD.btn("", () => { const n = p.name; SD.editLib("拿掉角色", (lib) => { lib.people = lib.people.filter((x) => x.id !== p.id); }); SD.go({ person: "", sheet: false }); SD.say("拿掉了 " + n, { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "拿掉這個角色" })),
+      h("div", { class: "row" }, h("h2", null, "基本資料"), h("span", { class: "dim3 grow" }, p.id), SD.btn("", () => { const n = p.name; SD.editLib("拿掉角色", (lib) => { lib.people = lib.people.filter((x) => x.id !== p.id); }); SD.go({ person: "", sheet: false }); SD.say("拿掉了 " + n, { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "拿掉這個角色" })),
       SD.field("名字", SD.text(p.name, (v) => put("改名字", (x) => { x.name = v; }, "name"))),
       h("div", { class: "pair" }, SD.field("身高（公分）", SD.num(p.height, (v) => put("改身高", (x) => { x.height = v; }), { min: 140, max: 210, label: "身高" })), SD.field("年齡", SD.num(p.age, (v) => put("改年齡", (x) => { x.age = v; }), { min: 18, max: 99, label: "年齡" }))),
       h("div", { class: "pair" }, SD.field("性別", SD.pickOne(p.sex, [{ key: "F", label: "女" }, { key: "M", label: "男" }], (v) => put("改性別", (x) => { x.sex = v; }))), SD.field("頭髮", SD.pickOne(p.hair, [["long", "長髮"], ["bob", "及肩"], ["bun", "包頭"], ["short", "短髮"], ["cap", "戴帽子"], ["mask", "蒙面"], ["bald", "光頭"]].map(([key, label]) => ({ key, label })), (v) => put("改頭髮", (x) => { x.hair = v; })))),
-      h("div", { class: "col" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。左邊的灰模會跟著變。"), R.build.map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { x.build[b.key] = +e.target.value; }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high)))),
+      h("div", { class: "col sec" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。左邊的灰模會跟著變。"), R.build.map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { x.build[b.key] = +e.target.value; }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high)))),
       SD.field("特徵", SD.text(p.marks, (v) => put("改特徵", (x) => { x.marks = v; }, "marks"), { area: 2, place: "痣、疤、眉形。一眼認得出來的地方" }), "年齡感要準。寫實際歲數，不要寫「成熟」「年輕」。"),
       SD.tick(!!p.local, (v) => put("改選角狀態", (x) => { x.local = v; }), "已經在本地重新選角，種子圖不要蓋掉"));
   };
