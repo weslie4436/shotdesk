@@ -23,6 +23,7 @@ foreach ($n in 1..20) {
 }
 Show-Line ''
 if ($now) { if ($now.mood -eq 'ok') { Good $now.gate } else { Warn $now.gate } }
+if ($now -and $now.hint) { Warn $now.hint }
 
 $here = "$(Get-HomeUrl)/?k=$(Get-Key)"
 Say ''

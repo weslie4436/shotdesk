@@ -82,6 +82,7 @@ class Night:
         self.no_writer, self.raw, self.late = "", set(), 0
         self.fast_at, self.fast_is, self.off = 0, [], {}             # off：今晚跑不起來的快速預覽和原因
         self.held = ""                                # 今晚還沒開拍的原因
+        self.hint = ""                                # 換了硬碟、備份還沒救回來：提醒一聲。開始拍了就不提了
         self.tonight, self.closed, self.last = None, False, ""       # 哪一晚、今晚是不是提早收了、收工時說的話
         # 上次關機或當機時做到一半的：影片重新排，小工作重做
         for j in store.jobs("running", "queued", "wait"):
@@ -101,11 +102,11 @@ class Night:
     def status(self, film=""):
         s, b = self.settings(), self.store.get("backup") or {}
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "night": s, "fast": self.quicks(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
+        return {"run": self.run, "info": self.info, "hint": self.hint if self.hint and not self.store.takes() else "", "night": s, "fast": self.quicks(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
 
     def quicks(self):
         """快速預覽有哪幾種可以用，先用的排前面。都還沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
-        if time.time() - self.fast_at > 60:
+        if abs(time.time() - self.fast_at) > 60:
             self.fast_at, self.fast_is = time.time(), [k for k in QUICK if not kit.missing(self.cfg, k)]
         return self.fast_is
 
@@ -190,7 +191,7 @@ class Night:
             return True
         if self.videos(s):
             return True
-        if self.used and time.time() - self.used > 60 and not self.run:      # 沒事了就把模型都收掉，顯示卡還給你
+        if self.used and abs(time.time() - self.used) > 60 and not self.run:      # 沒事了就把模型都收掉，顯示卡還給你
             self.rest()
         if not self.run and not small and self.owed():
             self.info, was = "正在備份", self.info
@@ -202,9 +203,12 @@ class Night:
     def owed(self):
         """沒拍片的日子也要備份：劇本、選角、首尾幀都是你一個一個弄的。一天一次，東西有變才做，等你離開一下才做。"""
         b, t = self.store.get("backup") or {}, self.sense.clock().timestamp() * 1000
-        if not self.backup or self.store.get("seq", 0) == b.get("seq", 0) or t - b.get("at", 0) < 20 * 3600000 or t - b.get("tried", 0) < 3600000:
+
+        def hours(k):
+            return abs(t - b.get(k, 0)) / 3600000             # 上次的時間比現在還晚，是鐘曾經快過，也算很久了
+        if not self.backup or self.store.get("seq", 0) == b.get("seq", 0) or hours("at") < 20 or hours("tried") < 1:
             return False
-        return self.sense.idle() >= 5 or t - b.get("at", 0) > 40 * 3600000       # 一直沒離開也不能一直拖
+        return self.sense.idle() >= 5 or hours("at") > 40       # 一直沒離開也不能一直拖
 
     def save(self):
         """備份一次，記下結果。回傳一句話。"""
@@ -232,7 +236,7 @@ class Night:
             if t >= end:
                 self.plan({"on": True})
                 s["on"] = True
-        if time.time() - self.last_plan > 60:
+        if abs(time.time() - self.last_plan) > 60:           # 電腦的鐘被調回去的時候，相減會變負的，不能一直等到它追上
             self.last_plan = time.time()
             self.missed(self.store.get("alive"), t, s)
             self.store.set("alive", t.timestamp())
@@ -560,7 +564,7 @@ class Night:
                 return True
         if wait:
             self.late = self.late or time.time()
-            if time.time() - self.late < 900:
+            if abs(time.time() - self.late) < 900:
                 self.info = "等圖從手機傳回家（%d 支）。手機要開著這一頁才會傳" % len(wait)
                 return False
         if self.check and self.check.busy():          # 最後幾支還在檢查，明顯壞掉的要補拍

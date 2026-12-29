@@ -94,12 +94,15 @@ class Tunnel:
 
 
 def trust():
-    """要相信哪些網站憑證。Windows 的清單是用到才補，剛裝好的電腦可能少幾張，Python 就會說網站不可信；引擎附的 Python 自己帶了一份完整的。"""
+    """要相信哪些網站憑證，兩份清單都要。Windows 自己的是用到才補，剛裝好的電腦可能少幾張，所以加上引擎附的 Python 帶的那份完整的；
+    只用那份也不行，有些防毒會拿自己的憑證檢查連線，那張只在 Windows 的清單裡。"""
+    both = ssl.create_default_context()
     try:
         import certifi
-        return ssl.create_default_context(cafile=certifi.where())
+        both.load_verify_locations(cafile=certifi.where())
     except (ImportError, OSError):
-        return ssl.create_default_context()
+        pass
+    return both
 
 
 def git(root, *args, wait=120):

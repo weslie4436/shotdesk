@@ -3,7 +3,8 @@
 
   python home/tests/rehearse.py [資料夾]     開起來，印出網址。tests/together.js 用它從頭到尾點一遍
 
-時鐘和「你在不在電腦前」看資料夾裡的 say.json，改了馬上算數：{"at": "14:00", "away": 60, "gpu": false, "die": 1, "bad": "動作裡的字"}
+時鐘和「你在不在電腦前」看資料夾裡的 say.json，改了馬上算數：
+{"at": "14:00", "away": 60, "gpu": false, "die": 1, "bad": "動作裡的字", "locked": "F002"}      locked 是假裝那個資料夾正被打開，搬不動
 """
 import datetime
 import io
@@ -122,6 +123,13 @@ def main(folder):
             fakes.touch(cfg.path(f["place"], f["to"], f["path"].split("/")[-1]))
     for n in parts.table("tools.json")["nodes"]:
         fakes.touch(cfg.path("work", "custom_nodes", n["name"], "installed-version.txt"))
+    real = os.replace
+
+    def replace(a, b, **k):
+        if os.path.isdir(a) and os.path.basename(a) == told(folder).get("locked"):
+            raise PermissionError(13, "in use")
+        return real(a, b, **k)
+    os.replace = replace
     core.R["sizes"].update({"9:16": [96, 160], "16:9": [160, 96]})      # 小圖，排演才跑得快
     print(json.dumps({"url": "http://127.0.0.1:%d/?k=%s" % (cfg["server"]["port"], KEY), "folder": folder}), flush=True)
     return host.main({"key": KEY, "sense": Sense(folder), "engine": lambda c, s: Engine(c.path("work", "engine"), folder), "voices": lambda c, s: Voices(c, s, folder), "writer": lambda c, s: Writer()})

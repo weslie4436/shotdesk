@@ -13,6 +13,8 @@
   /* ---------- 命名：F001_SC01_C010_T03 ----------
      F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、X 接好的片、U 你傳的圖、R 你錄的聲音 */
   const num = (id) => parseInt((/(\d+)[A-Z]?$/.exec(id || "") || [0, 0])[1], 10);
+  /* 片子的號碼只是座位，born 才是身分：每支片開的時候發一個，一輩子不變。救回備份之後號碼會重新發，同一個 F004 可能是兩支片 */
+  SD.other = (a, b) => !!(a && b && a.born && b.born && a.born !== b.born);
   /* 演員的 98、99 號留給驗證片頂替用的兩個人，不算進去，不然下一位會跳到 100 */
   SD.nextId = (list, prefix, width = 2, step = 1) => {
     const top = list.reduce((m, x) => { const n = num(x.id || x); return prefix === "ACT" && n > 97 ? m : Math.max(m, n); }, 0);

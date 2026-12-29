@@ -24,13 +24,13 @@ def wipe(path):
         pass
 
 
-def swap(a, b):
+def swap(a, b, tries=8):
     """把 a 改名成 b（b 有舊的就換掉），檔案、資料夾都可以。正被打開（手機在播、防毒在掃）會換不動，等一下再試；一直不行就丟 OSError，原本的不動。"""
-    for k in range(8):
+    for k in range(tries):
         try:
             return os.replace(a, b)
         except PermissionError:
-            if k == 7:
+            if k == tries - 1:
                 raise
             time.sleep(0.4)
 

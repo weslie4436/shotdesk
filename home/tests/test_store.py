@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
+import itertools
 import os
 import struct
 import sys
 import tempfile
 import unittest
 import zlib
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import core  # noqa: E402
+import proc  # noqa: E402
 import seeds  # noqa: E402
 from store import Conflict, Store, now  # noqa: E402
 
@@ -73,7 +76,7 @@ class StoreTest(unittest.TestCase):
         self.s.judge(t["id"], "pass")
         before = self.s.changes("F001", 0)
         self.s.drop_film("F001")
-        self.assertEqual((self.s.films(), self.s.takes("F001"), self.s.changes("F001", 0)["gone"]), ([], [], {"F001": 1}))
+        self.assertEqual((self.s.films(), self.s.takes("F001"), self.s.changes("F001", 0)["gone"]), ([], [], {"F001": {"rev": 1, "born": None}}))
         self.assertIsNone(self.s.media_path("F001_SC01_C010_S01"))
         # 放回來：劇本、判定、圖都跟原本一樣，別台裝置也會重新拿到
         gone = self.s.trash()
@@ -114,7 +117,7 @@ class StoreTest(unittest.TestCase):
         t0 = now() - 100000
         self.s.judge(a["id"], "pass", at=t0 + 5000)
         seq = self.s.get("seq")
-        self.assertEqual(self.s.judge(a["id"], "fail", ["hand"], "舊的", at=t0)["verdict"], "pass")
+        self.assertEqual(self.s.judge(a["id"], "fail", ["hand"], at=t0)["verdict"], "pass")
         self.assertEqual([t["id"] for t in self.s.changes("F001", seq)["takes"]], [a["id"]], "晚到的那台要再收到一次現在的，畫面才會對")
         self.assertIsNone(self.s.judge(b["id"], "pass", at=t0 + 1000)["verdict"], "你後來選的是 a，b 不能把它擠掉")
         self.assertEqual(self.s.take(a["id"])["verdict"], "pass")
@@ -122,6 +125,59 @@ class StoreTest(unittest.TestCase):
         self.assertEqual([t["verdict"] for t in self.s.takes("F001")], [None, "pass"])
         self.s.judge(a["id"], "pass", at=now())
         self.assertEqual([t["verdict"] for t in self.s.takes("F001")], ["pass", None], "鐘快的那台不能把後面的判定都擋掉")
+        self.s.patch_take(a["id"], judged=now() + 9 * 3600000)                # 家裡這台的鐘曾經快過，後來調回來了
+        self.assertEqual(self.s.judge(a["id"], "fail", ["hand"], at=now())["verdict"], "fail", "你現在判的不能一直不算數")
+        self.s.patch_take(a["id"], verdict="pass", judged=now() + 9 * 3600000)
+        self.assertEqual((self.s.judge(b["id"], "pass", at=now())["verdict"], self.s.take(a["id"])["verdict"]), ("pass", None))
+
+    def test_note_never_wipes_a_verdict_or_another_note(self):
+        """斷線的那台寫了備註、另一台判了通過、也寫了備註：不管哪個先到，三樣都要在。看過兩句才改的那一句，早到晚到都算數。"""
+        for order in itertools.permutations(range(4)):
+            t = self.s.new_take("F001", "SC01", "C010", state="done")["id"]
+            do = (lambda: self.s.judge(t, "pass"), lambda: self.s.note(t, "嘴慢半拍", "", {"桌機": 9}), lambda: self.s.note(t, "右手糊掉", "", {"手機": 5}), lambda: self.s.note(t, "都還好", "右手糊掉\n嘴慢半拍", {"桌機": 12, "手機": 5}))
+            for k in order:
+                do[k]()
+                if 3 not in order[:order.index(k) + 1] and {1, 2} <= set(order[:order.index(k) + 1]):
+                    self.assertEqual(sorted(self.s.take(t)["note"].split("\n")), ["右手糊掉", "嘴慢半拍"])
+            self.assertEqual((self.s.take(t)["verdict"], self.s.take(t)["note"]), ("pass", "都還好"), order)
+        with self.assertRaises(ValueError):
+            self.s.note(t, "壞的", "", {"手機": "x"})
+        # 接著打字：只改自己那一段，不會越接越長；刪光也只刪自己那段
+        t = self.s.new_take("F001", "SC01", "C020", state="done")["id"]
+        self.s.note(t, "別台寫的", "")
+        for was, text, want in (("", "打到一", "別台寫的\n打到一"), ("打到一", "打到一半", "別台寫的\n打到一半"), ("別台寫的\n打到一半", "別台寫的", "別台寫的"), ("別台寫的", "", ""), ("", "重寫", "重寫"), ("沒看過的", "重寫", "重寫")):
+            self.assertEqual(self.s.note(t, text, was)["note"], want)
+
+    def test_film_comes_back_even_if_something_arrived_late(self):
+        """拿掉片子的時候，另一台還在傳圖：那張圖晚到，片子一樣放得回來，圖也在。"""
+        self.s.save_film({"id": "F001", "title": "甲"}, 0)
+
+        def put(name, body):
+            p = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), name + ".png")
+            with open(p, "wb") as f:
+                f.write(body)
+            self.s.add_media(name, "still", p)
+        put("F001_SC01_C010_U0001", b"old")
+        self.s.drop_film("F001")
+        put("F001_SC01_C010_U0001", b"again")
+        put("F001_SC01_C010_U0002", b"late")
+        name = self.s.trash()[0]["name"]
+        real = proc.swap
+
+        def stuck(a, b, *k):                                                    # 垃圾桶裡的檔正被打開
+            if os.path.basename(a) == name:
+                raise PermissionError(13, "in use")
+            return real(a, b, *k)
+        with mock.patch.object(proc, "swap", stuck), self.assertRaises(OSError):
+            self.s.bring_back(name)
+        self.assertTrue(os.path.isfile(self.s.media_path("F001_SC01_C010_U0002")), "沒放成功的話，晚到的那張要留在原位")
+        self.assertEqual(self.s.bring_back(name), "F001")
+        got = {}
+        for m in self.s.media("F001_"):
+            with open(self.s.media_path(m["id"]), "rb") as f:
+                got[m["id"][-5:]] = f.read()
+        self.assertEqual(got, {"U0001": b"old", "U0002": b"late"})
+        self.assertEqual((os.listdir(self.s.path("tmp")), self.s.trash()), ([], []))
 
     def test_order_gives_every_cut_a_first_take(self):
         jobs = [{"id": i, "kind": "video", "lap": lap, "made": i, "model": "fl2va"} for i, lap in enumerate([0, 1, 0, 1, 0])]

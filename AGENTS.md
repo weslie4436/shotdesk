@@ -19,6 +19,7 @@
 - 開發在 `F:`，備份 `E:`，不放 `C:`。
 - 不開視窗、不搶焦點、不出聲。他在用電腦或玩遊戲時，不要開關任何程式，也不要碰顯示卡。
 - 只關自己開的程式。
+- 要動他的資料之前，先跑 `home/main.py --backup`（主機開著也可以）。救回來用 `setup/救回備份.cmd`，不要自己搬資料夾。
 - ComfyUI 藏在背景。任何需要他打開節點畫面的做法都不要。
 
 ## 不能進 GitHub 的
@@ -47,7 +48,7 @@
 ```
 python home/tests/test_same.py        網頁和主機的規則有沒有一致（其他 test_*.py 同樣跑法）
 node tests/ui.js                      網頁自己
-node tests/together.js                網頁和主機一起排演一整天（約 2 分半，要 playwright 和 ffmpeg）
+node tests/together.js                網頁和主機一起排演一整天（約 4 分鐘，要 playwright 和 ffmpeg）
 python tests/test_setup.py            安裝、啟動、停止的腳本
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```

@@ -53,9 +53,9 @@ class App:
         film = q.get("film", "")
         if film and not re.match(r"^F\d{3}$", film):
             raise Say("片子編號不對")
-        out = self.store.changes(film, q.get("since") or 0)
+        night = self.night.status(film) if self.night else {"run": None, "info": "", "night": self.store.get("night") or {}}      # 先看狀態再拿清單：說「收工了」的時候，每一支的結果一定都在裡面
         gate = getattr(self.night, "gate", None)
-        return {**out, "gate": gate.say if gate else "", "mood": gate.mood if gate else "", "site": gate.site if gate else "", "device": self.cfg["device"]["name"], "pace": self.store.pace(), **(self.night.status(film) if self.night else {"run": None, "info": "", "night": self.store.get("night") or {}})}
+        return {**self.store.changes(film, q.get("since") or 0), "gate": gate.say if gate else "", "mood": gate.mood if gate else "", "site": gate.site if gate else "", "device": self.cfg["device"]["name"], "pace": self.store.pace(), **night}
 
     def put_doc(self, did, body):
         if did != "library" and not re.match(r"^F\d{3}$", did) or did == "F000":
@@ -63,21 +63,31 @@ class App:
         doc = body.get("doc")
         if not isinstance(doc, dict):
             raise Say("沒有內容")
+        base = body.get("base")
+        with self.store.lock:
+            if did != "library" and self.store.doc(did)[1] is None:
+                try:
+                    was = self.store.revive(did, doc)
+                except OSError:
+                    raise Say("片子的檔案正在用，等一下會再試", 503) from None
+                if was and was == base:                  # 拿掉之後沒有人改過，就接著存；有的話，照平常問他要留哪一份
+                    base = self.store.doc(did)[0]
         try:
-            rev = self.store.save_library(doc, body.get("base")) if did == "library" else self.store.save_film({**doc, "id": did}, body.get("base"))
+            rev = self.store.save_library(doc, base) if did == "library" else self.store.save_film({**doc, "id": did}, base)
         except Conflict:
             with self.store.lock:
                 rev, home = self.store.doc(did)
                 at = self.store.db.execute("SELECT updated FROM docs WHERE id=?", (did,)).fetchone()[0]
-            raise Say("家裡那份比較新", 409, rev=rev, doc=home, updated=at) from None
+            raise Say("家裡那份比較新", 409, rev=rev, doc=home, updated=at, era=self.store.get("era")) from None
         self.wake()
         return {"rev": rev}
 
-    def drop_doc(self, did, rev=None):
+    def drop_doc(self, did, b):
         if not re.match(r"^F\d{3}$", did) or did == "F000":
             raise Say("只能刪片子")
+        old = b.get("era") and b["era"] != self.store.get("era")       # 家裡換過資料以前按的
         try:
-            self.store.drop_film(did, rev)
+            self.store.drop_film(did, b.get("rev"), b.get("born"), b.get("at") if old else None)
         except Conflict:
             raise Say("這支片後來在別台裝置又改過，先留著。看過還是不要的話，再拿掉一次") from None
         except OSError:
@@ -92,14 +102,20 @@ class App:
             raise Say("檔案正在用，等一下再按一次", 503) from None
 
     def op(self, b):
-        """判定、交代一件事、取消。每件都有自己的編號，斷線重送不會做兩次。"""
+        """判定、備註、交代一件事、取消。每件都有自己的編號，斷線重送不會做兩次。"""
         key, s = "op:" + str(b.get("key") or ""), self.store
         if len(key) > 4 and s.get(key):
             return {"ok": True, "again": True}
         kind = b.get("op")
-        if kind == "judge":
+        if kind in ("judge", "note"):
             try:
-                s.judge(b.get("take"), b.get("verdict"), b.get("why") or [], b.get("note") or "", b.get("at"))
+                t = s.take(b.get("take"))
+                if t and b.get("made") and b["made"] != t["made"]:
+                    raise KeyError("同一個號碼，但是已經是另一支影片了")        # 救回備份之後號碼重新發過
+                if kind == "judge":
+                    s.judge(b.get("take"), b.get("verdict"), b.get("why") or [], b.get("at"))
+                else:
+                    s.note(b.get("take"), b.get("note"), b.get("was"), b.get("seen"))
             except KeyError:
                 pass                                 # 那支已經不在了，不用一直重送
             except ValueError as e:
@@ -116,7 +132,7 @@ class App:
             keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "person", "view", "text") if k in j}
             s.add_job(film, j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
-            self.drop_doc(str(b.get("film")), b.get("rev"))
+            self.drop_doc(str(b.get("film")), b)
         elif kind == "drop":
             if self.night:
                 self.night.cancel(b.get("job"))
@@ -191,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def cors(self):
         # 網頁放在 GitHub Pages，跟這台不同網址，所以要開放。擋人的是鑰匙，不是來源網址，也沒有用 cookie
-        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "X-Key, Content-Type, Range"), ("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS"),
+        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "X-Key, X-Era, Content-Type, Range"), ("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS"),
                      ("Access-Control-Allow-Private-Network", "true"), ("Access-Control-Max-Age", "86400"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")):
             self.send_header(k, v)
 
@@ -226,6 +242,9 @@ class Handler(BaseHTTPRequestHandler):
             self.refuse("檔案太大", 413)
         read = self.rfile.read(n) if n else b""
         a, parts = self.app, path.strip("/").split("/")
+        era = self.headers.get("X-Era")
+        if era and method in ("PUT", "POST") and era != a.store.get("era"):              # 家裡換過資料（救回備份、換硬碟），他還沒對過：版本號、片號都對不上，先不要收
+            raise Say("家裡的資料換過一份，要先重新對一次", 409, moved=True)
 
         def data(text=None):
             try:

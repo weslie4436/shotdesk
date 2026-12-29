@@ -66,6 +66,58 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 1, "doc": {"title": "電腦"}})[1]["rev"], 2)
         self.assertEqual(self.ask("PUT", "/api/doc/F000", {"base": 0, "doc": {}})[0], 400)
 
+    def test_a_phone_that_has_not_rechecked_cannot_write(self):
+        """家裡從備份救回來過，手機還沒對過：版本號剛好一樣也不能算數，片子、判定、圖都先不收，叫他先對一次。"""
+        era = self.ask("GET", "/api/sync")[1]["era"]
+        self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "甲"}}, X_Era=era)[1]["rev"], 1)
+        self.assertIn("X-Era", self.ask("OPTIONS", "/api/op")[2].getheader("Access-Control-Allow-Headers"))
+        for method, path, body in (("PUT", "/api/doc/F001", {"base": 1, "doc": {"title": "乙"}}), ("PUT", "/api/doc/F002", {"base": 0, "doc": {"title": "新的"}}), ("PUT", "/api/media/F001_SC01_C010_U0001", b"x" * 99),
+                                   ("POST", "/api/op", {"key": "e1", "op": "dropfilm", "film": "F001", "rev": 1})):
+            code, said, _ = self.ask(method, path, body, X_Era="before")
+            self.assertEqual((code, said["moved"]), (409, True), path)
+        now = self.ask("GET", "/api/sync?film=F001", X_Era="before")[1]                 # 只是來問的照答，他才知道換過了
+        self.assertEqual(([(d["id"], d["rev"]) for d in now["docs"]], now["media"], now["era"]), ([("F001", 1)], [], era))
+        self.assertEqual(self.ask("PUT", "/api/doc/library", {"base": -1, "doc": {"people": []}}, X_Era=era)[1]["rev"], 1)
+        code, said, _ = self.ask("PUT", "/api/doc/library", {"base": -1, "doc": {"people": [1]}}, X_Era=era)
+        self.assertEqual((code, said.get("moved"), said["era"]), (409, None, era))
+
+    def test_film_dropped_here_while_edited_there(self):
+        """桌機把片拿掉，手機斷線時還在改同一支：存回來的時候，拍好的影片和判定一起從垃圾桶放回來。"""
+        put = lambda base, title, born="b1": self.ask("PUT", "/api/doc/F007", {"base": base, "doc": {"title": title, "born": born}})
+        self.assertEqual(put(0, "甲")[1]["rev"], 1)
+        t = self.s.new_take("F007", "SC01", "C010", state="done")["id"]
+        self.assertEqual(self.ask("PUT", "/api/media/F007_SC01_C010_U0001", b"x" * 50, Content_Type="image/png")[0], 200)
+        self.s.drop_film("F007", 1, "b1")
+        self.assertEqual((put(0, "別支片", "b2")[1]["rev"], self.s.takes("F007")), (2, []))        # 剛好同一個號碼的別支片，不能把人家的影片撿回來
+        self.s.drop_film("F007", 2, "b2")
+        with mock.patch.object(self.s, "bring_back", side_effect=PermissionError("有人開著")):
+            self.assertEqual((put(1, "手機改的")[0], self.s.films()), (503, []))
+        code, said, _ = put(1, "手機改的")
+        self.assertEqual((code, said, [x["id"] for x in self.s.takes("F007")], self.s.film("F007")[1]["title"]), (200, {"rev": 4}, [t], "手機改的"))
+        self.assertEqual(self.ask("GET", "/media/F007_SC01_C010_U0001")[1], b"x" * 50)
+        # 桌機後來又改過才拿掉：兩份內容不一樣，不能默默選一份
+        self.assertEqual(put(4, "桌機後來改的")[1]["rev"], 5)
+        self.s.drop_film("F007", 5, "b1")
+        code, said, _ = put(4, "手機又改了")
+        self.assertEqual((code, said["doc"]["title"], [x["id"] for x in self.s.takes("F007")]), (409, "桌機後來改的", [t]))
+        self.assertEqual(put(said["rev"], "手機又改了")[0], 200)
+
+    def test_a_number_is_only_a_seat(self):
+        """救回備份之後片號會重新發。同一個 F004 可能是兩支片：刪舊的不能刪到新的，存也不能蓋過去。"""
+        def drop(key, **more):
+            return self.ask("POST", "/api/op", {"key": key, "op": "dropfilm", "film": "F004", **more})[0]
+        put = lambda base, born, title: self.ask("PUT", "/api/doc/F004", {"base": base, "doc": {"title": title, "born": born}})
+        era, there = self.s.get("era"), lambda: [(f["title"], f["rev"]) for f in self.s.films()]
+        self.assertEqual(put(0, "b2", "新開的")[1]["rev"], 1)
+        self.assertEqual((drop("d1", rev=3, born="b1", era="before", at=9e15), there()), (200, [("新開的", 1)]))
+        self.assertEqual((put(1, "b1", "舊的那支")[0], there()), (409, [("新開的", 1)]))
+        # 同一支，可是家裡換過資料：版本號不能比，看時間。按下去之後別台又改過就留著
+        self.assertEqual((drop("d2", rev=9, born="b2", era="before", at=1000), there()), (400, [("新開的", 1)]))
+        self.assertEqual((drop("d3", rev=1, born="b2", era=era, at=1000), there()), (200, []))
+        self.assertEqual(self.s.get("gone"), {"F004": {"rev": 1, "born": "b2"}})
+        self.assertEqual(put(0, "b3", "再開一支")[1]["rev"], 2)
+        self.assertEqual((drop("d4", rev=9, born="b3", era="before", at=9e15), there()), (200, []))
+
     def test_sync_only_sends_what_changed(self):
         self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "一"}})
         self.ask("PUT", "/api/doc/F002", {"base": 0, "doc": {"title": "二"}})
@@ -105,8 +157,15 @@ class ServerTest(unittest.TestCase):
     def test_judge(self):
         t = self.s.new_take("F001", "SC01", "C010", state="done")
         self.assertEqual(self.ask("POST", "/api/op", {"key": "a1", "op": "judge", "take": t["id"], "verdict": "fail", "why": []})[0], 400)
-        self.assertEqual(self.ask("POST", "/api/op", {"key": "a2", "op": "judge", "take": t["id"], "verdict": "fail", "why": ["hand"], "note": "六根"})[0], 200)
-        self.assertEqual(self.s.take(t["id"])["why"], ["hand"])
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "a2", "op": "judge", "take": t["id"], "verdict": "fail", "why": ["hand"]})[0], 200)
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "a4", "op": "note", "take": t["id"], "note": "六根", "was": ""})[0], 200)
+        self.assertEqual((self.s.take(t["id"])["why"], self.s.take(t["id"])["note"]), (["hand"], "六根"))
+        # 救回備份之後號碼重新發過：同一個號碼已經是另一支影片，手機上舊的判定不能套上去
+        for k, op in enumerate(({"op": "judge", "verdict": "pass"}, {"op": "note", "note": "舊的那支", "was": "六根"})):
+            self.assertEqual(self.ask("POST", "/api/op", {"key": "b%d" % k, "take": t["id"], "made": t["made"] - 5, **op})[0], 200)
+        self.assertEqual((self.s.take(t["id"])["verdict"], self.s.take(t["id"])["note"]), ("fail", "六根"))
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "b9", "op": "judge", "take": t["id"], "made": t["made"], "verdict": "pass"})[0], 200)
+        self.assertEqual(self.s.take(t["id"])["verdict"], "pass")
         self.assertEqual(self.ask("POST", "/api/op", {"key": "a3", "op": "judge", "take": "F001_SC09_C010_T01", "verdict": "pass"})[0], 200)
 
     def test_upload_and_play_in_pieces(self):

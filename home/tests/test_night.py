@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -82,7 +83,7 @@ class NightTest(unittest.TestCase):
             """再拍一個 cut，回傳 (兩支各用哪種, 第一支的工作單)。"""
             self.film(self.cut(n))
             self.n.plan(say)
-            self.n.fast_at, self.n.fast_is, self.see.at, k = 1e12, have, self.see.at + datetime.timedelta(days=1), len(self.e.sheets)
+            self.n.fast_at, self.n.fast_is, self.see.at, k = time.time(), have, self.see.at + datetime.timedelta(days=1), len(self.e.sheets)
             self.go()
             return [t.get("fast") for t in self.s.takes("F001", "SC01", "C%03d" % (n * 10))], {x["class_type"]: x["inputs"] for x in self.e.sheets[k].values()}
         kinds, sheet = shot(2, ["turbo"])
@@ -99,7 +100,7 @@ class NightTest(unittest.TestCase):
         """快速預覽在這台跑不起來：當一次就改照正常的拍，不能連錯三支就整晚收工，也不能害正常的被換成省記憶體設定。"""
         self.film(self.cut(1), self.cut(2), self.cut(3))
         self.n.plan({"fast": True})
-        self.n.fast_at, self.n.fast_is, self.e.hate = 1e12, ["flash"], "HyperFlowLoader"
+        self.n.fast_at, self.n.fast_is, self.e.hate = time.time(), ["flash"], "HyperFlowLoader"
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C030_1", "C010_2", "C020_2", "C030_2"])
         self.assertEqual({(t["state"], t["fast"]) for t in self.s.takes("F001")}, {("done", "")})
         self.assertEqual((self.e.level, sum(any(x["class_type"] == "HyperFlowLoader" for x in g.values()) for g in self.e.sheets), len(self.e.sheets)), (0, 1, 7))
@@ -114,7 +115,7 @@ class NightTest(unittest.TestCase):
         """這個 cut 自己有問題，照正常的拍也被退件：不能怪到快速預覽頭上，後面的 cut 照樣用它。"""
         self.film(self.cut(1), self.cut(2))
         self.n.plan({"fast": True})
-        self.n.fast_at, self.n.fast_is, self.e.bad = 1e12, ["flash"], "EN(act1)"
+        self.n.fast_at, self.n.fast_is, self.e.bad = time.time(), ["flash"], "EN(act1)"
         self.go()
         self.assertEqual([(t["state"], t["say"]) for t in self.s.takes("F001", "SC01", "C010")], [("error", "引擎不收：假裝退件")])
         self.assertEqual([t["fast"] for t in self.s.takes("F001", "SC01", "C020")], ["flash", ""])
@@ -171,6 +172,10 @@ class NightTest(unittest.TestCase):
         self.backup = good
         self.n.step()
         self.assertEqual((self.saved, said()), ([1, 1, 1], ""))
+        self.film(self.cut(2))
+        self.see.at = day - datetime.timedelta(days=30)
+        self.n.step()
+        self.assertEqual(self.saved, [1, 1, 1, 1], "電腦的鐘以前快了一個月，調回來之後不能一個月都不備份")
 
     def test_locked_leftovers_do_not_fail_a_good_take(self):
         """防毒剛好開著一張暫存圖，刪不掉：片子照樣算拍好。"""

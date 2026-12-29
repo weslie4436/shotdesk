@@ -127,12 +127,16 @@
       while (mine() && !waiting[id]) {                       /* 這頁正在打字就不管，等一下會自己存 */
         const n = A.rev, d = await box.get("doc", id);
         if (A.rev !== n || waiting[id]) continue;            /* 讀的時候你又改了一筆 */
-        if (!d) return id === A.film.id && !A.film.demo;
+        if (!d || (id === A.film.id && SD.other(d.doc, A.film))) {      /* 拿掉了，或別頁幫它換了號碼：跟著自己這支走，不要變成別支 */
+          if (id !== A.film.id || A.film.demo) return "";
+          const to = (await box.all("doc")).find((x) => x.id !== id && A.film.born && x.doc.born === A.film.born);
+          return to ? to.id : id;
+        }
         if (JSON.stringify(d.doc) === JSON.stringify(id === A.film.id ? A.film : A.lib)) SD.base(id, d.rev); else { SD.adopt(d); fixUi(); SD.draw(); }
-        return false;
+        return "";
       }
     });
-    if (lost) await SD.open(id);
+    if (lost) await SD.open(lost);
   };
   if (wire) wire.onmessage = (e) => { reread(e.data).catch(() => {}); };
   const back = async () => {
@@ -353,34 +357,44 @@
   };
 
   /* ---------- 判定和工作單：先在這台記下，再送回家 ---------- */
+  const mark = () => Date.now().toString(36) + rand();
+  SD.queue = async (op) => { op.key = mark(); A.out.push(op); await box.put("out", op.key, op); };
   const putOut = async (op, always) => {
     if (A.film.demo && !always) return;
-    op.key = Date.now().toString(36) + rand();
-    A.out.push(op); await box.put("out", op.key, op);
+    await SD.queue(op);
     if (SD.home) SD.home.push();
   };
   SD.cutOf = (t) => { const s = A.film.scenes.find((x) => x.id === t.scene); return s && s.cuts.find((x) => x.id === t.cut); };
-  SD.judge = (id, verdict, why = [], note = "") => {
+  /* 判定和備註分開送：一次送兩樣的話，這台還沒看到的那一樣會被舊的蓋掉 */
+  const set = (x, v) => { Object.assign(x, v); A.takeRev = (A.takeRev || 0) + 1; box.put("take", x.id, x).catch(() => {}); };
+  SD.judge = (id, verdict, why = []) => {
     const t = A.takes.find((x) => x.id === id);
     if (!t) return;
-    const before = A.takes.filter((x) => x.scene === t.scene && x.cut === t.cut).map((x) => ({ id: x.id, verdict: x.verdict, why: x.why, note: x.note }));
-    const set = (x, v) => { Object.assign(x, v); box.put("take", x.id, x).catch(() => {}); };
-    const cut = SD.cutOf(t);
+    const old = A.takes.filter((x) => x.scene === t.scene && x.cut === t.cut).map((x) => ({ id: x.id, verdict: x.verdict, why: x.why }));
+    const cut = SD.cutOf(t), at = Date.now();
     if (verdict === "pass" && !(cut && cut.all)) for (const x of A.takes) if (x !== t && x.scene === t.scene && x.cut === t.cut && x.verdict === "pass") set(x, { verdict: null, why: [] });
-    set(t, { verdict, why: verdict === "fail" ? why : [], note });
-    A.takeRev = (A.takeRev || 0) + 1;
-    putOut({ op: "judge", take: id, verdict, why, note, at: Date.now() });
-    return before;
+    set(t, { verdict, why: verdict === "fail" ? why : [], judged: at });
+    putOut({ op: "judge", take: id, made: t.made, verdict, why, at });
+    return old;
   };
-  /* 備註邊打邊存，不等你點別的地方：檢查結果剛好送回來、或直接關掉頁面都不會不見 */
+  /* 備註邊打邊存，不等你點別的地方：檢查結果剛好送回來、或直接關掉頁面都不會不見。
+     seen 是動筆的時候看過哪幾台寫的（每台記最後一次的時間），家裡才分得出你是改掉那句，還是兩台各寫各的、兩句都要留 */
+  const before = {};
+  SD.noting = (id) => id in before;                         /* 正在打，還沒送 */
   SD.noteTake = (id, text) => {
     const t = A.takes.find((x) => x.id === id);
     if (!t) return;
-    t.note = text; later("note/" + id, () => { const x = A.takes.find((y) => y.id === id); if (x) SD.judge(id, x.verdict, x.why || [], text); }, 600); SD.draw();
+    if (!(id in before)) before[id] = { was: t.note || "", saw: t.seen || {} };
+    t.note = text; SD.draw();
+    later("note/" + id, () => {
+      const x = A.takes.find((y) => y.id === id), { was, saw } = before[id], at = Math.max(Date.now(), (saw[A.me] || 0) + 1), seen = { ...saw, [A.me]: at };
+      delete before[id];
+      if (x) { set(x, { note: text, seen }); return putOut({ op: "note", take: id, made: x.made, note: text, was, seen, at }); }
+    }, 600);
   };
-  SD.unjudge = (before) => { for (const b of before) { const t = A.takes.find((x) => x.id === b.id); if (t && (t.verdict !== b.verdict || t.note !== b.note)) SD.judge(b.id, b.verdict, b.why || [], b.note || ""); } SD.draw(); };
+  SD.unjudge = (old) => { const both = (x) => JSON.stringify([x.verdict || null, x.why || []]); for (const b of old) { const t = A.takes.find((x) => x.id === b.id); if (t && both(t) !== both(b)) SD.judge(b.id, b.verdict, b.why || []); } SD.draw(); };
   SD.addJob = (kind, more) => {
-    const j = { id: "w" + Date.now().toString(36) + rand(), film: more.person && !A.film.demo ? "" : A.film.id, kind, state: "queued", made: Date.now(), ...more };
+    const j = { id: "w" + mark(), film: more.person && !A.film.demo ? "" : A.film.id, kind, state: "queued", made: Date.now(), ...more };
     A.jobs.push(j); A.jobRev = (A.jobRev || 0) + 1; box.put("job", j.id, j).catch(() => {});
     putOut({ op: "job", job: j }); SD.draw();
     return j;
@@ -437,29 +451,39 @@
   const nextFilm = async () => { const id = SD.nextId([...(await box.all("doc")).filter(isFilm), "F" + (await SD.usedFilm())], "F", 3); await SD.usedFilm(id); return id; };
   SD.newFilm = async (title, ratio, more = {}) => {
     const id = await nextFilm();
-    const film = { v: 1, id, title: title || "還沒取名", ratio: ratio || "9:16", look: { note: "" }, scenes: [SD.newScene([])], ...more };
+    const film = { v: 1, id, born: mark(), title: title || "還沒取名", ratio: ratio || "9:16", look: { note: "" }, scenes: [SD.newScene([])], ...more };
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: film });
     await SD.open(id); SD.go({ board: "sound", tab2: "script" }); if (SD.home) SD.home.push();
   };
   SD.newScene = (list) => ({ id: SD.nextId(list, "SC"), title: "", place: "SET01", light: "L1", script: "", lines: [], cuts: [] });
-  /* 別台刪了這支片，可是你在這台還有沒送回家的改動：片子留著，圖和聲音重送一次；拍好的影片已經進垃圾桶，清單跟著清掉 */
+  /* 別台刪了這支片，可是你在這台還有沒送回家的改動：片子留著，圖和聲音重送一次。拍好的影片先當作沒有，送回家的時候家裡會從垃圾桶一起放回來 */
   SD.keepFilm = async (id) => {
     for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x.film === id) await box.del(s, x.id);
     for (const m of await box.all("media")) if (m.id.startsWith(id + "_") && m.sent) { if (await box.get("blob", m.id)) await box.put("media", m.id, { ...m, sent: false }); else await box.del("media", m.id); }
     if (A.film.id === id) await SD.open(id);
     return true;
   };
-  /* 這台裝置上跟這支片有關的全部拿掉。told 是家裡已經知道了（別台刪的），就不用再講一次 */
+  /* 這台裝置上跟這支片有關的全部拿掉。told 是家裡已經知道了（別台刪的），就不用再講一次。
+     拿到一半、還沒講完的這段時間叫 leaving：家裡的回音剛好這時候到，不要又把它存回來 */
+  const leaving = new Set();
+  SD.leaving = (id) => leaving.has(id) || A.out.some((o) => o.op === "dropfilm" && o.film === id);
   SD.dropFilm = async (id, told) => {
-    await SD.flush();                                        /* 還沒存的字先存掉，不然刪完它才存，片子又冒出來 */
-    const d = await box.get("doc", id);
-    if (told && d && d.dirty) return SD.keepFilm(id);        /* 剛存進去的那幾個字還沒送回家：不刪，留著 */
-    await SD.usedFilm(id); await box.del("doc", id);
-    for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x.film === id) await box.del(s, x.id);
-    for (const m of await box.all("media")) if (m.id.startsWith(id + "_")) { await box.del("blob", m.id); await box.del("media", m.id); }
-    for (const op of [...A.out]) if ((op.job && op.job.film === id) || String(op.take || "").startsWith(id + "_")) { A.out = A.out.filter((x) => x !== op); await box.del("out", op.key); }
-    if (d && d.rev && !told) await putOut({ op: "dropfilm", film: id, rev: d.rev }, true);
-    await listFilms(); if (A.film.id === id || !told) await SD.open(A.films[0] ? A.films[0].id : "F000"); else SD.draw();
+    const edited = async () => { await SD.flush(); const d = await box.get("doc", id); return !!(told && d && d.dirty); };
+    if (await edited()) return SD.keepFilm(id);              /* 剛存進去的那幾個字還沒送回家：不刪，留著 */
+    leaving.add(id);
+    try {
+      if (A.film.id === id) {                                /* 先換到別支再拿掉，你正在打的字才不會又把它存回來 */
+        const next = A.films.find((f) => f.id !== id); await SD.open(next ? next.id : "F000");
+        if (await edited()) return SD.keepFilm(id);
+      }
+      const d = await box.get("doc", id);
+      await SD.usedFilm(id); await box.del("doc", id);
+      for (const s of ["take", "job"]) for (const x of await box.all(s)) if (x.film === id) await box.del(s, x.id);
+      for (const m of await box.all("media")) if (m.id.startsWith(id + "_")) { await box.del("blob", m.id); await box.del("media", m.id); }
+      for (const op of [...A.out]) if ((op.job && op.job.film === id) || String(op.take || "").startsWith(id + "_")) { A.out = A.out.filter((x) => x !== op); await box.del("out", op.key); }
+      if (d && d.rev && !told) await putOut({ op: "dropfilm", film: id, rev: d.rev, born: d.doc.born, era: await box.get("kv", "era"), at: Date.now() }, true);
+    } finally { leaving.delete(id); }
+    await listFilms(); SD.draw();
   };
 
   /* ---------- 還沒接上家裡就先寫的東西，接上那一刻編號可能跟家裡的撞在一起。不是同一份就換新號碼，兩邊都留著 ---------- */
@@ -545,7 +569,7 @@
     const was = j.film.id, taken = was === "F000" || (await box.get("doc", was)) || numOf(was) <= (await SD.usedFilm());
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
     const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
-    delete first.film.demo; delete first.film.stamp;
+    delete first.film.demo; delete first.film.stamp; first.film.born = mark();      /* 匯進來的是另外一份，不是原本那支 */
     let x = first;
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
     await SD.changeLib((lib) => { x = first; return addPeople(lib, copy(j.library || {}), async (a, b) => { x = swapId(x, a, b); }); });
@@ -564,6 +588,7 @@
     if (!db && was.film && was.lib) for (const [id, doc] of [[was.film.id, was.film], [was.film.demo ? "library-demo" : "library", was.lib]]) await box.put("doc", id, { id, rev: 0, dirty: false, updated: Date.now(), doc });
     A.night = { ...A.night, ...((await box.get("kv", "night")) || {}) };
     A.nightNew = !!(await box.get("kv", "nightNew")); A.out = await box.all("out");
+    A.me = (await box.get("kv", "me")) || mark(); await box.put("kv", "me", A.me);      /* 這台裝置自己的代號，只用來分備註是誰寫的 */
     const { film, ...rest } = { ...((await box.get("kv", "ui")) || {}), ...(was.ui || {}) };
     Object.assign(A.ui, rest);
     await SD.open(film || "F000");

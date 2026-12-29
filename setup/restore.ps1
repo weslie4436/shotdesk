@@ -1,6 +1,6 @@
 ﻿# 從備份救回來：硬碟壞了、資料弄亂了才用。現在這份會改名收在旁邊，不刪。做的事寫在 home/backup.py。
-#   -Day 20261229  指定哪一天    -Yes  不問問題，用最近的一份，正在拍也直接停
-param([ValidatePattern('^(\d{8})?$')][string]$Day = '', [switch]$Yes)
+#   -Day 20261229  指定哪一份（一天有兩份的，早的那份後面多了時間 20261229-140512）    -Yes  不問問題，用最近的一份，正在拍也直接停
+param([ValidatePattern('^(\d{8}(-\d{6})?)?$')][string]$Day = '', [switch]$Yes)
 . "$PSScriptRoot/lib.ps1"
 trap { Stop-Nicely $_ }
 Open-Note 'restore'
@@ -13,15 +13,17 @@ $have = ConvertFrom-Json $r.Out
 $days = @($have.days)
 if (-not $days.Count) { Bad "找不到備份。平常放在 $($have.to)，先看那顆硬碟有沒有接上"; exit 2 }
 if (-not $Day -and -not $Yes) {
-    Say '有這幾天的備份：'
+    Say '有這幾份備份，新的在前面：'
     $n = 0
     foreach ($d in $days) {
         $n++
-        $at = [DateTime]::ParseExact($d.day, 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
-        Say ('  {0,2}　{1}/{2}（{3}）　{4} 支片，{5} 支 take' -f $n, $at.Month, $at.Day, '日一二三四五六'[[int]$at.DayOfWeek], $d.films, $d.takes)
+        $at = [DateTime]::ParseExact($d.day.Substring(0, 8), 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+        $clock = if ($d.made -match '-(\d\d)(\d\d)') { " $($Matches[1]):$($Matches[2])" } else { '' }
+        Say ('  {0,2}　{1}/{2}（{3}）{4}　{5} 支片，{6} 支 take{7}' -f $n, $at.Month, $at.Day, '日一二三四五六'[[int]$at.DayOfWeek], $clock, $d.films, $d.takes, $(if ($d.last) { '　← 換掉之前的最後一份' }))
     }
     Say ''
-    Say '會回到那天的劇本、選角、判定。現在這份會先改名收著，不會刪。'
+    if (@($days | Where-Object { $_.last }).Count) { Say '「換掉之前」是指：上一次救回備份、或換硬碟重新開始，之前的那份資料。' }
+    Say '會回到那時候的劇本、選角、判定。現在這份會先改名收著，不會刪。'
     $a = (Read-Host '打前面的號碼再按 Enter，直接按 Enter 是最近的一份，不要的話直接關掉視窗').Trim()
     if (-not $a) { $a = '1' }
     if ($a -notmatch '^\d{1,2}$' -or [int]$a -lt 1 -or [int]$a -gt $n) { Bad "沒有「$a」這個號碼，什麼都沒動"; exit 2 }

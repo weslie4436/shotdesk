@@ -50,8 +50,8 @@
   const back = (was) => ({ label: "復原", run: () => SD.unjudge(was) });
   const pass = (t) => {
     A.ui.take = t.id;
-    if (t.verdict === "pass") { SD.judge(t.id, null, [], t.note || ""); SD.draw(); return; }
-    const was = SD.judge(t.id, "pass", [], t.note || ""), more = todo().length, s = SD.scene(), c = s.cuts[SD.cutAt()], n = c.all && ready(s, c).find((x) => !x.verdict);
+    if (t.verdict === "pass") { SD.judge(t.id, null); SD.draw(); return; }
+    const was = SD.judge(t.id, "pass"), more = todo().length, s = SD.scene(), c = s.cuts[SD.cutAt()], n = c.all && ready(s, c).find((x) => !x.verdict);
     if (n) { A.ui.take = n.id; SD.draw(); return; }                    /* 驗證用的每一支都要判，判完自動跳下一支 */
     SD.say(`${SD.takeName(t.id)}通過，` + (more ? `還有 ${more} 個 cut 等你` : "都看完了"), back(was));
   };
@@ -60,7 +60,7 @@
     if (P.on) stop();
     if (f < FPS) { SD.say("先把畫面停在要剪的地方。前面至少留 1 秒"); return; }
     if (used(t, c) - f < FPS) { SD.say("後面剩不到 1 秒，拍不成一支。往前一點再按，或整支用"); return; }
-    const was = SD.judge(t.id, "pass", [], t.note || ""), n = SD.edit("只留前段", (film) => SD.keepTo(film, film.scenes.find((x) => x.id === s.id), i, f / FPS, SD.usedCuts(s)));
+    const was = SD.judge(t.id, "pass"), n = SD.edit("只留前段", (film) => SD.keepTo(film, film.scenes.find((x) => x.id === s.id), i, f / FPS, SD.usedCuts(s)));
     SD.say(`${c.id} 留前 ${(f / FPS).toFixed(1)} 秒，後面變成 ${n.id}，會從這一格接著拍`, { label: "復原", run: () => { SD.undo(); SD.unjudge(was); } });
   };
   /* 標完留在這一支：才看得到怎麼修，也能再勾第二個原因 */
@@ -68,7 +68,7 @@
     A.ui.take = t.id;
     const why = new Set(t.verdict === "fail" ? t.why : []), before = left();
     if (why.has(k)) why.delete(k); else why.add(k);
-    const was = SD.judge(t.id, why.size ? "fail" : null, [...why], t.note || ""), st = SD.stateOf(SD.scene(), SD.cutAt()).key;
+    const was = SD.judge(t.id, why.size ? "fail" : null, [...why]), st = SD.stateOf(SD.scene(), SD.cutAt()).key;
     if (before && !left() && st !== "pass") SD.say(st === "stuck" ? "這個 cut 的都不行，而且同樣設定已經跑滿次數，要先改東西" : "這個 cut 的都不行，下一晚會自動再跑", back(was));
     SD.draw();
   };

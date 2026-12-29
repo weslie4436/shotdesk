@@ -275,7 +275,8 @@ class Setup(unittest.TestCase):
 
     @unittest.skipIf(WIN, "真的 Windows 上直接點「救回備份」就是在測")
     def test_restore(self):
-        """資料弄亂了，點「救回備份」：看得到有哪幾天、選了就回到那天，現在那份留著，本來在跑的會開回來。"""
+        """資料弄亂了，點「救回備份」：看得到有哪幾天、選了就回到那天，現在那份留著，本來在跑的會開回來。
+        救錯天了也回得來：換掉之前的那一份還在清單裡。換了新硬碟、忘了先救就啟動，會提醒。"""
         b = self.box(real=True)
         self.addCleanup(lambda: b.alive() and b.run("stop.ps1", "-Yes"))
         with open(os.path.join(b.root, "home", "config.json"), "w", encoding="utf-8") as f:
@@ -285,7 +286,7 @@ class Setup(unittest.TestCase):
         os.makedirs(os.path.join(b.dir, "second disk"))
         make = "import sys; sys.path.insert(0, %r); import config, backup, store; c = config.load(); backup.ROOM = 0; s = store.Store(c.path('data'))\n" % os.path.join(b.root, "home")
         for k, day in enumerate(("20261227", "20261228")):
-            make += "s.save_film({'id': 'F001', 'title': %r}, %d); backup.time.strftime = lambda f: %r; print(backup.run(c, s))\n" % (day, k, day)
+            make += "s.save_film({'id': 'F001', 'title': %r}, %d); s.new_take('F001', 'SC01', 'C010', state='done'); backup.time.strftime = lambda f: %r; print(backup.run(c, s))\n" % (day, k, day + "-0310%02d" % k)
         subprocess.run([sys.executable, "-c", make + "s.save_film({'id': 'F001', 'title': 'now'}, 2)"], check=True, stdout=subprocess.PIPE)
         title = "import sys; sys.path.insert(0, %r); import config, store; print(store.Store(config.load().path('data')).film('F001')[1]['title'])" % os.path.join(b.root, "home")
         now = lambda: subprocess.run([sys.executable, "-c", title], check=True, stdout=subprocess.PIPE).stdout.decode().strip()
@@ -293,17 +294,31 @@ class Setup(unittest.TestCase):
         self.assertEqual((code, "沒有「7」這個號碼" in out, now()), (2, True, "now"), out)
         self.assertEqual(b.run("start.ps1", "-Yes")[0], 0)
         db = os.path.join(b.dir, "second disk", "backup", "db")
-        for _ in range(100):                                          # 主機一開就會先把今天的備份做好，等它做完，號碼才不會跳
-            if len([f for f in os.listdir(db) if f.endswith(".db")]) == 3:
-                break
-            time.sleep(0.2)
+
+        def wait(n):                                                  # 主機一開就會先把今天的備份做好，等它做完，號碼才不會跳
+            for _ in range(100):
+                got = sorted(f for f in os.listdir(db) if f.endswith(".db"))
+                if len(got) == n:
+                    return got
+                time.sleep(0.2)
+            self.fail("等不到第 %d 份備份：%s" % (n, got))
+        wait(3)
         code, out = b.run("restore.ps1", keys="3\n")
         self.assertEqual((code, b.alive(), now()), (0, True, "20261227"), out)
-        for t in ("2　12/28（一）　1 支片，0 支 take", "3　12/27（日）", "救回 20261227 的備份：1 支片", "沒有刪，改名成", "開回來了"):
+        for t in ("2　12/28（一） 03:10　1 支片，2 支 take", "3　12/27（日） 03:10　1 支片，1 支 take", "救回 20261227 的備份：1 支片", "沒有刪，改名成", "開回來了"):
             self.assertIn(t, out)
+        self.assertNotIn("換掉之前", out)
+        first = next(f for f in wait(4) if f[15] == "-")                # 救回來之後又備份了一次：今天早一點那份要留著
         self.assertEqual(b.run("stop.ps1", "-Yes")[0], 0)
+        code, out = b.run("restore.ps1", keys="2\n")
+        self.assertRegex(out, r"2　\d+/\d+（.） \d\d:\d\d　1 支片，2 支 take　← 換掉之前的最後一份")
+        self.assertEqual((code, "救回 %s 的備份" % first[7:-3] in out, "開回來了" in out, now()), (0, True, False, "now"), out)
         code, out = b.run("restore.ps1", "-Yes", "-Day", "20261228")
         self.assertEqual((code, b.alive(), now()), (0, False, "20261228"), out)
+        shutil.rmtree(b.at("data"))                                     # 換了新硬碟，忘了先救就啟動
+        code, out = b.run("start.ps1", "-Yes")
+        self.assertEqual((code, "要接著以前的做，先點「救回備份」" in out), (0, True), out)
+        self.assertEqual(b.run("stop.ps1", "-Yes")[0], 0)
 
     @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
     def test_start_trouble(self):
