@@ -65,6 +65,27 @@ function Find-File($File) {
         }
     }
 }
+function Install-Node($Node) {
+    # 有些模型要靠外掛才跑得動。照固定版本抓，放在引擎資料夾外面，引擎本身保持原廠的樣子。
+    $to = Get-Place 'work' ([IO.Path]::Combine('custom_nodes', $Node.name))
+    $tag = [IO.Path]::Combine($to, 'installed-version.txt')
+    if ((Get-Size $tag) -and [IO.File]::ReadAllText($tag, $Utf8) -eq $Node.commit) { return 'had' }
+    $py = Get-Python
+    if (-not (Test-Path -LiteralPath $py)) { throw "外掛 $($Node.name) 要裝在引擎上，先執行「2 安裝工具」。" }
+    $pack = Get-Place 'tools' "_download/$($Node.name).zip"
+    New-Folder (Split-Path -Parent $pack)
+    New-Folder (Split-Path -Parent $to)
+    if (Test-Path -LiteralPath $pack) { Remove-Item -LiteralPath $pack }
+    Receive-Part "$CodeSite/$($Node.repo)/archive/$($Node.commit).zip" $pack 0 $Node.name
+    Install-Pack $pack 'zip' "$(($Node.repo -split '/')[-1])-$($Node.commit)" $to
+    Remove-Item -LiteralPath $pack
+    foreach ($k in @($Node.pip)) {
+        $r = Invoke-Quiet $py @('-s', '-m', 'pip', 'install', '--no-deps', '--no-warn-script-location', '--disable-pip-version-check', $k)
+        if ($r.Code -ne 0) { Add-Note $r.Err; throw "外掛 $($Node.name) 要用的 $k 裝不起來。" }
+    }
+    [IO.File]::WriteAllText($tag, $Node.commit, $Utf8)
+    'new'
+}
 function Receive-Ollama([string]$Name) {
     # 用自己的連接埠和資料夾，不會動到你其他專案的 Ollama。
     $at = '127.0.0.1:' + $Cfg.writer.port
@@ -163,6 +184,10 @@ foreach ($f in $pull) {
         Write-Json (Get-Place 'logs' 'have.json') $l
         Good "$($f.what)　抓好"
     } catch { Bad $_.Exception.Message; $trouble += $f.what }
+}
+foreach ($n in @((Read-Json "$PSScriptRoot/tools.json").nodes | Where-Object { $want -contains $_.set })) {
+    try { $how = Install-Node $n; Good ("外掛 $($n.name)" + $(if ($how -eq 'had') { '，已經裝好' } else { '　裝好了' })) }
+    catch { Bad $_.Exception.Message; $trouble += $n.name }
 }
 $lock.Dispose()
 

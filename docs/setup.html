@@ -29,7 +29,7 @@
 <tbody>
 <tr><td class="nw">1 檢查電腦</td><td>看顯示卡、驅動、記憶體、硬碟、網路，還有 Windows 會不會半夜自動重開。只看，不改任何東西</td><td data-l="多久" class="nw">半分鐘</td><td data-l="好了">「可以裝了。」</td></tr>
 <tr><td class="nw">2 安裝工具</td><td>下載引擎和小工具 4 GB，解開，建設定檔，最後問引擎看不看得到那張顯示卡</td><td data-l="多久" class="nw">看網速，加解開幾分鐘</td><td data-l="好了">「工具裝好了。」</td></tr>
-<tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就抓「一定要」的 85 GB。每個檔都會跟官方的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
+<tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就抓「一定要」的 86 GB。每個檔都會跟官方的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
 </tbody>
 </table>
 <ul>
@@ -42,17 +42,17 @@
 
 <h2 id="models">模型清單</h2>
 <p>「官方」是指原廠或引擎官方放上來的；「社群」是別人改的或轉的，我會寫底子是什麼。</p>
-<h3>一定要，共 85 GB</h3>
+<h3>一定要，共 86 GB</h3>
 <table class="stack">
 <thead><tr><th>用途</th><th>模型</th><th>大小</th><th>來源</th><th>授權</th></tr></thead>
 <tbody>
 <tr><td>影片：首尾幀版</td><td>MiniMax H3 FL2VA，精簡 INT8 版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>影片：參考圖版</td><td>MiniMax H3 Ref2VA，精簡 INT8 版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>影片：看懂提示詞</td><td>H3 配的 Qwen3-VL 32B</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
-<tr><td>影片：畫面和聲音轉換</td><td>H3 的兩個 VAE</td><td data-l="大小" class="nw">3.2 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td>影片：畫面和聲音轉換</td><td>H3 的兩個 VAE</td><td data-l="大小" class="nw">3.4 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>首尾幀靜圖</td><td>FLUX.2 klein 4B，三個檔</td><td data-l="大小" class="nw">12.4 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">可商用</td></tr>
-<tr><td>台灣腔聲音</td><td>BreezyVoice，8 位元 GGUF</td><td data-l="大小" class="nw">0.8 GB</td><td data-l="來源">社群轉檔，底子是聯發科</td><td data-l="授權">可商用</td></tr>
-<tr><td>表演聲音</td><td>Breeze TTS 2，8 位元 GGUF</td><td data-l="大小" class="nw">3.3 GB</td><td data-l="來源">社群轉檔，底子是 BreezeBlue</td><td data-l="授權" class="warn">只能非商用</td></tr>
+<tr><td>台灣腔聲音</td><td>BreezyVoice，8 位元 GGUF</td><td data-l="大小" class="nw">0.7 GB</td><td data-l="來源">社群轉檔，底子是聯發科</td><td data-l="授權">可商用</td></tr>
+<tr><td>表演聲音</td><td>Breeze TTS 2，8 位元 GGUF</td><td data-l="大小" class="nw">3.6 GB</td><td data-l="來源">社群轉檔，底子是 BreezeBlue</td><td data-l="授權" class="warn">只能非商用</td></tr>
 <tr><td>本地副導</td><td>Gemma 4 12B</td><td data-l="大小" class="nw">8 GB</td><td data-l="來源">Ollama 官方</td><td data-l="授權">可商用</td></tr>
 <tr><td>自動檢查</td><td>找臉、認臉、找手、找字，四個小模型</td><td data-l="大小" class="nw">45 MB</td><td data-l="來源">OpenCV 官方</td><td data-l="授權">可商用</td></tr>
 </tbody>
@@ -66,7 +66,8 @@
 <tr><td class="mono nw">small</td><td>主模型的小一號，兩顆</td><td data-l="大小" class="nw">32 GB</td><td data-l="什麼時候">32GB 記憶體跑主線會當、或太慢</td><td data-l="來源">ComfyUI 官方轉檔</td></tr>
 <tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
 <tr><td class="mono nw">flash</td><td>HyperFlow H3 Flash，兩顆</td><td data-l="大小" class="nw">18.3 GB</td><td data-l="什麼時候">跟 turbo 比誰快、誰比較不崩</td><td data-l="來源">Video Rebirth，不是 MiniMax。底子是 H3</td></tr>
-<tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">還沒查到</td><td data-l="什麼時候">第三層，攝影棚建好之後</td><td data-l="來源">阿里 Fun 團隊，ComfyUI 官方轉檔</td></tr>
+<tr><td class="mono nw">swap</td><td>你用手機演一遍，模型把你換成角色</td><td data-l="大小" class="nw">0.2 GB</td><td data-l="什麼時候">第一層三種拍法都不行</td><td data-l="來源">社群，ComfyUI 官方文件有教。底子是官方參考圖版</td></tr>
+<tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">4.5 GB</td><td data-l="什麼時候">第三層，攝影棚建好之後</td><td data-l="來源">阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔</td></tr>
 <tr><td class="mono nw">still2</td><td>靜圖比較組 Qwen-Image-Edit-2511</td><td data-l="大小" class="nw">30.2 GB</td><td data-l="什麼時候">第一組出的靜圖臉不夠像</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td></tr>
 <tr><td class="mono nw">writer2</td><td>Gemma 4 26B</td><td data-l="大小" class="nw">18 GB</td><td data-l="什麼時候">覺得 12B 寫得不夠好</td><td data-l="來源">Ollama 官方</td></tr>
 <tr><td class="mono nw">alt</td><td>Singularity V3，參考圖版</td><td data-l="大小" class="nw">21 GB</td><td data-l="什麼時候">官方參考圖版過不了關</td><td data-l="來源">社群。底子是官方參考圖版，混進一部分首尾幀版</td></tr>
@@ -77,6 +78,7 @@
 <ul>
 <li><b>都用官方版，不用 abliterated 版。</b>H3 的授權禁止拿掉或繞過它的安全限制，那類內容我也不幫忙做。你清單上的日常劇情、換外套、別麥克風，官方版就能拍。</li>
 <li><b>聲音多一顆。</b>BreezyVoice 可以用注音指定讀音，但聽不懂「小聲一點」「喘著講」。Breeze TTS 2 聽得懂，也能把你自己演的錄音換成角色的聲音。它是不是台灣腔，文件沒寫，要實測。</li>
+<li><b>多一條備案：你演，機器換人。</b>嘴型如果跟不上聲音，就換你用手機演一遍，模型把你換成主播，嘴、表情、動作照你的走。影片只留在你電腦裡。作者自己寫還在實驗，臉和時間點可能會飄。</li>
 <li><b>副導先用小的。</b>12B 整顆放得進顯示卡，寫得快、卸得也快。比較大的 26B 留著當比較組。</li>
 <li><b>BlueMagpie 先不裝。</b>這顆台灣團隊做的聲音能精確控制停頓和長度，很適合我們，但官方目前只寫支援 Linux 和 Mac。等它出 Windows 版再比。</li>
 </ul>
@@ -101,7 +103,7 @@
 <tbody>
 <tr><td>Windows 跳出「已保護您的電腦」</td><td>點「其他資訊」，再點「仍要執行」。因為這些檔案是我們自己寫的，沒有買微軟的簽章</td></tr>
 <tr><td>找不到 NVIDIA 驅動程式</td><td>到 nvidia.com 下載安裝，再點一次「1 檢查電腦」。Windows 10 的新功能驅動今年十月停了，之後只剩安全更新，現有的版本夠新，不影響我們</td></tr>
-<tr><td>要先登入 Hugging Face、按同意</td><td>照畫面上的網址去按。其他檔案會繼續抓，不會卡住</td></tr>
+<tr><td>要先登入 Hugging Face、按同意</td><td>照畫面上的網址去按，其他檔案會繼續抓。今天查，清單上的都不用登入</td></tr>
 <tr><td>檢查碼對不上，抓了兩次都一樣</td><td>先不要用。可能是來源換了檔案，把畫面貼給我</td></tr>
 <tr><td>少了 msvcp140.dll</td><td>裝<a href="https://aka.ms/vc14/vc_redist.x64.exe">微軟的共用元件</a>，再檢查一次</td></tr>
 <tr><td>其他看不懂的</td><td>每次執行都有紀錄，在 <code>F:\shotdesk-home\logs</code>，最新的那個檔丟給我</td></tr>
@@ -114,7 +116,8 @@
 <li class="good">七個工具全部真的下載過，大小和檢查碼都核對過，也照安裝流程解開走過一遍。</li>
 <li class="good">用微軟的規則檢查過，寫法和指令都是 PowerShell 5.1 有的。</li>
 <li class="warn">還沒在真的 Windows 上跑過。我這裡是 Linux，用的是新版 PowerShell。電腦回來第一件事就是在那台上再測一遍。</li>
-<li class="warn">模型的大小是文件上寫的。我這裡連不到 Hugging Face，下載前程式會自己再問一次確切大小。</li>
+<li class="good">清單上每個模型檔今天都跟 Hugging Face 核對過：檔案都在，大小對，都不用登入。也用這支下載程式真的抓過一個，檢查碼相符。</li>
+<li class="warn">兩個 Gemma 的大小沒有核對，我這裡連不到 Ollama 的網站。</li>
 </ul>
 </main>
 </body>

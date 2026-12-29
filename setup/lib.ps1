@@ -10,6 +10,7 @@ $OnWindows = [IO.Path]::DirectorySeparatorChar -eq '\'
 $Curl = if ($OnWindows) { [IO.Path]::Combine($env:SystemRoot, 'System32', 'curl.exe') } else { 'curl' }
 $Nowhere = if ($OnWindows) { 'NUL' } else { '/dev/null' }
 $HubSite = 'https://huggingface.co'
+$CodeSite = 'https://github.com'
 $LogFile = ''
 
 # ---------- 說話和記錄 ----------

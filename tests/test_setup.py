@@ -134,6 +134,7 @@ http.server.ThreadingHTTPServer((host, int(port)), H).serve_forever()
 HOOK = """
 $RetryWait = 0.05
 $HubSite = '%(site)s'
+$CodeSite = '%(site)s'
 function Get-Machine { [pscustomobject]@{ Name = 'Windows 10 Home'; Build = 19045; RamGb = %(ram)d; Sticks = 2; Slots = 2; PageGb = 20 } }
 function Get-Gpu { %(gpu)s }
 function Get-FreeGb([string]$Path) { %(free)d }
@@ -313,6 +314,27 @@ class Setup(unittest.TestCase):
         self.assertIn("要先登入", out)
         self.assertEqual(len(os.listdir(b.at("voice", "breezy"))), 2)
         self.assertIn("沒有「nope」這一組", b.run("models.ps1", "-Yes", "-Set", "nope")[1])
+
+    @unittest.skipIf(WIN, "假的 Python 是給 Linux 用的")
+    def test_models_with_addon(self):
+        b = self.box()
+        self.lists(b)
+        Site.files["Some-Node/archive/abc123.zip"] = pack({"Some-Node-abc123/__init__.py": "x"})
+        b.write("tools.json", {"tools": [], "python": [], "nodes": [{"set": "voice", "name": "SomeNode", "repo": "drop/Some-Node", "commit": "abc123", "pip": ["gg==1"]}]})
+        with open(os.path.join(b.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
+            f.write("\nfunction Get-Python { Get-Place 'engine' 'python.exe' }\n")
+        code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
+        self.assertEqual(code, 1, out)
+        self.assertIn("先執行「2 安裝工具」", out)
+        os.makedirs(b.at("engine"))
+        with open(b.at("engine", "python.exe"), "w") as f:
+            f.write('#!/bin/sh\necho "$*" >> "%s"\n' % b.at("pip.txt"))
+        os.chmod(b.at("engine", "python.exe"), 0o755)
+        code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(b.read("work", "custom_nodes", "SomeNode", "__init__.py"), b"x")
+        self.assertIn(b"gg==1", b.read("pip.txt"))
+        self.assertIn("已經裝好", b.run("models.ps1", "-Yes", "-Set", "voice")[1])
 
     def test_models_needs_room(self):
         b = self.box(free=5)
