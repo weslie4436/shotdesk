@@ -54,9 +54,10 @@ python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 `test_check.py` 要用引擎自帶的 Python 跑，因為它要 torch 和 cv2。
 
 ## 電腦回來後，第一次在那台上工作
-1. 跑 `tests/test_setup.py` 和 `home/tests`。這些到現在只在 Linux 上跑過。
-2. 請他照 `docs/setup.html` 點完五個檔案。看 `試跑` 的結果，再決定要不要換小一號的模型。
-3. 照驗證階梯從第一層開始。一層沒過，不要往上疊。
-4. 第一晚的片子回來後，拿他的判定校準 `home/qa.py` 的 `LIMIT`。現在的數字是拿灰模和別人的樣片調的。
+1. 把 repo `git clone` 到 `F:\shotdesk`，不要下載 ZIP，不然主機沒辦法自己更新網址。確認 Git 已經登入、有名字和信箱。
+2. 跑 `tests/test_setup.py` 和 `home/tests`。這些到現在只在 Linux 上跑過。
+3. 請他照 `docs/setup.html` 點完五個檔案。看 `試跑` 的結果，再決定要不要換小一號的模型。
+4. 照驗證階梯從第一層開始。一層沒過，不要往上疊。
+5. 第一晚的片子回來後，拿他的判定校準 `home/qa.py` 的 `LIMIT`。現在的數字是拿灰模和別人的樣片調的。
 
 還沒做的：把字貼回去、用空景蓋回背景、對齊顏色、補嘴（`specs/ladder.js` 的 `repairs` 標「還沒做」那四項）；FastH3 和換人那兩個模型還沒接進程式。
