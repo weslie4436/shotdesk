@@ -271,6 +271,7 @@
     A.kept = SD.home ? await SD.home.kept() : [];
   };
   SD.open = async (id) => {
+    if (SD.sound && SD.sound.recording) await SD.sound.finish();
     let film = null, lib = null, takes = [], jobs = [], media = [];
     if (id === "F000") {
       const saved = await box.get("doc", "F000"), demo = window.SD_DEMO;

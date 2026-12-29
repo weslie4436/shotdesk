@@ -101,7 +101,7 @@ label.tick { display: inline-flex; align-items: center; gap: 8px; white-space: n
 
 dialog { border: 0; border-radius: 6px; padding: 0; background: var(--bg); color: var(--ink); box-shadow: var(--shade); width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow: auto; }
 dialog::backdrop { background: rgba(0,0,0,.32); }
-dialog .in { padding: 18px 20px; display: grid; gap: 14px; outline: none; } dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+dialog .in { padding: 16px 20px; display: grid; gap: 12px; outline: none; } dialog hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; } dialog h3 { margin-bottom: -4px; } dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
 /* ---------- 聲音軌 ---------- */
 .sound { display: grid; grid-template: minmax(0, 1fr) auto / minmax(240px, 38%) minmax(0, 1fr); flex: 1; min-height: 0; }
@@ -111,7 +111,7 @@ dialog .in { padding: 18px 20px; display: grid; gap: 14px; outline: none; } dial
 .lines { overflow: auto; min-height: 0; } .bar { padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); gap: 8px; }
 a.btn { height: var(--row); padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--in); color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .out { border-top: 1px solid var(--line); padding: 8px 14px; display: grid; gap: 4px; max-height: 34%; overflow: auto; align-content: start; } .out table { margin: 0 -14px; width: calc(100% + 28px); }
-.voices li { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); } .voices li > b { width: 4.5em; flex: none; font-weight: 400; } .layer { gap: 10px; max-width: 980px; } .layer ol { list-style: decimal; padding-left: 20px; display: grid; gap: 4px; } .score.cols { table-layout: fixed; } .cols th:nth-child(1) { width: 25%; } .cols th:nth-child(2) { width: 21%; } .cols th:nth-child(3) { width: 72px; } .cols th:nth-child(4) { width: 140px; } .cols th:nth-child(6) { width: 84px; } .score td { vertical-align: middle; } .score td:first-child, .score th:first-child { padding-left: 0; }
+.voices li { display: flex; gap: 12px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); } .voices li > b { width: 4.5em; flex: none; font-weight: 400; } .layer { gap: 8px; max-width: 980px; } .layer h3 { margin-top: 8px; } .layer .field { margin-top: 4px; } .way { display: inline-block; min-width: 2em; } .layer ol { list-style: decimal; padding-left: 20px; display: grid; gap: 4px; } .score.cols { table-layout: fixed; } .cols th:nth-child(1) { width: 25%; } .cols th:nth-child(2) { width: 21%; } .cols th:nth-child(3) { width: 72px; } .cols th:nth-child(4) { width: 140px; } .cols th:nth-child(6) { width: 84px; } .score td { vertical-align: middle; } .score td:first-child, .score th:first-child { padding-left: 0; }
 .marks { display: flex; flex-wrap: wrap; gap: 2px 8px; } .marks button { height: auto; padding: 4px 0; border: 0; background: none; gap: 3px; } .marks i { width: 12px; height: 12px; border-radius: 2px; border: 1px solid var(--line2); } .marks .good { background: var(--pass); border-color: var(--pass); } .marks .bad { border-color: var(--fail); position: relative; overflow: hidden; } .marks .bad::after { content: ""; position: absolute; left: -4px; right: -4px; top: 4px; height: 2px; background: var(--fail); transform: rotate(-45deg); } .marks .wait { border-color: var(--rev); border-width: 2px; }
 .draft { flex: 0 1 auto; max-height: 60%; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--bar); border-bottom: 1px solid var(--line); min-height: 0; } .draft pre { margin: 0; overflow: auto; font: inherit; line-height: 1.8; white-space: pre-wrap; }
 table { border-collapse: collapse; width: 100%; } th { font-size: var(--f1); font-weight: 400; color: var(--ink2); text-align: left; padding: 6px 8px; position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 1; white-space: nowrap; }
@@ -209,9 +209,13 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
   .duobox { margin: 8px 12px; } .duo { gap: 8px; } .duo > div { width: calc(50cqw - 4px); }
   .tl-bar { gap: 4px; padding: 5px 8px; } .tl-bar .time { min-width: 58px; } .tray { padding: 4px 12px 12px; }
   .scrub { padding: 4px 12px 8px; }
+  .out { padding: 8px 12px; } .out table { margin: 0 -12px; width: calc(100% + 24px); }
+  .marks button { padding: 12px 0; margin: -10px 0; }
   .takebox { margin: 8px 12px; } .takes { gap: 8px; } .why label.tick { height: 42px; }
-  td button.txt, figcaption button.txt { padding: 10px 8px; margin: -10px -8px; }
+  td button.txt, figcaption button.txt, li button.txt { padding: 10px 8px; margin: -10px -8px; }
   .toast { bottom: calc(64px + env(safe-area-inset-bottom)); width: max-content; }
+  .main:has(> .lineup) { display: block; overflow: hidden auto; } .main > .lineup + .body { overflow: visible; } .main:has(> .lineup) > .head { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+  .voices li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 0 7px; } .voices li > b { width: auto; } .voices li > div { grid-row: 2; grid-column: 1 / -1; }
   .lineup { --h: 210px; } .lineup button { width: 56px; } .says.many .l { display: block; } .says .who::after { content: "："; } .queue .grp td { padding-top: 12px; }
 }
 .digits { display: inline-flex; overflow: hidden; }

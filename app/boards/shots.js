@@ -3,7 +3,8 @@
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
   const cams = () => window.SD_STUDIO.cams;
   const camName = (c) => { const k = cams().find((x) => x.id === c.cam); return k ? k.id + " " + k.name : c.cam || "沒選機位"; };
-  const edit = (label, f, key) => SD.edit(label, (film) => { const s = film.scenes.find((x) => x.id === SD.scene().id); return f(s, s.cuts.find((c) => c.id === A.ui.cut)); }, key);
+  /* at：要等一下才好的事（傳圖）要講明是哪一場哪個 cut，不然中途點了別的會放錯 */
+  const edit = (label, f, key, at = { scene: SD.scene().id, cut: A.ui.cut }) => SD.edit(label, (film) => { const s = film.scenes.find((x) => x.id === at.scene), c = s && s.cuts.find((x) => x.id === at.cut); return c && f(s, c); }, key);
   SD.editCut = edit; SD.camName = camName;
   const setCut = (label, v, key) => edit(label, (s, c) => Object.assign(c, v), key ? key + A.ui.cut : "");
   const wide = () => A.film.ratio === "16:9";

@@ -93,6 +93,7 @@
     out.best = best && best.good ? best.way : null; out.round = Math.max(1, ...out.ways.map((r) => r.round));
     out.state = y.each ? (out.shots.every((x) => x.say) ? "pass" : "wait") : out.ways.some((r) => r.state === "pass") ? "pass" : !out.ways.length || out.ways.some((r) => r.state === "wait" || r.state === "none") ? "wait" : out.ways.some((r) => r.state === "weak") ? "weak" : "fail";
     if (y.each && !out.ways.length) out.state = "scout";
+    out.shot = [...out.ways, ...(out.shots || []).flatMap((q) => [...q.ways, q.pre])].reduce((n, r) => n + ((r && r.shot) || 0), 0);
     return out;
   });
   /* 機器跟你看法不同的地方，用來調標準：多報是機器說怪、你說能用；漏掉是你說不行、機器沒報 */
@@ -143,14 +144,14 @@
   const table = (y, x) => {
     const small = SD.slim(), unit = y.chain ? "串" : y.ways.some((w) => w.split) ? "組" : "支";
     return h("table", { class: "score" + (small ? "" : " cols") }, !small && h("thead", null, h("tr", null, h("th", null, "拍法"), h("th", null, `一格一${unit}`), h("th", { class: "r" }, y.score ? "能用" : "拍好"), h("th", null, ""), h("th", null, y.score ? "主要敗在" : ""), h("th", { class: "r" }, "一支多久"))),
-      h("tbody", null, x.ways.map((r) => h("tr", { key: r.way.key }, h("td", null, h("b", null, r.way.key), "　" + r.way.label, small && h("div", null, cells(r))), !small && h("td", null, cells(r)), h("td", { class: "r nw" }, y.score ? rate(r, small ? unit : "") : `${r.shot} / ${r.want}`), h("td", null, mark(r.state, r), small && h("div", { class: "sm dim" }, reasons(r))), !small && h("td", { class: "dim" }, reasons(r)), !small && h("td", { class: "r nw dim" }, r.minutes ? SD.mins(r.minutes) : "")))));
+      h("tbody", null, x.ways.map((r) => h("tr", { key: r.way.key }, h("td", null, h("b", { class: "way" }, r.way.key), r.way.label, small && h("div", null, cells(r))), !small && h("td", null, cells(r)), h("td", { class: "r nw" }, y.score ? rate(r, small ? unit : "") : `${r.shot} / ${r.want}`), h("td", null, r.state !== "none" && mark(r.state, r), small && h("div", { class: "sm dim" }, reasons(r))), !small && h("td", { class: "dim" }, reasons(r)), !small && h("td", { class: "r nw dim" }, r.minutes ? SD.mins(r.minutes) : "")))));
   };
   const list = (x) => h("table", { class: "score" }, h("tbody", null, x.shots.map((q) => h("tr", { key: q.shot.key }, h("td", { class: "nw" }, q.shot.label), h("td", { style: "width:100%" }, h("div", { class: "row wrap g12" }, q.pre && !x.ways.length && [h("span", { class: "dim sm" }, "探路"), cells(q.pre)], q.ways.filter((r) => r.want).map((r) => [h("span", { class: "dim sm", key: r.way.key }, r.way.split ? "剪開拍" : "一個 cut"), cells(r)]))), h("td", { class: "nw" }, x.ways.length ? (q.say ? h("b", null, q.say) : h("span", { class: "dim" }, "還沒看完")) : h("span", { class: "dim" }, "不計分"))))));
   T.view = () => {
     const f = A.film.ladder, all = T.score(A.film, A.takes), last = all[all.length - 1], next = L.layers.find((y) => !f.open.includes(y.id)), one = all.find((x) => x.layer.id === "SC01"), pick = A.ui.win || f.win || (one && one.best && one.best.route) || "fl";
     const gap = T.differ(A.takes), block = (x) => {
       const y = x.layer, over = x.state === "fail" || x.state === "weak";
-      return h("section", { key: y.id, class: "col layer" }, h("div", { class: "row wrap" }, h("h2", { class: "grow" }, nth(y) + (y.n ? "　" + y.title : "")), x.round > 1 && h("span", { class: "dim" }, `第 ${x.round} 輪`), mark(x.state)), h("p", { class: "dim" }, y.ask),
+      return h("section", { key: y.id, class: "col layer" }, h("div", { class: "row wrap" }, h("h2", { class: "grow" }, nth(y) + (y.n ? "　" + y.title : "")), x.round > 1 && h("span", { class: "dim" }, `第 ${x.round} 輪`), mark(x.state === "wait" && !x.shot ? "none" : x.state)), h("p", { class: "dim" }, y.ask),
         x.ways.length > 0 && !y.each && table(y, x), y.each && list(x),
         x.ways.length > 0 && x.later.length > 0 && h("p", { class: "sm dim" }, x.later.map((w) => w.label).join("、") + "要等攝影棚建好才能試。"),
         over && [h("h3", null, x.round >= L.rule.rounds ? `修了 ${x.round} 輪還不過，改這樣做` : "照順序修"), x.round >= L.rule.rounds ? h("p", null, y.quit) : h("ol", null, y.fix.map((t) => h("li", { key: t }, t)))]);
@@ -158,7 +159,7 @@
     const step = next && h("section", { class: "col layer", key: "next" }, h("h2", null, "下一步"), h("p", null, last.state === "pass" ? `${nth(last.layer)}過了，可以開${nth(next)}：${next.title}。` : `${nth(last.layer)}還沒過。先把上面看完、修好，再往上疊。`),
       next.ways.some((w) => w.route === "win") && h("div", { class: "row wrap" }, SD.field("之後用哪種拍法", SD.pickOne(pick, R.routes, (v) => SD.go({ win: v })), pick === "ref" ? "第三層起會連首尾幀一起給，走位和接片段要靠那兩張圖。" : "")),
       h("div", { class: "row" }, SD.btn(last.state === "pass" ? "開" + nth(next) : "沒過也先開" + nth(next), () => T.next(next.id, pick), { pri: last.state === "pass" })));
-    return h("div", { class: "body", key: "score" }, h("div", { class: "pad col", style: "gap:28px" }, last && last.state === "pass" && step, [...all].reverse().map(block),
+    return h("div", { class: "body", key: "score" }, h("div", { class: "pad col", style: "gap:32px" }, last && last.state === "pass" && step, [...all].reverse().map(block),
       gap.length > 0 && h("section", { class: "col layer", key: "gap" }, h("h2", null, "機器跟你看法不同的"), h("p", { class: "dim" }, "以你為準。多報太多就把標準放寬，漏掉太多就收緊，累積幾十支再調。"), h("table", { class: "score" }, h("tbody", null, gap.map((g) => h("tr", { key: g.key }, h("td", { style: "width:100%" }, FL[g.key]), h("td", { class: "nw" }, g.more ? `多報 ${g.more}` : ""), h("td", { class: "nw" }, g.less ? `漏掉 ${g.less}` : ""), h("td", { class: "r nw dim" }, `看過 ${g.seen} 支`)))))),
       !(last && last.state === "pass") && step));
   };

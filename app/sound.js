@@ -81,21 +81,27 @@
   };
   S.seek = (t) => { const was = S.playing; if (was) S.stop(); S.at = Math.max(0, t); head(); return was; };
 
-  /* ---------- 錄音：你自己先演一遍 ---------- */
+  /* ---------- 錄音：你自己先演一遍 ----------
+     tag 是「哪一頁/誰/哪一段」，keep 是錄好放哪裡。錄到一半去點別句，錄好的還是回到原本那句；一次只錄一段。 */
+  S.recording = "";
   S.canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-  S.record = async () => {
-    audio();
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const rec = new MediaRecorder(stream), parts = [];
-    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
-    mic = { rec, stream, parts, since: Date.now() }; S.recording = true; rec.start(250); SD.draw();
-    const beat = setInterval(() => (S.recording ? SD.draw() : clearInterval(beat)), 200);
-  };
   S.recSec = () => (mic ? (Date.now() - mic.since) / 1000 : 0);
-  S.finish = () => new Promise((ok) => {
-    if (!mic) return ok(null);
-    const m = mic; mic = null; S.recording = false;
-    m.rec.onstop = () => { for (const t of m.stream.getTracks()) t.stop(); ok(new Blob(m.parts, { type: m.rec.mimeType || "audio/webm" })); SD.draw(); };
-    m.rec.stop();
-  });
+  S.finish = async () => { const m = mic; if (!m) return; if (m.rec.state !== "inactive") m.rec.stop(); await m.done; };
+  S.record = async (tag, keep) => {
+    const was = S.recording;
+    if (was) { await S.finish(); if (was === tag) return; }
+    if (!S.canRecord()) return SD.say("這裡錄不了音（預覽頁不給用麥克風，或瀏覽器沒開放）。可以先用手機錄好再上傳。");
+    S.stop(); audio();
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+    catch (e) { return SD.say("麥克風沒有開。到瀏覽器設定允許這個網站用麥克風，再按一次。"); }
+    const rec = new MediaRecorder(stream), parts = [], m = { rec, since: Date.now() };
+    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    m.done = new Promise((ok, no) => {
+      rec.onstop = () => { for (const t of stream.getTracks()) t.stop(); mic = null; S.recording = ""; SD.draw(); Promise.resolve(keep(new Blob(parts, { type: rec.mimeType || "audio/webm" }))).then(ok, no); };
+    });
+    m.done.catch(() => {});
+    mic = m; S.recording = tag; rec.start(250); SD.draw();
+    const beat = setInterval(() => { if (mic !== m) return clearInterval(beat); if (S.recSec() > 180) SD.guard(S.finish()); SD.draw(); }, 200);
+  };
 })();

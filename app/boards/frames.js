@@ -3,7 +3,7 @@
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
   const wide = () => A.film.ratio === "16:9";
   const z = { k: 1, x: 0.5, y: 0.5, spot: "" };
-  const edit = (label, f, key) => SD.editCut(label, f, key);
+  const edit = (label, f, key, at) => SD.editCut(label, f, key, at);
   const owner = (s, c) => SD.full(A.film.id, s.id, c.id);
   const clampZ = () => { const m = 0.5 / z.k; z.x = Math.min(1 - m, Math.max(m, z.x)); z.y = Math.min(1 - m, Math.max(m, z.y)); };
   const zoomTo = (k, x, y, spot = "") => { Object.assign(z, { k: Math.max(1, Math.min(8, k)), x, y, spot }); clampZ(); SD.draw(); };
@@ -31,12 +31,11 @@
   };
 
   const setPic = (s, i, which, id) => {
-    const c = s.cuts[i];
+    const next = s.cuts[i + 1];
     let same = 0;
-    edit(which === "first" ? "選首幀" : "選尾幀", (sc, x) => { if (which === "first") { x.first = id; if (id && x.link !== "none") x.link = "none"; } else x.last = id; same = SD.ladder.samePic(A.film, sc, x, which); });
+    edit(which === "first" ? "選首幀" : "選尾幀", (sc, x) => { if (which === "first") { x.first = id; if (id && x.link !== "none") x.link = "none"; } else x.last = id; same = SD.ladder.samePic(A.film, sc, x, which); }, "", { scene: s.id, cut: s.cuts[i].id });
     if (same) return SD.say(`驗證片裡同站位的 ${same} 個地方也一起換了，這樣比才公平`);
-    if (which === "last" && s.cuts[i + 1] && s.cuts[i + 1].link === "still") SD.say(`${s.cuts[i + 1].id} 的首幀接著這張，也一起換了`);
-    void c;
+    if (which === "last" && next && next.link === "still") SD.say(`${next.id} 的首幀接著這張，也一起換了`);
   };
   const upload = (s, i, which) => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = await SD.addPicture(owner(s, s.cuts[i]), f, { which }).catch((e) => { SD.say(e.message); return ""; }); one = one || id; } if (one) setPic(s, i, which, one); });
   /* 站位的灰模圖一起附上，出圖的模型照它擺人 */

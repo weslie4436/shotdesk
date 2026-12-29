@@ -13,16 +13,14 @@
 
   /* 換掉一句的聲音：長度跟著真的聲音走，後面整串一起推 */
   const useSound = (s, l, id, dur, src) => {
-    const d = dur - l.dur;
-    edit("換聲音", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.audio = id; x.src = src; if (Math.abs(d) > 0.01) SD.setDur(sc, l.id, dur); SD.ladder.sameVoice(A.film, x); });
+    const now = (A.film.scenes.find((x) => x.id === s.id) || s).lines.find((x) => x.id === l.id), d = dur - (now || l).dur;
+    if (!now) return SD.say("錄好了，但那一句已經刪掉，就沒有放進去");
+    SD.edit("換聲音", (f) => { const sc = f.scenes.find((x) => x.id === s.id), x = sc.lines.find((y) => y.id === l.id); x.audio = id; x.src = src; if (Math.abs(d) > 0.01) SD.setDur(sc, l.id, dur); SD.ladder.sameVoice(A.film, x); });
     if (Math.abs(d) > 0.05) SD.say(`這句${d > 0 ? "變長" : "變短"} ${Math.abs(d).toFixed(1)} 秒，後面的台詞和切點一起跟著移了`);
   };
   SD.useSound = useSound;
-  const record = async (s, l) => {
-    if (SD.sound.recording) { const b = await SD.sound.finish(); if (!b) return; const r = await SD.addSound(full(s, l), b); useSound(s, l, r.id, r.dur, "rec"); return; }
-    if (!SD.sound.canRecord()) return SD.say("這裡錄不了音（預覽頁不給用麥克風，或瀏覽器沒開放）。可以先用手機錄好再上傳。");
-    try { await SD.sound.record(); } catch (e) { SD.say("麥克風沒有開。到瀏覽器設定允許這個網站用麥克風，再按一次。"); }
-  };
+  const tagOf = (s, l) => `sound/${l.id}/${s.id}`;
+  const record = (s, l) => SD.sound.record(tagOf(s, l), async (b) => { const r = await SD.addSound(full(s, l), b); useSound(s, l, r.id, r.dur, "rec"); });
 
   /* ---------- 時間軸 ---------- */
   const timeline = (s) => {
@@ -144,7 +142,7 @@
     const s = SD.scene(), l = line();
     if (!l) return h("div", { class: "insp" }, h("p", { class: "dim" }, "點一句台詞來改內容、語氣、方向，或錄你自己演的版本。"), h("p", { class: "dim" }, "時間軸上可以拖台詞，也可以拖切點。切點靠近一句的頭尾會自己吸過去。"));
     const vers = SD.mediaOf(full(s, l), "voice"), say = l.kind === "say", p = SD.who(l.who), ref = p && p.voice && (p.voice[l.how] || p.voice.anchor || p.voice.chat);
-    const rec = SD.sound.recording;
+    const rec = SD.sound.recording === tagOf(s, l);
     return h("div", { class: "insp", key: l.id },
       h("div", { class: "row" }, h("h2", { class: "grow cut1", title: l.id }, say ? (l.name || SD.nameOf(l.who) || "路人") + "的台詞" : KIND[l.kind]), SD.btn("", () => { edit("刪掉 " + l.id, (sc) => { sc.lines = sc.lines.filter((x) => x.id !== l.id); }); SD.go({ line: "", sheet: false }); SD.say("刪掉了一句", { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "刪掉這句" })),
       SD.seg(l.kind, R.kinds, (v) => setLine(l.id, "改種類", { kind: v })),

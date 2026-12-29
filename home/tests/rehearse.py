@@ -6,12 +6,14 @@
 時鐘和「你在不在電腦前」看資料夾裡的 say.json，改了馬上算數：{"at": "14:00", "away": 60, "gpu": false, "die": 1, "bad": "動作裡的字"}
 """
 import datetime
+import io
 import json
 import os
 import socket
 import sys
 import tempfile
 import time
+import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,6 +21,7 @@ import numpy as np  # noqa: E402
 
 import core  # noqa: E402
 import fakes  # noqa: E402
+import voice  # noqa: E402
 
 KEY = "rehearse-key-1234"
 SCRIPT = """△ 女主播把稿子對齊，抬頭看鏡頭。
@@ -72,10 +75,20 @@ class Engine(fakes.Engine):
 
 
 class Voices(fakes.Voices):
-    """不是人聲，是照字數長度的嗚嗚聲，看時間軸有沒有跟著走。"""
+    """不是人聲，是照字數長度的嗚嗚聲，看時間軸有沒有跟著走。用誰的錄音當底，走的是真的那一段程式，結果記在 heard.json。"""
+
+    def __init__(self, cfg, store, folder):
+        super().__init__()
+        self.real, self.heard = voice.Voices(cfg, store), os.path.join(folder, "heard.json")
 
     def line(self, l, person, start):
         self.up = True
+        if (person or {}).get("voice"):
+            r, same = self.real.ref(person, l.get("how") or "chat", l.get("name"))
+            with wave.open(io.BytesIO(r["wav"])) as f:
+                x = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
+            with open(self.heard, "w", encoding="utf-8") as f:
+                json.dump({"key": r["key"], "text": r["text"], "same": same, "sec": round(r["sec"], 2), "peak": round(float(np.abs(x).max()), 3)}, f, ensure_ascii=False)
         n = int(24000 * (0.5 + 0.21 * len(l.get("text") or "")))
         for k, by in enumerate(("basic", "acting")):
             t = np.arange(int(n * (1 + 0.1 * k))) / 24000
@@ -105,7 +118,7 @@ def main(folder):
     cfg = config.load()
     core.R["sizes"].update({"9:16": [96, 160], "16:9": [160, 96]})      # 小圖，排演才跑得快
     print(json.dumps({"url": "http://127.0.0.1:%d/?k=%s" % (cfg["server"]["port"], KEY), "folder": folder}), flush=True)
-    return host.main({"key": KEY, "sense": Sense(folder), "engine": lambda c, s: Engine(c.path("work", "engine"), folder), "voices": lambda c, s: Voices(), "writer": lambda c, s: Writer()})
+    return host.main({"key": KEY, "sense": Sense(folder), "engine": lambda c, s: Engine(c.path("work", "engine"), folder), "voices": lambda c, s: Voices(c, s, folder), "writer": lambda c, s: Writer()})
 
 
 if __name__ == "__main__":

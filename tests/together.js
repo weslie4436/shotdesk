@@ -63,8 +63,8 @@ step("出靜圖：機器出 4 張讓你挑，自己也能傳圖", async (p) => {
   await nav(p, "首尾幀"); await app(p, () => SD.go({ cut: "C010", which: "first" })); await p.locator("text=請機器出 4 張").first().click();
   await until(p, () => document.querySelectorAll(".tray button").length === 4); await shot(p, "3-靜圖出好"); await p.locator(".tray button").first().click(); await until(p, () => SD.app.film.scenes[0].cuts[0].first);
   assert(await app(p, () => [...SD.app.media.values()].some((m) => m.kind === "layout" && m.sent)), "灰模站位圖要跟著送回家");
-  const [box] = await Promise.all([p.waitForEvent("filechooser"), p.locator('.duo > div >> nth=1 >> button[title="傳一張圖"]').click()]); await box.setFiles({ name: "last.png", mimeType: "image/png", buffer: png(480, 864, 150) });
-  await until(p, () => SD.app.film.scenes[0].cuts[0].last);
+  const [box] = await Promise.all([p.waitForEvent("filechooser"), p.locator('.duo > div >> nth=1 >> button[title="傳一張圖"]').click()]); await app(p, () => SD.go({ cut: "C020" })); await box.setFiles({ name: "last.png", mimeType: "image/png", buffer: png(480, 864, 150) });
+  await until(p, () => SD.app.film.scenes[0].cuts[0].last); assert(!(await app(p, () => SD.app.film.scenes[0].cuts[1].last)), "中途換了 cut，圖還是要放回原本那個"); await app(p, () => SD.go({ cut: "C010" }));
   await app(p, () => SD.edit("其他都用同一張", (f) => { const c = f.scenes[0].cuts, a = c[0].first, b = c[0].last; for (const x of c) { x.first = a; x.last = b; x.act = x.act || "女主播看著鏡頭播報"; } }));
   await until(p, () => SD.tonight(SD.app.film, SD.app.takes, SD.app.jobs).length === SD.app.film.scenes[0].cuts.length * 2);
 });
@@ -149,11 +149,23 @@ step("沒選到的那個版本找得回來", async (p, two) => {
   const q = await two(); await until(q, () => SD.app.home.state === "on"); await q.click('.topbar button[title="換片、開新片、匯出"]'); await q.click("dialog >> text=看一下"); await shot(q, "15-收起來的版本"); await q.click("dialog >> text=換回這份"); await until(q, () => SD.app.film.id === "F001" && SD.app.film.title === "手機改的"); await sent(q);
   await until(p, async () => (await SD.box.get("doc", "F001")).doc.title === "手機改的"); assert.deepEqual(await app(q, async () => (await SD.home.kept()).map((k) => k.doc.title)), ["斷線改的"]);
 });
+step("自己錄一段當聲音參考：傳回家，機器照那段錄音和你改過的字去學；台詞也能自己演", async (p) => {
+  await app(p, () => SD.open("F001")); await nav(p, "選角"); await app(p, () => SD.go({ person: "ACT01" })); const row = p.locator(".voices li", { hasText: "播報" }).first(); await row.scrollIntoViewIfNeeded();
+  await row.locator('button[title="錄音"]').click(); await until(p, () => SD.sound.recording && SD.sound.recSec() > 3.2); await shot(p, "16-正在錄"); assert.equal(await p.locator(".topbar button", { hasText: "停止錄音" }).count(), 0);
+  await app(p, () => SD.go({ person: "ACT02" })); await p.click(".topbar >> text=停止錄音"); await app(p, () => SD.go({ person: "ACT01" }));      /* 中途換了人，錄好的還是放回原本那個人 */
+  await until(p, () => SD.app.lib.people.find((x) => x.id === "ACT01").voice.anchor); const id = await app(p, () => SD.app.lib.people.find((x) => x.id === "ACT01").voice.anchor), sec = await app(p, (x) => SD.app.media.get(x).dur, id);
+  assert.equal(await app(p, () => Object.keys(SD.app.lib.people.find((x) => x.id === "ACT02").voice || {}).length), 0); assert.match(id, /^ACT01_anchor_R/); assert(sec > 3 && sec < 6, "錄了 " + sec); await row.locator("input").fill("嗶嗶嗶，這是錄音裡真的講的字。"); await sent(p, "library"); await until(p, (x) => SD.app.media.get(x).sent, id); await shot(p, "17-錄好了");
+  await nav(p, "聲音軌"); await app(p, () => { const s = SD.app.film.scenes[0], l = s.lines.find((x) => x.kind === "say" && x.who === "ACT01"); SD.go({ scene: s.id, line: l.id }); }); await sent(p); await app(p, () => { const s = SD.scene(); SD.addJob("voice", { scene: s.id, line: s.lines.find((x) => x.kind === "say" && x.who === "ACT01").id }); });
+  for (const end = Date.now() + 20000; !fs.existsSync(path.join(dir, "heard.json")); await p.waitForTimeout(100)) assert(Date.now() < end, "機器沒有用到錄音");
+  await p.waitForTimeout(300); const heard = JSON.parse(fs.readFileSync(path.join(dir, "heard.json"), "utf8")); assert.deepEqual([heard.key, heard.text], [id, "嗶嗶嗶，這是錄音裡真的講的字。"]); assert(Math.abs(heard.sec - sec) < 0.3 && heard.peak > 0.05, JSON.stringify([heard, sec]));
+  await p.click("text=自己演一次"); await until(p, () => SD.sound.recording && SD.sound.recSec() > 1.5); await p.locator("button", { hasText: "停止" }).first().click(); await until(p, () => SD.scene().lines.find((x) => x.id === SD.app.ui.line).src === "rec");
+  const l = await app(p, () => { const x = SD.scene().lines.find((y) => y.id === SD.app.ui.line); return [x.audio, x.dur, SD.app.media.get(x.audio).dur]; }); assert.match(l[0], /_R/); assert(Math.abs(l[1] - l[2]) < 0.02); await sent(p); await shot(p, "18-自己演的");
+});
 
 (async () => {
   fs.mkdirSync(path.join(dir, "home"), { recursive: true }); if (SHOT) fs.mkdirSync(SHOT, { recursive: true }); tell({ at: "14:00" }); await start();
-  await new Promise((ok) => site.listen(0, "127.0.0.1", ok)); const pages = `http://pages.test:${site.address().port}/`, web = pages + new URL(url).search;
-  const b = await chromium.launch({ args: ["--host-resolver-rules=MAP *.test 127.0.0.1", "--unsafely-treat-insecure-origin-as-secure=" + pages.slice(0, -1)], env: { ...process.env, LC_ALL: "C.UTF-8" } }), errs = [], watch = (p, who) => { p.on("pageerror", (e) => errs.push(who + " " + e)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|ERR_/.test(m.text()) && errs.push(who + " " + m.text())); };
+  await new Promise((ok) => site.listen(0, "127.0.0.1", ok)); const pages = `http://pages.localhost:${site.address().port}/`, web = pages + new URL(url).search;
+  const b = await chromium.launch({ args: ["--host-resolver-rules=MAP *.test 127.0.0.1", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"], env: { ...process.env, LC_ALL: "C.UTF-8" } }), errs = [], watch = (p, who) => { p.on("pageerror", (e) => errs.push(who + " " + e)); p.on("console", (m) => m.type() === "error" && !/Failed to load resource|ERR_/.test(m.text()) && errs.push(who + " " + m.text())); };
   const c = await b.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), p = await c.newPage(); watch(p, "桌機"); await p.goto(web); await until(p, () => SD.app.ready);
   let phone = null; const two = async () => { if (!phone) { phone = await (await b.newContext({ ...devices["iPhone 13"] })).newPage(); watch(phone, "手機"); await phone.goto(web); await until(phone, () => SD.app.ready); } return phone; };
   const pads = {}, more = async (name) => { if (!pads[name]) { pads[name] = await (await b.newContext({ ...devices[name] })).newPage(); watch(pads[name], name); await pads[name].goto(pages); await until(pads[name], () => SD.app.ready); } return pads[name]; };
