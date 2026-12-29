@@ -113,6 +113,7 @@
     sit_sip: { label: "喝水", sit: 1, lean: 4, hp: -10, lh: [0.13, 0.36, 0], rh: [0.03, 0.13, 0.72], desk: 0.5 },
     sit_back: { label: "靠著椅背", sit: 1, lean: -14, hp: -4, lh: [0.12, 0.16, 0.36], rh: [0.12, 0.16, 0.36] },
     sit_collar: { label: "低頭拆麥克風", sit: 1, lean: 5, hp: 26, lh: [0.045, 0.12, 0.5], rh: [0.04, 0.13, 0.53] },
+    sit_roll: { label: "坐著捲袖子", sit: 1, lean: 8, hp: 28, lh: [0.05, 0.2, 0.5], rh: [0.04, 0.22, 0.53] },
     stand: { label: "站著" },
     stand_desk: { label: "站著，手撐桌子", lean: 20, hp: 4, lh: [0.16, 0.34, 0], rh: [0.16, 0.34, 0], desk: 1 },
     stand_paper: { label: "站著收稿子", lean: 8, hp: 24, lh: [0.09, 0.2, 0.6], rh: [0.09, 0.2, 0.6] },
@@ -203,6 +204,7 @@
       const egg = [[-0.5, 0.3, 0.34, 0.12], [-0.46, 0.5, 0.52, 0.11], [-0.36, 0.72, 0.74, 0.07], [-0.2, 0.9, 0.92, 0.02], [0, 0.99, 1, 0], [0.16, 1, 1, 0], [0.32, 0.9, 0.92, 0], [0.43, 0.66, 0.7, 0], [0.49, 0.32, 0.36, 0], [0.5, 0.04, 0.04, 0]];
       mesh.loft(egg.map(([z, x, y, f]) => ({ c: add(add(hc, hu, h * z), hf, h * f), x: sv(hr, hw * x), y: sv(hf, hd * y) })), face, 16, 2, false);
       mesh.ball(add(add(hc, hf, hd * 1.0), hu, -h * 0.09), sv(hr, h * 0.045), sv(hf, h * 0.06), sv(hu, h * 0.08), face - 0.03, 8);
+      if (who.hair === "mask") mesh.ball(add(add(hc, hf, hd * 0.86), hu, h * 0.03), sv(hr, hw * 0.66), sv(hf, h * 0.09), sv(hu, h * 0.055), skin, 10);   // 頭套露出眼睛，才看得出臉朝哪邊
       if (pose.mouth > 0.03) mesh.ball(add(add(hc, hf, hd * 0.86), hu, -h * 0.275), sv(hr, h * 0.075), sv(hf, h * 0.05), sv(hu, h * (0.008 + 0.05 * pose.mouth)), 0.16, 8);
       for (const s of [-1, 1]) {
         if (who.hair !== "mask") mesh.ball(add(add(hc, hr, s * hw * 1.0), hu, -h * 0.03), sv(hr, h * 0.03), sv(hf, h * 0.055), sv(hu, h * 0.09), skin - 0.06, 8);

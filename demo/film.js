@@ -69,13 +69,13 @@
 （停 2 秒）
 △ 外套掛到椅背上。
 女主播（累）：熱死了，冷氣到底有沒有開？
-△ 女主播把襯衫袖子往上捲兩折。
+△ 女主播坐下來，把襯衫袖子往上捲兩折。
 （停 1 秒）`, cuts: [
       [4.7, "E", "hand", "低頭摸領口，找麥克風夾子，夾子勾到頭髮。", seat("sit_down"), seat("sit_collar"), "none"],
       [7.7, "B", "hand", "夾子拆下來，放在桌上。", seat("sit_collar"), seat("sit_down"), "none"],
       [11.4, "C", "hand", "西裝外套從肩膀往下脫，脫到一半。", seat("jacket_a"), seat("jacket_b"), "none"],
       [15.1, "C", "hand", "外套已經掛在椅背，她站著講話。", [[A, "seat", "stand", "shirt"]], [[A, "seat", "stand_talk", "shirt"]], "none"],
-      [18.6, "E", "hand", "襯衫袖子往上捲兩折。", [[A, "seat", "roll", "shirt"]], [[A, "seat", "roll", "rolled"]], "none"]
+      [18.6, "E", "hand", "坐下來，襯衫袖子往上捲兩折。", [[A, "seat", "sit_roll", "shirt"]], [[A, "seat", "sit_roll", "rolled"]], "none"]
     ] },
     { id: "SC05", title: "連續三段接成一段", light: "L2", script: `△ 女主播把耳機線繞成一圈。
 女主播（轉頭向右）：欸，便當到了沒？

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>攝影棚建模規格</title>
+<meta name="claude:search" content="Shotdesk 新聞攝影棚的建模規格，等導演確認後才會建模。內容有棚的尺寸、桌椅高度對不同身高的比例、六個固定機位和焦段、三種燈光、會輸出的空景圖和深度圖、走位預演方式，並可以自己換身高和站位看構圖。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="doc.css">
+<style>
+.cams { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px 10px; margin: 0 0 8px; } .cams canvas, .big canvas { width: 100%; height: auto; border-radius: 3px; } .cams b { display: block; font-size: 14px; line-height: 1.4; margin-top: 6px; } .cams p { font-size: 13px; line-height: 1.5; margin: 2px 0 0; color: var(--ink2); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 14px; } .bar label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink2); } select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; min-height: 36px; padding: 4px 8px; max-width: 100%; } .seg { display: inline-flex; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 4px 0 0 4px; margin: 0; } .seg button:last-child { border-radius: 0 4px 4px 0; }
+.big { display: grid; grid-template-columns: 300px 1fr; gap: 24px; align-items: start; } .pick { display: grid; gap: 14px; max-width: 420px; } .pick fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pick legend { font-weight: 650; padding: 0; margin-bottom: 6px; } .pick select { width: 100%; } .say { font-size: 15px; min-height: 3.2em; }
+.plan { width: 100%; max-width: 620px; height: auto; display: block; font: 13px sans-serif; } .plan text { fill: var(--ink); } .plan .d { fill: var(--ink2); } .seats > div { position: relative; } .seats canvas { width: 100%; height: auto; } .seats span { position: absolute; font-size: 14px; line-height: 1; font-weight: 650; white-space: nowrap; }
+.ask { counter-reset: n; list-style: none; padding: 0; max-width: 46em; } .ask li { counter-increment: n; display: grid; grid-template-columns: 1.7em 1fr; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); } .ask li::before { content: counter(n); font-weight: 650; } .ask p { margin: 0; }
+.reach { max-width: 640px; table-layout: fixed; } .reach th:first-child { width: 28%; } .reach td:not(:first-child), .reach th:not(:first-child) { text-align: center; padding: 8px 4px; } .reach td:not(:first-child) { font-size: 14px; } .reach th { font-weight: 650; color: var(--ink); }
+@media (max-width: 900px) { .cams { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 720px) { .cams { grid-template-columns: 1fr 1fr; } .big { grid-template-columns: 1fr; gap: 14px; } .big > div:first-child { max-width: 260px; } .plan { font-size: 17px; } .seats span { font-size: 12px; } .reach td:not(:first-child) { font-size: 12.5px; } }
+</style>
+</head>
+<body>
+<nav class="toc"><div><a href="#ask">要你看的</a><a href="#cams">機位</a><a href="#try">自己擺</a><a href="#plan">俯視圖</a><a href="#seats">身高和桌椅</a><a href="#light">燈光</a><a href="#out">輸出</a><a href="#use">怎麼用</a><a href="#block">走位</a><a href="#risk">會失敗的地方</a></div></nav>
+<main>
+<h1>小新聞棚：建模規格</h1>
+<p class="lead">你點頭之前不會動手建模。下面的圖是照真實尺寸即時算的灰模，看位置、比例、會不會出畫面就好。材質和光線的質感要建好才看得到。</p>
+
+<h2 id="ask">要你看的五件事</h2>
+<ol class="ask">
+<li><p><b>格局。</b>寬 5.4、深 6.4、高 3 公尺。前半是主播區，後半是工作區和門。這麼深是因為主鏡頭用 75mm 才不會把臉拍寬，人要離鏡頭 3.4 公尺。</p></li>
+<li><p><b>六個機位。</b>固定不動，每個 cut 只能從裡面選。這樣背景才能先算好、每次都一樣。</p></li>
+<li><p><b>桌子固定 74 公分，椅子照身高調。</b>高的人坐著還是比較高，差距會留著，不會全部調到一樣。</p></li>
+<li><p><b>背景螢幕一律留白。</b>標題和新聞畫面後製貼，字才不會亂碼。</p></li>
+<li><p><b>不收乾淨。</b>地上有線、衣架掛外套、折疊椅、垃圾桶、工作人員的桌子都在，側拍和反打會拍到。</p></li>
+</ol>
+
+<h2 id="cams">六個機位</h2>
+<div class="bar"><label>主播位坐的人 <select id="who"></select></label><span class="seg" id="light" role="group" aria-label="燈光"></span><span class="seg" id="kind" role="group" aria-label="看什麼"></span></div>
+<div class="cams" id="grid"></div>
+<p class="dim sm">手機直式 9:16。焦段是換算成全片幅的數字，跟單眼相機上寫的一樣。</p>
+
+<h2 id="try">自己擺擺看</h2>
+<p>換機位、換人、換站位，看構圖行不行。高矮放在同一個畫面，差距就是這樣。</p>
+<div class="big"><div><canvas id="one" width="480" height="864"></canvas></div>
+<div class="pick"><label class="dim sm">機位<br><select id="tcam"></select></label>
+<fieldset><legend>第一個人</legend><select id="w1" aria-label="第一個人是誰"></select><select id="m1" aria-label="第一個人站哪"></select><select id="p1" aria-label="第一個人的姿勢" style="grid-column:1/3"></select></fieldset>
+<fieldset><legend>第二個人</legend><select id="w2" aria-label="第二個人是誰"></select><select id="m2" aria-label="第二個人站哪"></select><select id="p2" aria-label="第二個人的姿勢" style="grid-column:1/3"></select></fieldset>
+<p class="say" id="say" role="status"></p></div></div>
+
+<h3>哪個機位拍得到哪個站位</h3>
+<p>直式畫面很窄，左右站開就容易出畫面。要拍兩個人，用 A2 或 C。</p>
+<table id="reach" class="reach"><thead></thead><tbody></tbody></table>
+<p class="dim sm">拿 156 和 185 公分各算一次。「高的切頭」是 185 的人站那裡頭會出畫面。</p>
+
+<h2 id="plan">俯視圖</h2>
+<div id="planbox"></div>
+<p class="dim sm">扇形是每個機位看得到的範圍。圓點是人的站位，短線是面向。門在右下，事件從那裡進來，D 機位剛好拍得到。</p>
+
+<h2 id="seats">身高和桌椅</h2>
+<p>同一張桌子，椅子可以調 42 到 54 公分。矮的人腳要踩得到地，所以椅子不會為了湊高度一直往上升。</p>
+<figure class="seats"><div id="sidebox"><canvas id="side" width="1600" height="640"></canvas></div><figcaption id="sidecap"></figcaption></figure>
+<table class="stack" id="seattable"><thead><tr><th>身高</th><th>椅子高</th><th>坐著眼睛高度</th><th>桌面上露出多少</th><th>站著時桌面到哪</th></tr></thead><tbody></tbody></table>
+<p>坐在同一張桌子後面，156 和 185 的眼睛差 <b id="eyegap"></b>。站起來差 29 公分。所以雙人同框時，站著比坐著更看得出身高，驗身高差也用站著的鏡頭。</p>
+
+<h2 id="light">燈光</h2>
+<table class="stack" id="lamps"><thead><tr><th>燈</th><th>位置</th><th>大小</th><th>色溫</th><th>亮度</th></tr></thead><tbody></tbody></table>
+<h3>三種狀態</h3>
+<table class="stack" id="states"><tbody></tbody></table>
+<p>三種都會各算一套空景。上面機位圖按燈光可以看亮暗分布，顏色混在一起的感覺要建好才有。</p>
+
+<h2 id="out">會輸出什麼</h2>
+<table class="stack">
+<thead><tr><th>輸出</th><th>數量</th><th>做什麼用</th></tr></thead>
+<tbody>
+<tr><td class="nw">空景圖</td><td data-l="數量" class="nw">6 機位 × 3 燈光 = 18 張</td><td>出首尾幀時當背景，人放進去</td></tr>
+<tr><td class="nw">深度圖</td><td data-l="數量" class="nw">6 張</td><td>近白遠黑，告訴模型誰在前誰在後。存 16 位元，漸層才不會有階梯</td></tr>
+<tr><td class="nw">前景遮罩</td><td data-l="數量" class="nw">6 張</td><td>桌子、回傳螢幕這些擋在人前面的東西。人放進去之後把它們蓋回前面</td></tr>
+<tr><td class="nw">機位資料</td><td data-l="數量" class="nw">1 份</td><td>位置、焦段。換電腦或重建都能算出同一張圖</td></tr>
+<tr><td class="nw">走位預演</td><td data-l="數量" class="nw">每個 cut 要用時才算</td><td>灰色假人照角色身高走一遍</td></tr>
+</tbody>
+</table>
+<p>尺寸 480×864 和兩倍大各一份。兩倍的給靜圖用，臉才夠清楚。</p>
+
+<h2 id="use">怎麼用到影片裡</h2>
+<ol>
+<li><b>出首尾幀。</b>空景圖加上角色的臉、全身、表情，請修圖模型把人放進去。</li>
+<li><b>背景鎖回去。</b>修圖模型常常會順手改背景。所以出圖後把「人以外的地方」換回原本的空景，桌子牆壁就每次都一樣。</li>
+<li><b>首尾幀給影片模型。</b>固定鏡位的 cut，影片背景如果又飄了，可以用同一招修，不用重跑。</li>
+</ol>
+<p class="warn">第 2、3 步是我的設計，還沒在你的電腦上試過。人的影子和桌面反光貼回去會不會有痕跡，要實測才知道。</p>
+
+<h2 id="block">走位怎麼預演</h2>
+<p>不用開 Blender。在分鏡桌的「站位」選開始和結束站哪、什麼姿勢，手機上馬上看到灰模，構圖不對當場就改。</p>
+<p>確定要拍的走位，再由家裡的電腦在背景用 Blender 算成一段深度影片，給影片模型當動作參考。這條路叫深度控制，模型檔 12.6 GB，我沒查到有人在 16G 顯卡上證實跑得動，所以排在驗證階梯第 3 層才試。</p>
+<figure style="max-width:260px"><video src="walk.mp4" controls muted loop playsinline preload="metadata"></video><figcaption>示範：163 的主播站起來走到桌子右邊，185 站在左邊。灰模算的，不是 AI 生成。</figcaption></figure>
+
+<h2 id="risk">最可能失敗的地方</h2>
+<ul>
+<li><b>太乾淨，一看就是電腦動畫。</b>這是最大的風險。做法是材質用真的照片貼，加磨損、指紋、線沒收好，再套手機夜拍的噪點和過曝。你看過空景覺得假，就先不往下做。</li>
+<li><b>拿修圖模型把空景「變得像照片」。</b>可以試，但六個角度分開修，很可能修出不一樣的門和牆。所以只當備案，修完六張要放在一起對。</li>
+<li><b>185 公分的人站在桌子右邊，C 機位會切到頭。</b>那個站位離 C 太近。改用 A2，或讓他站桌子左邊。</li>
+<li><b>人的影子。</b>空景裡沒有人，也就沒有人的影子。鎖回背景時影子要留著，只換影子以外的地方。</li>
+</ul>
+
+<h3>另一條路：拍真的房間</h3>
+<p>家裡空房間或借來的辦公室也行，而且天生就不會太乾淨。拍的時候：</p>
+<ul>
+<li>手機架在 130 公分高，用 2 倍或 3 倍鏡頭，不要用廣角。</li>
+<li>對焦和曝光鎖住，同一個位置把燈光開關各拍一張。</li>
+<li>每個位置多拍一張有椅子、有捲尺立著的，之後才算得出身高比例。</li>
+<li>畫面裡不要有家人、照片、信件地址，也不要有認得出來的路人。</li>
+</ul>
+<p>兩條路不衝突。棚用 Blender，走廊、茶水間、停車場用實拍。</p>
+
+<h2>點頭之後怎麼建</h2>
+<p>我用腳本建，不用你開 Blender，也不會跳視窗。尺寸表是一份檔案（<code>specs\studio.js</code>），改一個數字就整套重算，網頁的灰模也讀同一份。</p>
+<p>Blender 用 5.2 長期支援版。我在雲端試過不開視窗算一張圖，跑得動。所以你點頭之後，<b>不用等電腦回來就能先建好、先給你看空景。</b></p>
+<p>你提到的 Blender MCP：官方有出，要 Blender 5.1 以上再加一個外掛。它比較像遙控器，適合你坐在電腦前，邊看邊叫我搬東西。它能不能完全不開視窗，我還沒查到可靠的說法，所以正式建模不靠它。</p>
+</main>
+<script src="../app/rules.js"></script>
+<script src="../specs/studio.js"></script>
+<script src="../app/previz.js"></script>
+<script>
+(() => {
+  const PV = SD.PV, S = SD_STUDIO, $ = (id) => document.getElementById(id), W = 480, H = 864, el = (t, a = {}, ...c) => { const e = document.createElement(t); for (const k in a) k in e && k !== "list" ? (e[k] = a[k]) : e.setAttribute(k, a[k]); e.append(...c); return e; };
+  const WHO = [
+    { n: "女 163 公分", height: 163, sex: "F", hair: "bob" }, { n: "女 156 公分（最矮的主播）", height: 156, sex: "F", hair: "bun" }, { n: "女 170 公分", height: 170, sex: "F", hair: "long" },
+    { n: "高大蒙面男 185 公分", height: 185, sex: "M", hair: "mask", build: { shoulder: 1.5, frame: 1.5 }, tone: 0.28 }, { n: "矮胖男 160 公分", height: 160, sex: "M", hair: "short", build: { waist: 2, frame: 1, legs: -1 } }, { n: "老清潔工 158 公分，駝背", height: 158, sex: "M", hair: "cap", build: { stoop: 2 }, tone: 0.5 }];
+  const put = (cv, img) => { if (cv.width !== img.w) { cv.width = img.w; cv.height = img.h; } cv.getContext("2d").putImageData(new ImageData(img.data, img.w, img.h), 0, 0); };
+  const draw = (cv, cam, people, light, deep) => { const M = PV.scene(S, people, cam), img = PV.render(M, cam, cv.width, cv.height, { ss: 2, light, depth: deep }); put(cv, deep ? PV.depthImage(img, 0.6, 7) : img); return M; };
+  const seg = (box, list, val, on) => { for (const [k, t] of list) box.append(el("button", { type: "button", textContent: t, "aria-pressed": String(k === val), onclick: (e) => { for (const b of box.children) b.setAttribute("aria-pressed", String(b === e.currentTarget)); on(k); } })); };
+  const fill = (s, list, val) => { list.forEach(([v, t]) => s.append(el("option", { value: v, textContent: t }))); s.value = val; };
+
+  /* 六個機位 */
+  let light = "L1", deep = false; const cvs = [];
+  for (const c of S.cams) { const cv = el("canvas", { width: 240, height: 432 }); cvs.push(cv); $("grid").append(el("figure", { style: "margin:0" }, cv, el("b", {}, c.id + " " + c.name), el("p", {}, c.mm + "mm，離地 " + Math.round(c.pos[2] * 100) + " 公分"), el("p", {}, c.use))); }
+  let turn = 0; const all = async () => { const me = ++turn; for (let i = 0; i < cvs.length; i++) { draw(cvs[i], S.cams[i], [{ who: WHO[$("who").value], mark: "seat", pose: "sit_read" }], light, deep); await new Promise((r) => setTimeout(r)); if (me !== turn) return; } };
+  fill($("who"), WHO.map((w, i) => [i, w.n]), 0); $("who").onchange = all;
+  seg($("light"), S.states.map((s) => [s.id, s.name]), light, (k) => { light = k; all(); one(); });
+  seg($("kind"), [[false, "灰模"], [true, "深度圖"]], deep, (k) => { deep = k; all(); one(); });
+
+  /* 自己擺 */
+  const poses = (sit) => Object.values(PV.POSE).filter((p) => !!p.sit === sit || (sit && p.key === "stand_desk")).map((p) => [p.key, p.label]);
+  const marks = S.marks.map((m) => [m.id, m.name]);
+  fill($("tcam"), S.cams.map((c) => [c.id, c.id + " " + c.name]), "C");
+  fill($("w1"), WHO.map((w, i) => [i, w.n]), 0); fill($("w2"), [["", "沒有第二個人"], ...WHO.map((w, i) => [i, w.n])], 3); fill($("m1"), marks, "seat"); fill($("m2"), marks, "deskL");
+  const setPose = (n, want) => { const m = S.marks.find((x) => x.id === $("m" + n).value), p = $("p" + n), old = want || p.value, list = m.sit ? [...poses(true), ...poses(false)] : poses(false); p.replaceChildren(); fill(p, list, list.some((x) => x[0] === old) ? old : list[0][0]); };
+  setPose(1, "sit_right"); setPose(2, "stand_talk");
+  const one = () => {
+    const cam = S.cams.find((c) => c.id === $("tcam").value), people = [1, 2].filter((n) => $("w" + n).value !== "").map((n) => ({ who: WHO[$("w" + n).value], mark: $("m" + n).value, pose: $("p" + n).value }));
+    const M = draw($("one"), cam, people, light, deep), out = [];
+    M.spots.forEach((s, i) => { const q = PV.project(cam, W, H, [s.head[0], s.head[1], s.top]), n = people[i].who.n.split(" ")[0] + (people[i].who.n.includes("公分") ? " " + people[i].who.height : ""), x = q.x / W, y = q.y / H;
+      out.push(q.z < 0.2 ? n + "：在鏡頭後面，拍不到。" : x < -0.05 || x > 1.05 ? n + "：頭在畫面外面。" : y < 0 ? n + "：頭頂被切掉。" : y > 1 ? n + "：整個在畫面下面。" : n + "：頭在畫面裡，頭頂離上緣 " + Math.round(y * 100) + "%。"); });
+    if (people.length > 1 && people[0].mark === people[1].mark) out.push("兩個人站在同一個位置了。");
+    $("say").textContent = out.join(" ");
+  };
+  for (const id of ["tcam", "w1", "w2", "p1", "p2"]) $(id).onchange = one;
+  for (const n of [1, 2]) $("m" + n).onchange = () => { setPose(n); one(); };
+
+  /* 哪個機位拍得到哪個站位：真的把人放進去算 */
+  $("reach").tHead.append(el("tr", {}, el("th", {}), ...S.cams.map((c) => el("th", { textContent: c.id, title: c.name }))));
+  for (const m of S.marks) $("reach").tBodies[0].append(el("tr", {}, el("td", { className: "nw", textContent: m.name }), ...S.cams.map((c) => {
+    const [a, b] = [156, 185].map((height) => { const s = PV.scene(S, [{ who: { height, sex: "F" }, mark: m.id, pose: m.sit ? "sit_read" : "stand" }], c).spots[0], q = PV.project(c, W, H, [s.head[0], s.head[1], s.top]), h = q.z > 0.4 && q.x > W * 0.02 && q.x < W * 0.98; return !h ? "" : q.y < 0 ? "切" : q.y < H * 0.92 ? "有" : ""; });
+    return el("td", { textContent: c.id === "E" && m.id === "seat" ? "只拍手" : a === "有" && b === "有" ? "●" : a === "有" ? "高的切頭" : "" });
+  })));
+
+  /* 俯視圖：公尺換算成像素，全部從尺寸表算 */
+  const K = 92, PX = (x) => 70 + (x - S.room.x[0]) * K, PY = (y) => 40 + (S.room.y[1] - y) * K, rw = (S.room.x[1] - S.room.x[0]) * K, rh = (S.room.y[1] - S.room.y[0]) * K, D = Math.PI / 180;
+  let g = `<rect x="${PX(S.room.x[0])}" y="${PY(S.room.y[1])}" width="${rw}" height="${rh}" fill="none" stroke="var(--ink)" stroke-width="3"/><clipPath id="room"><rect x="${PX(S.room.x[0])}" y="${PY(S.room.y[1])}" width="${rw}" height="${rh}"/></clipPath><g clip-path="url(#room)">`;
+  for (const c of S.cams) { const a = Math.atan2(c.look[1] - c.pos[1], c.look[0] - c.pos[0]), f = Math.atan((18 * W) / H / c.mm), L = 9, p = [a - f, a + f].map((t) => [PX(c.pos[0] + Math.cos(t) * L), PY(c.pos[1] + Math.sin(t) * L)]); g += `<path d="M${PX(c.pos[0])} ${PY(c.pos[1])}L${p[0]}L${p[1]}Z" fill="var(--ink)" fill-opacity=".05" stroke="var(--line2)"/>`; }
+  g += "</g>";
+  for (const p of S.parts) { if (p.at[2] - p.size[2] / 2 > 2.2 || /直條|木條|紙|瓶|杯|手機|讀稿|攝影機$|底座|架$|桌腳|門把|前板|側板|燈板/.test(p.name)) continue; const line = p.name === "地上的線", w = line ? 2.5 : Math.max(p.size[0], 0.05) * K, h = Math.max(p.size[1], 0.05) * K; g += `<rect x="${PX(p.at[0]) - w / 2}" y="${PY(p.at[1]) - h / 2}" width="${w}" height="${h}" ${p.round ? `rx="${w / 2}"` : ""} fill="${line ? "var(--ink3)" : "var(--well)"}" stroke="var(--ink3)" ${line ? 'fill-opacity=".9" stroke="none"' : ""} transform="rotate(${-(p.turn || 0)} ${PX(p.at[0])} ${PY(p.at[1])})"/>`; }
+  const t = (x, y, s, a = "") => `<text x="${x}" y="${y}" ${a}>${s}</text>`;
+  g += t(PX(0), PY(-0.6) + 4, "主播桌 180×72", 'text-anchor="middle"') + t(PX(1.14), PY(1.66) + 20, "背景螢幕", 'text-anchor="middle" class="d"') + t(PX(-2.26) + 10, PY(1.1) + 4, "衣架", 'class="d"') + t(PX(-1.9), PY(-3.78) + 4, "工作人員的桌子", 'text-anchor="middle" class="d"') + t(PX(-2.4) + 14, PY(0.2) + 4, "折疊椅", 'class="d"') + t(PX(0.98) + 17, PY(0.35) - 6, "垃圾桶", 'class="d"') + t(PX(1.72), PY(-2.62), "地上的線", 'text-anchor="middle" class="d"') + t(PX(2.6), PY(-3.62), "門", 'text-anchor="end"') + t(PX(-1.46), PY(-1.42), "回傳螢幕", 'text-anchor="end" class="d"');
+  for (const m of S.marks) { const x = PX(m.at[0]), y = PY(m.at[1]), a = m.yaw * D; g += `<circle cx="${x}" cy="${y}" r="7" fill="var(--bg)" stroke="var(--ink)" stroke-width="1.5"/><path d="M${x} ${y}l${-Math.sin(a) * 15} ${-Math.cos(a) * 15}" stroke="var(--ink)" stroke-width="1.5"/>` + t(...({ behind: [x - 12, y + 5], door: [x - 12, y + 5], deskL: [x - 12, y + 5], seat: [x - 12, y - 8], crew: [x - 12, y + 5], seat2: [x + 11, y + 17] }[m.id] || [x + 12, y + (m.id === "deskR" ? 5 : -8)]), m.name, ["behind", "door", "deskL", "seat", "crew"].includes(m.id) ? 'text-anchor="end"' : ""); }
+  for (const c of S.cams) { const x = PX(c.pos[0]), y = PY(c.pos[1]); g += `<circle cx="${x}" cy="${y}" r="11" fill="var(--ink)"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" style="fill:var(--inv);font-weight:650;font-size:${c.id.length > 1 ? 10.5 : 12}px">${c.id}</text>`; }
+  for (const l of S.lights.slice(0, 2)) { const x = PX(l.at[0]), y = PY(l.at[1]); g += `<path d="M${x - 9} ${y}h18M${x} ${y - 9}v18M${x - 6} ${y - 6}l12 12M${x + 6} ${y - 6}l-12 12" stroke="var(--rev)" stroke-width="2"/>` + t(x + (l.at[0] < 0 ? 14 : -14), y + 5, l.name, l.at[0] < 0 ? "" : 'text-anchor="end"'); }
+  const bx = PX(S.room.x[0]), by = PY(S.room.y[0]);
+  g += `<path d="M${bx} ${by + 22}h${rw}M${bx} ${by + 16}v12M${bx + rw} ${by + 16}v12M${bx - 24} ${PY(S.room.y[1])}v${rh}M${bx - 30} ${PY(S.room.y[1])}h12M${bx - 30} ${by}h12" stroke="var(--ink3)" fill="none"/>` + t(bx + rw / 2, by + 42, "5.4 公尺", 'text-anchor="middle"') + `<text transform="translate(${bx - 32} ${PY(S.room.y[1]) + rh / 2}) rotate(-90)" text-anchor="middle">6.4 公尺</text>`;
+  $("planbox").innerHTML = `<svg class="plan" viewBox="0 0 ${rw + 100} ${rh + 100}" role="img" aria-label="攝影棚俯視圖，標出桌子、六個機位、八個站位和燈">${g}</svg>`;
+
+  /* 側面坐姿比較 */
+  const four = [WHO[1], WHO[0], WHO[2], WHO[3]], M = new PV.Mesh(), gap = 1.5, info = [];
+  four.forEach((p, i) => { const x = (i - 1.5) * gap - 0.34; PV.chair(M, S, p, [x, 0], -90); const s = PV.figure(M, p, PV.POSE.sit_read, [x, 0], -90, S); M.box([x + 0.62, 0, S.desk.top - 0.02], [S.desk.size[1], 0.9, S.desk.thick], 0.62); M.box([x + 0.93, 0, 0.36], [0.03, 0.84, 0.68], 0.56); info.push({ p, s, x, z: PV.seat(S, p) }); });
+  const sideCam = { pos: [0, -60, 0.76], look: [0, 0, 0.76], mm: (36 * 60) / 6.2 }, img = PV.render(M, sideCam, 1600, 640, { ss: 1, light: "L1", clear: true }); $("side").width = 1600; put($("side"), img);
+  const c2 = $("side").getContext("2d"), px = 1600 / 6.2, X = (x) => 800 + x * px, Y = (z) => 320 - (z - 0.76) * px, css = getComputedStyle(document.documentElement);
+  c2.strokeStyle = css.getPropertyValue("--ink3"); c2.lineWidth = 1.5; c2.setLineDash([7, 6]);
+  for (const o of info) { const e = o.s.head[2]; c2.beginPath(); c2.moveTo(X(o.x + 0.2), Y(e)); c2.lineTo(X(o.x + 0.98), Y(e)); c2.stroke(); const tag = (t, x, y) => $("sidebox").append(el("span", { textContent: t, style: `left:${x / 16}%;top:${y / 6.4}%` })); tag(Math.round(e * 100), X(o.x + 0.66), Y(e) - 48); tag(o.p.height + " 公分", X(o.x - 0.3), 575); }
+  $("side").setAttribute("role", "img"); $("side").setAttribute("aria-label", "四種身高坐在同一張桌子後面的側面圖"); $("sidecap").textContent = "虛線是眼睛高度（公分）。桌面都是 74 公分。";
+  for (const p of [...WHO].sort((a, b) => a.height - b.height)) { const m = PV.scene(S, [{ who: p, mark: "seat", pose: "sit_read" }]).spots[0], r = 74 / p.height; $("seattable").tBodies[0].append(el("tr", {}, ...[["", p.n.replace(/（.*）/, "")], ["椅子", Math.round(PV.seat(S, p) * 100) + " 公分"], ["眼睛", Math.round(m.head[2] * 100) + " 公分"], ["桌面上露出", Math.round((m.top - S.desk.top) * 100) + " 公分"], ["站著時桌面到", r > 0.46 ? "大腿根" : r > 0.42 ? "大腿上緣" : "大腿中間偏上"]].map(([l, v], i) => { const td = el("td", { textContent: v }); if (l) td.dataset.l = l; if (!i) td.className = "nw"; return td; }))); }
+  $("eyegap").textContent = Math.round((info[3].s.head[2] - info[0].s.head[2]) * 100) + " 公分";
+
+  for (const l of S.lights) $("lamps").tBodies[0].append(el("tr", {}, ...[["", l.name], ["位置", (l.at[0] < 0 ? "左" : "右") + " " + Math.abs(l.at[0]) + "、" + (l.at[1] < 0 ? "前 " : "後 ") + Math.abs(l.at[1]) + "、高 " + l.at[2] + " 公尺"], ["大小", l.size], ["色溫", l.kelvin + "K"], ["亮度", l.power]].map(([k, v], i) => { const td = el("td", { textContent: v }); if (k) td.dataset.l = k; if (!i) td.className = "nw"; return td; })));
+  for (const s of S.states) $("states").tBodies[0].append(el("tr", {}, el("td", { className: "nw", textContent: s.name }), el("td", { textContent: s.desc })));
+  all(); one();
+})();
+</script>
+</body>
+</html>
