@@ -28,4 +28,4 @@
 ## 給接手的人或 AI
 先看 [AGENTS.md](AGENTS.md)，踩過的坑在 [knowledge](knowledge/README.md)。
 
-示範片裡的人和影片是灰色人偶，不是 AI 生的。示範的聲音用 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) 做的，不是台灣腔。
+示範片裡的人和影片是灰色人偶，不是 AI 生的。示範的聲音用 [Kokoro-82M v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh)（Apache 2.0）做的，不是台灣腔。
