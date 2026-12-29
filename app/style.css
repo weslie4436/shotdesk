@@ -48,6 +48,8 @@ button.pri { background: var(--ink); border-color: var(--ink); color: var(--inv)
 button.bare { border-color: transparent; background: none; padding: 0 6px; } button.bare:hover { background: var(--hover); } button.bare:active { background: var(--sel); }
 button.ico { width: var(--row); padding: 0; flex: none; }
 button.txt { border: 0; background: none; padding: 0; height: auto; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+.helps { display: flex; flex-wrap: wrap; gap: 4px 14px; } .helps a { padding: 3px 0; }
 button:disabled { color: var(--ink3); background: none; border-color: var(--line); opacity: .75; }
 button.pri:disabled { background: var(--sel); } button.bare:disabled { border-color: transparent; }
 button[aria-pressed="true"] { background: var(--sel); border-color: var(--ink3); font-weight: 600; }
@@ -181,7 +183,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 /* ---------- 中等寬度（iPad） ---------- */
 @media (max-width: 1080px) { .app { grid-template-columns: 52px minmax(0, 1fr) 272px; } .app.noside { grid-template-columns: 52px minmax(0, 1fr) 0; } .nav button { padding: 0; justify-content: center; height: 38px; position: relative; } .nav button > span:not(.n), .nav h3, .nav .scn { display: none; } .nav .n { position: absolute; right: 3px; top: 1px; font-size: var(--f1); line-height: 14px; } }
 
-@media (pointer: coarse) { .why kbd { display: none; } }
+@media (pointer: coarse) { .why kbd { display: none; } .helps a { padding: 9px 0; } }
 
 /* 手指操作的平板：按鈕放大到好按，字跟著大一點 */
 @media (pointer: coarse) and (min-width: 720px) { :root { --row: 38px; --f: 14px; } .nav button { height: 44px; } .nav .scn { height: auto; padding: 8px; } input[type="checkbox"] { width: 20px; height: 20px; } .knife { width: 34px; margin-left: -17px; } .knife::after { left: 16px; } .knife:hover::after { width: 2px; left: 16px; } input:not([type]), input[type="text"], input[type="number"], select, textarea { font-size: 16px; } }
