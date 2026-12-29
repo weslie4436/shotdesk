@@ -282,4 +282,80 @@ function Install-Pack([string]$Pack, [string]$Kind, [string]$Inside, [string]$To
     if ($Inside) { Wait-Free { Remove-Item -LiteralPath "$To.new" -Recurse -Force } }
 }
 
+# ---------- 主機程式 ----------
+function Get-HomeUrl { 'http://127.0.0.1:{0}' -f $Cfg.server.port }
+function Get-Key {
+    $f = [IO.Path]::Combine($Root, 'home', 'key.txt')
+    if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f, $Utf8).Trim([char]0xFEFF, ' ', "`r", "`n") } else { '' }
+}
+function Send-Home([string]$Do, [string]$Path) {
+    # 跟主機程式講一句話。沒在跑、或那個連接埠是別人的，就回 $null。
+    $r = Invoke-Quiet $Curl @('-sS', '--noproxy', '*', '-m', '15', '-X', $Do, '-H', "X-Key: $(Get-Key)", "$(Get-HomeUrl)$Path")
+    if ($r.Code -ne 0 -or -not $r.Out.Trim()) { return $null }
+    $data = try { ConvertFrom-Json $r.Out } catch { $null }
+    if ($data -and ($data.PSObject.Properties['device'] -or $data.PSObject.Properties['ok'])) { $data }
+}
+function Get-Home { Send-Home 'GET' '/api/sync' }
+function Get-HomeProcess {
+    # 只認我們自己開的那一個：編號要對，而且真的是這個資料夾裡的 Python。
+    $f = Get-Place 'logs' 'home.pid'
+    if (-not (Test-Path -LiteralPath $f)) { return }
+    $p = Get-Process -Id ([int][IO.File]::ReadAllText($f)) -ErrorAction SilentlyContinue
+    if ($p -and $p.Path -and (Split-Path -Parent $p.Path) -eq (Split-Path -Parent (Get-Python))) { $p }
+}
+function Get-Tail([string]$Path, [int]$Count) {
+    if (Test-Path -LiteralPath $Path) { @([IO.File]::ReadAllLines($Path, $Utf8) | Where-Object { $_.Trim() }) | Select-Object -Last $Count }
+}
+function Start-Home {
+    # 在背景開，沒有視窗，關掉這個視窗它也會繼續跑。
+    $py = Get-Python -NoWindow
+    if (-not (Test-Path -LiteralPath $py)) { throw '工具還沒裝。先點「2 安裝工具」。' }
+    if (Test-Port $Cfg.server.port) { throw "連接埠 $($Cfg.server.port) 被別的程式佔住了。重開機再試，或在 home\config.json 把 server.port 換一個號碼。" }
+    $log = Get-Place 'logs' 'home.log'
+    $main = [IO.Path]::Combine($Root, 'home', 'main.py')
+    $began = Get-Date
+    $i = New-Object Diagnostics.ProcessStartInfo
+    $i.FileName = $py
+    $i.Arguments = "-s -X utf8 $(Format-Arg $main)"
+    $i.WorkingDirectory = $Root
+    $i.UseShellExecute = $OnWindows                       # 這樣開才不會跟這個視窗綁在一起
+    if ($OnWindows) { $i.WindowStyle = 'Hidden' }
+    $p = [Diagnostics.Process]::Start($i)
+    foreach ($n in 1..120) {
+        if (Get-Home) { return }
+        if ($p.HasExited) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    # 開不起來：有紀錄就給紀錄，連紀錄都還沒有，就換一個會講話的 Python 問原因
+    $why = if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).LastWriteTime -ge $began) { @(Get-Tail $log 6) }
+    else { $r = Invoke-Quiet (Get-Python) @('-s', '-X', 'utf8', $main, '--selftest') $Root; @($r.Err.Trim() -split "`r?`n") | Select-Object -Last 3 }
+    if (-not $p.HasExited) { $p.Kill() }
+    foreach ($w in $why) { Say "      $w" }
+    throw '主機程式開不起來，上面是它最後講的話。'
+}
+function Stop-Home {
+    # 先好好講，讓它把模型收掉、資料存好。一分鐘還沒走才硬關，而且只關我們自己開的。
+    $mine = Get-HomeProcess
+    [void](Send-Home 'POST' '/api/quit')
+    foreach ($n in 1..120) {
+        if (-not (Test-Port $Cfg.server.port) -and (-not $mine -or $mine.HasExited)) { return }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($mine -and -not $mine.HasExited) { Add-Note "一分鐘沒走，硬關 $($mine.Id)"; $mine.Kill(); [void]$mine.WaitForExit(10000) }
+    if (Test-Port $Cfg.server.port) { throw '關不掉。重開機就會停。' }
+}
+function Get-Shortcut { if ($OnWindows) { [IO.Path]::Combine([Environment]::GetFolderPath('Startup'), 'Shotdesk.lnk') } else { Get-Place 'logs' 'Shotdesk.lnk' } }
+function Set-AtLogin([bool]$On) {
+    # 登入 Windows 就在背景開。只是在「啟動」資料夾放一個捷徑，不改系統設定；刪掉捷徑就沒了。
+    $link = Get-Shortcut
+    if (-not $On) { if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link }; return }
+    if (-not $OnWindows) { [IO.File]::WriteAllText($link, 'test'); return }
+    $l = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+    $l.TargetPath = Get-Python -NoWindow
+    $l.Arguments = "-s -X utf8 $(Format-Arg ([IO.Path]::Combine($Root, 'home', 'main.py')))"
+    $l.WorkingDirectory = $Root
+    $l.Description = 'Shotdesk'
+    $l.Save()
+}
+
 $Cfg = Get-Setting

@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """看這台電腦現在能不能用：人在不在、顯示卡忙不忙、記憶體多大。也負責不讓電腦在工作時睡著。"""
-import os
 import shutil
 
 import proc
@@ -24,7 +23,8 @@ def idle_minutes():
     return ((now - x.tick) & 0xFFFFFFFF) / 60000.0
 
 
-def ram_gb():
+def memory():
+    """記憶體（GB）：total 總共、free 現在空著、limit 加上硬碟上的虛擬記憶體總共可以用多少、left 還可以要多少。"""
     if WIN:
         import ctypes
 
@@ -33,8 +33,16 @@ def ram_gb():
         x = Mem()
         x.size = ctypes.sizeof(x)
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(x))
-        return x.a / 2 ** 30
-    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+        a = (x.a, x.b, x.c, x.d)
+    else:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            m = {k: int(v.split()[0]) * 1024 for k, v in (r.split(":", 1) for r in f)}
+        a = (m["MemTotal"], m["MemAvailable"], m["MemTotal"] + m["SwapTotal"], m["MemAvailable"] + m["SwapFree"])
+    return dict(zip(("total", "free", "limit", "left"), (n / 2 ** 30 for n in a)))
+
+
+def ram_gb():
+    return memory()["total"]
 
 
 def gpus():

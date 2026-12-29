@@ -47,6 +47,10 @@ if ($home0 -match '[^\x20-\x7E]') { Warn "路徑裡有中文（$home0），有�
 $back = [IO.Path]::GetPathRoot([Environment]::ExpandEnvironmentVariables([string]$Cfg.backup))
 if ((Get-FreeGb $back) -lt 0) { Warn "找不到備份用的 $back，先不會備份" } else { Good "備份放 $($Cfg.backup)" }
 
+# 手機連回家要靠 Git 把新網址放上網頁。沒有也能用，只是每次重開主機，手機都要重掃一次
+if (Get-Command -Name 'git' -CommandType Application -ErrorAction SilentlyContinue) { Good '有 Git，手機的網址不會變' }
+else { Warn '沒有 Git。這台電腦上照常能用，但主機每次重開，手機都要重掃一次方塊碼。要固定的話，到 git-scm.com 裝一次' }
+
 # 網路
 if ($OnWindows -and -not (Test-Path -LiteralPath $Curl)) { Bad '少了 Windows 內建的 curl.exe，請先更新 Windows'; $stop++ }
 else {

@@ -57,7 +57,7 @@ class App:
             raise Say("片子編號不對")
         out = self.store.changes(film, q.get("since") or 0)
         gate = getattr(self.night, "gate", None)
-        return {**out, "gate": gate.say if gate else "", "device": self.cfg["device"]["name"], **(self.night.status(film) if self.night else {"run": None, "info": "", "night": self.store.get("night") or {}})}
+        return {**out, "gate": gate.say if gate else "", "mood": gate.mood if gate else "", "site": gate.site if gate else "", "device": self.cfg["device"]["name"], "pace": self.store.pace(), **(self.night.status(film) if self.night else {"run": None, "info": "", "night": self.store.get("night") or {}})}
 
     def put_doc(self, did, body):
         if did != "library" and not re.match(r"^F\d{3}$", did) or did == "F000":

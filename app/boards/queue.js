@@ -7,7 +7,7 @@
   const WAIT = ["queued", "wait"];
   const text = (j) => (j.kind === "video" ? `${j.scene} ${j.cut}` : j.kind === "join" ? (j.scene ? j.scene + " 這一場" : "整支片") : j.kind === "voice" ? `${j.scene} ${j.line}` : j.kind === "still" ? `${j.scene} ${j.cut} ${j.which === "last" ? "尾幀" : "首幀"}，${j.count || 4} 張` : j.kind === "write" ? `${j.scene}：${(j.idea || "").slice(0, 24)}` : j.scene || "");
   const plan = () => {
-    const run = A.home.run, live = A.jobs.find((j) => j.kind === "video" && j.state === "running"), per = SD.minutesPer(A.takes);
+    const run = A.home.run, live = A.jobs.find((j) => j.kind === "video" && j.state === "running"), per = SD.minutesPer(A.takes, A.home.pace);
     /* 開跑之後照主機手上的工作單，還沒開跑才用推算的 */
     const known = (j) => A.film.scenes.some((s) => s.id === j.scene && s.cuts.some((c) => c.id === j.cut));
     const list = run ? SD.order(A.jobs.filter((j) => j.kind === "video" && WAIT.includes(j.state) && known(j))).map((j) => ({ scene: j.scene, cut: j.cut, lap: j.lap || 0, frames: j.frames, job: j.id, hold: j.state === "wait" ? j.say || "等圖傳回家" : "" })) : SD.tonight(A.film, A.takes, A.jobs);
@@ -76,14 +76,14 @@
     return !l.length || Date.now() - l[0].made > 36 * 3600000 ? [] : k < 0 ? l : l.slice(0, k);
   };
   const side = () => {
-    const n = A.night, p = SD.minutesPer(A.takes), last = recent(), bad = last.filter((t) => t.state === "error"), why = {};
+    const n = A.night, p = SD.minutesPer(A.takes, A.home.pace), last = recent(), bad = last.filter((t) => t.state === "error"), why = {};
     for (const t of A.takes) if (t.verdict === "fail") for (const w of t.why || []) why[w] = (why[w] || 0) + 1;
     const top = Object.keys(why).sort((a, b) => why[b] - why[a]), max = Math.max(1, ...Object.values(why));
     return h("div", { class: "insp" }, h("h2", null, "幾點跑"),
       h("div", { class: "pair" }, SD.field("從", h("input", { type: "time", style: "width:100%", value: n.start, onchange: (e) => SD.setNight({ start: e.target.value || "00:30" }) })), SD.field("到", h("input", { type: "time", style: "width:100%", value: n.end, onchange: (e) => SD.setNight({ end: e.target.value || "07:30" }) }))),
       h("label", { class: "tick" }, "你離開電腦", SD.num(n.idle, (v) => SD.setNight({ idle: v }), { min: 0, max: 180, label: "離開幾分鐘" }), "分鐘後才開始"),
-      h("p", { class: "sm dim" }, p.real ? `一支約 ${p.min.toFixed(1)} 分鐘，照你電腦的紀錄算。` : `一支先抓 ${p.min} 分鐘。拍滿 3 支後，改用你電腦的實際時間算。`),
-      h("div", { class: "field" }, SD.tick(!!n.fast, (v) => SD.setNight({ fast: v }), "第 1 輪先用快速預覽版"), h("small", null, "畫質和動作差一點，但很快看得出這個 cut 行不行。16G 跑不跑得動，要等電腦回來測。")),
+      h("p", { class: "sm dim" }, p.real ? `一支約 ${Math.max(0.1, p.min).toFixed(1)} 分鐘，照你電腦的紀錄算。` : `一支先抓 ${p.min} 分鐘。拍滿 3 支後，改用你電腦的實際時間算。`),
+      h("div", { class: "field" }, SD.tick(!!n.fast, (v) => SD.setNight({ fast: v }), "第 1 輪先用快速預覽版"), h("small", n.fast && A.home.fast === false ? { class: "warn" } : null, n.fast && A.home.fast === false ? "加速外掛還沒抓，今晚會照正常的拍。在電腦上點「3 下載模型」，打 turbo 就會抓。" : "畫質和動作差一點，但很快看得出這個 cut 行不行。16G 跑不跑得動，要等電腦回來測。")),
       last.length > 0 && !A.home.run && [h("hr"), h("h3", null, "最近一次開拍"), h("p", null, `拍了 ${last.length - bad.length} 支，機器出錯 ${bad.length} 支`), bad.length > 0 && h("ul", { class: "col g4 sm dim" }, bad.map((t) => h("li", { key: t.id }, `${t.scene} ${t.cut}：${t.say || "沒說原因"}`)))],
       top.length > 0 && [h("hr"), h("h3", null, "到目前為止為什麼失敗"), h("ul", { class: "tally" }, top.map((k) => h("li", { key: k }, SD.FAIL[k].label, h("div", { class: "bar2" }, h("i", { style: `width:${(why[k] / max) * 100}%` })), h("span", { class: "n" }, why[k]))))],
       h("hr"), h("h3", null, "它會自己守的規則"), h("ul", { class: "col dim" }, ["你在用電腦，或顯示卡在忙，就不開跑。", "時間到就停，拍到一半的那支會拍完。", "機器當掉會自動再試 2 次，不算在你的次數裡。", `你判不行的，隔天晚上再拍。同樣設定滿 ${R.limits.max_tries} 次就停，等你改。`].map((x) => h("li", { key: x }, x))));

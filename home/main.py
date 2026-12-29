@@ -3,6 +3,7 @@
 
   python main.py              開起來，一直跑
   python main.py --selftest   只檢查東西齊不齊，印出結果就結束
+  python main.py --trial 3    試跑：真的唸一句、出一張圖、拍 3 支，量速度和記憶體（見 trial.py）
 """
 import os
 import sys
@@ -18,10 +19,10 @@ import backup                    # noqa: E402
 import config                    # noqa: E402
 import core                      # noqa: E402
 import engine                    # noqa: E402
-import machine                   # noqa: E402
 import night                     # noqa: E402
-import proc                      # noqa: E402
+import parts as kit              # noqa: E402
 import server                    # noqa: E402
+import trial                     # noqa: E402
 import tunnel                    # noqa: E402
 import voice                     # noqa: E402
 import writer                    # noqa: E402
@@ -55,39 +56,22 @@ def log_to(path):
     sys.stdout = sys.stderr = f
 
 
-def selftest(cfg):
-    """東西齊不齊。回傳 [(名稱, 好不好, 一句話)]。"""
-    exe = ".exe" if proc.WIN else ""
-    rows = []
-
-    def has(name, *path):
-        p = cfg.path(*path)
-        rows.append((name, os.path.isfile(p), "" if os.path.isfile(p) else "找不到 " + p))
-    has("影片引擎", "engine", "ComfyUI", "main.py")
-    has("引擎的 Python", "engine", "python_embeded", "python" + exe)
-    has("影音剪接", "tools", "ffmpeg", "bin", "ffmpeg" + exe)
-    has("台灣腔聲音", "tools", "codec", "bin", "tts-server" + exe)
-    has("表演聲音", "tools", "acting", "breeze-server" + exe)
-    has("本地副導", "tools", "ollama", "ollama" + exe)
-    has("對外通道", "tools", "cloudflared" + exe)
-    g = machine.pick(cfg["device"]["name"])
-    rows.append(("顯示卡", bool(g), "%s，%.0f GB" % (g["name"], g["total"]) if g else "找不到名字有「%s」的顯示卡" % cfg["device"]["name"]))
-    rows.append(("記憶體", machine.ram_gb() > 28, "%.0f GB" % machine.ram_gb()))
-    return rows
-
-
 def main(parts=None):
     """parts 是排演用的替身（假引擎、假配音、排演用的鑰匙），平常不用給。"""
     parts, cfg = parts or {}, config.load()
     if "--selftest" in sys.argv:
-        rows = selftest(cfg)
-        print(json.dumps([{"name": n, "ok": ok, "say": say} for n, ok, say in rows], ensure_ascii=False))
-        return 0 if all(ok for _, ok, _ in rows) else 1
+        rows = kit.report(cfg)
+        print(json.dumps([{"name": n, "ok": ok, "say": say, "kind": kind} for n, ok, say, kind in rows], ensure_ascii=False))
+        return 0 if all(r[1] for r in rows) else 1
+    make = [parts.get(k, cls) for k, cls in (("engine", engine.Engine), ("voices", voice.Voices), ("writer", writer.Writer))]
+    if "--trial" in sys.argv:
+        more = sys.argv[sys.argv.index("--trial") + 1:]
+        return trial.main(cfg, make, int(more[0]) if more and more[0].isdigit() else 3)
     log_to(cfg.path("logs", "home.log"))
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "開始")
     store, over = Store(cfg.path("data")), threading.Event()
     check = Checker(cfg, store)
-    crew = night.Night(cfg, store, *(parts.get(k, make)(cfg, store) for k, make in (("engine", engine.Engine), ("voices", voice.Voices), ("writer", writer.Writer))),
+    crew = night.Night(cfg, store, *(m(cfg, store) for m in make),
                        check, lambda: backup.run(cfg, store, over.is_set)[2], parts.get("sense"))
     try:
         web = server.Server(server.App(cfg, store, parts.get("key") or key(), crew, over.set))
@@ -100,8 +84,7 @@ def main(parts=None):
     threading.Thread(target=web.serve_forever, daemon=True, name="web").start()
     gate = tunnel.Tunnel(cfg)
     crew.gate = gate
-    if cfg["server"].get("tunnel", True):
-        gate.start()
+    gate.start()
     check.start()
     crew.start()
     print("好了，http://%s:%d" % (cfg["server"]["host"], cfg["server"]["port"]))

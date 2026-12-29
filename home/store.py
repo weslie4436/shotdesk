@@ -33,7 +33,7 @@ class Store:
         self.root = os.path.abspath(root)
         for d in ("library", "films", "inbox", "trash", "tmp"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
-        self.lock = threading.RLock()
+        self.lock, self._pace = threading.RLock(), (None, 0)
         self.db = sqlite3.connect(os.path.join(self.root, "studio.db"), check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript("""
@@ -254,6 +254,18 @@ class Store:
             r = self.db.execute("SELECT path FROM media WHERE id=?", (mid,)).fetchone()
         p = self.path(*r[0].split("/")) if r else None
         return p if p and os.path.isfile(p) else None
+
+    # ---------------------------------------------------------------- 這台電腦拍一支要多久
+    def pace(self):
+        """最短的一支（124 格）大約幾分鐘。看最近 12 支的中位數，還不到 3 支就用試跑量到的，都沒有回 0。
+        照「總共生幾格」算，不是留下來的格數：3 秒的 cut 一樣要生滿 5.17 秒。"""
+        with self.lock:
+            seq = self.get("seq", 0)
+            if self._pace[0] != seq:
+                a = [t for t in self.takes() if t.get("state") == "done" and t.get("took") and t.get("gen") and not t.get("fast")]
+                a = sorted(t["took"] / 60 * core.L["min_frames"] / t["gen"] for t in sorted(a, key=lambda t: t["made"])[-12:])
+                self._pace = (seq, round(a[len(a) // 2], 2) if len(a) > 2 else 0)
+            return self._pace[1] or (self.get("trial") or {}).get("per") or 0
 
     def next_media(self, owner, letter):
         """機器做的東西下一個號碼：F001_SC01_C010_S01、_S02 …。用過的號碼不回收。"""

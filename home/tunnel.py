@@ -10,6 +10,7 @@ import re
 import subprocess
 import threading
 import time
+import urllib.request
 
 import core
 import proc
@@ -24,13 +25,17 @@ window.VAULT_ORIGIN = "%s";
 class Tunnel:
     def __init__(self, cfg, root=core.ROOT):
         self.cfg, self.root, self.url, self.say = cfg, root, "", "還沒開"
+        self.mood, self.site = "wait", ""       # wait 還在開、ok 手機連得到、warn 要人看一下；site 是手機該打開的網址
         self.over = threading.Event()
         self.log = cfg.path("logs", "tunnel.log")
         self.server = proc.Server("對外通道", [cfg.path("tools", "cloudflared.exe" if proc.WIN else "cloudflared"), "tunnel", "--no-autoupdate", "--url",
                                                "http://%s:%d" % (cfg["server"]["host"], cfg["server"]["port"])], self.log)
 
     def start(self):
-        threading.Thread(target=self.loop, daemon=True, name="tunnel").start()
+        if self.cfg["server"].get("tunnel", True):
+            threading.Thread(target=self.loop, daemon=True, name="tunnel").start()
+        else:
+            self.mood, self.say = "warn", "設定檔把對外通道關掉了，只有這台電腦打得開"
 
     def stop(self):
         self.over.set()
@@ -50,11 +55,12 @@ class Tunnel:
                     note = "" if self.works(new) else "（這台電腦還連不回來，手機可能要等幾分鐘）"
                     if self.server.alive():
                         self.url, rest = new, 5
-                        self.say = publish(self.root, new) + note
+                        ok, say = publish(self.root, new)
+                        self.site, self.say, self.mood = where(self.root, new), say + note, "ok" if ok else "warn"
                 elif not new:
-                    self.say = "通道開著，還沒拿到網址" if up else "通道開不起來，等一下會再試"
+                    self.say, self.mood = ("通道開著，還沒拿到網址", "wait") if up else ("通道開不起來，等一下會再試", "warn")
             except proc.Dead as e:
-                self.say = str(e)
+                self.say, self.mood = str(e), "warn"
             self.over.wait(20 if self.url else 5)
 
     def find(self):
@@ -72,7 +78,6 @@ class Tunnel:
             if self.over.is_set():
                 return False
             try:
-                import urllib.request
                 with urllib.request.urlopen(url + "/config.js", timeout=10) as r:
                     return r.status == 200
             except OSError:
@@ -86,8 +91,24 @@ def git(root, *args, wait=120):
     return p.returncode, p.stdout.decode("utf-8", "replace").strip()
 
 
+def where(root, url):
+    """手機該打開哪一頁。接上 GitHub 而且網頁真的開著就用那個（網址不會變）；還沒有的話，先用通道的網址頂著，重開主機就會換。"""
+    try:
+        code, out = git(root, "remote", "get-url", "origin")
+        m = re.search(r"github\.com[:/]([^/\s]+)/([^/\s]+?)(?:\.git)?/?$", out) if not code else None
+        if m:
+            user, repo = m.group(1).lower(), m.group(2)
+            page = "https://%s.github.io/%s" % (user, "" if repo.lower() == user + ".github.io" else repo + "/")
+            with urllib.request.urlopen(page + "config.js", timeout=10) as r:
+                if r.status == 200:
+                    return page
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return url + "/"
+
+
 def publish(root, url):
-    """把新網址寫進 config.js，只送這一個檔。你或別的工具正在改的東西不會被一起送出去。"""
+    """把新網址寫進 config.js，只送這一個檔。你或別的工具正在改的東西不會被一起送出去。回傳 (手機連不連得到, 一句話)。"""
     path = os.path.join(root, "config.js")
     text = CONFIG % url
     try:
@@ -101,23 +122,25 @@ def publish(root, url):
         os.replace(path + ".part", path)
     try:
         if git(root, "rev-parse", "--is-inside-work-tree")[0] or git(root, "remote", "get-url", "origin")[0]:
-            return "通道開好了。這個資料夾還沒接上 GitHub，網址只寫在這台電腦"
+            return True, "通道開好了。這個資料夾還沒接上 GitHub，網址重開就會換，手機要重掃一次"
         # 這台電腦沒設定過 git 的名字也要能存，不然會說推好了其實沒推
         me = [] if git(root, "config", "user.email")[1] else ["-c", "user.name=Shotdesk", "-c", "user.email=shotdesk@localhost"]
         git(root, *me, "commit", "-m", "更新主機網址", "--only", "--", "config.js")
         if git(root, "status", "--porcelain", "--", "config.js")[1]:
-            return "通道開好了，但新網址存不進版本紀錄，要人看一下"
+            return False, "通道開好了，但新網址存不進版本紀錄，要人看一下"
         for k in range(4):
             code, out = git(root, "push", "origin", "HEAD")
             if not code:
-                return "通道開好了，新網址也推上去了"
+                return True, "通道開好了，新網址也推上去了"
             if "fetch first" in out or "non-fast-forward" in out or "rejected" in out:
                 # 別的地方先推過了：把這個小改動接在後面。有沒存的東西會先收起來再放回去
                 if git(root, *me, "pull", "--rebase", "--autostash", "origin", git(root, "rev-parse", "--abbrev-ref", "HEAD")[1])[0]:
                     git(root, "rebase", "--abort")
-                    return "通道開好了，但網址推不上去：GitHub 上的版本跟這台不一樣，要人看一下"
+                    return False, "通道開好了，但網址推不上去：GitHub 上的版本跟這台不一樣，要人看一下"
             else:
                 time.sleep(3 * (k + 1))
-        return "通道開好了，但網址推不上去：" + out.splitlines()[-1][:120]
+        return False, "通道開好了，但網址推不上去：" + out.splitlines()[-1][:120]
+    except FileNotFoundError:
+        return True, "通道開好了。這台電腦還沒裝 Git，網址重開就會換，手機要重掃一次"
     except (OSError, subprocess.TimeoutExpired) as e:
-        return "通道開好了，但推不上去：%s" % e
+        return False, "通道開好了，但推不上去：%s" % e

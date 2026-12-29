@@ -1,0 +1,178 @@
+# -*- coding: utf-8 -*-
+"""試跑：都順、當機後換設定、太慢換小一號、壞了一樣還是把後面試完、東西沒裝齊就說缺什麼。引擎和聲音是替身，其他是真的。"""
+import contextlib
+import io
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+try:
+    import media
+    READY = bool(shutil.which("ffmpeg") or media.tool("ffmpeg"))
+except Exception:
+    READY = False
+import config  # noqa: E402
+import core  # noqa: E402
+import machine  # noqa: E402
+import parts  # noqa: E402
+import proc  # noqa: E402
+from store import Store  # noqa: E402
+
+if READY:
+    import trial
+    from fakes import Engine, Voices, Writer
+
+OK = [("影片引擎", True, "", "tool"), ("模型：影片主線", True, "", "model"), ("顯示卡", True, "NVIDIA GeForce RTX 5060 Ti，16 GB", "machine"), ("記憶體", True, "32 GB", "machine")]
+
+
+class Checker:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def one(self, tid):
+        return self.rows
+
+
+@unittest.skipUnless(READY, "這台電腦還沒裝剪接工具")
+class TrialTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.was, core.R["sizes"]["9:16"] = core.R["sizes"]["9:16"], [96, 160]
+        self.cfg = config.load("沒有這個檔")
+        self.cfg["base"] = self.tmp.name
+        self.v, self.w, self.have, self.rows, self.slow = Voices(), Writer(), set(), OK, {}
+        self.checks = [{"key": "face", "level": "ok", "text": "臉"}, {"key": "hand", "level": "warn", "text": "手"}]
+
+    def tearDown(self):
+        core.R["sizes"]["9:16"] = self.was
+        self.tmp.cleanup()
+
+    def engine(self, cfg, store):
+        """會記住記憶體設定的假引擎；slow 讓某一種模型看起來很慢。"""
+        t = self
+
+        class E(Engine):
+            def step_down(self):
+                self.level += 1
+                store.set("memory_level", self.level)
+
+            def run(self, graph, on=None):
+                name = next((x["inputs"]["unet_name"] for x in graph.values() if x["class_type"] == "UNETLoader"), "")
+                t.used.append(name)
+                if t.broken and t.broken in name:
+                    self.up = False
+                    raise proc.Dead("假裝記憶體不夠")
+                return super().run(graph, on)
+        self.e = E(cfg.path("work"))
+        self.e.die = self.die
+        return self.e
+
+    def go(self, die=0, broken="", ram=32, count=3):
+        self.die, self.broken, self.used, out = die, broken, [], io.StringIO()
+        real = trial.Trial.shoot
+
+        def shoot(me, scene, what, n, small=False, fast=False):
+            r = real(me, scene, what, n, small, fast)
+            return {**r, "per": self.slow["fast" if fast else "small" if small else "main"]} if self.slow and r["n"] else r
+        with mock.patch.object(parts, "report", lambda cfg: self.rows), mock.patch.object(parts, "missing", lambda cfg, k: [] if k in self.have else ["缺"]), \
+                mock.patch.object(machine, "memory", lambda: {"total": ram, "free": ram * 0.2, "limit": ram * 2, "left": ram}), mock.patch.object(trial.Trial, "shoot", shoot), contextlib.redirect_stdout(out):
+            code = trial.main(self.cfg, (self.engine, lambda c, s: self.v, lambda c, s: self.w), count, Checker(self.checks))
+        s = Store(self.cfg.path("data"))
+        self.kept = {k: s.get(k) for k in ("trial", "small", "memory_level")}
+        s.db.close()
+        return code, out.getvalue()
+
+    def files(self):
+        top = self.cfg.path("data", "..", "trial")
+        return sorted(f for d in os.listdir(top) for f in os.listdir(os.path.join(top, d)) if f[0].isdigit()) if os.path.isdir(top) else []
+
+    def test_all_good(self):
+        code, out = self.go()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.files(), ["1 播報.wav", "2 小聲.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4"])
+        for word in ("影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
+            self.assertIn(word, out)
+        self.assertNotIn("不行", out)
+        self.assertEqual((self.kept["small"], self.kept["memory_level"], self.kept["trial"]["main"]["n"]), (False, 0, 3))
+        self.assertFalse(self.e.up or self.v.up or self.w.up)                     # 試完模型都要收掉
+        self.assertTrue(all("fl2va" in n or "flux" in n for n in self.used))
+
+    def test_crash_then_ok(self):
+        code, out = self.go(die=2, count=2)                                      # 出靜圖就先當一次，影片又當一次
+        self.assertEqual(code, 1, out)
+        self.assertIn("出一張靜圖：", out)
+        self.assertIn("影片第 2 支", out)
+        self.assertIn("中途當過 1 次", out)
+        self.assertEqual((self.kept["memory_level"], self.kept["trial"]["falls"] if "falls" in self.kept["trial"] else self.kept["trial"]["main"]["falls"]), (1, 1))
+
+    def test_main_dead_small_ok(self):
+        self.have = {"small"}
+        code, out = self.go(broken="fl2va_pruned_int8")
+        self.assertEqual(code, 1)
+        self.assertIn("影片第 1 支：連當 3 次", out)
+        self.assertIn("之後會自動用小一號的", out)
+        self.assertEqual((self.kept["small"], self.kept["memory_level"]), (True, 0))     # 換設定救不了，就不要留著最省的設定
+
+    def test_main_dead_no_small(self):
+        code, out = self.go(broken="fl2va")
+        self.assertIn("打 small 按 Enter", out)
+        self.assertEqual((code, self.kept["small"], self.kept["trial"]["per"]), (1, None, 0))
+
+    def test_slow(self):
+        self.slow = {"main": 22, "small": 9, "fast": 4}
+        code, out = self.go(count=2)
+        self.assertIn("打 small,turbo 按 Enter", out)
+        self.have = {"small", "turbo"}
+        code, out = self.go(count=2)
+        self.assertEqual((code, self.kept["small"], self.kept["trial"]["per"]), (0, True, 9))
+        self.assertIn("主模型在這台太慢，小一號的可以", out)
+        self.assertIn("快速預覽版（含換模型）4.0 分鐘", out)
+
+    def test_voice_and_writer_dead(self):
+        self.w.dead, self.v.line = True, mock.Mock(side_effect=proc.Dead("聲音開不起來"))
+        code, out = self.go(count=1)
+        self.assertEqual(code, 1)
+        for word in ("台灣腔聲音：聲音開不起來", "本地副導（中文動作翻成英文）：副導開不起來", "影片第 1 支，", "不行的有：台灣腔聲音、表演聲音（小聲講話）、本地副導（中文動作翻成英文）"):
+            self.assertIn(word, out)
+
+    def test_not_installed(self):
+        self.rows = [("影片引擎", False, "找不到 x", "tool"), ("模型：影片主線", False, "缺 首尾幀版（21.0 GB）", "model")] + OK[2:]
+        code, out = self.go()
+        self.assertEqual((code, self.files(), self.kept["trial"]), (2, [], None))
+        self.assertIn("先點「2 安裝工具」", out)
+        self.rows = [OK[0], ("模型：影片主線", False, "缺 首尾幀版（21.0 GB）", "model")] + OK[2:]
+        self.assertIn("先點「3 下載模型」", self.go()[1])
+
+
+class PartsTest(unittest.TestCase):
+    def test_lists(self):
+        """清單上每一樣都要找得到該放哪，放好了就算有，抓到一半的不算。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = config.load("沒有這個檔")
+            cfg["base"] = tmp
+            self.assertTrue(all(not ok for _, ok, _ in parts.tools(cfg)))
+            self.assertTrue(all(gone for _, gone in parts.models(cfg)))
+            for _, _, p in parts.tools(cfg):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p, "w").close()
+            for f in parts.table("models.json")["files"]:
+                if f.get("ollama"):
+                    p = cfg.path("models", "ollama", "manifests", "registry.ollama.ai", "library", *f["ollama"].split(":"))
+                else:
+                    p = cfg.path(f["place"], f["to"], (f.get("path") or f.get("url") or f["match"].replace("*", "x")).split("/")[-1])
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                open(p + ".part", "w").close()
+                if not f.get("ollama"):
+                    self.assertTrue(parts.missing(cfg, f["set"]), f["what"])
+                os.replace(p + ".part", p)
+            self.assertTrue(all(ok for _, ok, _ in parts.tools(cfg)))
+            self.assertEqual([gone for _, gone in parts.models(cfg)], [[] for _ in parts.models(cfg)])
+
+
+if __name__ == "__main__":
+    unittest.main()

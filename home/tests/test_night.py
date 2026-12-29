@@ -63,6 +63,29 @@ class NightTest(unittest.TestCase):
         return ["%s_%d" % (t["cut"], t["n"]) for t in sorted(self.s.takes("F001"), key=lambda t: t["made"])]
 
     # ------------------------------------------------------------
+    def test_fast_first(self):
+        """第 1 輪先用快速版；加速外掛沒抓就照正常的拍，不能整晚退件。"""
+        self.film(self.cut(1))
+        self.n.plan({"fast": True})
+        self.go()
+        self.assertEqual([bool(t.get("fast")) for t in self.s.takes("F001")], [False, False])
+        self.assertFalse(self.n.status()["fast"])
+        self.film(self.cut(2))
+        self.n.fast_at, self.n.fast_is, self.see.at = 1e12, True, self.see.at + datetime.timedelta(days=1)
+        self.go()
+        self.assertEqual([bool(t.get("fast")) for t in self.s.takes("F001", "SC01", "C020")], [True, False])
+        self.assertIn("LoraLoaderModelOnly", {x["class_type"] for x in self.e.sheets[2].values()})
+
+    def test_pace(self):
+        """一支幾分鐘：先用試跑的，拍滿 3 支改用自己的；3 秒的 cut 也是生滿 124 格，不能算成比較慢。"""
+        self.assertEqual(self.s.pace(), 0)
+        self.s.set("trial", {"per": 6.5})
+        self.assertEqual(self.s.pace(), 6.5)
+        for n, took in enumerate((300, 360, 900, 60)):
+            t = self.s.new_take("F001", "SC01", "C010")
+            self.s.patch_take(t["id"], state="done", took=took, frames=72, gen=124, made=n + 1, fast=n == 3)
+        self.assertEqual(self.s.pace(), 6)
+
     def test_whole_night(self):
         self.film(self.cut(1), self.cut(2, link="still", first=None))
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 每個 cut 先都有第 1 支

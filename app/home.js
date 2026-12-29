@@ -152,7 +152,7 @@
       /* 這支片還沒存回家過就先不問它的 take，家裡同編號的可能是別支片 */
       const d = A.film.demo ? null : await SD.box.get("doc", A.film.id), film = d && d.rev ? d.id : "", from = film || "-", began = Date.now();
       const r = await call("GET", `/api/sync?film=${film}&since=${H.seq[from] || 0}`);
-      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", device: r.device || "", at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
+      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast !== false, site: r.site || "", pace: r.pace || 0, device: r.device || "", at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
       await take(r, film, began);
       H.seq[from] = r.seq;
       const first = !H.on(); miss = 0; set("on"); if (first || late) { late = false; H.push(); } SD.draw();
@@ -182,12 +182,17 @@
 
   /* ---------- 右上角那顆和它的說明 ---------- */
   H.label = () => { const n = A.out.length; if (A.film.demo) return SD.preview ? "預覽" : "示範片"; if (A.home.state === "on") return n ? `送 ${n} 件回家中` : "已連上"; if (A.home.state === "none") return "只存在這台"; return A.home.state === "key" ? "鑰匙不對" : n ? `斷線，${n} 件等著送` : "電腦沒開"; };
+  /* 把這一頁連同鑰匙畫成方塊碼給手機掃。在這台電腦上開的是 127.0.0.1，手機進不來，所以改用主機說的網址 */
+  H.invite = () => {
+    const here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? A.home.site : location.origin + location.pathname, url = here && H.key() ? here + "?k=" + H.key() : "";
+    SD.ask(() => [h("h2", null, "讓手機連進來"), url ? [h("p", null, "用手機相機掃這個方塊碼，打開就是連好的。iPhone 可以再按「分享」裡的「加到主畫面」，之後直接點圖示。"), SD.qrArt(url, 5), h("p", { class: "dim sm" }, "鑰匙就在裡面，拿到這張圖的人都進得來，不要截圖傳出去。")] : h("p", null, "通道還沒好，等一下再打開這裡。" + (A.home.gate || "")), h("div", { class: "acts" }, SD.btn("關掉", SD.shut, { pri: true }))]);
+  };
   H.dialog = () => {
     let addr = ls.get(ADDR) || window.VAULT_ORIGIN || "", key = H.key();
     if (SD.preview) return SD.ask(() => [h("h2", null, "這是預覽頁"), h("p", null, "六個板都能點、能改、能播，資料是示範用的。預覽頁連不到你家的電腦，也不能錄音、下載；放到正式網址之後才會開。"), h("p", { class: "dim" }, A.keep ? "你在這裡改的東西只留在這個瀏覽器，不會送出去。" : "你在這裡改的東西關掉就會恢復原狀，不會送出去。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]);
     SD.ask(() => [h("h2", null, "家裡的電腦"), h("p", null, { on: "已經連上。改的東西會自動存回家，晚上由它來跑。", off: "現在連不到。沒關係，改的東西先存在這台裝置，連上之後自動送回去。", key: "連得到，但鑰匙不對。重貼一次鑰匙。", none: "還沒設定。現在寫的劇本、選的圖都先存在這台裝置的瀏覽器裡，電腦裝好後再接上。" }[A.home.state]),
       !A.keep && h("p", { class: "warn" }, "這個瀏覽器不給存資料（無痕模式或預覽頁），關掉就沒了。要留下來請先匯出。"),
       SD.field("主機網址", h("input", { type: "text", value: addr, placeholder: "https://…", oninput: (e) => { addr = e.target.value.trim(); } })), SD.field("鑰匙", h("input", { type: "text", value: key, placeholder: "安裝完電腦上會顯示一串", oninput: (e) => { key = e.target.value.trim(); } }), "只記在這台裝置，不會上傳。"),
-      H.on() && h("p", { class: "dim sm" }, [A.home.device && "用 " + A.home.device + " 拍。", A.home.gate, A.home.info].filter(Boolean).join("　")), h("div", { class: "acts" }, SD.btn("關掉", SD.shut), SD.btn("連線", async () => { ls.set(ADDR, clean(addr) === clean(window.VAULT_ORIGIN) ? "" : clean(addr)); ls.set(KEY, key); turn = 0; await H.pull(); SD.say(H.on() ? "連上了" : A.home.say || "連不上"); if (H.on()) SD.shut(); }, { pri: true }))]);
+      H.on() && h("p", { class: "dim sm" }, [A.home.device && "用 " + A.home.device + " 拍。", A.home.gate, A.home.info].filter(Boolean).join("　")), H.on() && h("p", null, SD.btn("讓手機連進來", H.invite)), h("div", { class: "acts" }, SD.btn("關掉", SD.shut), SD.btn("連線", async () => { ls.set(ADDR, clean(addr) === clean(window.VAULT_ORIGIN) ? "" : clean(addr)); ls.set(KEY, key); turn = 0; await H.pull(); SD.say(H.on() ? "連上了" : A.home.say || "連不上"); if (H.on()) SD.shut(); }, { pri: true }))]);
   };
 })();

@@ -11,14 +11,14 @@ import re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _js_json(path):
+def js_json(path):
     """讀 app/ 和 specs/ 底下那種「window.名字 = {純 JSON};」的檔。"""
     with open(path, encoding="utf-8") as f:
         s = f.read()
     return json.loads(s[s.index("{", s.index("window.")):s.rindex("}") + 1])
 
 
-R = _js_json(os.path.join(ROOT, "app", "rules.js"))
+R = js_json(os.path.join(ROOT, "app", "rules.js"))
 L = R["limits"]
 FPS = L["fps"]
 NAME = re.compile(r"^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVSX]\d{2}|[UR][0-9a-z]{4}))?$")

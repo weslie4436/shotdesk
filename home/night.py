@@ -19,6 +19,7 @@ import engine as eng
 import graph
 import machine
 import media
+import parts as kit
 import proc
 import prompt
 from store import now
@@ -75,6 +76,7 @@ class Night:
         self.run, self.force, self.paused, self.info = None, False, False, ""
         self.skip, self.bad_row, self.used, self.last_plan = set(), 0, 0, 0
         self.no_writer, self.raw, self.late = "", set(), 0
+        self.fast_at, self.fast_is = 0, False
         self.tonight, self.closed, self.last = None, False, ""       # 哪一晚、今晚是不是提早收了、收工時說的話
         # 上次關機或當機時做到一半的：影片重新排，小工作重做
         for j in store.jobs("running", "queued", "wait"):
@@ -94,7 +96,13 @@ class Night:
     def status(self, film=""):
         s = self.settings()
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "night": s}
+        return {"run": self.run, "info": self.info, "night": s, "fast": self.fast_ok()}
+
+    def fast_ok(self):
+        """快速預覽要的加速外掛抓好了沒。沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
+        if time.time() - self.fast_at > 60:
+            self.fast_at, self.fast_is = time.time(), not kit.missing(self.cfg, "turbo")
+        return self.fast_is
 
     def plan(self, d):
         s = self.settings()
@@ -476,7 +484,7 @@ class Night:
         if not self.wanted(film, sc, i, takes, j):
             self.store.drop_job(j["id"])
             return False
-        c, fp, fast = sc["cuts"][i], core.fingerprint(film, sc, i), bool(s["fast"] and j.get("lap", 0) == 0)
+        c, fp, fast = sc["cuts"][i], core.fingerprint(film, sc, i), bool(s["fast"] and j.get("lap", 0) == 0 and self.fast_ok())
         self.info = "正在準備 %s %s" % (sc["id"], c["id"])
         prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words).text()       # 還沒翻過的先翻，引擎開了就不再叫副導
         self.only("engine")
@@ -564,7 +572,7 @@ class Night:
         pics = s.pictures()
         shot = {"route": route, "prompt": s.text(), "size": size, "length": clip["length"], "pin": clip["head"] + clip["keep"] - 1, "motion": motion, "fast": fast,
                 "seed": seed, "prefix": "take",
-                "steps": self.cfg["video"]["steps"], "sampler": self.cfg["video"]["sampler"], "speedup": self.cfg["video"]["speedup"] and not fast, "small": bool(self.cfg["video"].get("small"))}
+                "steps": self.cfg["video"]["steps"], "sampler": self.cfg["video"]["sampler"], "speedup": self.cfg["video"]["speedup"] and not fast, "small": self.small_one()}
         if route != "ref":
             shot["first"] = put(first, "first.png", size)
             shot["last"] = put(c["last"], "last.png", size)
@@ -581,6 +589,11 @@ class Night:
             os.remove(path + ".tmp")
             shot["audio"] = "voice.wav"
         return shot, clip, prev["id"] if prev and route != "ref" else ""
+
+    def small_one(self):
+        """用不用小一號的主模型：設定檔有寫就照寫的，沒寫就照試跑的結論。"""
+        v = self.cfg["video"].get("small")
+        return bool(self.store.get("small") if v is None else v)
 
     def audio_ready(self, lines, a, b):
         for l in core.lines_in(lines, a, b):

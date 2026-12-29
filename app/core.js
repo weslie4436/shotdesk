@@ -329,10 +329,11 @@
   };
   /* 主機排好的工作單，照它真的會拍的順序 */
   SD.order = (jobs) => { const by = (a, b, k, no) => { const x = a[k] || no, y = b[k] || no; return x < y ? -1 : x > y ? 1 : 0; }; return [...jobs].sort((a, b) => by(b, a, "urgent", 0) || by(a, b, "lap", 0) || by(a, b, "model", "") || by(a, b, "made", 0) || by(a, b, "n", 0)); };
-  /* 一支大約幾分鐘：有這台電腦自己的紀錄（至少 3 支）就用中位數，沒有才用粗估。 */
-  SD.minutesPer = (takes) => {
-    const own = (takes || []).filter((t) => t.took > 0 && t.frames > 0).map((t) => (t.took / 60) * (L.min_frames / t.frames)).sort((a, b) => a - b);
-    return own.length >= 3 ? { min: own[own.length >> 1], real: true } : { min: R.guess_minutes.video, real: false };
+  /* 最短的一支（124 格）大約幾分鐘：這支片有 3 支以上的紀錄就用中位數；沒有就用主機給的（別支片、或試跑量到的）；都沒有才用粗估。
+     照總共生幾格算：3 秒的 cut 一樣要生滿 5.17 秒，多的剪掉。 */
+  SD.minutesPer = (takes, pace) => {
+    const own = (takes || []).filter((t) => t.took > 0 && t.frames > 0).map((t) => (t.took / 60) * (L.min_frames / (t.gen || Math.max(t.frames, L.min_frames)))).sort((a, b) => a - b);
+    return own.length >= 3 ? { min: own[own.length >> 1], real: true } : pace > 0 ? { min: pace, real: true } : { min: R.guess_minutes.video, real: false };
   };
   const mm = (s) => { const [h, m] = String(s).split(":"); return +h * 60 + +m; };
   SD.nightLength = (start, end) => ((mm(end) - mm(start) + 1440) % 1440) || 1440;

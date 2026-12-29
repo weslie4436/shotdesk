@@ -11,11 +11,14 @@ import json
 import os
 import re
 import shutil
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -148,23 +151,53 @@ GPU = "[pscustomobject]@{ Index = 0; Name = 'NVIDIA GeForce RTX 3060'; Id = 'GPU
 class Box:
     """一份專案的複本，加上自己的假清單。"""
 
-    def __init__(self, site, ram=64, driver="581.42", free=900, gpu=None):
+    def __init__(self, site, ram=64, driver="581.42", free=900, gpu=None, real=False):
         self.dir = tempfile.mkdtemp(prefix="shotdesk 測試 ")
         self.site, self.root = site, os.path.join(self.dir, "tool")
         self.home = os.path.join(self.dir, "shotdesk-home")
         for d in ("setup", "home", "app"):
             shutil.copytree(os.path.join(ROOT, d), os.path.join(self.root, d), ignore=shutil.ignore_patterns("config.json", "key.txt", "__pycache__"))
         with open(os.path.join(self.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
-            f.write(HOOK % {"site": site, "ram": ram, "gpu": GPU % driver if gpu is None else gpu, "free": free})
+            hook = HOOK % {"site": site, "ram": ram, "gpu": GPU % driver if gpu is None else gpu, "free": free}
+            f.write(hook.replace("function Test-Port([int]$Port) { $false }\n", "") if real else hook)
+        if real:
+            self.engine_python()
+
+    def engine_python(self):
+        """放一個真的會動的 Python，主機程式真的開得起來。設定用臨時的連接埠，不開對外通道。"""
+        for d in ("specs", "docs"):
+            shutil.copytree(os.path.join(ROOT, d), os.path.join(self.root, d), ignore=shutil.ignore_patterns("*.mp4"))
+        for f in ("index.html", "config.js"):
+            shutil.copy(os.path.join(ROOT, f), self.root)
+        os.makedirs(self.at("engine", "python_embeded"))
+        for n in ("python.exe", "pythonw.exe"):
+            shutil.copy(os.path.realpath(sys.executable), self.at("engine", "python_embeded", n))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        with open(os.path.join(self.root, "home", "config.json"), "w", encoding="utf-8") as f:
+            json.dump({"server": {"port": self.port, "tunnel": False}}, f)
+        with open(os.path.join(self.root, "home", "key.txt"), "w") as f:
+            f.write("test-key-1234567890")
+
+    def alive(self, key="test-key-1234567890"):
+        try:
+            with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/api/sync" % self.port, headers={"X-Key": key}), timeout=5) as r:
+                return r.status == 200
+        except OSError:
+            return False
 
     def write(self, name, data):
         with open(os.path.join(self.root, "setup", name), "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
 
     def run(self, name, *args, keys=""):
-        p = subprocess.run([SHELL, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(self.root, "setup", name), *args],
-                           input=keys.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=100)
-        return p.returncode, p.stdout.decode("utf-8", "replace")
+        # 印到檔案而不是管線：主機程式會留在背景，管線會一直等它
+        with tempfile.TemporaryFile() as out:
+            p = subprocess.run([SHELL, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(self.root, "setup", name), *args], input=keys.encode(), stdout=out,
+                               stderr=subprocess.STDOUT, timeout=100, env={**os.environ, "POWERSHELL_TELEMETRY_OPTOUT": "1", **({"PYTHONHOME": sys.prefix} if hasattr(self, "port") else {})})
+            out.seek(0)
+            return p.returncode, out.read().decode("utf-8", "replace")
 
     def at(self, *more):
         return os.path.join(self.home, *more)
@@ -195,6 +228,79 @@ class Setup(unittest.TestCase):
         b = Box(self.site, **k)
         self.addCleanup(b.close)
         return b
+
+    @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
+    def test_start_and_stop(self):
+        b = self.box(real=True)
+        self.addCleanup(lambda: b.alive() and b.run("stop.ps1", "-Yes"))
+        code, out = b.run("start.ps1", keys="n\n\n")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(b.alive(), out)
+        self.assertIn("在背景跑了", out)
+        self.assertIn("http://127.0.0.1:%d/?k=test-key-1234567890" % b.port, out)
+        self.assertIn("設定檔把對外通道關掉了", out)
+        self.assertIn("要拍片的晚上記得先點「啟動」", out)
+        self.assertFalse(os.path.exists(b.at("logs", "Shotdesk.lnk")))
+        pid = b.read("logs", "home.pid")
+        code, out = b.run("start.ps1", "-Yes")                       # 點第二次不會開出兩個，也不再問
+        self.assertEqual((code, "本來就在跑了" in out, "嗎？" in out, b.read("logs", "home.pid")), (0, True, False, pid), out)
+        # 正在跑的時候試跑：先停、試完再開回來。這裡什麼都沒裝，所以它會說還不能試跑
+        code, out = b.run("trial.ps1", "-Yes")
+        self.assertEqual((code, "還不能試跑" in out, "開回來了" in out, b.alive()), (2, True, True, True), out)
+        self.assertNotEqual(b.read("logs", "home.pid"), pid)
+        code, out = b.run("stop.ps1")
+        self.assertEqual((code, "停了" in out, b.alive(), os.path.exists(b.at("logs", "home.pid"))), (0, True, False, False), out)
+        self.assertIn("本來就沒有在跑", b.run("stop.ps1")[1])
+
+    @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
+    def test_start_at_login(self):
+        b = self.box(real=True)
+        self.addCleanup(lambda: b.alive() and b.run("stop.ps1", "-Yes"))
+        self.assertIn("以後會自己啟動", b.run("start.ps1", keys="\n\n")[1])
+        self.assertTrue(os.path.exists(b.at("logs", "Shotdesk.lnk")))
+        out = b.run("stop.ps1", keys="n\n")[1]
+        self.assertIn("不會自己啟動了", out)
+        self.assertFalse(os.path.exists(b.at("logs", "Shotdesk.lnk")))
+        self.assertNotIn("嗎？", b.run("start.ps1", keys="\n")[1])       # 已經說過不要，就不再問
+
+    @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
+    def test_start_trouble(self):
+        b = self.box(real=True)
+        with socket.socket() as s:                                   # 連接埠被別的程式佔住
+            s.bind(("127.0.0.1", b.port))
+            s.listen()
+            code, out = b.run("start.ps1", "-Yes")
+            self.assertEqual((code, "被別的程式佔住了" in out), (1, True), out)
+        code, out = b.run("trial.ps1", "-Yes", "-Takes", "1")
+        self.assertEqual((code, "先點「2 安裝工具」" in out, b.alive()), (2, True, False), out)
+        with open(os.path.join(b.root, "home", "night.py"), "a", encoding="utf-8") as f:      # 程式壞掉，連紀錄都還沒開始寫
+            f.write("\nimport no_such_thing\n")
+        code, out = b.run("start.ps1", "-Yes")
+        self.assertEqual((code, "no_such_thing" in out, "開不起來" in out), (1, True, True), out)
+        os.remove(b.at("engine", "python_embeded", "pythonw.exe"))
+        self.assertIn("先點「2 安裝工具」", b.run("start.ps1", "-Yes")[1])
+
+    @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
+    def test_stop_when_it_hangs(self):
+        """不回話的也關得掉，而且只關自己開的那一個。"""
+        b = self.box(real=True)
+        self.addCleanup(lambda: b.alive() and b.run("stop.ps1", "-Yes"))
+        self.assertEqual(b.run("start.ps1", "-Yes")[0], 0)
+        pid = int(b.read("logs", "home.pid"))
+        with open(os.path.join(b.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
+            f.write("\nfunction Start-Sleep { param([int]$Seconds, [int]$Milliseconds) [Threading.Thread]::Sleep(20) }\n")
+        os.kill(pid, signal.SIGSTOP)
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        try:
+            code, out = b.run("stop.ps1", "-Yes")
+            self.assertEqual((code, "停了" in out, b.alive()), (0, True, False), out)
+            with open(b.at("logs", "home.pid"), "w") as f:            # 編號留著，但那個號碼已經是別人的
+                f.write(str(other.pid))
+            self.assertIn("本來就沒有在跑", b.run("stop.ps1", "-Yes")[1])
+            self.assertIsNone(other.poll())
+        finally:
+            other.kill()
+            other.wait()
 
     def test_check(self):
         code, out = self.box().run("check.ps1")

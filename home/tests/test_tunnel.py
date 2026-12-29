@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import proc  # noqa: E402
@@ -66,13 +67,13 @@ class PublishTest(unittest.TestCase):
     def test_only_the_address_goes_up(self):
         self.write(self.pc, "app.js", "改到一半")
         self.write(self.pc, "key.txt", "secret")
-        self.assertIn("推上去了", tunnel.publish(self.pc, A))
+        self.assertEqual(tunnel.publish(self.pc, A), (True, "通道開好了，新網址也推上去了"))
         self.assertIn(A, self.online())
         self.assertEqual(self.online("app.js"), "1")
         self.assertEqual(self.run_git(self.hub, "ls-tree", "--name-only", "main").split(), ["app.js", "config.js"])
         self.assertEqual(read(self.pc, "app.js"), "改到一半")
         n = self.run_git(self.hub, "rev-list", "--count", "main")
-        self.assertIn("推上去了", tunnel.publish(self.pc, A))
+        self.assertEqual(tunnel.publish(self.pc, A), (True, "通道開好了，新網址也推上去了"))
         self.assertEqual(self.run_git(self.hub, "rev-list", "--count", "main"), n, "網址沒變就不要多一筆紀錄")
 
     def test_someone_pushed_first(self):
@@ -81,7 +82,7 @@ class PublishTest(unittest.TestCase):
         self.save(self.other, "新版")
         self.write(self.pc, "note.txt", "x")
         self.run_git(self.pc, "add", "note.txt")
-        self.assertIn("推上去了", tunnel.publish(self.pc, B))
+        self.assertTrue(tunnel.publish(self.pc, B)[0])
         self.assertEqual((B in self.online(), self.online("app.js")), (True, "2"))
         self.assertTrue(os.path.isfile(os.path.join(self.pc, "note.txt")))
         self.assertNotIn("note.txt", self.run_git(self.hub, "ls-tree", "--name-only", "main"))
@@ -89,7 +90,8 @@ class PublishTest(unittest.TestCase):
     def test_same_file_changed_on_both_sides(self):
         self.write(self.other, "config.js", tunnel.CONFIG % "https://typed-by-hand.example.com")
         self.save(self.other, "手動改")
-        self.assertIn("要人看一下", tunnel.publish(self.pc, A))
+        ok, say = tunnel.publish(self.pc, A)
+        self.assertEqual((ok, "要人看一下" in say), (False, True))
         self.assertIn("typed-by-hand", self.online())
         self.assertNotIn("<<<<", read(self.pc, "config.js"))
         self.assertFalse(os.path.isdir(os.path.join(self.pc, ".git", "rebase-merge")))
@@ -97,8 +99,36 @@ class PublishTest(unittest.TestCase):
     def test_not_a_repo_yet(self):
         d = os.path.join(self.tmp.name, "plain")
         os.makedirs(d)
-        self.assertIn("還沒接上 GitHub", tunnel.publish(d, A))
+        ok, say = tunnel.publish(d, A)
+        self.assertEqual((ok, "還沒接上 GitHub" in say), (True, True))
         self.assertIn(A, read(d, "config.js"))
+        self.assertEqual(tunnel.where(d, A), A + "/")                          # 還沒有網頁，手機先開通道的網址
+
+    def test_which_page_the_phone_opens(self):
+        """網頁真的開著才給 GitHub 的網址，不然給通道的。"""
+        asked, answer = [], [200]
+
+        class Page:
+            def __init__(self, url):
+                asked.append(url)
+                if answer[0] != 200:
+                    raise OSError("404")
+                self.status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                pass
+        with mock.patch.object(tunnel.urllib.request, "urlopen", lambda url, timeout=0: Page(url)):
+            for remote, want in (("https://github.com/Someone/shotdesk.git", "https://someone.github.io/shotdesk/"), ("git@github.com:Someone/shotdesk.git", "https://someone.github.io/shotdesk/"),
+                                 ("https://github.com/Someone/someone.github.io", "https://someone.github.io/"), ("https://example.com/a/b.git", A + "/")):
+                self.run_git(self.pc, "remote", "set-url", "origin", remote)
+                self.assertEqual(tunnel.where(self.pc, A), want)
+            answer[0] = 404
+            self.run_git(self.pc, "remote", "set-url", "origin", "https://github.com/Someone/shotdesk.git")
+            self.assertEqual(tunnel.where(self.pc, A), A + "/")
+        self.assertEqual(asked[0], "https://someone.github.io/shotdesk/config.js")
 
 
 class LoopTest(unittest.TestCase):
@@ -129,15 +159,16 @@ class LoopTest(unittest.TestCase):
     def test_new_address_after_the_tunnel_dies(self):
         """通道自己斷掉會重開，新網址要再公布一次。"""
         with tempfile.TemporaryDirectory() as d:
-            seen, _, _ = self.loop(d, "print('INF |  https://word-%d.trycloudflare.com  |' % n, flush=True)\ntime.sleep(1.5 if n == 0 else 60)\n", 20)
+            seen, t, _ = self.loop(d, "print('INF |  https://word-%d.trycloudflare.com  |' % n, flush=True)\ntime.sleep(1.5 if n == 0 else 60)\n", 20)
             self.assertEqual(seen, ["https://word-0.trycloudflare.com", "https://word-1.trycloudflare.com"])
             self.assertIn("word-1", read(d, "config.js"))
+            self.assertIn((t.mood, t.site), (("ok", "https://word-0.trycloudflare.com/"), ("ok", "https://word-1.trycloudflare.com/")))
 
     def test_does_not_hammer_when_it_cannot_start(self):
         """一開就死（沒網路、被限流）：越隔越久才再試，畫面上講得出來。"""
         with tempfile.TemporaryDirectory() as d:
             seen, t, times = self.loop(d, "raise SystemExit(1)\n", 3)
-            self.assertEqual((seen, t.say), ([], "通道開不起來，等一下會再試"))
+            self.assertEqual((seen, t.say, t.mood, t.site), ([], "通道開不起來，等一下會再試", "warn", ""))
             self.assertLessEqual(times, 2)
 
 

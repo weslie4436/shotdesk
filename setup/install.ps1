@@ -6,7 +6,7 @@ $list = Read-Json "$PSScriptRoot/tools.json"
 $verFile = Get-Place 'tools' 'versions.json'
 $have = if (Test-Path -LiteralPath $verFile) { Read-Json $verFile } else { New-Object PSObject }
 
-if (Test-Port $Cfg.server.port) { Bad '工具正在執行，檔案會被鎖住。先關掉再裝。'; exit 1 }
+if (Test-Port $Cfg.server.port) { Bad '主機程式正在跑，檔案會被鎖住。先點「停止」再裝'; exit 1 }
 
 $todo = @($list.tools | Where-Object {
     $n = $have.PSObject.Properties[$_.key]
@@ -76,10 +76,12 @@ else {
     if ($r.Code -eq 0 -and $a.Count -eq 3 -and $a[1] -eq '1') { Good "引擎認得 $($a[2])（$($a[0])）" }
     else { Add-Note ($r.Out + $r.Err); Bad "引擎看不到 $($g.Name)，原因記在 $LogFile"; exit 1 }
 }
+Show-Line '  主機程式自己測一遍，大約兩分鐘…'
 $r = Invoke-Quiet $py @('-s', '-X', 'utf8', '-m', 'unittest', 'discover', '-s', 'home/tests') $Root
+Show-Line ''
 $last = @($r.Err.Trim() -split "`r?`n")[-1]
 if ($r.Code -eq 0) { Good "主機程式的自動測試都過（$last）" } else { Add-Note $r.Err; Bad "主機程式的自動測試沒過（$last），細節在 $LogFile"; exit 1 }
 
 Say ''
-Say '工具裝好了。下一步是下載模型。'
+Say '工具裝好了。下一步是「3 下載模型」。'
 exit 0
