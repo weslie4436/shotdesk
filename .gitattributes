@@ -1,0 +1,3 @@
+# 這兩種檔案的換行和開頭記號不能被 git 改掉，不然 PowerShell 5.1 會讀錯
+*.ps1 -text
+*.cmd -text

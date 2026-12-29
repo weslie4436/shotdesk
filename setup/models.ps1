@@ -1,0 +1,172 @@
+﻿# 下載模型。可以一直重複執行：抓好的會跳過，斷掉的會接著抓。
+#   -Set main,still   只抓這幾組    -List  只看清單    -Status  看抓到哪了
+#   -Yes              不問就開始    -Background  在背景抓，不開視窗
+param([string]$Set = '', [switch]$List, [switch]$Status, [switch]$Yes, [switch]$Background)
+. "$PSScriptRoot/lib.ps1"
+trap { Stop-Nicely $_ }
+$all = Read-Json "$PSScriptRoot/models.json"
+
+function Get-Local($File) {
+    if ($File.PSObject.Properties['ollama']) { return Get-Place 'models' 'ollama' }
+    $name = if ($File.PSObject.Properties['path']) { $File.path } elseif ($File.PSObject.Properties['url']) { $File.url } else { $File.match }
+    Get-Place $File.place ([IO.Path]::Combine($File.to, ($name -split '/')[-1]))
+}
+function Test-Have($File) {
+    $l = Get-Ledger
+    if ($File.PSObject.Properties['ollama']) { return $null -ne $l.PSObject.Properties["ollama:$($File.ollama)"] }
+    $at = Get-Local $File
+    @($l.PSObject.Properties | Where-Object { $_.Name -like $at -and (Get-Size $_.Name) -eq $_.Value.bytes }).Count -gt 0
+}
+function Show-List {
+    foreach ($when in 'must', 'later') {
+        Say $(if ($when -eq 'must') { '【一定要】' } else { '【之後再抓】要的時候打代號' })
+        foreach ($s in ($all.sets | Where-Object { $_.when -eq $when })) {
+            $mine = @($all.files | Where-Object { $_.set -eq $s.key })
+            $done = @($mine | Where-Object { Test-Have $_ }).Count
+            $gb = Get-Sum $mine 'gb'
+            $size = if ($gb -gt 0) { '{0:N1} GB' -f $gb } else { '大小未查到' }
+            Say ('  {0,-7} {1,9}　{2}{3}' -f $s.key, $size, $s.name, $(if ($done -eq $mine.Count) { '　已經有了' } elseif ($done) { "　有 $done / $($mine.Count) 個" } else { '' }))
+        }
+        Say ''
+    }
+}
+function Get-Tree([string]$Repo, [string]$Folder) {
+    # 問 Hugging Face 這個資料夾裡每個檔的確切大小和檢查碼。
+    $url = "$HubSite/api/models/$Repo/tree/main" + $(if ($Folder) { "/$Folder" } else { '' })
+    foreach ($try in 1, 2, 3) {
+        $r = Invoke-Quiet $Curl @('-sSL', '-m', '60', '-w', "`n%{http_code}", $url)
+        $cut = $r.Out.LastIndexOf("`n")
+        $http = if ($cut -ge 0) { $r.Out.Substring($cut + 1).Trim() } else { '' }
+        if ($http -eq '200') { $data = ConvertFrom-Json $r.Out.Substring(0, $cut); foreach ($d in $data) { $d }; return }
+        Add-Note "查 $url 失敗：curl=$($r.Code) http=$http $($r.Err.Trim())"
+        if ($http -eq '401' -or $http -eq '403') { throw "要先登入 Hugging Face、到這一頁按同意：$HubSite/$Repo" }
+        if ($http -eq '404') { throw "來源頁不見了：$HubSite/$Repo" }
+        Start-Sleep -Seconds ($RetryWait * $try)
+    }
+    throw "問不到 $Repo 的檔案清單，檢查網路後再執行一次。"
+}
+function Find-File($File) {
+    # 把清單上的一行變成真的要抓的檔案（網址、大小、檢查碼、放哪裡）。
+    if ($File.PSObject.Properties['url']) {
+        return [pscustomobject]@{ Url = $File.url; To = (Get-Local $File); Bytes = [long]$File.bytes; Sha = $File.sha256; Name = $File.what }
+    }
+    $folder = ''
+    if ($File.PSObject.Properties['path'] -and $File.path.Contains('/')) { $folder = $File.path.Substring(0, $File.path.LastIndexOf('/')) }
+    $tree = @(Get-Tree $File.repo $folder)
+    $hit = @($tree | Where-Object { $_.type -eq 'file' -and $(if ($File.PSObject.Properties['path']) { $_.path -eq $File.path } else { $_.path -like $File.match }) })
+    if (-not $hit.Count) { throw "$HubSite/$($File.repo) 裡找不到「$($File.what)」的檔案，可能改名了。" }
+    foreach ($h in $hit) {
+        $lfs = $h.PSObject.Properties['lfs']
+        if (-not $lfs) { throw "「$($File.what)」沒有附檢查碼，先不抓：$HubSite/$($File.repo)" }
+        [pscustomobject]@{
+            Url = "$HubSite/$($File.repo)/resolve/main/$($h.path)"
+            To = Get-Place $File.place ([IO.Path]::Combine($File.to, ($h.path -split '/')[-1]))
+            Bytes = [long]$lfs.Value.size; Sha = $lfs.Value.oid; Name = $File.what
+        }
+    }
+}
+function Receive-Ollama([string]$Name) {
+    # 用自己的連接埠和資料夾，不會動到你其他專案的 Ollama。
+    $at = '127.0.0.1:' + $Cfg.writer.port
+    $store = Get-Place 'models' 'ollama'
+    New-Folder $store
+    $srv = Start-Quiet (Get-Place 'tools' 'ollama/ollama.exe') @('serve') '' @{ OLLAMA_HOST = $at; OLLAMA_MODELS = $store }
+    try {
+        foreach ($i in 1..40) {
+            $r = Invoke-Quiet $Curl @('-sS', '-m', '3', '-o', $Nowhere, '-w', '%{http_code}', "http://$at/api/version")
+            if ($r.Out -eq '200') { break }
+            if ($srv.HasExited -or $i -eq 40) { throw '本地副導的程式開不起來。' }
+            Start-Sleep -Milliseconds 500
+        }
+        $log = Get-Place 'logs' 'ollama-pull.txt'
+        $ask = Get-Place 'logs' 'ollama-ask.json'
+        [IO.File]::WriteAllText($ask, "{`"model`":`"$Name`"}", $Utf8)
+        foreach ($try in 1..6) {
+            [IO.File]::WriteAllText($log, '')
+            $p = Start-Quiet $Curl @('-sSN', '-X', 'POST', '-H', 'Content-Type: application/json', '-d', "@$ask", '-o', $log, "http://$at/api/pull")
+            while (-not $p.WaitForExit(700)) {
+                $now = Read-Tail $log
+                if ($now -and $now.PSObject.Properties['total'] -and $now.PSObject.Properties['completed']) { Show-Line ('  本地副導　{0:N2} / {1:N2} GB' -f ($now.completed / 1e9), ($now.total / 1e9)) }
+            }
+            Show-Line ''
+            $end = Read-Tail $log
+            if ($end -and $end.PSObject.Properties['status'] -and $end.status -eq 'success') { return }
+            Add-Note ('副導下載中斷：' + $(if ($end) { ConvertTo-Json $end -Compress } else { $p.ErrTask.Result.Trim() }))
+            Start-Sleep -Seconds ($RetryWait * $try)
+        }
+        throw '本地副導抓不完。檢查網路後再執行一次，會接著抓。'
+    } finally { if (-not $srv.HasExited) { $srv.Kill() } }
+}
+function Read-Tail([string]$Path) {
+    # 讀一個還在寫的檔案的最後一行。寫到一半的那行看不懂就跳過。
+    $s = New-Object IO.FileStream ($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        [void]$s.Seek([Math]::Max(0, $s.Length - 4096), [IO.SeekOrigin]::Begin)
+        $lines = @((New-Object IO.StreamReader ($s, $Utf8)).ReadToEnd() -split "`n" | Where-Object { $_.Trim() })
+    } finally { $s.Dispose() }
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) { try { return (ConvertFrom-Json $lines[$i]) } catch { continue } }
+}
+
+if ($List) { Show-List; exit 0 }
+if ($Status) {
+    $f = Get-Place 'logs' 'download.json'
+    if (Test-Path -LiteralPath $f) { $d = Read-Json $f; Say ('最後一次更新 {0}：{1}　{2:N2} / {3:N2} GB　每秒 {4:N0} MB' -f $d.at, $d.name, ($d.got / 1e9), ($d.bytes / 1e9), ($d.speed / 1e6)); Say '' }
+    Show-List
+    exit 0
+}
+if ($Background) {
+    $line = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Yes" + $(if ($Set) { " -Set $Set" } else { '' })
+    Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $line -WindowStyle Hidden
+    Say '開始在背景下載。要看進度，再執行一次加上 -Status。'
+    exit 0
+}
+
+Open-Note 'models'
+if (-not $Yes) {
+    Show-List
+    if (-not $Set) { $Set = Read-Host '直接按 Enter 抓「一定要」的；要抓別組就打代號，用逗號隔開' }
+}
+$want = @($Set -split '[,，\s]+' | Where-Object { $_ })
+$known = @($all.sets | ForEach-Object { $_.key })
+foreach ($w in $want) { if ($known -notcontains $w) { Bad "沒有「$w」這一組，有的是 $($known -join '、')"; exit 1 } }
+if (-not $want.Count) { $want = @($all.sets | Where-Object { $_.when -eq 'must' } | ForEach-Object { $_.key }) }
+
+New-Folder (Get-Place 'logs')
+try { $lock = [IO.File]::Open((Get-Place 'logs' 'download.lock'), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+catch { Bad '已經有一個下載在跑了'; exit 1 }
+Set-Awake
+
+# 先全部問過大小，確定硬碟放得下再開始
+$trouble = @(); $jobs = @(); $pull = @()
+foreach ($f in ($all.files | Where-Object { $want -contains $_.set })) {
+    if ($f.PSObject.Properties['ollama']) { if (Test-Have $f) { Good "$($f.what)，已經有了" } else { $pull += $f }; continue }
+    try { $jobs += @(Find-File $f) } catch { Bad "$($f.what)：$($_.Exception.Message)"; $trouble += $f.what }
+}
+$left = 0
+foreach ($j in $jobs) { $n = Get-Size $j.To; if ($n -ne $j.Bytes) { $left += $j.Bytes - (Get-Size "$($j.To).part") } }
+$need = [Math]::Ceiling($left / 1e9 + (Get-Sum $pull 'gb'))
+$free = Get-FreeGb (Get-Place 'models')
+Say ('還要下載 {0} GB，硬碟剩 {1} GB。' -f $need, $free)
+if ($need -gt 0 -and $free -lt $need + 20) { Bad '硬碟不夠。要再留至少 20 GB 給影片，先清出空間'; exit 1 }
+
+foreach ($j in $jobs) {
+    try {
+        $how = Get-File $j.Url $j.To $j.Bytes $j.Sha $j.Name
+        Good ("$($j.Name)　$(($j.To -split '[\\/]')[-1])" + $(if ($how -eq 'had') { '　本來就有，核對過了' } else { '　抓好，檢查碼相符' }))
+    } catch { Bad $_.Exception.Message; $trouble += $j.Name }
+}
+foreach ($f in $pull) {
+    try {
+        Receive-Ollama $f.ollama
+        $l = Get-Ledger
+        Add-Member -InputObject $l -NotePropertyName "ollama:$($f.ollama)" -NotePropertyValue ([pscustomobject]@{ bytes = 0; sha256 = '' }) -Force
+        Write-Json (Get-Place 'logs' 'have.json') $l
+        Good "$($f.what)　抓好"
+    } catch { Bad $_.Exception.Message; $trouble += $f.what }
+}
+$lock.Dispose()
+
+Say ''
+if ($trouble.Count) { Say "有 $($trouble.Count) 個沒抓成：$($trouble -join '、')。其他的都留著，處理好再執行一次就會接著抓。" } else { Say '要的模型都在了。' }
+Say "紀錄在 $LogFile"
+exit $trouble.Count

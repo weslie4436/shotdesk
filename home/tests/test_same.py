@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import unittest
@@ -39,6 +40,7 @@ def film(rng):
     return {"film": f, "takes": takes}
 
 
+@unittest.skipUnless(shutil.which("node"), "這台電腦沒有 Node，網頁那一半在雲端已經比過")
 class Same(unittest.TestCase):
     def test_web_and_home_agree(self):
         rng = random.Random(7)

@@ -1,0 +1,55 @@
+{
+  "checked": "2026-12-29",
+  "note": "大小和檢查碼都是實際下載或讀官方清單得到的。換版本時，網址、bytes、sha256 要一起換。",
+  "tools": [
+    {
+      "key": "unzip", "name": "解壓縮程式 7-Zip", "ver": "26.06", "by": "7-Zip 官方", "license": "LGPL",
+      "url": "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe",
+      "bytes": 600064, "sha256": "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc",
+      "place": "tools", "to": "7zr.exe"
+    },
+    {
+      "key": "engine", "name": "影片引擎 ComfyUI（只在背景跑）", "ver": "0.50.0", "by": "ComfyUI 官方", "license": "GPL-3.0",
+      "url": "https://github.com/Comfy-Org/ComfyUI/releases/download/v0.50.0/ComfyUI_windows_portable_nvidia.7z",
+      "bytes": 1970315900, "sha256": "ee186ed7678eba4ce4afde6c1d4c0ff8eff708043fa7bf926c2bdb28e7b59f1d",
+      "unpack": "7z", "inside": "ComfyUI_windows_portable", "place": "engine", "to": "", "proof": "ComfyUI/main.py", "unpacked_gb": 4.6
+    },
+    {
+      "key": "ffmpeg", "name": "影音剪接 ffmpeg", "ver": "9.1", "by": "gyan.dev（ffmpeg 官網列的 Windows 版）", "license": "GPL-3.0",
+      "url": "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+      "bytes": 119467219, "sha256": "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd",
+      "unpack": "zip", "inside": "ffmpeg-9.1-essentials_build", "place": "tools", "to": "ffmpeg", "proof": "bin/ffmpeg.exe", "unpacked_gb": 0.4
+    },
+    {
+      "key": "breezy", "name": "台灣腔聲音引擎 codec.cpp", "ver": "0.1.0", "by": "mybigday（社群）", "license": "MIT",
+      "url": "https://github.com/mybigday/codec.cpp/releases/download/v0.1.0/codec-v0.1.0-bin-windows-x64-vulkan.zip",
+      "bytes": 33921080, "sha256": "d8a193bf1866dc5d887c18b3b22d0a12d0efd15cef1d4452bd1e59a7f8d3d36c",
+      "unpack": "zip", "inside": "codec-v0.1.0-bin-windows-x64-vulkan", "place": "tools", "to": "codec", "proof": "bin/tts-server.exe", "unpacked_gb": 0.1
+    },
+    {
+      "key": "acting", "name": "表演聲音引擎 Breeze-TTS-2.cpp", "ver": "0.1.7", "by": "HoppouAI（社群）", "license": "Apache-2.0",
+      "url": "https://github.com/HoppouAI/Breeze-TTS-2.cpp/releases/download/v0.1.7/breeze-tts-2-v0.1.7-windows-x64-vulkan.zip",
+      "bytes": 72930161, "sha256": "63fb117e5c6b04e33ac513d6ca80c621d01bdbdebcf7a8486f872d181ae3c88f",
+      "unpack": "zip", "inside": "breeze-tts-2-v0.1.7-windows-x64-vulkan", "place": "tools", "to": "acting", "proof": "breeze-server.exe", "unpacked_gb": 0.3
+    },
+    {
+      "key": "writer", "name": "本地副導的執行程式 Ollama", "ver": "0.40.26", "by": "Ollama 官方", "license": "MIT",
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-windows-amd64.zip",
+      "bytes": 1812044673, "sha256": "29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891",
+      "unpack": "zip", "inside": "", "place": "tools", "to": "ollama", "proof": "ollama.exe", "unpacked_gb": 2.5
+    },
+    {
+      "key": "tunnel", "name": "手機連回家用的 cloudflared", "ver": "2026.12.2", "by": "Cloudflare 官方", "license": "Apache-2.0",
+      "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
+      "bytes": 56006800, "sha256": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+      "place": "tools", "to": "cloudflared.exe"
+    }
+  ],
+  "python": [
+    { "name": "opencv-python-headless", "ver": "5.1.0.95", "mb": 48, "why": "認臉、量閃爍、對身高" }
+  ],
+  "nodes": [
+    { "set": "flash", "name": "ComfyUI-HyperFlow-Flash", "repo": "Video-Rebirth/ComfyUI-HyperFlow-Flash", "commit": "356649c32dca9a1dd46608d530ccb5e025fb338d", "pip": [] },
+    { "set": "flash", "name": "ComfyUI-GGUF", "repo": "city96/ComfyUI-GGUF", "commit": "6ea2651e7df66d7585f6ffee804b20e92fb38b8a", "pip": ["gguf==0.19.0"] }
+  ]
+}
