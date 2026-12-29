@@ -41,7 +41,7 @@ def job(store, film, sc, i, lib, t):
     lines = [{**l, "path": find(l["audio"])} for l in core.moved(core.lines_in(sc.get("lines"), c["in"], c["out"]), c, t.get("shift")) if l.get("audio") and l["kind"] == "say" and not (l.get("face") or "cam").startswith("off")
              and l.get("who") in (c.get("who") or [])]
     return {"id": t["id"], "video": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "frames": t["frames"], "route": c.get("route", "fl"), "move": c.get("move") or "still", "cam": c.get("cam") or "",
-            "lock": c.get("lock") is not False, "in": c["in"], "lines": [l for l in lines if l["path"]], "who": who, "first": find(prev["tail"] if prev else f["id"]), "last": find(c.get("last")),
+            "lock": c.get("lock") is not False, "in": c["in"], "lines": [l for l in lines if l["path"]], "who": who, "first": find(t.get("first") or (prev["tail"] if prev else f["id"])), "last": find(c.get("last")),
             "own": f["from"] == "own", "plate": find((c.get("refs") or {}).get("plate")), "limit": {}}
 
 

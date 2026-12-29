@@ -14,6 +14,8 @@ import threading
 import time
 import traceback
 
+from PIL import Image
+
 import core
 import engine as eng
 import graph
@@ -26,6 +28,7 @@ from store import now
 
 SMALL = ("write", "voice", "still", "join")
 WHAT = {"write": "寫劇本", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
+NOTHING = "沒有料齊的 cut"
 
 
 class Broken(eng.Refused):
@@ -77,6 +80,7 @@ class Night:
         self.skip, self.bad_row, self.used, self.last_plan = set(), 0, 0, 0
         self.no_writer, self.raw, self.late = "", set(), 0
         self.fast_at, self.fast_is = 0, False
+        self.held = ""                                # 今晚還沒開拍的原因
         self.tonight, self.closed, self.last = None, False, ""       # 哪一晚、今晚是不是提早收了、收工時說的話
         # 上次關機或當機時做到一半的：影片重新排，小工作重做
         for j in store.jobs("running", "queued", "wait"):
@@ -164,6 +168,7 @@ class Night:
         """做一件事。有做事回 True。"""
         s = self.settings()
         self.wake_up(s)
+        self.trims()
         small = [j for j in self.store.jobs("queued") if j["kind"] in SMALL and (j.get("after", 0) <= now() or (j.get("need") and self.store.media_path(j["need"])))]
         small.sort(key=lambda j: (SMALL.index(j["kind"]), j["made"]))
         quiet = None
@@ -195,7 +200,25 @@ class Night:
                 s["on"] = True
         if time.time() - self.last_plan > 60:
             self.last_plan = time.time()
+            self.missed(self.store.get("alive"), t, s)
+            self.store.set("alive", t.timestamp())
             self.sense.awake(bool(self.run or self.store.jobs("queued", "running") or (s["on"] and self.todo())))
+
+    def missed(self, was, t, s):
+        """主機有一段時間沒在跑（關機、睡著、被重開）。蓋到晚上拍片的時間就要說，不然早上只看到一片空白。"""
+        if not was or t.timestamp() - was < 600 or not s["on"]:
+            return
+        a, b, was = core.minutes(s["start"]), core.minutes(s["end"]), datetime.datetime.fromtimestamp(was)
+        shut = t.replace(hour=b // 60, minute=b % 60, second=0, microsecond=0)
+        if shut > t:
+            shut -= datetime.timedelta(days=1)
+        if was >= shut or not self.todo():
+            return
+        if was <= shut - datetime.timedelta(minutes=(b - a) % 1440):
+            self.info = "昨晚一支都沒拍：主機沒有在跑。電腦關著、睡著了，或是還沒點「啟動」"
+        else:
+            self.info = "昨晚 %s 起主機沒在跑，後面的沒拍。可能是 Windows 自己重開機、電腦睡著，或關機了" % was.strftime("%H:%M")
+        self.last, self.held = self.info, ""
 
     def free(self):
         return not self.sense.busy()
@@ -295,7 +318,43 @@ class Night:
         if f["from"] in ("own", "still"):
             return f["id"], None
         p = core.source(self.store.takes(film["id"], sc["id"]), sc, sc["cuts"][i], f["prev"])
-        return (p or {}).get("tail"), p
+        return self.tail(p, f["prev"]) if p else None, p
+
+    def tail(self, p, cut):
+        """前一支留在片子裡的最後一格。那個 cut 後來剪短的話，從影片裡把那一格拿出來，不能從剪掉的地方接。"""
+        mid, src = core.tail_id(p, cut), self.store.media_path(p["id"])
+        if mid == p.get("tail") or not src:
+            return p.get("tail")
+        if not self.store.media_path(mid):
+            n, out = int(mid.rsplit("_tail", 1)[1]), os.path.join(os.path.dirname(src), mid + ".png")
+            media.frame(src, n - 1, out)
+            with Image.open(out) as im:
+                w, h = im.size
+            self.store.add_media(mid, "tail", out, type="image/png", w=w, h=h, size=os.path.getsize(out))
+        return mid
+
+    def moved(self, p, tail):
+        """前一支留在片子裡的最後 22 格，連動作一起接的時候用。"""
+        src = self.store.media_path(p["id"]) or ""
+        out = src.replace(".mp4", ".move.mp4")
+        if tail != p.get("tail") and src:             # 剪短過
+            n = int(tail.rsplit("_tail", 1)[1])
+            out = src.replace(".mp4", ".move%d.mp4" % n)
+            if not os.path.isfile(out):
+                media.piece(src, max(0, n - core.L["tail_frames"]), n, out)
+        return out if os.path.isfile(out) else ""
+
+    def trims(self):
+        """你把拍好的 cut 剪短了，後面要接著拍的 cut 開頭那格就要換。先做好，網頁上才看得到。"""
+        for f in self.store.films():
+            film, takes = self.store.film(f["id"])[1], None
+            for sc in film.get("scenes") or []:
+                for i, c in enumerate(sc.get("cuts") or []):
+                    if i and c.get("link") in ("take", "motion"):
+                        takes = self.store.takes(f["id"]) if takes is None else takes
+                        p = core.source(takes, sc, c, sc["cuts"][i - 1])
+                        if p:
+                            self.tail(p, sc["cuts"][i - 1])
 
     def do_still(self, j):
         film, lib = self.film(j["film"])
@@ -345,13 +404,30 @@ class Night:
             out += [{"film": f["id"], **x} for x in core.tonight(film, takes)]
         return out
 
-    def fill(self):
-        """把今晚要拍的排進工作單。排過的、你拿掉的、剛才出錯而且沒改過的不再排。"""
-        have = {(j["film"], j["scene"], j["cut"], j.get("lap", 0)) for j in self.store.jobs() if j["kind"] == "video"}
+    def fresh(self):
+        """今晚還排得進來的。排過的、你拿掉的、剛才出錯而且沒改過的不算。"""
+        have, out = {(j["film"], j["scene"], j["cut"], j.get("lap", 0)) for j in self.store.jobs() if j["kind"] == "video"}, []
         for n, x in enumerate(self.todo()):
             k = (x["film"], x["scene"], x["cut"], x["lap"])
             if k not in have and k not in self.skip and k[:3] + (x["fp"],) not in self.skip:
-                self.store.add_job(x["film"], "video", n=n, **{a: x[a] for a in ("scene", "cut", "lap", "frames", "model")})
+                out.append((n, x))
+        return out
+
+    def hold(self, say, why, shot):
+        """時間到了但還不能拍：網頁上說在等什麼。早上才發現一支都沒拍的話，why 就是原因。"""
+        if self.run:
+            self.info = say
+        elif shot and (self.closed or not self.fresh()):      # 今晚收工了，你早起用電腦，成績那句不要蓋掉
+            self.info = self.last
+        elif not self.todo():
+            self.info, self.held = NOTHING + "，今晚沒有要拍的", "" if shot else NOTHING
+        else:
+            self.info, self.held = say, "" if shot else why
+
+    def fill(self):
+        """把今晚要拍的排進工作單。"""
+        for n, x in self.fresh():
+            self.store.add_job(x["film"], "video", n=n, **{a: x[a] for a in ("scene", "cut", "lap", "frames", "model")})
         return [j for j in self.store.jobs("queued") if j["kind"] == "video"]
 
     def videos(self, s):
@@ -359,23 +435,26 @@ class Night:
         inside = self.force or (s["on"] and core.in_night(t.hour * 60 + t.minute, s["start"], s["end"]))
         if not inside:
             if self.run:
-                self.finish("時間到了，剩下的明晚接著拍" if s["on"] else "先停了，今晚不拍")
+                self.finish(self.closing() + "。時間到了，沒拍完的下一晚接著拍" if s["on"] else "先停了，今晚不拍")
+            elif self.held and s["on"]:               # 整晚都沒等到機會，早上要講得出為什麼
+                self.info = self.last = "昨晚一支都沒拍：" + self.held
+            self.held = ""
             return False
-        wait = s["idle"]
+        day = (t - datetime.timedelta(minutes=core.minutes(s["start"]))).date()
+        wait, shot = s["idle"], day == self.tonight and bool(self.last)      # shot：今晚已經收工過一次
         if not self.force:
             idle = self.sense.idle()
             if (self.run and not self.paused and wait and idle < 1) or ((not self.run or self.paused) and idle < wait):
                 self.paused = bool(self.run)
-                self.info = ("你在用電腦，先停在這裡。離開 %d 分鐘後接著拍" if self.run else "時間到了，等你離開電腦 %d 分鐘就開始") % wait
+                self.hold(("你在用電腦，先停在這裡。離開 %d 分鐘後接著拍" if self.run else "時間到了，等你離開電腦 %d 分鐘就開始") % wait, "你一直在用電腦", shot)
                 if self.run and self.used:
                     self.rest()
                 return False
             if not self.engine_on() and not self.free():
-                self.info = "顯示卡有別的程式在用，等它空下來就開始"
+                self.hold("顯示卡有別的程式在用，等它空下來就開始", "顯示卡一直有別的程式在用", shot)
                 return False
         self.paused = False
         if not self.run:
-            day = (t - datetime.timedelta(minutes=core.minutes(s["start"]))).date()
             if day != self.tonight or self.force:         # 新的一晚（或你按了現在就跑），昨晚拿掉的、出錯的都重新來
                 self.tonight, self.closed, self.last, self.skip, self.raw = day, False, "", set(), set()
                 for j in self.store.jobs("failed"):
@@ -385,11 +464,12 @@ class Night:
                 return False
             self.bad_row, self.no_writer, self.late = 0, "", 0
             if not self.fill():
-                self.info, self.force = self.last or "沒有料齊的 cut，今晚沒有要拍的", False
+                self.info, self.force, self.held = self.last or NOTHING + "，今晚沒有要拍的", False, "" if self.last else NOTHING
                 return False
             if self.sense.space(self.store.root) < 5:
-                self.info, self.force = "硬碟剩不到 5 GB，先不拍", False
+                self.info, self.force, self.held = "硬碟剩不到 5 GB，先不拍", False, "硬碟剩不到 5 GB"
                 return False
+            self.held = ""
             self.run = {"since": now()}
             self.prepare()
         jobs = [j for j in self.store.jobs("queued") if j["kind"] == "video"]
@@ -431,7 +511,7 @@ class Night:
     def closing(self):
         n = [t for f in self.store.films() for t in self.store.takes(f["id"]) if t["made"] >= self.run["since"]]
         good = sum(1 for t in n if t["state"] == "done")
-        return "今晚拍了 %d 支%s" % (good, "，%d 支機器出錯" % (len(n) - good) if len(n) > good else "")
+        return "拍了 %d 支%s" % (good, "，%d 支機器出錯" % (len(n) - good) if len(n) > good else "")
 
     def prepare(self):
         """開拍前先把所有中文動作翻好，翻完就把副導卸掉。"""
@@ -501,7 +581,7 @@ class Night:
                 self.engine.start()                   # 開引擎會清掉上一輪的半成品，所以素材每次都重新放
                 shot, clip, src = self.shot(film, sc, i, lib, seed, fast)
                 t = t or self.store.new_take(film["id"], sc["id"], c["id"], state="running", fp=fp, lap=j.get("lap", 0), seed=seed, route=shot["route"], frames=clip["keep"], head=clip["head"],
-                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", src=src)
+                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", **src)
                 self.store.patch_job(j["id"], take=t["id"])
                 self.info = "正在拍 %s %s 第 %d 支" % (sc["id"], c["id"], t["n"])
                 files = self.engine.run(graph.video(self.files, shot), on=on)
@@ -563,8 +643,8 @@ class Night:
         size, route = tuple(core.R["sizes"][film.get("ratio") or "9:16"]), c.get("route", "fl")
         first, prev = self.first_id(film, sc, i)
         if prev and c.get("link") == "motion" and route != "ref":
-            move = (self.store.media_path(prev["id"]) or "").replace(".mp4", ".move.mp4")
-            if not os.path.isfile(move):
+            move = self.moved(prev, first)
+            if not move:
                 raise Broken("前一支的動作檔不見了，把前一個 cut 重拍一支就會有")
             motion = self.engine.put(move, "motion.mp4")
         clip = graph.clip(sc, i, first)
@@ -588,7 +668,7 @@ class Night:
             media.ff("-f", "wav", "-i", path + ".tmp", "-ar", 32000, "-ac", 2, path)
             os.remove(path + ".tmp")
             shot["audio"] = "voice.wav"
-        return shot, clip, prev["id"] if prev and route != "ref" else ""
+        return shot, clip, {"src": prev["id"], "first": first} if prev and route != "ref" else {"src": "", "first": first or ""}
 
     def small_one(self):
         """用不用小一號的主模型：設定檔有寫就照寫的，沒寫就照試跑的結論。"""

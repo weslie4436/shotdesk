@@ -98,9 +98,9 @@ class NightTest(unittest.TestCase):
         self.assertIn("EN(act1)", t["prompt"])
         self.assertFalse(t["zh"])
         self.assertEqual((self.n.run, self.e.up, self.saved), (None, False, [1]))     # 收工：引擎關掉、備份過
-        self.assertIn("今晚拍了 4 支", self.n.info)
+        self.assertIn("拍了 4 支", self.n.info)
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 都在等你挑，不會再拍
-        self.assertIn("今晚拍了 4 支", self.n.info)
+        self.assertIn("拍了 4 支", self.n.info)
 
     def test_only_at_night_and_only_when_you_are_away(self):
         self.film(self.cut(1))
@@ -131,9 +131,55 @@ class NightTest(unittest.TestCase):
         self.e.hook = lambda: setattr(self.see, "at", datetime.datetime(2026, 12, 30, 7, 31))
         self.assertEqual(self.go(), ["C010_1"])
         self.assertIsNone(self.n.run)
-        self.assertIn("明晚接著拍", self.n.info)
+        self.assertIn("拍了 1 支。時間到了，沒拍完的下一晚接著拍", self.n.info)
         self.see.at, self.e.hook = datetime.datetime(2026, 12, 31, 1, 0), None
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C020_2"])                  # C010 有一支在等你挑了，先不多拍
+
+    def at(self, day, h, m=0, beat=False):
+        """跳到某個時間。beat 是主機照常報到過；沒有的話，中間那段就當它一直醒著。"""
+        self.see.at = datetime.datetime(2026, 12, day, h, m)
+        if beat:
+            self.n.last_plan = 0
+        self.go()
+        return self.n.info
+
+    def test_morning_says_why_nothing_was_shot(self):
+        self.film(self.cut(1))
+        self.see.away = 0
+        self.assertIn("離開電腦 15 分鐘", self.at(30, 1))
+        self.assertIn("離開電腦 15 分鐘", self.at(30, 7))
+        self.assertEqual(self.at(30, 8), "昨晚一支都沒拍：你一直在用電腦")
+        self.assertEqual(self.at(30, 15), "昨晚一支都沒拍：你一直在用電腦")
+        self.see.away, self.see.gpu = 60, True
+        self.at(31, 1)
+        self.assertEqual(self.at(31, 8), "昨晚一支都沒拍：顯示卡一直有別的程式在用")
+        self.film(self.cut(1, first=None))
+        self.see.away = 0
+        self.assertIn("今晚沒有要拍的", self.at(29, 1))
+        self.see.gpu, self.see.away = False, 60
+        self.at(29, 2)
+        self.assertEqual(self.at(29, 8), "昨晚一支都沒拍：沒有料齊的 cut")
+
+    def test_early_bird_still_sees_the_score(self):
+        self.film(self.cut(1))
+        self.assertIn("拍了 2 支", self.at(30, 1))
+        self.see.away = 0                             # 六點起來用電腦，還在晚上的時間裡
+        self.assertIn("拍了 2 支", self.at(30, 6))
+        self.film(self.cut(1), self.cut(2))           # 又補了一個 cut，這時才說在等你離開
+        self.assertIn("離開電腦 15 分鐘", self.at(30, 6, 30))
+        self.assertNotIn("一支都沒拍", self.at(30, 8))
+
+    def test_computer_was_off_at_night(self):
+        self.film(self.cut(1), self.cut(2))
+        self.see.away = 0
+        self.at(29, 23, beat=True)
+        self.assertIn("主機沒有在跑", self.at(30, 9, beat=True))          # 23:00 之後就睡著，早上才醒
+        self.at(30, 23, beat=True)
+        self.at(31, 3, 12, beat=True)
+        self.assertIn("昨晚 03:12 起主機沒在跑", self.at(31, 9, beat=True))
+        self.n.info = ""
+        self.at(31, 21, beat=True)                    # 白天關機不用說
+        self.assertEqual(self.n.info, "")
 
     def test_crash_retries_without_using_your_tries(self):
         self.film(self.cut(1, takes=1))
@@ -182,6 +228,29 @@ class NightTest(unittest.TestCase):
         self.assertEqual(self.go(), ["C010_1"])
         self.s.judge("F001_SC01_C010_T01", "pass")
         self.assertEqual(self.go(), ["C010_1", "C020_1"])
+
+    def test_shortened_cut_goes_on_from_the_kept_frame(self):
+        """前半段好、後半段壞：剪短之後，後面從留下來的最後一格接，不能從壞掉的結尾接。"""
+        self.film(self.cut(1, takes=1))
+        self.go()
+        self.s.judge("F001_SC01_C010_T01", "pass")
+        for link, n, head in (("take", 48, 1), ("motion", 40, 22)):
+            a, b = self.cut(1, takes=1), self.cut(2, takes=1, link=link, first=None)
+            a["out"] = b["in"] = round(n / 24, 2)
+            self.film(a, b)
+            self.n.trims()                            # 還沒開拍，網頁上就先看得到要從哪一格接
+            mid = "F001_SC01_C010_T01_tail%d" % n
+            with Image.open(self.s.media_path(mid)) as im:
+                self.assertAlmostEqual(im.convert("RGB").getpixel((40, 80))[0], n - 1, delta=3)
+            self.go()
+            t = self.s.takes("F001", "SC01", "C020")[-1]
+            self.assertEqual((t["src"], t["first"], t["head"]), ("F001_SC01_C010_T01", mid, head))
+            self.s.judge(t["id"], "fail", ["face"])
+        move = self.s.media_path("F001_SC01_C010_T01").replace(".mp4", ".move40.mp4")
+        self.assertEqual(media.count(move), 22)
+        media.frame(move, 0, move + ".png")
+        with Image.open(move + ".png") as im:
+            self.assertAlmostEqual(im.convert("RGB").getpixel((40, 80))[0], 18, delta=3)
 
     def test_waits_for_the_phone_to_send_pictures(self):
         self.film(self.cut(1, first="F001_SC01_C010_Uzzzz", takes=1), self.cut(2, takes=1))

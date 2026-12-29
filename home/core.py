@@ -84,6 +84,12 @@ def source(takes, scene, cut, prev):
     return got[-1] if got else None
 
 
+def tail_id(take, cut):
+    """這支在片子裡的最後一格。cut 後來剪短了，就是剪短後的那一格。"""
+    n = rnd((cut["out"] - cut["in"]) * FPS)
+    return "%s_tail%d" % (take["id"], n) if 0 < n < (take.get("frames") or 0) else take.get("tail")
+
+
 def first_of(scene, i):
     """首幀從哪裡來：自己選的、前一個 cut 的尾幀靜圖、或前一支實際影片。"""
     c = scene["cuts"][i]

@@ -75,6 +75,22 @@ step("接起來看：三段會一段接一段播下去", async (p) => {
   await p.waitForFunction(() => { const b = document.querySelector('.scrub button[aria-pressed="true"]'); return b && b.textContent.startsWith("C020"); }, null, { timeout: 9000 });
   await p.click("text=並排比");
 });
+step("前半段好、後半段壞：留下前面，後面變成新的 cut 接著拍；反悔就全部復原", async (p) => {
+  await app(p, () => SD.go({ scene: "SC05", cut: "C010", take: "" })); await waitDraw(p);
+  await p.waitForFunction(() => { const v = document.querySelector(".takes video"); return v && v.readyState >= 2; });
+  const now = () => app(p, () => { const s = SD.scene(), i = s.cuts.findIndex((c) => c.id === "C010"), a = s.cuts[i], b = s.cuts[i + 1]; return { n: s.cuts.length, out: a.out, len: +(a.out - a.in).toFixed(2), state: SD.stateOf(s, i).key, changed: SD.stateOf(s, i).changed, next: { id: b.id, act: b.act === a.act, link: b.link, in: b.in }, missing: SD.missing(s, i + 1, SD.app.takes), who: SD.app.takes.map((t) => t.id + t.verdict).join() }; });
+  const was = await now();
+  await p.click("text=只留到現在這一格"); await waitDraw(p); assert(await p.isVisible("text=前面至少留 1 秒")); assert.deepEqual(await now(), was);
+  const keep = async () => { await p.locator("[data-scrub]").evaluate((e) => { e.value = 47; e.dispatchEvent(new Event("input", { bubbles: true })); }); await waitDraw(p); await p.click("text=只留到現在這一格"); await waitDraw(p); };
+  await keep();
+  const got = await now(); assert.equal(got.n, was.n + 1); assert.equal(got.len, 2); assert.deepEqual([got.state, got.changed], ["pass", false]);
+  assert.deepEqual([got.next.act, got.next.link, got.next.in], [true, "take", got.out]); assert(!got.missing.includes("動作") && !got.missing.some((x) => /前一個 cut/.test(x)), got.missing.join());
+  assert(await p.isVisible("text=片子裡只用這支的前 2.0 秒"));
+  await p.click("text=復原"); await waitDraw(p); assert.deepEqual(await now(), was);
+  await keep(); await p.click("text=接起來看"); await waitDraw(p); await p.click(`.scrub >> text=C010`); const t0 = Date.now();      /* 播到剪掉的地方就換下一段，不會播完整支 */
+  await p.waitForFunction(() => { const b = document.querySelector('.scrub button[aria-pressed="true"]'); return b && !b.textContent.startsWith("C010"); }, null, { timeout: 6000 }); assert(Date.now() - t0 < 3500, "播了 " + (Date.now() - t0));
+  await p.click("text=並排比");
+});
 step("開新片：寫劇本，排時間，切成 3 到 5 秒", async (p) => {
   await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.fill('dialog input[aria-label="片名"]', "測試片"); await p.click("dialog >> text=開始"); await waitDraw(p);
   await p.waitForFunction(() => SD.app.film.id === "F001");

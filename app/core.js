@@ -220,6 +220,17 @@
     scene.cuts.splice(i + 1, 0, n);
     return n;
   };
+  /* 前半段好、後半段壞：這個 cut 只留前 sec 秒，後面變成新的 cut，從留下來的最後一格接著拍 */
+  SD.keepTo = (film, scene, i, sec) => {
+    const c = scene.cuts[i], n = SD.splitCut(scene, i, c.in + sec);
+    if (!n) return null;
+    for (const k of ["act", "note", "lock", "hear", "takes"]) if (c[k] !== undefined) n[k] = c[k];
+    if (c.route !== "ref") n.link = "take";
+    c.ok = SD.print(film, scene, i);
+    return n;
+  };
+  /* 這支在片子裡的最後一格。cut 後來剪短了，就是剪短後的那一格 */
+  SD.tailId = (t, c) => { const n = Math.round((c.out - c.in) * L.fps); return n > 0 && n < t.frames ? `${t.id}_tail${n}` : t.tail; };
   SD.mergeCut = (scene, i) => {
     const a = scene.cuts[i], b = scene.cuts[i + 1];
     if (!a || !b) return;
@@ -309,7 +320,7 @@
     else if (tries && !left) key = "stuck";
     else if (same.some((t) => t.verdict === "fail")) key = "fail";
     else key = "ready";
-    return { key, missing, tries, left, why: top, fp, takes: mine, changed: key === "pass" && mine.find((t) => t.verdict === "pass").fp !== fp };
+    return { key, missing, tries, left, why: top, fp, takes: mine, changed: key === "pass" && c.ok !== fp && mine.find((t) => t.verdict === "pass").fp !== fp };
   };
 
   /* ---------- 今晚的順序：每個 cut 先都有第 1 支，再輪第 2 支 ---------- */

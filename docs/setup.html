@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>安裝步驟和模型清單</title>
-<meta name="claude:search" content="Shotdesk 短片產線在家用電腦的安裝說明：電腦回來那天照順序點的三個檔案、要下載多少、記憶體要不要升 64GB、每個模型的大小、來源和授權、怎麼指定顯示卡，以及出狀況時怎麼辦。">
+<meta name="claude:search" content="Shotdesk 短片產線在家用電腦的安裝說明：電腦回來那天照順序點哪幾個檔案、要下載多少、怎麼試跑量速度、手機怎麼連進來、記憶體要不要升 64GB、每個模型的大小、來源和授權，以及出狀況時怎麼辦。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">
 </head>
 <body>
-<nav class="toc"><div><a href="#ram">先決定記憶體</a><a href="#steps">三個步驟</a><a href="#models">模型清單</a><a href="#license">授權</a><a href="#card">指定顯示卡</a><a href="#trouble">出狀況</a><a href="#tested">測過什麼</a></div></nav>
+<nav class="toc"><div><a href="#ram">先決定記憶體</a><a href="#steps">照順序點</a><a href="#phone">手機連進來</a><a href="#models">模型清單</a><a href="#license">授權</a><a href="#card">指定顯示卡</a><a href="#trouble">出狀況</a><a href="#tested">測過什麼</a></div></nav>
 <main>
 <h1>電腦回來那天怎麼裝</h1>
-<p class="lead">照順序點三個檔案就好，不用打指令。總共要下載約 90 GB，100M 的網路大概兩小時多，300M 大概四十幾分鐘。中途斷線、關機都沒關係，再點一次會從斷掉的地方接著抓。</p>
+<p class="lead">照順序點五個檔案就好，不用打指令：檢查、安裝、下載、試跑、啟動。總共要下載約 90 GB，100M 的網路大概兩小時多，300M 大概四十幾分鐘。中途斷線、關機都沒關係，再點一次會從斷掉的地方接著抓。</p>
 
 <h2 id="ram">現在就要決定的：記憶體升不升 64GB</h2>
-<p><b>我的建議是先別買，用 32GB 實測第一層，過不了再買。</b>電腦還在組，所以先講這件。</p>
+<p><b>我的建議是先別買，用 32GB 跑一次「試跑」，跑不完再買。</b>試跑最後會直接寫出這台要不要加。電腦還在組，所以先講這件。</p>
 <ul>
 <li>64GB 比較保險。主模型 21 GB、看懂提示詞的模型 16 GB，都要先放進記憶體，再分批搬進顯示卡。</li>
 <li>32GB 不是不能跑。有人在 32GB 上實測成功，也有人載入時當掉，當掉的有繞過的設定可以用。安裝檢查會看你是哪一種，自動換設定。</li>
@@ -22,7 +22,7 @@
 </ul>
 <p>例外是：如果組裝的店家現在換不另外收工錢，或你本來就想升，那趁現在比較省事，小機殼之後再拆很麻煩。</p>
 
-<h2 id="steps">三個步驟</h2>
+<h2 id="steps">照順序點</h2>
 <p>先裝好 NVIDIA 驅動，再把整個 <code>shotdesk</code> 資料夾放到 F 槽。下面的檔案都在 <code>F:\shotdesk\setup</code> 裡，用滑鼠點兩下。</p>
 <table class="stack">
 <thead><tr><th>點哪個</th><th>它做什麼</th><th>多久</th><th>看到這句就是好了</th></tr></thead>
@@ -30,6 +30,8 @@
 <tr><td class="nw">1 檢查電腦</td><td>看顯示卡、驅動、記憶體、硬碟、網路，還有 Windows 會不會半夜自動重開。只看，不改任何東西</td><td data-l="多久" class="nw">半分鐘</td><td data-l="好了">「可以裝了。」</td></tr>
 <tr><td class="nw">2 安裝工具</td><td>下載引擎和小工具 4 GB，解開，建設定檔，最後問引擎看不看得到那張顯示卡</td><td data-l="多久" class="nw">看網速，加解開幾分鐘</td><td data-l="好了">「工具裝好了。」</td></tr>
 <tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就抓「一定要」的 86 GB。每個檔都會跟官方的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
+<tr><td class="nw">試跑</td><td>唸兩句、翻一段、出一張圖、拍 3 支、自動檢查，走的是晚上拍片同一套程式。量一支要多久、記憶體用到多少，再告訴你下一步</td><td data-l="多久" class="nw">大概半小時到一小時</td><td data-l="好了">「3 支都跑得完，先不用買 64GB。」</td></tr>
+<tr><td class="nw">啟動</td><td>主機程式在背景跑，沒有視窗。第一次會問以後要不要登入就自己開，建議要</td><td data-l="多久" class="nw">十幾秒</td><td data-l="好了">「主機程式在背景跑了。」</td></tr>
 </tbody>
 </table>
 <ul>
@@ -37,8 +39,24 @@
 <li>全部裝在 <code>F:\shotdesk-home</code>，至少要留 145 GB。不想要了，把那個資料夾刪掉就乾淨。</li>
 <li>抓模型那段時間電腦不會自己睡著，但你還是可以正常用。</li>
 <li>角色圖整理好之後，把資料夾拖到「匯入角色」上面放開。</li>
+<li>試跑拍的人是隨便生的，不是你的角色，也不會混進你的片子。它只回答機器跑不跑得動。</li>
+<li>試跑太慢或跑不完，它會叫你多抓一組小一號的模型，再點一次就會自動比較，之後晚上用跑得動的那組。</li>
 </ul>
-<p class="dim">「啟動」「停止」「試跑」三個檔會跟主機程式一起給你，那部分我接著做，不用等電腦回來。</p>
+<h3>平常怎麼跑</h3>
+<ul>
+<li>啟動之後不用管它。時間到、你離開電腦 15 分鐘、顯示卡也沒在忙，它才開始拍。你在玩遊戲就不會跑。</li>
+<li>有排片子的晚上，它會讓電腦不要睡著，螢幕照樣會關。</li>
+<li>要用顯示卡做別的事、要關機、要重裝工具，就點「停止」。拍到一半的那支會重來，拍好的都在。</li>
+</ul>
+
+<h2 id="phone">手機連進來</h2>
+<ol>
+<li>點完「啟動」，在電腦上按 Enter 打開分鏡桌。</li>
+<li>點右上角的「已連上」，再按「讓手機連進來」，畫面會出現一個方塊碼。</li>
+<li>用手機相機掃，打開就是連好的。iPhone 再按「分享」裡的「加到主畫面」，以後點圖示就好。</li>
+</ol>
+<p>方塊碼裡有你的鑰匙，拿到那張圖的人都進得來，不要截圖傳出去。</p>
+<p>要讓手機的網址一直不變，需要兩件事：工具放上 GitHub，這台電腦裝了 Git。缺一個也能用，只是主機每次重開，手機要重掃一次。主機會自己推上去的只有一個檔（<code>config.js</code>，裡面是家裡現在的網址），你的片子和鑰匙都不會上去。</p>
 
 <h2 id="models">模型清單</h2>
 <p>「官方」是指原廠或引擎官方放上來的；「社群」是別人改的或轉的，我會寫底子是什麼。</p>
@@ -59,7 +77,7 @@
 </table>
 
 <h3>之後再抓，要用到那一層才需要</h3>
-<p>點「3 下載模型」時打代號就會抓那一組。</p>
+<p>點「3 下載模型」時打代號就會抓那一組。現在抓了就能用的只有 <code>small</code>、<code>turbo</code> 和 <code>writer2</code>；其他五組要等走到那一步，我再接進主機程式，先不用抓。</p>
 <table class="stack">
 <thead><tr><th>代號</th><th>是什麼</th><th>大小</th><th>什麼時候抓</th><th>來源</th></tr></thead>
 <tbody>
@@ -69,7 +87,7 @@
 <tr><td class="mono nw">swap</td><td>你用手機演一遍，模型把你換成角色</td><td data-l="大小" class="nw">0.2 GB</td><td data-l="什麼時候">第一層三種拍法都不行</td><td data-l="來源">社群，ComfyUI 官方文件有教。底子是官方參考圖版</td></tr>
 <tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">4.5 GB</td><td data-l="什麼時候">第三層，攝影棚建好之後</td><td data-l="來源">阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔</td></tr>
 <tr><td class="mono nw">still2</td><td>靜圖比較組 Qwen-Image-Edit-2511</td><td data-l="大小" class="nw">30.2 GB</td><td data-l="什麼時候">第一組出的靜圖臉不夠像</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td></tr>
-<tr><td class="mono nw">writer2</td><td>Gemma 4 26B</td><td data-l="大小" class="nw">18 GB</td><td data-l="什麼時候">覺得 12B 寫得不夠好</td><td data-l="來源">Ollama 官方</td></tr>
+<tr><td class="mono nw">writer2</td><td>Gemma 4 26B。抓完要把 <code>home\config.json</code> 裡 <code>writer</code> 的 <code>model</code> 改成 <code>gemma4:26b</code></td><td data-l="大小" class="nw">18 GB</td><td data-l="什麼時候">覺得 12B 寫得不夠好</td><td data-l="來源">Ollama 官方</td></tr>
 <tr><td class="mono nw">alt</td><td>Singularity V3，參考圖版</td><td data-l="大小" class="nw">21 GB</td><td data-l="什麼時候">官方參考圖版過不了關</td><td data-l="來源">社群。底子是官方參考圖版，混進一部分首尾幀版</td></tr>
 </tbody>
 </table>
@@ -77,7 +95,7 @@
 <h3>跟你原本列的不一樣的地方</h3>
 <ul>
 <li><b>都用官方版，不用 abliterated 版。</b>H3 的授權禁止拿掉或繞過它的安全限制，那類內容我也不幫忙做。你清單上的日常劇情、換外套、別麥克風，官方版就能拍。</li>
-<li><b>聲音多一顆。</b>BreezyVoice 可以用注音指定讀音，但聽不懂「小聲一點」「喘著講」。Breeze TTS 2 聽得懂，也能把你自己演的錄音換成角色的聲音。它是不是台灣腔，文件沒寫，要實測。</li>
+<li><b>聲音多一顆。</b>BreezyVoice 可以用注音指定讀音，但聽不懂「小聲一點」「喘著講」。Breeze TTS 2 聽得懂，試過真的會用氣音講話。它像不像台灣人，文件沒寫，要靠你的耳朵。</li>
 <li><b>多一條備案：你演，機器換人。</b>嘴型如果跟不上聲音，就換你用手機演一遍，模型把你換成主播，嘴、表情、動作照你的走。影片只留在你電腦裡。作者自己寫還在實驗，臉和時間點可能會飄。</li>
 <li><b>副導先用小的。</b>12B 整顆放得進顯示卡，寫得快、卸得也快。比較大的 26B 留著當比較組。</li>
 <li><b>BlueMagpie 先不裝。</b>這顆台灣團隊做的聲音能精確控制停頓和長度，很適合我們，但官方目前只寫支援 Linux 和 Mac。等它出 Windows 版再比。</li>
@@ -106,18 +124,23 @@
 <tr><td>要先登入 Hugging Face、按同意</td><td>照畫面上的網址去按，其他檔案會繼續抓。今天查，清單上的都不用登入</td></tr>
 <tr><td>檢查碼對不上，抓了兩次都一樣</td><td>先不要用。可能是來源換了檔案，把畫面貼給我</td></tr>
 <tr><td>少了 msvcp140.dll</td><td>裝<a href="https://aka.ms/vc14/vc_redist.x64.exe">微軟的共用元件</a>，再檢查一次</td></tr>
+<tr><td>手機連不上，電腦上卻正常</td><td>多半是家裡的網址剛換，等一兩分鐘再開。還是不行，就在電腦上按「讓手機連進來」重掃一次</td></tr>
+<tr><td>早上起來一支都沒拍</td><td>打開佇列頁，上面會寫為什麼：你一直在用電腦、顯示卡在忙、沒有料齊的 cut，還是電腦半夜關掉或自己重開機</td></tr>
 <tr><td>其他看不懂的</td><td>每次執行都有紀錄，在 <code>F:\shotdesk-home\logs</code>，最新的那個檔丟給我</td></tr>
 </tbody>
 </table>
 
 <h2 id="tested">測過什麼、還沒測什麼</h2>
 <ul>
+<li class="good">「試跑」從頭到尾真的跑過一次：影片引擎、兩個聲音、副導都是要裝在你電腦上的那幾套，只是用處理器慢慢算。影片和靜圖的模型換成迷你的替身，所以證明的是流程接得起來，不是畫質和速度。</li>
+<li class="good">「啟動」「停止」測過：點兩次不會開出兩個、登入自動開、連接埠被佔、程式卡死關不掉，都處理對了。</li>
 <li class="good">用假網站測過：下載到一半斷線、對方不給接續、給壞檔、要登入、硬碟不夠、插兩張顯示卡，都處理對了。</li>
 <li class="good">七個工具全部真的下載過，大小和檢查碼都核對過，也照安裝流程解開走過一遍。</li>
 <li class="good">用微軟的規則檢查過，寫法和指令都是 PowerShell 5.1 有的。</li>
-<li class="warn">還沒在真的 Windows 上跑過。我這裡是 Linux，用的是新版 PowerShell。電腦回來第一件事就是在那台上再測一遍。</li>
 <li class="good">清單上每個模型檔今天都跟 Hugging Face 核對過：檔案都在，大小對，都不用登入。也用這支下載程式真的抓過一個，檢查碼相符。</li>
-<li class="warn">兩個 Gemma 的大小沒有核對，我這裡連不到 Ollama 的網站。</li>
+<li class="good">副導真的跑過：四句動作翻成英文都對，兩場劇本格式對、用詞像台灣人寫的，偶爾一句要你改。</li>
+<li class="warn">還沒在真的 Windows 上跑過。我這裡是 Linux，用的是新版 PowerShell。電腦回來第一件事就是在那台上再測一遍。</li>
+<li class="warn">副導測的是 Google 官方放出來的檔，你電腦會從 Ollama 抓。同一顆模型，包裝可能不同，我這裡連不到 Ollama 的網站，大小也沒核對。</li>
 </ul>
 </main>
 </body>

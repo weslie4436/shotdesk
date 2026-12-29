@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>驗證階梯和自動檢查</title>
-<meta name="claude:search" content="Shotdesk 短片產線的驗證計畫：電腦回來後用新聞主播場一層一層實測，每層先寫好怎樣算過、垮了怎麼修、修不好改用什麼剪接方式。也包含拍完的自動檢查、先修再重跑的順序，以及角色 LoRA 的起始設定和三種做法的比較方式。">
+<meta name="claude:search" content="Shotdesk 短片產線的驗證計畫：電腦回來後用新聞主播場一層一層實測，每層先寫好怎樣算過、垮了怎麼修、修不好改用什麼剪接方式。也包含拍完的自動檢查、它抓得到和抓不到什麼的實測成績、先修再重跑的順序，以及角色 LoRA 的起始設定和三種做法的比較方式。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">
 </head>
 <body>
-<nav class="toc"><div><a href="#prep">先準備</a><a href="#pass">怎樣算過</a><a href="#layers">五層</a><a href="#day">每天的節奏</a><a href="#check">自動檢查</a><a href="#fix">先修再重跑</a><a href="#lora">角色 LoRA</a><a href="#unknown">還不知道的</a></div></nav>
+<nav class="toc"><div><a href="#prep">先準備</a><a href="#pass">怎樣算過</a><a href="#layers">五層</a><a href="#day">每天的節奏</a><a href="#check">自動檢查</a><a href="#tested">它的成績</a><a href="#fix">先修再重跑</a><a href="#lora">角色 LoRA</a><a href="#unknown">還不知道的</a></div></nav>
 <main>
 <h1>驗證階梯和自動檢查</h1>
 <p class="lead">電腦回來後一層一層試，過了才往上疊。每層怎樣算過現在就寫好，免得到時候看了心軟。同一層修三輪還不過，我會直接說做不到，改用剪接繞過去。</p>
@@ -18,8 +18,8 @@
 <li><b>選主播。</b>從 21 位裡挑一位，她要撐完五層。185 公分那位也準備好，第三層要跟她同框驗身高。</li>
 <li><b>這兩位的圖和身高表放進資料夾。</b>格式在第一份「專案骨架」裡。其他 19 位可以晚點再弄。</li>
 <li><b>錄 10 秒聲音，當主播聲音的底子。</b>你自己或同意的人都可以，用平常講話的方式唸一段，手機錄就行。不要用真實主播或名人的聲音。沒有的話，先用聯發科附的範例錄音。</li>
-<li><b>用手機演一遍第一層那兩句。</b>直拍、鏡頭固定、坐著看鏡頭，一句一段。這是備案的材料：嘴型真的跟不上的話，就讓模型把你換成主播。影片只留在你電腦裡。</li>
 <li><b>攝影棚規格點頭。</b>點了我就能在雲端先建好，第三層會用到。</li>
+<li><b>想多留一條後路的話，用手機演一遍第一層那兩句。</b>直拍、鏡頭固定、坐著看鏡頭，一句一段。嘴型真的跟不上時，可以試著讓模型把你換成主播。這個做法作者自己寫還在實驗，臉、表情、時間點都可能飄，所以不急，等第一層垮了再錄也行。影片只留在你電腦裡。</li>
 </ul>
 
 <h2 id="pass">怎樣算過</h2>
@@ -32,7 +32,7 @@
 <p class="dim">這是假設每支的運氣互不相干。實際上難的 cut 會一直難，所以會比表上差一點。幾支片也只能粗看，分得出好和壞，分不出好和很好。</p>
 
 <h2 id="layers">五層，加一個試跑</h2>
-<p>分鏡桌裡那支示範片，五場戲就是照這五層寫的。支數和時間先用一支 8 分鐘估，試跑完會換成你電腦的實際時間。</p>
+<p>不用自己排。在分鏡桌左上角的片名點下去，按「開驗證片」，選好主播，每一層的 cut、拍法、支數就排好了，前一層過了再開下一層。這裡的時間先用一支 8 分鐘估，試跑完，佇列頁會改用你電腦的實際時間。</p>
 <table class="tight" id="nights">
 <thead><tr><th>什麼時候</th><th>哪一層</th><th class="wide">要回答的問題</th><th>支數</th><th>大約</th></tr></thead>
 <tbody></tbody>
@@ -43,31 +43,54 @@
 <h2 id="day">每天的節奏</h2>
 <table class="stack">
 <tbody>
-<tr><td class="nw"><b>早上，10 到 15 分鐘</b></td><td>挑片。同一個 cut 並排看，按能用或不行，不行就選原因。</td></tr>
-<tr><td class="nw"><b>白天，有空再看</b></td><td>工具把你判的結果算成一張表：哪種拍法贏、哪裡垮。要換拍法就跟我說。</td></tr>
+<tr><td class="nw"><b>早上，10 到 15 分鐘</b></td><td>挑片。同一個 cut 並排看，機器挑出毛病最少的先選給你看。按能用或不行，不行就選原因。</td></tr>
+<tr><td class="nw"><b>白天，有空再看</b></td><td>挑片板的「成績」把你判的算成一張表：哪種拍法贏、主要敗在哪、下一步是修還是往上疊。</td></tr>
 <tr><td class="nw"><b>晚上，10 分鐘</b></td><td>挑首尾幀，看一眼佇列，去睡。</td></tr>
 <tr><td class="nw"><b>半夜</b></td><td>跑片，拍完一支檢查一支。明顯壞掉的當晚重拍。</td></tr>
 </tbody>
 </table>
 
 <h2 id="check">自動檢查</h2>
-<p>每支拍完馬上檢查，不用顯示卡，不佔拍片的時間。結果只有三種：</p>
+<p>每支拍完馬上檢查，不用顯示卡，不佔拍片的時間。每一項會講一句話：</p>
 <ul>
-<li><b>沒發現問題</b>：排在前面讓你挑。</li>
-<li><b>要你看</b>：告訴你哪一秒、哪裡怪。</li>
+<li><b>沒發現問題</b>。</li>
+<li><b>要你看</b>：第幾秒、哪裡怪。點下去就跳到那一格，旁邊有「開頭」和「那一刻」的並排放大圖。</li>
 <li><b>明顯壞掉</b>：當晚自動重拍。同樣設定最多 <span id="max"></span> 支，滿了就停下來等你改東西。</li>
+<li><b>這支沒辦法判</b>：會說為什麼，例如臉太小、鏡頭在動。</li>
 </ul>
 <table class="stack" id="checks">
 <thead><tr><th>失敗分類</th><th>誰判</th><th>怎麼判</th><th>先用的標準</th></tr></thead>
 <tbody></tbody>
 </table>
-<p>這些標準是起始值。你在第一、二層判過的片會拿來校準，機器跟你看法不同的地方，以你為準。</p>
-<p>看得懂圖的 AI 只看「要你看」的那幾支，而且等影片全部拍完才開，因為它跟影片模型搶同一張顯示卡。</p>
+
+<h2 id="tested">它的成績</h2>
+<p>H3 還拍不了，所以先拿知道答案的片子考它：18 支灰色人偶示範片，其中 10 支是我故意弄壞的；還有 8 段真人講話的公開樣片。</p>
+<table class="stack">
+<thead><tr><th>考什麼</th><th>結果</th></tr></thead>
+<tbody>
+<tr><td class="nw">故意弄壞的 10 支</td><td>抓到 9 支。漏掉的那支是頭髮突然變長</td></tr>
+<tr><td class="nw">好的 8 支</td><td>一支都沒冤枉</td></tr>
+<tr><td class="nw">身高</td><td>163 公分的量出 164，185 公分的量出 187</td></tr>
+<tr><td class="nw">嘴有沒有跟聲音</td><td>原本的聲音，8 段都說對得上。故意晚 10 格，8 段都量出剛好 10 格。換成別人的聲音，8 段都說不對</td></tr>
+<tr><td class="nw">是不是同一張臉</td><td>同一個人 0.57 到 0.78，不同人 0.12 到 0.14，門檻 0.363 夾在中間，分得很開</td></tr>
+</tbody>
+</table>
+<p><b>它看不出來，要靠你的：</b></p>
+<ul>
+<li>頭髮變長變短。</li>
+<li>手長得對不對。弄壞手的兩支有抓到，但它看到的是「左下角突然跳了一下」，不是看懂手壞了。慢慢長歪的手，它不會說話。</li>
+<li>釦子、袖子、皺摺這種小變化。外套整件不見才看得出來。</li>
+<li>人幾乎不動的畫面裡，影片停住了。</li>
+<li>一段比一段糊。</li>
+<li>年齡感、台灣腔、好不好看。</li>
+</ul>
+<p><b>你想讓看得懂圖的 AI 看邊界的那幾支，我試過，不能用。</b>拿本地副導同一顆模型（Gemma 4 12B）考：真人正常的手，5 張全說有問題；背景根本沒變的 4 組，也全說變了。所以改成把兩張圖放大並排，你掃一眼就知道，也不用搶顯示卡。</p>
+<p>這些都不是 H3 拍出來的片。第一晚之後標準多半要再調，你判過的會拿來校準。機器跟你看法不同的地方，以你為準，「成績」裡會列出來。</p>
 
 <h2 id="fix">先修再重跑</h2>
-<p>重跑一支要好幾分鐘，還不保證更好。能修的先修：</p>
+<p>重跑一支要好幾分鐘，還不保證更好。能修的先修。寫「還沒做」的四樣，要有真的 H3 片子才調得準，第一次碰到我再做：</p>
 <table class="stack" id="repairs">
-<thead><tr><th>看到什麼</th><th>怎麼修</th><th>要重跑嗎</th></tr></thead>
+<thead><tr><th>看到什麼</th><th>怎麼修</th><th>現在誰修</th><th>要重跑嗎</th></tr></thead>
 <tbody></tbody>
 </table>
 
@@ -94,11 +117,11 @@
 <ul>
 <li><b>5060 Ti 拍一支到底要多久。</b>網路上有兩個人公開數字，同一張卡，一個 633 秒，一個 194 秒，差三倍，原因不明。試跑就會知道。</li>
 <li><b>嘴會不會跟聲音。</b>目前只有一位作者認真量過，結果不樂觀，所以排在第一層。</li>
-<li><b>鎖住聲音的接法。</b>我讀過引擎的程式，看起來行得通，但沒有真的跑過。</li>
-<li><b>會演戲的那個聲音有沒有台灣腔。</b>原廠沒寫，要用耳朵聽。</li>
+<li><b>鎖住聲音之後，畫面跟不跟。</b>接法是通的：真的引擎配上迷你的替身模型跑過，鎖住時聲音跟原本的相似度是 0.955，沒鎖只有 0.115。但替身只能證明接線接對了，嘴會不會動要等真的模型。</li>
+<li><b>兩個聲音像不像台灣人。</b>都真的唸過了，錄音在試聽頁，等你聽完說哪幾段不像。</li>
 <li><b>16G 顯示卡訓一個 LoRA 要多久。</b>官方文件沒寫。</li>
 </ul>
-<p class="sm dim">出處：<a href="https://github.com/lebao-arch/comfyui-h3-audio-drive-auto">嘴跟聲音的實測</a>、<a href="https://smeltcore.com/recipes/minimax-h3-on-rtx-5060-ti-16-gb-two-published-runs-and-the-gap-between-them/">5060 Ti 兩份實測</a>、<a href="https://github.com/ethanfel/ComfyUI-MiniMaxH3-Context-Loop">接片段的做法</a>、<a href="https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA">換人外掛</a>、<a href="https://github.com/ostris/ai-toolkit">ai-toolkit</a>、<a href="https://github.com/kohya-ss/musubi-tuner">musubi-tuner</a>、<a href="https://github.com/opencv/opencv_zoo">OpenCV 認臉模型</a>、<a href="https://github.com/mtkresearch/BreezyVoice">BreezyVoice</a>。</p>
+<p class="sm dim">出處：<a href="https://github.com/lebao-arch/comfyui-h3-audio-drive-auto">嘴跟聲音的實測</a>、<a href="https://smeltcore.com/recipes/minimax-h3-on-rtx-5060-ti-16-gb-two-published-runs-and-the-gap-between-them/">5060 Ti 兩份實測</a>、<a href="https://github.com/ethanfel/ComfyUI-MiniMaxH3-Context-Loop">接片段的做法</a>、<a href="https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA">換人外掛</a>、<a href="https://github.com/ostris/ai-toolkit">ai-toolkit</a>、<a href="https://github.com/kohya-ss/musubi-tuner">musubi-tuner</a>、<a href="https://github.com/opencv/opencv_zoo">OpenCV 認臉、找人、找手、找字的模型</a>、<a href="https://github.com/joonson/syncnet_python">對嘴模型 SyncNet</a>（<a href="https://huggingface.co/ByteDance/LatentSync-1.6">權重</a>）、真人講話樣片來自 <a href="https://github.com/bytedance/LatentSync">LatentSync</a> 和 <a href="https://github.com/TMElyralab/MuseTalk">MuseTalk</a>、<a href="https://github.com/mtkresearch/BreezyVoice">BreezyVoice</a>。</p>
 </main>
 <script src="../app/rules.js"></script>
 <script src="../specs/ladder.js"></script>
@@ -152,7 +175,7 @@
   /* 檢查、修法 */
   const BY = { auto: "機器", help: "機器找，你看", eye: "你看" };
   $("#checks tbody").innerHTML = L.checks.map((c) => row([[esc(c.label), "", "nw"], [BY[c.by], "誰判", "nw"], [esc(c.how), "怎麼判"], [c.start ? esc(c.start) : "你決定", "先用的標準"]])).join("");
-  $("#repairs tbody").innerHTML = L.repairs.map((r) => row([[esc(r.when)], [esc(r.do), "怎麼修"], [esc(r.rerun), "要重跑嗎", "nw"]])).join("");
+  $("#repairs tbody").innerHTML = L.repairs.map((r) => row([[esc(r.when)], [esc(r.do), "怎麼修"], [esc(r.who), "現在誰修", r.who === "還沒做" ? "nw dim" : "nw"], [esc(r.rerun), "要重跑嗎", "nw"]])).join("");
 
   /* LoRA */
   const A = L.lora, S = A.still, V = A.video, P = A.pictures;

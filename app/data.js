@@ -222,7 +222,7 @@
     let id = which === "last" ? c.last : SD.firstOf(scene, i).id;
     if (!id && which === "first") {
       const f = SD.firstOf(scene, i);
-      if (f.from === "take" || f.from === "motion") { const t = SD.source(A.takes, scene, c, f.prev); if (t && t.tail) id = t.tail; }
+      if (f.from === "take" || f.from === "motion") { const t = SD.source(A.takes, scene, c, f.prev), k = t && SD.tailId(t, f.prev); if (t) id = A.media.get(k) ? k : t.tail || ""; }
     }
     const m = id && A.media.get(id);
     if (m) return { id, src: SD.url(id, size), gray: !!m.gray, set: true };

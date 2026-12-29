@@ -71,8 +71,8 @@ step("出靜圖：機器出 4 張讓你挑，自己也能傳圖", async (p) => {
 step("現在就跑：看得到正在拍哪支、還剩多少，拍完全部變待挑", async (p) => {
   await until(p, () => !SD.app.out.length && [...SD.app.media.values()].filter((m) => !m.demo && !m.id.startsWith("F000")).every((m) => m.sent));
   await nav(p, "佇列"); await p.click("text=現在就跑"); await until(p, () => document.querySelector(".cells .run") && document.querySelector(".cells .done")); await shot(p, "4-正在拍");
-  const n = await app(p, () => SD.app.film.scenes[0].cuts.length); await until(p, () => !SD.app.home.run && /今晚拍了/.test(SD.app.home.info || ""), null, 90000); await shot(p, "5-收工");
-  assert.match(await app(p, () => SD.app.home.info), new RegExp(`今晚拍了 ${n * 2} 支。備份好了`)); assert.match(await cuts(p), /^(C\d+:review ?)+$/); assert.equal(await app(p, () => SD.app.jobs.length), 0);
+  const n = await app(p, () => SD.app.film.scenes[0].cuts.length); await until(p, () => !SD.app.home.run && /拍了/.test(SD.app.home.info || ""), null, 90000); await shot(p, "5-收工");
+  assert.match(await app(p, () => SD.app.home.info), new RegExp(`拍了 ${n * 2} 支。備份好了`)); assert.match(await cuts(p), /^(C\d+:review ?)+$/); assert.equal(await app(p, () => SD.app.jobs.length), 0);
 });
 step("挑片：影片播得出來，通過／失敗回到家裡", async (p) => {
   await nav(p, "挑片"); await app(p, () => SD.go({ scene: "SC01", cut: "C010", take: "", tab3: "cmp" })); await until(p, () => { const v = [...document.querySelectorAll(".takes video")]; return v.length === 2 && v.every((x) => x.readyState >= 2); }); await shot(p, "6-挑片");
@@ -106,15 +106,15 @@ step("鑰匙不對：講清楚，不會把東西弄丟", async (p) => {
 });
 step("晚上自己開跑；機器出錯會講是哪支、為什麼", async (p) => {
   await app(p, () => { for (const t of SD.app.takes) if (["C010", "C020"].includes(t.cut)) SD.judge(t.id, "fail", ["hand"]); SD.edit("改一個動作", (f) => { const c = f.scenes[0].cuts; c[0].act = "會退件的動作"; c[1].act = "換一個動作"; }); }); await sent(p); await until(p, () => !SD.app.out.length);
-  tell({ at: "02:00", away: 60, bad: "會退件" }); await until(p, () => !SD.app.home.run && /今晚拍了/.test(SD.app.home.info || "") && SD.app.takes.some((t) => t.state === "error"), null, 90000); tell({ at: "14:00" });
-  await nav(p, "佇列"); await until(p, () => /引擎不收/.test(document.body.innerText)); await shot(p, "11-出錯"); assert.match(await app(p, () => SD.app.home.info), /今晚拍了 \d 支，1 支機器出錯/);
+  tell({ at: "02:00", away: 60, bad: "會退件" }); await until(p, () => !SD.app.home.run && /拍了/.test(SD.app.home.info || "") && SD.app.takes.some((t) => t.state === "error"), null, 90000); tell({ at: "14:00" });
+  await nav(p, "佇列"); await until(p, () => /引擎不收/.test(document.body.innerText)); await shot(p, "11-出錯"); assert.match(await app(p, () => SD.app.home.info), /拍了 \d 支，1 支機器出錯/);
 });
 step("驗證片也走得完：開片、放聲音、放圖、拍、判、開下一層", async (p) => {
   await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.click("dialog >> text=開驗證片"); await until(p, () => /五層，一層一層試/.test(document.querySelector("dialog").innerText)); await p.click("dialog >> text=開始"); await until(p, () => SD.app.film.ladder);
   await app(p, () => { const s = SD.app.film.scenes[1]; SD.go({ scene: s.id, board: "sound" }); }); await p.click("text=/請機器唸 \\d 句/"); await until(p, () => /機器唸好 3 句/.test(document.body.innerText)); await p.click(`.bar button:text-is("放進去")`); await until(p, () => SD.app.film.scenes.slice(1, 4).every((s) => s.lines.every((l) => l.audio)));
   const id = await app(p, async (b) => SD.addPicture("F002_SC10_C010", new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })), png(480, 864, 140).toString("base64"));
   await app(p, (x) => SD.edit("放圖", (f) => { for (const s of f.scenes) for (const c of s.cuts) { c.first = x; c.last = x; c.refs = { face: x, body: x, expr: x, plate: x }; if (s.id === "SC12" || s.id === "SC49") c.on = false; } }), id); await sent(p, "F002"); await until(p, () => SD.app.media.get(SD.app.film.scenes[0].cuts[0].first).sent);
-  const want = await app(p, () => SD.tonight(SD.app.film, SD.app.takes, SD.app.jobs).length); assert.equal(want, 3 + 8 + 8); await nav(p, "佇列"); await p.click("text=現在就跑"); await until(p, () => SD.app.home.run); await until(p, () => !SD.app.home.run && /今晚拍了/.test(SD.app.home.info || ""), null, 120000);
+  const want = await app(p, () => SD.tonight(SD.app.film, SD.app.takes, SD.app.jobs).length); assert.equal(want, 3 + 8 + 8); await nav(p, "佇列"); await p.click("text=現在就跑"); await until(p, () => SD.app.home.run); await until(p, () => !SD.app.home.run && /拍了/.test(SD.app.home.info || ""), null, 120000);
   assert.equal(await app(p, () => SD.app.takes.filter((t) => t.state === "done").length), 19); await app(p, () => { for (const t of SD.app.takes) SD.judge(t.id, t.scene === "SC10" && t.n > 1 ? "fail" : "pass", ["lips"]); }); await until(p, () => !SD.app.out.length);
   const r = await api("GET", "/api/sync?film=F002"); assert.equal(r.takes.filter((t) => t.verdict === "pass").length, 1 + 2 + 8, "試跑那個 cut 只留一支通過，要算比例的每支都算"); await nav(p, "挑片"); await app(p, () => SD.go({ tab3: "score" })); await until(p, () => /8 \/ 8/.test(document.body.innerText)); await shot(p, "12-成績");
 });
@@ -160,6 +160,17 @@ step("自己錄一段當聲音參考：傳回家，機器照那段錄音和你�
   await p.waitForTimeout(300); const heard = JSON.parse(fs.readFileSync(path.join(dir, "heard.json"), "utf8")); assert.deepEqual([heard.key, heard.text], [id, "嗶嗶嗶，這是錄音裡真的講的字。"]); assert(Math.abs(heard.sec - sec) < 0.3 && heard.peak > 0.05, JSON.stringify([heard, sec]));
   await p.click("text=自己演一次"); await until(p, () => SD.sound.recording && SD.sound.recSec() > 1.5); await p.locator("button", { hasText: "停止" }).first().click(); await until(p, () => SD.scene().lines.find((x) => x.id === SD.app.ui.line).src === "rec");
   const l = await app(p, () => { const x = SD.scene().lines.find((y) => y.id === SD.app.ui.line); return [x.audio, x.dur, SD.app.media.get(x.audio).dur]; }); assert.match(l[0], /_R/); assert(Math.abs(l[1] - l[2]) < 0.02); await sent(p); await shot(p, "18-自己演的");
+});
+step("前半段好、後半段壞：留下前面，後面從留下來的那一格接著拍", async (p) => {
+  await app(p, () => SD.open("F001")); await nav(p, "挑片");
+  const cut = await app(p, () => { const s = SD.app.film.scenes[0], c = s.cuts.find((x) => x.out - x.in > 2.6 && SD.takesOf(SD.app.takes, s, x).some((t) => t.state === "done" && t.verdict !== "fail")); SD.go({ scene: s.id, cut: c.id, take: "", tab3: "cmp" }); return c.id; });
+  await until(p, () => { const v = document.querySelector(".takes video"); return v && v.readyState >= 2; });
+  await p.locator("[data-scrub]").evaluate((e) => { e.value = 35; e.dispatchEvent(new Event("input", { bubbles: true })); }); await p.click("text=只留到現在這一格"); await until(p, () => /後面變成/.test(document.body.innerText)); await shot(p, "19-只留前段");
+  const next = await app(p, (id) => { const s = SD.scene(), i = s.cuts.findIndex((c) => c.id === id); SD.edit("只拍這個", (f) => { for (const x of f.scenes) for (const c of x.cuts) if (c.id !== s.cuts[i + 1].id) c.on = false; }); return s.cuts[i + 1].id; }, cut); await sent(p);
+  await until(p, (id) => { const s = SD.scene(); return /_T\d\d_tail36$/.test(SD.frameOf(s, s.cuts.findIndex((c) => c.id === id), "first").id); }, next);      /* 家裡先把那一格做好，還沒開拍就看得到從哪裡接 */
+  const tail = await app(p, (id) => { const s = SD.scene(); return SD.frameOf(s, s.cuts.findIndex((c) => c.id === id), "first").id; }, next);
+  await nav(p, "佇列"); await p.click("text=現在就跑"); await until(p, (id) => SD.app.takes.some((t) => t.cut === id && t.state === "done"), next, 60000);
+  const t = (await api("GET", "/api/sync?film=F001")).takes.find((x) => x.cut === next && x.state === "done"); assert.deepEqual([t.first, t.src, t.head], [tail, tail.replace(/_tail36$/, ""), 1]);
 });
 
 (async () => {

@@ -22,7 +22,7 @@
 <li><span class="mono">index.html、app\</span><span>你在手機和電腦上開的分鏡桌</span></li>
 <li><span class="mono">home\</span><span>家裡那台在跑的主機程式、設定檔</span></li>
 <li><span class="mono">setup\</span><span>安裝腳本、模型清單</span></li>
-<li><span class="mono">specs\</span><span>攝影棚規格</span></li>
+<li><span class="mono">specs\</span><span>攝影棚規格、驗證階梯的標準</span></li>
 <li><span class="mono">templates\</span><span>身高設定表的空白範本</span></li>
 <li><span class="mono">docs\、knowledge\</span><span>說明頁、踩過的坑</span></li>
 <li><span class="mono">demo\、tests\</span><span>示範片、自動測試</span></li>
@@ -32,10 +32,12 @@
 <h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
 <ul class="tree">
 <li><span class="mono">data\library\ACT01\</span><span>每位角色的圖</span></li>
-<li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes、qa</span></li>
+<li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
 <li><span class="mono">data\trash\</span><span>刪掉的先放這，不會直接消失</span></li>
 <li><span class="mono">data\studio.db</span><span>劇本、分鏡、每支的判定</span></li>
+<li><span class="mono">trial\</span><span>試跑拍的，跟你的片子分開放，可以整個刪掉</span></li>
+<li><span class="mono">logs\</span><span>每次執行的紀錄，出狀況時把最新的丟給我</span></li>
 <li><span class="mono">models\、engine\</span><span>模型和生成引擎，不用打開</span></li>
 </ul>
 </div>
@@ -53,6 +55,7 @@
 <tr><td class="mono nw">L010</td><td data-l="是">台詞或呼吸</td><td>跟 cut 分開編號，因為一句話可以跨兩個 cut。</td></tr>
 <tr><td class="mono nw">T01</td><td data-l="是">機器生的影片</td><td></td></tr>
 <tr><td class="mono nw">S01、V01</td><td data-l="是">機器生的靜圖、聲音</td><td></td></tr>
+<tr><td class="mono nw">X01</td><td data-l="是">接好的片子</td><td>接一場或接整支，每接一次多一個號碼。</td></tr>
 <tr><td class="mono nw">U…、R…</td><td data-l="是">你上傳的圖、你錄的聲音</td><td>一看就知道是你給的還是機器做的。</td></tr>
 <tr><td class="mono nw">ACT01、SET01</td><td data-l="是">角色、場景</td><td>整套共用，不跟著某一支片。</td></tr>
 </tbody>
@@ -66,7 +69,7 @@
 <tr><td class="nw">缺料</td><td data-l="什麼時候">少首幀、少聲音，或角色場景還沒指定</td><td data-l="你要做">點進去會寫缺哪一樣</td></tr>
 <tr><td class="nw">待生</td><td data-l="什麼時候">料齊了</td><td data-l="你要做">勾「今晚跑」</td></tr>
 <tr><td class="nw">生成中</td><td data-l="什麼時候">在排隊或正在跑</td><td data-l="你要做">不用做</td></tr>
-<tr><td class="nw warn">待挑</td><td data-l="什麼時候">有新的 take</td><td data-l="你要做">通過，或勾原因</td></tr>
+<tr><td class="nw warn">待挑</td><td data-l="什麼時候">有新的 take</td><td data-l="你要做">通過、只留前半段，或勾原因</td></tr>
 <tr><td class="nw good">通過</td><td data-l="什麼時候">你選定了一支</td><td data-l="你要做">不用做，不會再重跑</td></tr>
 <tr><td class="nw bad">失敗</td><td data-l="什麼時候">這輪都不行</td><td data-l="你要做">照建議改一下，再跑</td></tr>
 <tr><td class="nw bad">卡關</td><td data-l="什麼時候">同樣的設定跑滿 3 次還是不行</td><td data-l="你要做">一定要先改東西。只要改了首幀、動作或拍法，次數重新算。</td></tr>

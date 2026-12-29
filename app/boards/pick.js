@@ -6,7 +6,10 @@
   const vids = () => [...document.querySelectorAll(".takes video")];
   const ready = (s, c) => SD.takesOf(A.takes, s, c).filter((t) => t.state === "done");
   const src = (t) => t.url || (SD.home && SD.home.on() ? SD.home.media(t.id) : "");
-  const sel = (list) => list.find((t) => t.id === A.ui.take) || list.find((t) => !t.verdict) || list.find((t) => t.verdict === "pass") || list[0];
+  const used = (t, c) => Math.min(t.frames, Math.round((c.out - c.in) * FPS));      /* 片子裡用到幾格 */
+  /* 先看哪一支：你點的、還沒判裡面機器挑出毛病最少的、已經通過的 */
+  const cost = (t) => ((t && t.qa) || []).reduce((n, q) => n + (q.level === "bad" ? 10 : q.level === "warn" ? 1 : 0), 0);
+  const sel = (list) => list.find((t) => t.id === A.ui.take) || list.filter((t) => !t.verdict).sort((a, b) => cost(a) - cost(b))[0] || list.find((t) => t.verdict === "pass") || list[0];
 
   /* ---------- 同步播放：第一支是準的，其他跟著它 ---------- */
   let raf = 0;
@@ -29,11 +32,13 @@
   /* ---------- 接起來看：兩個播放器輪流，下一段先載好，接點才不會卡 ---------- */
   const J = {
     on: false, k: 0, segs: [], live: 0,
-    list: () => { const s = SD.scene(), c = s.cuts[SD.cutAt()], now = sel(ready(s, c)); return s.cuts.map((x) => { const t = x === c && now ? now : SD.passed(A.takes, s, x); return t ? { cut: x.id, id: t.id, src: src(t), dur: t.frames / FPS } : { cut: x.id, id: "" }; }); },
+    list: () => { const s = SD.scene(), c = s.cuts[SD.cutAt()], now = sel(ready(s, c)); return s.cuts.map((x) => { const t = x === c && now ? now : SD.passed(A.takes, s, x); return t ? { cut: x.id, id: t.id, src: src(t), end: used(t, x) < t.frames ? used(t, x) / FPS : 0 } : { cut: x.id, id: "" }; }); },
     els: () => [...document.querySelectorAll(".joined video")],
     from: (k) => { const e = J.els(); J.k = k; J.live = 0; const a = J.segs[k], b = J.nextOf(k); if (!a || !e.length) return; e[0].src = a.src; if (b >= 0) e[1].src = J.segs[b].src; e[0].style.opacity = 1; e[1].style.opacity = 0; },
     nextOf: (k) => { for (let i = k + 1; i < J.segs.length; i++) if (J.segs[i].id) return i; return -1; },
-    play: () => { const e = J.els(); J.segs = J.list(); const first = J.segs.findIndex((x) => x.id); if (first < 0 || !e.length) return; const c = SD.scene().cuts[SD.cutAt()], here = J.segs.findIndex((x) => x.cut === c.id); let k = here; for (let i = here - 1; i >= 0; i--) if (J.segs[i].id) { k = i; break; } if (!J.segs[k].id) k = first; J.from(k); J.on = true; e[0].play().catch(() => {}); SD.draw(); },
+    play: () => { const e = J.els(); J.segs = J.list(); const first = J.segs.findIndex((x) => x.id); if (first < 0 || !e.length) return; const c = SD.scene().cuts[SD.cutAt()], here = J.segs.findIndex((x) => x.cut === c.id); let k = here; for (let i = here - 1; i >= 0; i--) if (J.segs[i].id) { k = i; break; } if (!J.segs[k].id) k = first; J.from(k); J.go(); },
+    go: () => { J.on = true; J.els()[0].play().catch(() => {}); requestAnimationFrame(J.watch); SD.draw(); },
+    watch: () => { if (!J.on) return; const v = J.els().find((x) => x.style.opacity === "1"), q = J.segs[J.k]; if (v && q && q.end && v.currentTime >= q.end - 0.02) { v.pause(); J.ended(v); } requestAnimationFrame(J.watch); },      /* 後來剪短的，播到剪掉的地方就換下一段 */
     stop: () => { J.on = false; for (const x of J.els()) x.pause(); SD.draw(); },
     ended: (el) => { if (!J.on) return; const e = J.els(), other = el === e[0] ? e[1] : e[0], k = J.nextOf(J.k); if (k < 0) { J.on = false; SD.draw(); return; } J.k = k; other.style.opacity = 1; el.style.opacity = 0; other.play().catch(() => {}); const n = J.nextOf(k); if (n >= 0) { el.src = J.segs[n].src; el.load(); } SD.draw(); }
   };
@@ -49,6 +54,14 @@
     const was = SD.judge(t.id, "pass", [], t.note || ""), more = todo().length, s = SD.scene(), c = s.cuts[SD.cutAt()], n = c.all && ready(s, c).find((x) => !x.verdict);
     if (n) { A.ui.take = n.id; SD.draw(); return; }                    /* 驗證用的每一支都要判，判完自動跳下一支 */
     SD.say(`${SD.takeName(t.id)}通過，` + (more ? `還有 ${more} 個 cut 等你` : "都看完了"), back(was));
+  };
+  const keep = (t) => {
+    const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i], f = Math.floor(P.t * FPS + 0.01) + 1;
+    if (P.on) stop();
+    if (f < FPS) { SD.say("先把畫面停在要剪的地方。前面至少留 1 秒"); return; }
+    if (used(t, c) - f < FPS) { SD.say("後面剩不到 1 秒，拍不成一支。往前一點再按，或整支用"); return; }
+    const was = SD.judge(t.id, "pass", [], t.note || ""), n = SD.edit("只留前段", (film) => SD.keepTo(film, s, i, f / FPS));
+    SD.say(`${c.id} 留前 ${(f / FPS).toFixed(1)} 秒，後面變成 ${n.id}，會從這一格接著拍`, { label: "復原", run: () => { SD.undo(); SD.unjudge(was); } });
   };
   /* 標完留在這一支：才看得到怎麼修，也能再勾第二個原因 */
   const mark = (t, k) => {
@@ -81,9 +94,11 @@
   };
   const panel = (t) => {
     if (!t) return h("div", { class: "insp" });
-    const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [];
+    const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [], c = SD.cutOf(t) || {}, n = used(t, c);
     return h("div", { class: "insp", key: t.id }, h("div", { class: "row" }, h("h2", null, SD.takeName(t.id)), t.verdict ? SD.st(t.verdict) : SD.st("review", "還沒看"), h("span", { class: "end dim" }, (t.frames / FPS).toFixed(1) + " 秒")),
-      SD.btn(t.verdict === "pass" ? "已通過，按一下收回" : (SD.cutOf(t) || {}).all ? "能用" : "就用這支", () => pass(t), { pri: t.verdict !== "pass", icon: "check" }),
+      SD.btn(t.verdict === "pass" ? "已通過，按一下收回" : c.all ? "能用" : "就用這支", () => pass(t), { pri: t.verdict !== "pass", icon: "check" }),
+      !c.all && SD.btn("只留到現在這一格", () => keep(t), { title: "前半段好、後半段壞的時候用：前面留下，後面變成新的 cut，晚上接著拍" }),
+      n < t.frames - 1 && h("p", { class: "sm dim" }, `片子裡只用這支的前 ${(n / FPS).toFixed(1)} 秒`),
       h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
       SD.field("備註", SD.text(t.note, (v) => { t.note = v; SD.draw(); }, { area: 2, place: "例：第 40 格開始右手糊掉", more: { onchange: () => SD.judge(t.id, t.verdict, t.why, t.note) } })),
@@ -96,7 +111,7 @@
     requestAnimationFrame(paint);
     const n = Math.round(P.len * FPS);
     return [
-      h("div", { key: "takes", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": list.length } }, list.map((x) => h("div", { key: x.id, class: "take" + (x === t ? " on" : "") }, h("div", { class: "vid", onclick: () => { if (x === t) toggle(); else SD.go({ take: x.id }); } }, h("video", { src: src(x), playsinline: true, preload: "auto", muted: !(P.sound && x === t), ref: (el) => { el.muted = true; el.addEventListener("loadeddata", () => { if (P.t) el.currentTime = P.t; }); } }), h("span", { class: "lab" }, SD.takeName(x.id))), x.verdict ? SD.st(x.verdict, x.verdict === "fail" ? x.why.map((k) => SD.FAIL[k].label).join("、") : undefined) : SD.st("review", "還沒看"))))),
+      h("div", { key: "takes", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": list.length } }, list.map((x) => h("div", { key: x.id, class: "take" + (x === t ? " on" : "") }, h("div", { class: "vid", onclick: () => { if (x === t) toggle(); else SD.go({ take: x.id }); } }, h("video", { src: src(x), playsinline: true, preload: "auto", muted: !(P.sound && x === t), ref: (el) => { el.muted = true; el.addEventListener("loadeddata", () => { if (P.t) el.currentTime = P.t; }); } }), h("span", { class: "lab" }, SD.takeName(x.id))), x.verdict ? SD.st(x.verdict, x.verdict === "fail" ? x.why.map((k) => SD.FAIL[k].label).join("、") : undefined) : SD.st("review", !x.qa || !x.qa.length ? "還沒看" : odd(x).length ? odd(x).length + " 處要看" : "沒發現問題"))))),
       h("div", { key: "scrub", class: "scrub" }, SD.btn("", toggle, { icon: P.on ? "pause" : "play", title: "播放（空白鍵）" }), SD.btn("", () => nudge(-1), { icon: "prev", bare: true, title: "前一格（←）" }), SD.btn("", () => nudge(1), { icon: "next", bare: true, title: "後一格（→）" }),
         h("span", { class: "track" }, h("input", { type: "range", min: 0, max: Math.max(1, n - 1), step: 1, "data-scrub": "", "aria-label": "時間", ref: (el) => { el.value = 0; }, oninput: (e) => { if (P.on) stop(); seek((+e.target.value + 0.02) / FPS); } }), odd(t).filter((q) => q.at !== undefined).map((q, k) => h("i", { key: t.id + k, style: { "--at": Math.min(1, (q.at * FPS) / Math.max(1, n - 1)) } }))), !SD.small() && h("span", { "data-tc": "", raw: true, class: "dim nw", style: "min-width:128px" }),
         h("span", { class: "row g4" }, SD.pickOne(String(P.rate), [["0.25", "¼ 速"], ["0.5", "半速"], ["1", "正常"]].map(([key, label]) => ({ key, label })), (v) => { P.rate = +v; for (const x of vids()) x.playbackRate = P.rate; SD.draw(); }, { label: "速度" }), !SD.small() && SD.btn("", () => { P.loop = !P.loop; SD.draw(); }, { icon: "loop", on: P.loop, title: "重複播放" }), SD.btn("", () => { P.sound = !P.sound; SD.draw(); }, { icon: "sound", on: P.sound, title: "選到的那支有聲音" })))
@@ -107,7 +122,7 @@
     const miss = J.segs.filter((x) => !x.id).map((x) => x.cut);
     return [
       h("div", { key: "joined", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": 1 } }, h("div", { class: "take" }, h("div", { class: "vid joined", onclick: toggle }, [0, 1].map((i) => h("video", { key: "j" + i, playsinline: true, preload: "auto", style: "position:absolute;inset:0", onended: (e) => J.ended(e.currentTarget), ref: (el) => { if (i === 0) queueMicrotask(() => { if (!el.src) J.from(Math.max(0, J.segs.findIndex((x) => x.id))); }); } }))), h("span", { class: "dim nw" }, J.on ? "正在播 " + J.segs[J.k].cut : "通過的，照順序接起來")))),
-      h("div", { key: "strip", class: "scrub wrap" }, SD.btn(J.on ? "停" : "從前一個 cut 開始播", toggle, { icon: J.on ? "stop" : "play", pri: !J.on }), J.segs.map((x, k) => SD.btn(x.cut + (x.id ? "" : " 沒有"), () => { J.from(k); J.on = true; const e = J.els(); e[0].play().catch(() => {}); SD.draw(); }, { key: x.cut, on: J.on && J.k === k, off: !x.id })), miss.length > 0 && h("span", { class: "sm dim" }, `${miss.join("、")} 還沒有通過的，會跳過去`))
+      h("div", { key: "strip", class: "scrub wrap" }, SD.btn(J.on ? "停" : "從前一個 cut 開始播", toggle, { icon: J.on ? "stop" : "play", pri: !J.on }), J.segs.map((x, k) => SD.btn(x.cut + (x.id ? "" : " 沒有"), () => { J.from(k); J.go(); }, { key: x.cut, on: J.on && J.k === k, off: !x.id })), miss.length > 0 && h("span", { class: "sm dim" }, `${miss.join("、")} 還沒有通過的，會跳過去`))
     ];
   };
 

@@ -183,8 +183,16 @@ def resound(video, x):
         os.remove(wav)
 
 
-def last_frame(video, out):
-    ff("-i", video, "-vf", "select=eq(n\\,%d)" % (count(video) - 1), "-frames:v", "1", out)
+def frame(video, k, out):
+    """影片的第 k 格（從 0 算）存成圖。"""
+    ff("-i", video, "-vf", "select=eq(n\\,%d)" % k, "-frames:v", "1", out)
+    return out
+
+
+def piece(video, a, b, out):
+    """影片的第 a 格到第 b 格（不含 b）另存一份，不再壓縮一次，給下一個 cut 接動作用。"""
+    ff("-i", video, "-an", "-vf", "select=between(n\\,%d\\,%d),setpts=N/%d/TB" % (a, b - 1, core.FPS), "-r", core.FPS, *EXACT, out + ".part.mp4")
+    os.replace(out + ".part.mp4", out)
     return out
 
 

@@ -17,7 +17,7 @@ require(%r); require(%r);
 const q = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const mark = (film, takes) => takes.map((t) => { const s = film.scenes[0], i = s.cuts.findIndex((c) => c.id === t.cut); return { ...t, fp: t.fp === "now" ? SD.print(film, s, i) : t.fp }; });
 console.log(JSON.stringify(q.map(({film, takes}) => { const ts = mark(film, takes); return { cuts: film.scenes.map((s) => s.cuts.map((c, i) => ({
-  fp: SD.print(film, s, i), missing: SD.missing(s, i, ts), frames: SD.frames(c.out - c.in), keep: SD.keepFrames(c), state: SD.cutState(film, s, i, ts).key
+  fp: SD.print(film, s, i), missing: SD.missing(s, i, ts), frames: SD.frames(c.out - c.in), keep: SD.keepFrames(c), state: SD.cutState(film, s, i, ts).key, tail: SD.tailId({ id: "T", frames: 100, tail: "end" }, c)
 }))), tonight: SD.tonight(film, ts, []).map((x) => [x.scene, x.cut, x.lap, x.frames]) }; })));
 """ % (os.path.join(core.ROOT, "app", "rules.js"), os.path.join(core.ROOT, "app", "core.js"))
 
@@ -54,7 +54,7 @@ class Same(unittest.TestCase):
                 i = next(k for k, c in enumerate(sc["cuts"]) if c["id"] == t["cut"])
                 t["fp"] = core.fingerprint(q["film"], sc, i) if t["fp"] == "now" else t["fp"]
             home = [{"fp": core.fingerprint(q["film"], sc, i), "missing": core.missing(sc, i, q["takes"]),
-                     "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c), "state": core.state(q["film"], sc, i, q["takes"])} for i, c in enumerate(sc["cuts"])]
+                     "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c), "state": core.state(q["film"], sc, i, q["takes"]), "tail": core.tail_id({"id": "T", "frames": 100, "tail": "end"}, c)} for i, c in enumerate(sc["cuts"])]
             self.assertEqual(home, web["cuts"][0])
             self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"])], web["tonight"])
 
