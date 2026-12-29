@@ -113,6 +113,24 @@ class SeedTest(unittest.TestCase):
         for word in ("沒有身高", "只收成年", "編號重複"):
             self.assertIn(word, text)
 
+    def test_broken_missing_and_repeated_pictures(self):
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\n")
+        d = os.path.join(self.dir, "ACT01_小安")
+        with open(os.path.join(d, "臉錨點.png"), "wb") as f:
+            f.write("這不是圖片".encode("utf-8"))
+        png(os.path.join(d, "臉正面.png"), 300, 400)
+        _, problems = seeds.scan(self.dir)
+        self.assertTrue(any(k == "擋" and "打不開" in t for k, t in problems))
+        self.assertTrue(any(k == "提醒" and "太小" in t for k, t in problems))
+        self.assertTrue(any(k == "提醒" and "還缺" in t and "全身背面" in t for k, t in problems))
+        png(os.path.join(d, "臉錨點.png"), 600, 800)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        for _ in range(2):
+            seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual(len(s.library()[1]["people"]), 1)
+        self.assertEqual(sorted(m["id"] for m in s.media("ACT01")), ["ACT01_anchor_face", "ACT01_face_front"])
+        s.db.close()
+
     def test_local_casting_is_not_overwritten(self):
         self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\n")
         png(os.path.join(self.dir, "ACT01_小安", "臉錨點.png"), 600, 800)

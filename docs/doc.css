@@ -1,0 +1,26 @@
+/* 說明頁共用。跟工具本身同一套灰，只是字大一點、一行短一點，好讀。 */
+:root { color-scheme: light; --bg: #fdfdfc; --bar: #f2f2f0; --line: #dededa; --line2: #c3c3be; --ink: #1b1b1a; --ink2: #575754; --ink3: #6f6f6b; --well: #d9d9d6; --rev: #8a5a00; --pass: #1b7340; --fail: #b83220; --run: #1c64bd; --inv: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #1d1d1c; --bar: #262625; --line: #343432; --line2: #4d4d4a; --ink: #ecece9; --ink2: #b4b4af; --ink3: #979792; --well: #111110; --rev: #e3ab45; --pass: #69c48b; --fail: #f28a76; --run: #74aef4; --inv: #1b1b1a; } }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #1d1d1c; --bar: #262625; --line: #343432; --line2: #4d4d4a; --ink: #ecece9; --ink2: #b4b4af; --ink3: #979792; --well: #111110; --rev: #e3ab45; --pass: #69c48b; --fail: #f28a76; --run: #74aef4; --inv: #1b1b1a; }
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-padding-top: 56px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-variant-numeric: tabular-nums; overflow-x: clip; -webkit-text-size-adjust: 100%; }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 10px; font-weight: 650; } h2 { font-size: 21px; line-height: 1.35; margin: 52px 0 10px; font-weight: 650; } h3 { font-size: 16px; margin: 26px 0 6px; font-weight: 650; }
+p { margin: 0 0 12px; max-width: 44em; } ul, ol { margin: 0 0 14px; padding-left: 1.35em; max-width: 44em; } li { margin: 3px 0; } b { font-weight: 650; }
+.lead { font-size: 18px; line-height: 1.7; max-width: 40em; } .dim { color: var(--ink2); } .sm { font-size: 14px; line-height: 1.6; } .warn { color: var(--rev); } .bad { color: var(--fail); } .good { color: var(--pass); }
+code, .mono { font: 14px/1.6 ui-monospace, Consolas, "SF Mono", Menlo, "Microsoft JhengHei", monospace; overflow-wrap: anywhere; } code { background: var(--bar); padding: 1px 5px; border-radius: 3px; }
+pre { background: var(--bar); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; overflow-x: auto; font: 13.5px/1.7 ui-monospace, Consolas, "SF Mono", Menlo, "Microsoft JhengHei", monospace; margin: 0 0 14px; }
+table { border-collapse: collapse; width: 100%; margin: 6px 0 16px; } th { text-align: left; font-weight: 400; color: var(--ink2); font-size: 14px; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line2); vertical-align: bottom; } td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.6; } td:last-child, th:last-child { padding-right: 0; } .nw { white-space: nowrap; }
+nav.toc { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); } nav.toc div { max-width: 1080px; margin: 0 auto; padding: 0 24px; display: flex; gap: 20px; overflow-x: auto; } nav.toc a { flex: none; padding: 11px 0; color: var(--ink2); text-decoration: none; font-size: 15px; } nav.toc a:hover { color: var(--ink); }
+a { color: inherit; text-decoration-color: var(--line2); text-underline-offset: 3px; } a:hover { text-decoration-color: currentColor; } :focus-visible { outline: 2px solid var(--run); outline-offset: 2px; }
+button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; padding: 6px 12px; min-height: 36px; } button:hover { background: var(--bar); } button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--inv); }
+figure { margin: 0 0 14px; } figcaption { font-size: 14px; line-height: 1.55; color: var(--ink2); margin-top: 6px; } img, video, canvas, svg { max-width: 100%; } img, canvas { display: block; background: var(--well); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; } .note { border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); padding: 14px 0; margin: 20px 0; } .note p:last-child { margin: 0; }
+.tree { list-style: none; padding: 0; margin: 0 0 14px; max-width: none; } .tree li { display: grid; grid-template-columns: minmax(150px, 40%) 1fr; gap: 14px; padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } .tree .mono { padding-left: calc(var(--d, 0) * 16px); } .tree span:last-child { color: var(--ink2); font-size: 15px; line-height: 1.6; }
+@media (max-width: 720px) {
+  main { padding: 22px 16px 60px; } nav.toc div { padding: 0 16px; } h1 { font-size: 26px; } h2 { margin-top: 42px; } .lead { font-size: 17px; } .two { grid-template-columns: 1fr; }
+  table.stack thead { display: none; } table.stack tr { display: grid; padding: 10px 0; border-bottom: 1px solid var(--line); } table.stack td { border: 0; padding: 2px 0; } table.stack td[data-l]::before { content: attr(data-l) "："; color: var(--ink2); } table.stack td:first-child { font-weight: 650; }
+  .tree li { grid-template-columns: 1fr; gap: 0; padding: 8px 0; }
+}
+@media print { nav.toc { display: none; } main { max-width: none; padding: 0; } }

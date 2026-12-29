@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>專案骨架</title>
+<meta name="claude:search" content="Shotdesk 短片產線的專案骨架說明：GitHub 和家裡電腦各放什麼、檔名 F001_SC01_C010_T02 怎麼看、七種狀態怎麼來、21 位角色的種子庫怎麼整理和匯入，以及可以改的設定。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<nav class="toc"><div><a href="#where">放在哪</a><a href="#names">檔名</a><a href="#states">狀態</a><a href="#seeds">角色匯入</a><a href="#config">設定</a><a href="#tested">測過什麼</a></div></nav>
+<main>
+<h1>東西放哪、檔名怎麼看、角色怎麼匯入</h1>
+<p class="lead">對照用的，不用背。你真正要動手的只有「<a href="#seeds">角色匯入</a>」那一段，現在就可以先整理，不用等電腦回來。</p>
+
+<h2 id="where">放在哪</h2>
+<p>工具上 GitHub，素材留在家裡。片子、照片、聲音、模型和鑰匙都不會進 GitHub，有寫進排除清單。</p>
+<div class="two">
+<div>
+<h3>GitHub 和 <code>F:\shotdesk</code>：只有工具</h3>
+<ul class="tree">
+<li><span class="mono">index.html、app\</span><span>你在手機和電腦上開的分鏡桌</span></li>
+<li><span class="mono">home\</span><span>家裡那台在跑的主機程式、設定檔</span></li>
+<li><span class="mono">setup\</span><span>安裝腳本、模型清單</span></li>
+<li><span class="mono">specs\</span><span>攝影棚規格</span></li>
+<li><span class="mono">templates\</span><span>身高設定表的空白範本</span></li>
+<li><span class="mono">docs\、knowledge\</span><span>說明頁、踩過的坑</span></li>
+<li><span class="mono">demo\、tests\</span><span>示範片、自動測試</span></li>
+</ul>
+</div>
+<div>
+<h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
+<ul class="tree">
+<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖</span></li>
+<li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes、qa</span></li>
+<li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
+<li><span class="mono">data\trash\</span><span>刪掉的先放這，不會直接消失</span></li>
+<li><span class="mono">data\studio.db</span><span>劇本、分鏡、每支的判定</span></li>
+<li><span class="mono">models\、engine\</span><span>模型和生成引擎，不用打開</span></li>
+</ul>
+</div>
+</div>
+<p class="dim sm">備份到 <code>E:\shotdesk-backup</code>，只備份 <code>data</code>。模型可以重新下載，不佔備份空間。</p>
+
+<h2 id="names">檔名怎麼看</h2>
+<p>從左讀到右，就是哪支片、哪一場、哪個 cut、第幾支。例如 <code>F001_SC02_C030_T02</code> 是第 1 支片、第 2 場、C030、第 2 支 take。</p>
+<table class="stack">
+<thead><tr><th>記號</th><th>是什麼</th><th>補充</th></tr></thead>
+<tbody>
+<tr><td class="mono nw">F001</td><td data-l="是">片子</td><td></td></tr>
+<tr><td class="mono nw">SC01</td><td data-l="是">場次</td><td></td></tr>
+<tr><td class="mono nw">C010</td><td data-l="是">cut</td><td>一次跳 10。中間要插一個就叫 C015，後面的不用改名。</td></tr>
+<tr><td class="mono nw">L010</td><td data-l="是">台詞或呼吸</td><td>跟 cut 分開編號，因為一句話可以跨兩個 cut。</td></tr>
+<tr><td class="mono nw">T01</td><td data-l="是">機器生的影片</td><td></td></tr>
+<tr><td class="mono nw">S01、V01</td><td data-l="是">機器生的靜圖、聲音</td><td></td></tr>
+<tr><td class="mono nw">U…、R…</td><td data-l="是">你上傳的圖、你錄的聲音</td><td>一看就知道是你給的還是機器做的。</td></tr>
+<tr><td class="mono nw">ACT01、SET01</td><td data-l="是">角色、場景</td><td>整套共用，不跟著某一支片。</td></tr>
+</tbody>
+</table>
+
+<h2 id="states">狀態不用你設</h2>
+<p>狀態是從「料齊了沒、跑過幾次、你判了什麼」自動算出來的，所以不會跟實際情況對不上。</p>
+<table class="stack">
+<thead><tr><th>狀態</th><th>什麼時候會這樣</th><th>你要做的</th></tr></thead>
+<tbody>
+<tr><td class="nw">缺料</td><td data-l="什麼時候">少首幀、少聲音，或角色場景還沒指定</td><td data-l="你要做">點進去會寫缺哪一樣</td></tr>
+<tr><td class="nw">待生</td><td data-l="什麼時候">料齊了</td><td data-l="你要做">勾「今晚跑」</td></tr>
+<tr><td class="nw">生成中</td><td data-l="什麼時候">在排隊或正在跑</td><td data-l="你要做">不用做</td></tr>
+<tr><td class="nw warn">待挑</td><td data-l="什麼時候">有新的 take</td><td data-l="你要做">通過，或勾原因</td></tr>
+<tr><td class="nw good">通過</td><td data-l="什麼時候">你選定了一支</td><td data-l="你要做">不用做，不會再重跑</td></tr>
+<tr><td class="nw bad">失敗</td><td data-l="什麼時候">這輪都不行</td><td data-l="你要做">照建議改一下，再跑</td></tr>
+<tr><td class="nw bad">卡關</td><td data-l="什麼時候">同樣的設定跑滿 3 次還是不行</td><td data-l="你要做">一定要先改東西。只要改了首幀、動作或拍法，次數重新算。</td></tr>
+</tbody>
+</table>
+
+<h2 id="seeds">把 21 位角色放進來</h2>
+<ol>
+<li>做一個資料夾，裡面放身高設定表 <code>people.csv</code>。Excel 存成 CSV 就好，一般的和 UTF-8 的都讀得到。</li>
+<li>每位角色一個子資料夾，名字用編號開頭，例如 <code>ACT01_王小姐</code>，圖丟進去。</li>
+<li>電腦裝好以後，把整個資料夾拖到 <code>setup\import-seeds.cmd</code> 上放開。它會先檢查，有問題會列出來，沒問題才匯入。</li>
+</ol>
+<p class="dim">你原本的檔案不會動，是複製一份進去。之後重新匯入也不會蓋掉已經在本地重新選角的人。</p>
+
+<h3>身高設定表的欄位</h3>
+<p>一定要填的只有<b>編號</b>和<b>身高</b>。年齡強烈建議填，不然「年齡感跑掉」沒有東西可以對。</p>
+<table class="stack">
+<thead><tr><th>欄位</th><th>怎麼填</th></tr></thead>
+<tbody>
+<tr><td class="nw">編號</td><td>ACT01 到 ACT21</td></tr>
+<tr><td class="nw">名字、性別、年齡、身高</td><td>身高用公分。年齡未滿 18 會擋下來。</td></tr>
+<tr><td class="nw">髮型</td><td>短髮、長髮、及肩、包頭、光頭、帽子、蒙面</td></tr>
+<tr><td class="nw">肩寬、骨架、腰、臀、腿長、駝背</td><td>-2 到 2，空白就是一般。例如肩寬 2 是很寬，腰 -1 是偏細。這幾欄就是把每個人拉開、不要同一個模子的地方。</td></tr>
+<tr><td class="nw">特徵、備註</td><td>自己看得懂就好，例如「左眉尾有一顆小痣」</td></tr>
+</tbody>
+</table>
+<p><button type="button" id="copy">複製空白表（21 列）</button> <span id="copied" class="dim sm" role="status"></span></p>
+<p class="dim sm">複製後在 Excel 的 A1 貼上，再存成 CSV。專案裡也有一份：<code>templates\people.csv</code>。</p>
+
+<h3>圖檔名稱</h3>
+<p>檔名裡有下面任何一個字就認得出來，前後加別的字沒關係。副檔名 png、jpg、webp 都可以。</p>
+<table class="stack">
+<thead><tr><th>哪一張</th><th>檔名裡要有</th></tr></thead>
+<tbody id="views">
+<tr><td class="nw">臉錨點</td><td><span class="mono">臉錨、核准臉、anchor_face</span></td></tr>
+<tr><td class="nw">頭部錨點</td><td><span class="mono">頭部錨、頭錨、anchor_head</span></td></tr>
+<tr><td class="nw">全身正面</td><td><span class="mono">全身正、三視正、view_front</span></td></tr>
+<tr><td class="nw">全身側面</td><td><span class="mono">全身側、三視側、view_side</span></td></tr>
+<tr><td class="nw">全身背面</td><td><span class="mono">全身背、三視背、view_back</span></td></tr>
+<tr><td class="nw">臉正面</td><td><span class="mono">臉正、face_front</span></td></tr>
+<tr><td class="nw">臉斜側</td><td><span class="mono">臉斜、臉45、臉四分之三、face_3q</span></td></tr>
+<tr><td class="nw">臉側面</td><td><span class="mono">臉側、face_side</span></td></tr>
+<tr><td class="nw">表情 1</td><td><span class="mono">表情1、expr_1</span></td></tr>
+<tr><td class="nw">表情 2</td><td><span class="mono">表情2、expr_2</span></td></tr>
+<tr><td class="nw">表情 3</td><td><span class="mono">表情3、expr_3</span></td></tr>
+<tr><td class="nw">表情 4</td><td><span class="mono">表情4、expr_4</span></td></tr>
+</tbody>
+</table>
+<p>不齊也能匯入，會告訴你缺哪幾張。短邊小於 512 像素會提醒，因為當參考圖臉會糊。</p>
+
+<h2 id="config">可以改的設定</h2>
+<p>預設值在 <code>home\config.default.json</code>。要改的話，另外做一個 <code>home\config.json</code>，只寫你要改的那幾行，更新工具時才不會被蓋掉。</p>
+<table class="stack">
+<thead><tr><th>設定</th><th>現在是</th><th>什麼時候會想改</th></tr></thead>
+<tbody>
+<tr><td class="mono nw">base</td><td data-l="現在">../shotdesk-home</td><td>素材要換硬碟，改這一行就整套搬走</td></tr>
+<tr><td class="mono nw">night</td><td data-l="現在">00:30 到 07:30</td><td>你的睡覺時間不一樣。分鏡桌的佇列板也能改</td></tr>
+<tr><td class="mono nw">night.idle_minutes</td><td data-l="現在">15 分鐘</td><td>滑鼠鍵盤停多久才開工。你還在用就不會搶</td></tr>
+<tr><td class="mono nw">device</td><td data-l="現在">名字含 5060 Ti 的那張</td><td>插兩張顯示卡時，用名字找，不怕順序跳掉</td></tr>
+<tr><td class="mono nw">memory</td><td data-l="現在">自動</td><td>自動看是 32GB 還是 64GB，選對應的省記憶體方式</td></tr>
+<tr><td class="mono nw">backup</td><td data-l="現在">E:/shotdesk-backup</td><td>備份換地方</td></tr>
+</tbody>
+</table>
+
+<h2 id="tested">測過什麼、還沒測什麼</h2>
+<ul>
+<li class="good">編號、長度換算、缺料判斷、重跑上限：網頁和主機兩邊各算一次，逐項比對一致。</li>
+<li class="good">角色匯入：用假的角色資料測過缺圖、重複編號、壞圖、Big5 編碼、重複匯入。</li>
+<li class="good">兩台裝置同時改同一支片：後存的那台會被擋下來問你，不會默默蓋掉。</li>
+<li class="warn">沒有在 Windows 上跑過，這裡是 Linux。電腦回來第一件事就是在那台上把同一套測試跑一遍。</li>
+<li class="warn">沒有用你真正的 21 位角色試過。</li>
+</ul>
+</main>
+<script>
+const COLS = "編號,名字,性別,年齡,身高,髮型,肩寬,骨架,腰,臀,腿長,駝背,特徵,備註".split(",");
+const rows = [COLS]; for (let i = 1; i <= 21; i++) rows.push(["ACT" + String(i).padStart(2, "0"), "", i < 19 ? "女" : "男", ...Array(11).fill("")]);
+document.getElementById("copy").addEventListener("click", async () => {
+  const say = document.getElementById("copied");
+  try { await navigator.clipboard.writeText(rows.map((r) => r.join("\t")).join("\n")); say.textContent = "已複製，到 Excel 貼上"; }
+  catch (e) { say.textContent = "這個瀏覽器不讓網頁複製，請用專案裡的 templates\\people.csv"; }
+});
+</script>
+</body>
+</html>
