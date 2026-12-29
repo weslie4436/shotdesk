@@ -27,6 +27,7 @@ SCRIPT = """你是台灣短片的副導。導演會用平常講話的方式說�
 
 規矩：
 - 台詞用台灣人平常講話的用詞和語氣，一句不超過 25 個字，不要像在念稿，播報的部分除外。
+- 不要用中國的用詞和流行語，例如破防、視頻、屏幕、質量、信息、靠譜、給力、小夥伴。
 - 照導演講的寫，不要自己加劇情，不要寫心情、旁白、場景標題、鏡頭術語、編號。
 - 全長大約 20 到 60 秒，除非導演有說。
 - 有聲音從旁邊進來的，用畫面外。
@@ -76,18 +77,21 @@ class Writer:
         self.server.start()
         m = {"role": "user", "content": user, **({"images": images} if images else {})}
         r = proc.call(self.at + "/api/chat", {"model": self.model, "stream": False, "think": False, "keep_alive": "5m",
-                                              "messages": [{"role": "system", "content": system}, m], "options": {"temperature": warm, "num_ctx": 8192, "num_predict": 1600}}, wait=wait)
+                                              "messages": [{"role": "system", "content": system}, m], "options": {"temperature": warm, "min_p": 0.05, "num_ctx": 8192, "num_predict": 1600}}, wait=wait)
         return re.sub(r"<think>.*?</think>", "", (r.get("message") or {}).get("content") or "", flags=re.S).strip()
 
     # ------------------------------------------------------------ 寫劇本
     def script(self, idea, people=(), title=""):
         names = "、".join("%s（%s，%s 歲）" % (p["name"], "男" if p.get("sex") == "M" else "女", p.get("age") or "") for p in people if p.get("name"))
         ask = "導演說：\n%s\n" % idea.strip() + ("\n有這些角色可以用，名字照寫：%s\n" % names if names else "") + ("這場叫「%s」。\n" % title if title else "")
-        best = ""
-        for warm in (0.6, 0.8):
-            best = clean(self.ask(SCRIPT % "、".join(h["label"] for h in R["how"] if h["key"] != "chat"), ask, warm))
-            if usable(best):
-                return best
+        best, least = "", 1e9
+        for warm in (0.6, 0.8, 0.5):                 # 格式不對、夾了亂碼或中國用詞就重寫，三次裡挑毛病最少的
+            got = clean(self.ask(SCRIPT % "、".join(h["label"] for h in R["how"] if h["key"] != "chat"), ask, warm))
+            bad = len(odd(got, ask)) + (0 if usable(got) else 100)
+            if got and bad < least:
+                best, least = got, bad
+            if got and not bad:
+                break
         if not best:
             raise RuntimeError("副導沒有寫出東西")
         return best
@@ -111,7 +115,7 @@ class Writer:
         for warm in (0.1, 0.5, 0.8):
             en = " ".join(self.ask(ENGLISH % (TAGGED if tags else PLAIN), text.strip(), warm).split()).strip('"“”')
             same = set(re.findall(r"PERSON\d+", en)) == tags
-            if en and same and not re.search(r"[\u3400-\u9fff]", en) and len(en) < 40 + len(text) * 12:
+            if en and same and not re.search(r"[^\W\d_A-Za-z\u00c0-\u00ff]", en) and len(en) < 40 + len(text) * 12:      # 只能有英文字母
                 self.store.set(self.key(text), en)
                 return en
         return text                                  # 翻不好就照用中文，take 上會註明
@@ -127,6 +131,25 @@ def clean(s):
         if x and not re.match(r"^(劇本|以下|場景|時間|地點|人物|好的|當然)[：:，,]?", x):
             out.append(x)
     return "\n".join(out)
+
+
+MAINLAND = "破防 視頻 音頻 屏幕 質量 信息 靠譜 給力 小夥伴 牛逼 絕絕子 接地氣 走心 攝像頭 打印 軟件 硬件 網絡 早上好".split()
+LATIN = {"ok", "cut", "line", "app", "email", "wifi", "youtube", "facebook", "instagram", "pizza", "kitty"}
+
+
+def odd(s, known=""):
+    """不該出現的字：亂碼字母、簡體字、中國用詞。known 是導演自己講的話，裡面有的都算正常。"""
+    out = [w for w in MAINLAND if w in s and w not in known]
+    for w in re.findall(r"[^\W\d_\u2e80-\u9fff\uf900-\ufaffˇˊˋ˙]+", s):
+        if re.fullmatch(r"[A-Z]{1,5}", w) or w.lower() in LATIN or w.lower() in known.lower():
+            continue
+        out.append(w)
+    for c in set(re.findall(r"[\u4e00-\u9fff]", s)) - set(known):
+        try:
+            c.encode("cp950")                        # 台灣電腦打不出來的字，多半是簡體
+        except UnicodeEncodeError:
+            out.append(c)
+    return out
 
 
 def usable(s):
