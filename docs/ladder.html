@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>驗證階梯和自動檢查</title>
+<meta name="claude:search" content="Shotdesk 短片產線的驗證計畫：電腦回來後用新聞主播場一層一層實測，每層先寫好怎樣算過、垮了怎麼修、修不好改用什麼剪接方式。也包含拍完的自動檢查、先修再重跑的順序，以及角色 LoRA 的起始設定和三種做法的比較方式。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="doc.css">
+</head>
+<body>
+<nav class="toc"><div><a href="#prep">先準備</a><a href="#pass">怎樣算過</a><a href="#layers">五層</a><a href="#day">每天的節奏</a><a href="#check">自動檢查</a><a href="#fix">先修再重跑</a><a href="#lora">角色 LoRA</a><a href="#unknown">還不知道的</a></div></nav>
+<main>
+<h1>驗證階梯和自動檢查</h1>
+<p class="lead">電腦回來後一層一層試，過了才往上疊。每層怎樣算過現在就寫好，免得到時候看了心軟。同一層修三輪還不過，我會直接說做不到，改用剪接繞過去。</p>
+
+<h2 id="prep">現在就能先準備</h2>
+<ul>
+<li><b>選主播。</b>從 21 位裡挑一位，她要撐完五層。185 公分那位也準備好，第三層要跟她同框驗身高。</li>
+<li><b>這兩位的圖和身高表放進資料夾。</b>格式在第一份「專案骨架」裡。其他 19 位可以晚點再弄。</li>
+<li><b>錄 10 秒聲音，當主播聲音的底子。</b>你自己或同意的人都可以，用平常講話的方式唸一段，手機錄就行。不要用真實主播或名人的聲音。沒有的話，先用聯發科附的範例錄音。</li>
+<li><b>攝影棚規格點頭。</b>點了我就能在雲端先建好，第三層會用到。</li>
+</ul>
+
+<h2 id="pass">怎樣算過</h2>
+<p>標準只有一個：<b>這支你會不會剪進片子。</b>機器只負責把明顯壞的先挑掉，過不過由你判。</p>
+<p>同一種拍法跑好幾支，看能用的佔多少，<b>一半以上就算過</b>。為什麼是一半，拿 1 分鐘的片子換算就看得出來：<span id="cuts"></span> 個 cut，第一晚各拍 2 支，沒過的第二晚再補 1 支。</p>
+<table class="tight" id="yield">
+<thead><tr><th>能用的</th><th>算不算過</th><th>第一晚後能用</th><th>第二晚後能用</th><th>還要改的</th></tr></thead>
+<tbody></tbody>
+</table>
+<p class="dim">這是假設每支的運氣互不相干。實際上難的 cut 會一直難，所以會比表上差一點。幾支片也只能粗看，分得出好和壞，分不出好和很好。</p>
+
+<h2 id="layers">五層，加一個試跑</h2>
+<p>分鏡桌裡那支示範片，五場戲就是照這五層寫的。支數和時間先用一支 8 分鐘估，試跑完會換成你電腦的實際時間。</p>
+<table class="tight" id="nights">
+<thead><tr><th>什麼時候</th><th>哪一層</th><th class="wide">要回答的問題</th><th>支數</th><th>大約</th></tr></thead>
+<tbody></tbody>
+</table>
+<p class="dim">都順的話五個晚上。哪一層要修，每修一輪多一晚。</p>
+<div id="list"></div>
+
+<h2 id="day">每天的節奏</h2>
+<table class="stack">
+<tbody>
+<tr><td class="nw"><b>早上，10 到 15 分鐘</b></td><td>挑片。同一個 cut 並排看，按能用或不行，不行就選原因。</td></tr>
+<tr><td class="nw"><b>白天，有空再看</b></td><td>工具把你判的結果算成一張表：哪種拍法贏、哪裡垮。要換拍法就跟我說。</td></tr>
+<tr><td class="nw"><b>晚上，10 分鐘</b></td><td>挑首尾幀，看一眼佇列，去睡。</td></tr>
+<tr><td class="nw"><b>半夜</b></td><td>跑片，拍完一支檢查一支。明顯壞掉的當晚重拍。</td></tr>
+</tbody>
+</table>
+
+<h2 id="check">自動檢查</h2>
+<p>每支拍完馬上檢查，不用顯示卡，不佔拍片的時間。結果只有三種：</p>
+<ul>
+<li><b>沒發現問題</b>：排在前面讓你挑。</li>
+<li><b>要你看</b>：告訴你哪一秒、哪裡怪。</li>
+<li><b>明顯壞掉</b>：當晚自動重拍。同樣設定最多 <span id="max"></span> 支，滿了就停下來等你改東西。</li>
+</ul>
+<table class="stack" id="checks">
+<thead><tr><th>失敗分類</th><th>誰判</th><th>怎麼判</th><th>先用的標準</th></tr></thead>
+<tbody></tbody>
+</table>
+<p>這些標準是起始值。你在第一、二層判過的片會拿來校準，機器跟你看法不同的地方，以你為準。</p>
+<p>看得懂圖的 AI 只看「要你看」的那幾支，而且等影片全部拍完才開，因為它跟影片模型搶同一張顯示卡。</p>
+
+<h2 id="fix">先修再重跑</h2>
+<p>重跑一支要好幾分鐘，還不保證更好。能修的先修：</p>
+<table class="stack" id="repairs">
+<thead><tr><th>看到什麼</th><th>怎麼修</th><th>要重跑嗎</th></tr></thead>
+<tbody></tbody>
+</table>
+
+<h2 id="lora">角色 LoRA</h2>
+<p>LoRA 是一個小外掛，讓模型記住某個人的長相。<b>第五層過了才做</b>，先只訓主播一位，證明有用再訓其他人。做法分兩種：</p>
+<table class="tight" id="kinds">
+<thead><tr><th></th><th>靜圖用</th><th>影片用</th></tr></thead>
+<tbody></tbody>
+</table>
+<dl class="rows" id="train"></dl>
+<h3>參考圖、LoRA、兩個一起用，哪個穩</h3>
+<p id="versus"></p>
+<table class="stack">
+<thead><tr><th>要記的</th><th>怎麼量</th></tr></thead>
+<tbody>
+<tr><td>臉像不像</td><td>跟核准的臉比，取整支的最低分。一支片裡最不像的那一刻，才是觀眾會出戲的地方</td></tr>
+<tr><td>身體比例</td><td>站著的時候，肩寬和頭身比跟設定差多少</td></tr>
+<tr><td>能用幾支</td><td>你判的</td></tr>
+<tr><td>每支多花幾分鐘</td><td>電腦的紀錄</td></tr>
+</tbody>
+</table>
+
+<h2 id="unknown">還不知道的</h2>
+<ul>
+<li><b>5060 Ti 拍一支到底要多久。</b>網路上有兩個人公開數字，同一張卡，一個 633 秒，一個 194 秒，差三倍，原因不明。試跑就會知道。</li>
+<li><b>嘴會不會跟聲音。</b>目前只有一位作者認真量過，結果不樂觀，所以排在第一層。</li>
+<li><b>鎖住聲音的接法。</b>我讀過引擎的程式，看起來行得通，但沒有真的跑過。</li>
+<li><b>會演戲的那個聲音有沒有台灣腔。</b>原廠沒寫，要用耳朵聽。</li>
+<li><b>16G 顯示卡訓一個 LoRA 要多久。</b>官方文件沒寫。</li>
+</ul>
+<p class="sm dim">出處：<a href="https://github.com/lebao-arch/comfyui-h3-audio-drive-auto">嘴跟聲音的實測</a>、<a href="https://smeltcore.com/recipes/minimax-h3-on-rtx-5060-ti-16-gb-two-published-runs-and-the-gap-between-them/">5060 Ti 兩份實測</a>、<a href="https://github.com/ethanfel/ComfyUI-MiniMaxH3-Context-Loop">接片段的做法</a>、<a href="https://github.com/ostris/ai-toolkit">ai-toolkit</a>、<a href="https://github.com/kohya-ss/musubi-tuner">musubi-tuner</a>、<a href="https://github.com/opencv/opencv_zoo">OpenCV 認臉模型</a>、<a href="https://github.com/mtkresearch/BreezyVoice">BreezyVoice</a>。</p>
+</main>
+<script src="../app/rules.js"></script>
+<script src="../specs/ladder.js"></script>
+<script>
+(() => {
+  const L = window.SD_LADDER, R = window.SD_RULES, $ = (s) => document.querySelector(s), MIN = R.guess_minutes.video;
+  const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const ul = (a, t = "ul") => a.length === 1 ? `<p>${esc(a[0])}</p>` : `<${t}>${a.map((x) => `<li>${esc(x)}</li>`).join("")}</${t}>`;
+  const row = (cells) => `<tr>${cells.map(([t, l, c]) => `<td${l ? ` data-l="${l}"` : ""}${c ? ` class="${c}"` : ""}>${t}</td>`).join("")}</tr>`;
+  const hours = (n) => (n * MIN < 60 ? `${n * MIN} 分鐘` : `${+(n * MIN / 60).toFixed(1)} 小時`);
+  const NIGHT = 7; /* 預設 00:30 到 07:30 */
+  /* 一種拍法總共生幾支；算過關時的樣本數另外算（拆兩個 cut 或三段一串，都算一次） */
+  const made = (l, w) => w.takes * (w.split ? 2 : 1) * l.shots.length;
+  const total = (l) => l.ways.reduce((a, w) => a + made(l, w), 0);
+  const scout = (l) => (l.scout || 0) * l.shots.length;
+
+  /* 比例 → 產量 */
+  const N = L.rule.cuts_per_minute, T = R.limits.max_tries, per = R.limits.takes, G = L.rule.good, O = L.rule.ok;
+  $("#cuts").textContent = N; $("#max").textContent = T;
+  $("#yield tbody").innerHTML = [[0.75, "四分之三"], [0.5, "一半"], [0.25, "四分之一"], [0.125, "八分之一"]].map(([p, t]) => {
+    const got = (k) => Math.round(N * (1 - (1 - p) ** k)), b = got(T);
+    return row([[t, "", "nw"], [p >= G ? "過，往上疊" : p >= O ? "勉強，先修一輪" : "不過，換拍法", "算不算過", p >= G ? "good" : p >= O ? "warn" : "bad"], [got(per) + " 個"], [b + " 個"], [N - b ? N - b + " 個" : "沒有"]]);
+  }).join("");
+
+  /* 哪一晚跑哪一層；第四層的探路提早到第一晚 */
+  const early = L.layers.filter((l) => l.scout), extra = early.reduce((a, l) => a + scout(l), 0);
+  $("#nights tbody").innerHTML = L.layers.map((l) => {
+    const n = total(l) + (l.n === 1 ? extra : 0);
+    return row([[l.n ? `第 ${l.n} 晚` : "裝好當天", "", "nw"], [`<a href="#l${l.n}">${l.n ? `第 ${l.n} 層` : "試跑"}</a>${l.n ? "　" + esc(l.title) : ""}${l.n === 1 && extra ? `<br><span class="dim sm">順便探第 ${early[0].n} 層的路，${extra} 支</span>` : ""}`], [esc(l.ask), "", "wide"], [n + " 支", "", "nw"], [hours(n), "", "nw"]]);
+  }).join("");
+
+  /* 每一層 */
+  const need = (l) => {
+    if (!l.score) return "";
+    const w = l.ways[0], n = w.takes * (l.chain ? 1 : l.shots.length), k = Math.ceil(n * G), two = l.ways.find((x) => x.split);
+    return `<p><b>${l.each ? "每個動作分開算，一半以上能用，就算「可以直接拍」。" : l.chain ? `每種接法 ${n} 串，${k} 串能用就過。` : `每種拍法 ${n} 支，${k} 支能用就過。${two ? `剪開拍的是 ${two.takes * l.shots.length} 組，${Math.ceil(two.takes * l.shots.length * G)} 組能用就過。` : ""}`}</b></p>`;
+  };
+  const way = (l, w) => `<b>${w.key}　${esc(w.label)}</b>${w.note ? "：" + esc(w.note) : ""}${/[。]$/.test(w.note || "") ? "" : "。"}<span class="dim">${l.chain ? `${w.takes} 串` : w.split ? `${w.takes * (l.each ? 1 : l.shots.length)} 組，每組兩個 cut` : `${w.takes * (l.each ? 1 : l.shots.length)} 支`}${l.each ? "（每個動作）" : ""}</span>`;
+  $("#list").innerHTML = L.layers.map((l) => {
+    const one = l.ways.length === 1, rows = [["要回答", `<p>${esc(l.ask)}</p>`]];
+    rows.push(["怎樣算過", need(l) + (l.pass.eye.length ? `<p class="dim">機器看</p>${ul(l.pass.machine)}<p class="dim">你看</p>${ul(l.pass.eye)}` : ul(l.pass.machine))]);
+    if (l.why_now) rows.push(["為什麼重要", `<p>${esc(l.why_now)}</p>`]);
+    if (l.before) rows.push(["先做", `<p>${esc(l.before)}</p>`]);
+    rows.push(["拍什麼", ul(l.shoot)]);
+    if (!one) rows.push(["比哪幾種", `<ul>${l.ways.map((w) => `<li>${way(l, w)}</li>`).join("")}</ul>${l.why ? `<p>${esc(l.why)}</p>` : ""}`]);
+    rows.push(["垮了照順序修", ul(l.fix, "ol")], ["修不好就", `<p>${esc(l.quit)}</p>`]);
+    if (l.result) rows.push(["最後會有", `<p>${esc(l.result)}</p>`]);
+    return `<h3 class="head" id="l${l.n}"><span>${l.n ? `第 ${l.n} 層　` : ""}${esc(l.title)}</span><small>${total(l)} 支，約 ${hours(total(l))}</small></h3><dl class="rows">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
+  }).join("");
+
+  /* 檢查、修法 */
+  const BY = { auto: "機器", help: "機器找，你看", eye: "你看" };
+  $("#checks tbody").innerHTML = L.checks.map((c) => row([[esc(c.label), "", "nw"], [BY[c.by], "誰判", "nw"], [esc(c.how), "怎麼判"], [c.start ? esc(c.start) : "你決定", "先用的標準"]])).join("");
+  $("#repairs tbody").innerHTML = L.repairs.map((r) => row([[esc(r.when)], [esc(r.do), "怎麼修"], [esc(r.rerun), "要重跑嗎", "nw"]])).join("");
+
+  /* LoRA */
+  const A = L.lora, S = A.still, V = A.video, P = A.pictures;
+  const count = A.tests.reduce((a, t) => a + (t.includes("、") ? t.split("：")[1].split("、").length : 1), 0);
+  $("#kinds tbody").innerHTML = [["做什麼用", "use"], ["底子", "base"], ["圖片大小", "size"], ["學習率", "rate"], ["步數", "steps"], ["每幾步存一次", "save"], ["數字哪來的", "from"]].map(([t, k]) => row([[t, "", "nw"], [esc(S[k])], [esc(V[k])]])).join("");
+  $("#train").innerHTML = [
+    ["素材", `<p>一位 ${P.total} 張：種子庫 ${P.seed} 張，加上本地選角後你核准的 ${P.local} 張。臉部特寫、半身、全身各 ${P.near} 張，要有不同角度、表情和衣服。</p>`],
+    ["代號", `<p>每位一個沒有意義的代號，例如主播用 <code>${esc(A.trigger)}</code>。提示詞寫到代號，就是叫她出場。</p>`],
+    ["圖片說明", "<p>只寫衣服、姿勢、光線，不寫長相。沒寫的部分，模型才會記到代號上。</p>"],
+    ["驗證圖", `<p>固定 ${count} 句提示詞，每句出 ${A.seeds} 張。每存一次檔就全部出一遍，跟核准的臉比，挑最像又沒有變僵的那一版。</p>${ul(A.tests)}`],
+  ].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("");
+  const c = A.compare, all = c.shots * c.takes * 3;
+  $("#versus").textContent = `同樣 ${c.shots} 個 cut，三種做法各拍 ${c.takes} 支，共 ${all} 支，約 ${hours(all)}，分 ${Math.ceil(all * MIN / 60 / NIGHT)} 個晚上跑。結果記成一張表：`;
+})();
+</script>
+</body>
+</html>

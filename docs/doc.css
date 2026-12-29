@@ -18,9 +18,13 @@ button { font: inherit; font-size: 14px; color: inherit; background: var(--bg); 
 figure { margin: 0 0 14px; } figcaption { font-size: 14px; line-height: 1.55; color: var(--ink2); margin-top: 6px; } img, video, canvas, svg { max-width: 100%; } img, canvas { display: block; background: var(--well); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; } .note { border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); padding: 14px 0; margin: 20px 0; } .note p:last-child { margin: 0; }
 .tree { list-style: none; padding: 0; margin: 0 0 14px; max-width: none; } .tree li { display: grid; grid-template-columns: minmax(150px, 40%) 1fr; gap: 14px; padding: 5px 0; border-bottom: 1px solid var(--line); margin: 0; } .tree .mono { padding-left: calc(var(--d, 0) * 16px); } .tree span:last-child { color: var(--ink2); font-size: 15px; line-height: 1.6; }
+.rows { display: grid; grid-template-columns: 8em 1fr; margin: 0 0 14px; border-bottom: 1px solid var(--line); } .rows dt, .rows dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--line); } .rows dt { color: var(--ink2); } .rows dd > :last-child { margin-bottom: 0; } .rows dd p { margin-bottom: 4px; } .rows ul, .rows ol { margin-bottom: 8px; } .rows li:first-child { margin-top: 0; }
+h3.head { display: flex; flex-wrap: wrap; gap: 0 16px; align-items: baseline; justify-content: space-between; font-size: 18px; margin: 40px 0 8px; } h3.head small { font-size: 14px; font-weight: 400; color: var(--ink2); }
 @media (max-width: 720px) {
   main { padding: 22px 16px 60px; } nav.toc div { padding: 0 16px; } h1 { font-size: 26px; } h2 { margin-top: 42px; } .lead { font-size: 17px; } .two { grid-template-columns: 1fr; }
   table.stack thead { display: none; } table.stack tr { display: grid; padding: 10px 0; border-bottom: 1px solid var(--line); } table.stack td { border: 0; padding: 2px 0; } table.stack td[data-l]::before { content: attr(data-l) "："; color: var(--ink2); } table.stack td:first-child { font-weight: 650; }
+  table.tight { font-size: 15px; } table.tight th { font-size: 13px; } table.tight th, table.tight td { padding-right: 8px; } table.tight .wide { display: none; }
+  .rows { grid-template-columns: 1fr; } .rows dt { padding-bottom: 0; font-size: 14px; } .rows dd { border: 0; padding-top: 2px; }
   .tree li { grid-template-columns: 1fr; gap: 0; padding: 8px 0; }
 }
 @media print { nav.toc { display: none; } main { max-width: none; padding: 0; } }
