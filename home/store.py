@@ -16,12 +16,15 @@ import threading
 import time
 
 import core
+import proc
+
 
 def now():
     return int(time.time() * 1000)
 
 
 MEDIA_ID = re.compile(r"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+){1,5}$")
+SLIP = "片子.json"                                   # 垃圾桶裡每支片附的一張單子：劇本、判定、有哪些檔。靠它放回來
 
 
 class Conflict(Exception):
@@ -101,18 +104,61 @@ class Store:
     def save_library(self, doc, base_rev):
         return self.save_doc("library", doc, base_rev)
 
-    def drop_film(self, fid):
-        """片子拿掉。檔案搬去 trash，不直接刪。"""
+    def drop_film(self, fid, seen=None):
+        """片子拿掉。檔案搬去 trash，不直接刪；劇本和判定寫一張單子放在一起，之後放得回來。
+        seen 是按下去的那台看到第幾版：家裡後來又改過就不拿，丟 Conflict。"""
         with self.lock:
-            src, rev = self.path("films", fid), self.doc(fid)[0]
-            if os.path.isdir(src):
-                shutil.move(src, self.path("trash", "%s_%d" % (fid, now())))
+            src, (rev, doc) = self.path("films", fid), self.doc(fid)
+            if seen and rev > int(seen):
+                raise Conflict(rev)
+            if doc is not None or os.path.isdir(src):
+                to = self.path("trash", "%s_%d" % (fid, now()))
+                slip = {"id": fid, "rev": rev, "at": now(), "doc": doc, "takes": self.takes(fid), "media": self.media(fid + "_")}
+                if os.path.isdir(src):
+                    proc.swap(src, to)
+                os.makedirs(to, exist_ok=True)
+                with open(os.path.join(to, SLIP), "w", encoding="utf-8") as f:
+                    json.dump(slip, f, ensure_ascii=False)
             if rev:                              # 記下來，別台裝置才知道是真的拿掉了，不是家裡的資料庫換過
                 self.set("gone", {**self.get("gone", {}), fid: rev})
             for t, col in (("docs", "id"), ("takes", "film"), ("jobs", "film")):
                 self.db.execute("DELETE FROM %s WHERE %s=?" % (t, col), (fid,))
             self.db.execute("DELETE FROM media WHERE substr(id,1,?)=?", (len(fid) + 1, fid + "_"))
             self.db.commit()
+
+    def slip(self, name):
+        try:
+            with open(self.path("trash", name, SLIP), encoding="utf-8") as f:
+                b = json.load(f)
+            return b if b.get("doc") else None
+        except (OSError, ValueError):
+            return None
+
+    def trash(self):
+        """拿掉過、還放得回來的片子，最近的在前面。"""
+        got = [(n, self.slip(n)) for n in os.listdir(self.path("trash"))]
+        return sorted(({"name": n, "id": b["id"], "title": b["doc"].get("title") or "", "at": b["at"], "takes": len(b["takes"])} for n, b in got if b), key=lambda x: -x["at"])
+
+    def bring_back(self, name):
+        """從垃圾桶放回來：檔案搬回原位，劇本、判定、清單照單子補上。回傳片子編號。"""
+        b = self.slip(name) if re.match(r"^F\d{3}_\d+$", name) else None
+        if not b:
+            raise KeyError("垃圾桶裡沒有這支片了")
+        with self.lock:
+            fid, home = b["id"], self.path("films", b["id"])
+            if os.path.isdir(home) and not any(files for _, _, files in os.walk(home)):
+                shutil.rmtree(home)
+            if self.doc(fid)[1] is not None or os.path.isdir(home):
+                raise ValueError("%s 這個號碼現在有別支片在用，放不回來" % fid)
+            proc.swap(self.path("trash", name), home)
+            for t in b["takes"]:
+                self.put_take(t)
+            for m in b["media"]:
+                m = dict(m)
+                self.add_media(m.pop("id"), m.pop("kind"), self.path(*m.pop("path").split("/")), **m)
+            self.save_doc(fid, b["doc"], b["rev"])
+            proc.wipe(os.path.join(home, SLIP))      # 全部補好才丟掉單子
+            return fid
 
     # ---------------------------------------------------------------- take（機器拍的，人來判）
     def takes(self, film=None, scene=None, cut=None):
@@ -158,8 +204,9 @@ class Store:
             self.db.execute("DELETE FROM takes WHERE id=?", (tid,))
             self.db.commit()
 
-    def judge(self, tid, verdict, why=(), note=""):
-        """通過、失敗、或收回判定。一個 cut 只會有一支通過，選了新的，舊的自動退回待挑。驗證用的 cut 每支分開判，不互相影響。"""
+    def judge(self, tid, verdict, why=(), note="", at=None):
+        """通過、失敗、或收回判定。一個 cut 只會有一支通過，選了新的，舊的自動退回待挑。驗證用的 cut 每支分開判，不互相影響。
+        at 是按下去的時間：斷線的那台晚了半天才送到，不能蓋掉你後來在別台判的。手機的鐘快了就當成現在。"""
         if verdict not in ("pass", "fail", None):
             raise ValueError("判定只有通過、失敗、還沒看")
         known = {f["key"] for f in core.R["fails"]}
@@ -170,12 +217,18 @@ class Store:
             t = self.take(tid)
             if not t:
                 raise KeyError(tid)
+            at = min(int(at or now()), now())
+            if (t.get("judged") or 0) > at:
+                return self.put_take(t)          # 再送一次現在的，晚到的那台才會換成新的
             sc, i = core.find(self.film(t["film"])[1] or {}, t["scene"], t["cut"])
             if verdict == "pass" and not (sc and sc["cuts"][i].get("all")):
-                for o in self.takes(t["film"], t["scene"], t["cut"]):
-                    if o["id"] != tid and o.get("verdict") == "pass":
+                others = [o for o in self.takes(t["film"], t["scene"], t["cut"]) if o["id"] != tid and o.get("verdict") == "pass"]
+                if any((o.get("judged") or 0) > at for o in others):
+                    verdict = None               # 你後來已經改選別支了
+                else:
+                    for o in others:
                         self.patch_take(o["id"], verdict=None, why=[])
-            return self.patch_take(tid, verdict=verdict, why=why if verdict == "fail" else [], note=note or "")
+            return self.patch_take(tid, verdict=verdict, why=why if verdict == "fail" else [], note=note or "", judged=at)
 
     # ---------------------------------------------------------------- 工作單
     def add_job(self, film, kind, jid=None, **more):

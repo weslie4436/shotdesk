@@ -6,26 +6,27 @@
 """
 import hmac
 import json
-import mimetypes
 import os
 import re
 import sys
-import threading
-import time
 import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import core
+import proc
 from store import MEDIA_ID, Conflict
 
 OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看
 TOP = ("index.html", "config.js", "manifest.json")
-EXT = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3",
-       "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg", "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov"}
+EXT = core.R["files"]                                                        # 網頁收得進來的檔案，兩邊看同一份表
+# 檔案種類自己列，不問系統：Windows 會去查登錄檔，裝過別的軟體可能把 .js、.css 改成純文字，瀏覽器就不肯執行，整頁空白
+KIND = {**{ext: kind for kind, ext in reversed(list(EXT.items()))}, ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}
 BIG = 400 * 1024 * 1024
-mimetypes.add_type("text/javascript", ".js")
-mimetypes.add_type("application/json", ".json")
+
+
+def kind_of(path):
+    return KIND.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
 
 
 class Say(Exception):
@@ -41,14 +42,10 @@ class App:
 
     def __init__(self, cfg, store, key, night=None, quit=None):
         self.cfg, self.store, self.key, self.night, self.quit = cfg, store, key, night, quit
-        self.gate = threading.Lock()
 
     def allowed(self, given):
-        if self.key and hmac.compare_digest(str(given or "").encode(), self.key.encode()):
-            return True
-        with self.gate:                              # 猜錯的一個一個排隊等，猜再快也沒用
-            time.sleep(0.6)
-        return False
+        """鑰匙有 32 個字，猜不到。猜錯的馬上回絕，不要讓他佔著位子，不然通道會被塞滿，你自己反而進不來。"""
+        return bool(self.key) and hmac.compare_digest(str(given or "").encode(), self.key.encode())
 
     # ------------------------------------------------------------ 網頁要的
     def sync(self, q):
@@ -75,11 +72,23 @@ class App:
         self.wake()
         return {"rev": rev}
 
-    def drop_doc(self, did):
+    def drop_doc(self, did, rev=None):
         if not re.match(r"^F\d{3}$", did) or did == "F000":
             raise Say("只能刪片子")
-        self.store.drop_film(did)
-        return {"ok": True}
+        try:
+            self.store.drop_film(did, rev)
+        except Conflict:
+            raise Say("這支片後來在別台裝置又改過，先留著。看過還是不要的話，再拿掉一次") from None
+        except OSError:
+            raise Say("片子的檔案正在用，等一下會再試", 503) from None
+
+    def back(self, name):
+        try:
+            return {"id": self.store.bring_back(str(name))}
+        except (KeyError, ValueError) as e:
+            raise Say(str(e.args[0])) from None
+        except OSError:
+            raise Say("檔案正在用，等一下再按一次", 503) from None
 
     def op(self, b):
         """判定、交代一件事、取消。每件都有自己的編號，斷線重送不會做兩次。"""
@@ -89,7 +98,7 @@ class App:
         kind = b.get("op")
         if kind == "judge":
             try:
-                s.judge(b.get("take"), b.get("verdict"), b.get("why") or [], b.get("note") or "")
+                s.judge(b.get("take"), b.get("verdict"), b.get("why") or [], b.get("note") or "", b.get("at"))
             except KeyError:
                 pass                                 # 那支已經不在了，不用一直重送
             except ValueError as e:
@@ -101,7 +110,7 @@ class App:
             keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout") if k in j}
             s.add_job(j["film"], j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
-            self.drop_doc(str(b.get("film")))
+            self.drop_doc(str(b.get("film")), b.get("rev"))
         elif kind == "drop":
             if self.night:
                 self.night.cancel(b.get("job"))
@@ -130,7 +139,7 @@ class App:
         path = os.path.join(folder, mid + ext)
         with open(path + ".part", "wb") as f:
             f.write(body)
-        os.replace(path + ".part", path)
+        proc.swap(path + ".part", path)
         meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say")}
         self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
         self.wake()
@@ -144,6 +153,7 @@ class App:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version, sys_version = "shotdesk", ""
+    timeout = 120                                    # 連著不講話就掛掉。cloudflared 自己 90 秒會放掉，要比它久，不然會剛好撞在一起
 
     @property
     def app(self):
@@ -163,43 +173,61 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         if not any(k == "Cache-Control" for k, _ in more):
             self.send_header("Cache-Control", "no-store")
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
     def cors(self):
         # 網頁放在 GitHub Pages，跟這台不同網址，所以要開放。擋人的是鑰匙，不是來源網址，也沒有用 cookie
-        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "X-Key, Content-Type, Range"), ("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS"),
+        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "X-Key, Content-Type, Range"), ("Access-Control-Allow-Methods", "GET, PUT, POST, OPTIONS"),
                      ("Access-Control-Allow-Private-Network", "true"), ("Access-Control-Max-Age", "86400"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer")):
             self.send_header(k, v)
 
-    def body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > BIG:
-            self.close_connection = True
-            raise Say("檔案太大", 413)
-        return self.rfile.read(n)
+    def size(self):
+        """他說要送多少。寫得不像數字、或用分段送的，回 -1。"""
+        n = self.headers.get("Content-Length") or "0"
+        return int(n) if re.match(r"^[0-9]{1,12}$", n) and not self.headers.get("Transfer-Encoding") else -1
+
+    def refuse(self, text, code):
+        """東西還沒收完就回絕：收掉一小段讓他聽得到回話，然後掛掉，剩下的才不會被當成下一個請求。"""
+        self.close_connection = True
+        try:
+            self.connection.settimeout(2)
+            if self.size():
+                self.rfile.read1(65536)
+        except OSError:
+            pass
+        self.connection.settimeout(self.timeout)
+        raise Say(text, code)
 
     def handle_one(self, method):
         u = urllib.parse.urlsplit(self.path)
         path, q = urllib.parse.unquote(u.path), dict(urllib.parse.parse_qsl(u.query))
-        read = self.body() if method in ("PUT", "POST", "DELETE") else b""        # 先收完，不然斷在一半
+        n = self.size()
+        if n < 0 or (n and method in ("GET", "HEAD")):
+            self.refuse("看不懂這個請求", 400)
         if method in ("GET", "HEAD") and not path.startswith(("/api/", "/media/")):
             return self.page(path)
-        if not self.app.allowed(self.headers.get("X-Key") or q.get("k")):
-            raise Say("鑰匙不對", 401)
+        if not self.app.allowed(self.headers.get("X-Key") or q.get("k")):           # 先看鑰匙，再收東西
+            self.refuse("鑰匙不對", 401)
+        if n > BIG:
+            self.refuse("檔案太大", 413)
+        read = self.rfile.read(n) if n else b""
         a, parts = self.app, path.strip("/").split("/")
 
-        def data():
+        def data(text=None):
             try:
-                x = json.loads(read.decode("utf-8")) if read else {}
+                x = json.loads(read.decode("utf-8") if text is None else text) if read or text else {}
             except ValueError:
                 raise Say("看不懂送來的東西") from None
             return x if isinstance(x, dict) else {}
         if parts[0] == "media" and method in ("GET", "HEAD") and len(parts) == 2:
             return self.media(parts[1])
-        do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("DELETE", "doc"): lambda: a.drop_doc(parts[2]), ("POST", "op"): lambda: a.op(data()),
-              ("PUT", "media"): lambda: a.put_media(parts[2], json.loads(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
+        do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("POST", "op"): lambda: a.op(data()),
+              ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")),
+              ("PUT", "media"): lambda: a.put_media(parts[2], data(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
               ("PUT", "night"): lambda: a.night.plan(data()) if a.night else {}, ("POST", "now"): lambda: a.night.go() if a.night else {}, ("POST", "quit"): lambda: a.quit() if a.quit else {}}
         f = do.get((method, parts[1] if len(parts) > 1 else ""))
         if not f or parts[0] != "api" or (parts[1] in ("doc", "media") and len(parts) != 3):
@@ -214,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Say("沒有這一頁", 404)
         with open(full, "rb") as f:
             b = f.read()
-        self.answer(200, b, (mimetypes.guess_type(full)[0] or "application/octet-stream") + ("; charset=utf-8" if full.endswith((".html", ".js", ".css", ".json")) else ""), [("Cache-Control", "no-cache")])
+        self.answer(200, b, kind_of(full), [("Cache-Control", "no-cache")])
 
     def media(self, mid):
         path = self.app.store.media_path(mid)
@@ -229,7 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(416, b"", more=[("Content-Range", "bytes */%d" % size)])
             code = 206
         self.send_response(code)
-        self.send_header("Content-Type", mimetypes.guess_type(path)[0] or "application/octet-stream")
+        self.send_header("Content-Type", kind_of(path))
         self.send_header("Content-Length", str(b - a + 1))
         self.send_header("Accept-Ranges", "bytes")
         name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("save")
@@ -257,8 +285,8 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_one(method)
         except Say as e:
             self.answer(e.code, e.body)
-        except (BrokenPipeError, ConnectionResetError, TimeoutError):
-            self.close_connection = True             # 手機切走了，正常
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True             # 手機切走了，正常（Windows 和 Linux 的說法不一樣，都算）
         except Exception:
             traceback.print_exc()
             self.answer(500, {"say": "主機自己出錯了，紀錄在 logs 資料夾"})
@@ -275,10 +303,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.run("POST")
 
-    def do_DELETE(self):
-        self.run("DELETE")
-
     def do_OPTIONS(self):
+        self.close_connection = self.close_connection or self.size() != 0
         self.answer(204, b"")
 
 

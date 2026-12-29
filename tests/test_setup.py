@@ -46,6 +46,13 @@ def pack(files):
     return f.getvalue()
 
 
+def hold(f):
+    """像 Windows 那樣抓著一個檔不放。Windows 上只要開著就算。"""
+    if not WIN:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX)
+
+
 class Site(http.server.BaseHTTPRequestHandler):
     """/<怎麼搗蛋>/<檔名>。drop 前兩次傳一半就斷；bad1 第一次給壞的；bad 永遠壞；norange 不給接續。"""
     files, seen, trees = {}, {}, {}
@@ -197,7 +204,7 @@ class Box:
             p = subprocess.run([SHELL, "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(self.root, "setup", name), *args], input=keys.encode(), stdout=out,
                                stderr=subprocess.STDOUT, timeout=100, env={**os.environ, "POWERSHELL_TELEMETRY_OPTOUT": "1", **({"PYTHONHOME": sys.prefix} if hasattr(self, "port") else {})})
             out.seek(0)
-            return p.returncode, out.read().decode("utf-8", "replace")
+            return p.returncode, out.read().decode("oem" if WIN else "utf-8", "replace")      # 5.1 印到檔案用的是 Windows 的舊編碼
 
     def at(self, *more):
         return os.path.join(self.home, *more)
@@ -250,6 +257,8 @@ class Setup(unittest.TestCase):
         self.assertNotEqual(b.read("logs", "home.pid"), pid)
         code, out = b.run("stop.ps1")
         self.assertEqual((code, "停了" in out, b.alive(), os.path.exists(b.at("logs", "home.pid"))), (0, True, False, False), out)
+        for n in os.listdir(b.at("logs")):                            # 紀錄檔會拿去貼給別人看，裡面不能有鑰匙
+            self.assertNotIn(b"test-key-1234567890", b.read("logs", n), n)
         self.assertIn("本來就沒有在跑", b.run("stop.ps1")[1])
 
     @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
@@ -411,6 +420,41 @@ class Setup(unittest.TestCase):
         code, out = b.run("models.ps1", "-Yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(b.read("models", "vae", "b.safetensors"), blob(400000, 5))
+
+    def test_models_does_not_fight_an_older_download(self):
+        """上一次的下載還在背景寫同一個檔：等一下，等不到就講清楚，不要兩邊一起寫壞。"""
+        b = self.box()
+        self.lists(b)
+        part = b.at("models", "diffusion_models", "a.safetensors.part")
+        os.makedirs(os.path.dirname(part))
+        with open(part, "wb") as f:
+            f.write(blob(700000, 4)[:1000])
+            f.flush()
+            hold(f)
+            code, out = b.run("models.ps1", "-Yes", "-Set", "main")
+        self.assertEqual((code, "還在背景跑" in out, os.path.getsize(part)), (1, True, 1000), out)
+        code, out = b.run("models.ps1", "-Yes", "-Set", "main")
+        self.assertEqual((code, b.read("models", "diffusion_models", "a.safetensors")), (0, blob(700000, 4)), out)
+
+    def test_small_tools(self):
+        """幾個只有 Windows 會踩到的地方，先用同樣的情況試一次。"""
+        b = self.box()
+        os.makedirs(b.at("logs"))
+        with open(os.path.join(b.root, "setup", "probe.ps1"), "w", encoding="utf-8-sig") as f:
+            f.write("""param([string]$Log)
+. "$PSScriptRoot/lib.ps1"
+'mode ' + (Get-NoSelect 0x1F7) + ' ' + (Get-NoSelect 0x187)
+Add-Type -Namespace Shotdesk -Name Power -MemberDefinition $Native
+'calls ' + (@('SetThreadExecutionState', 'GetStdHandle', 'GetConsoleMode', 'SetConsoleMode') | Where-Object { [Shotdesk.Power].GetMethod($_) }).Count
+'tail ' + ((Get-Tail $Log 2) -join '|')
+try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
+""")
+        log = b.at("logs", "home.log")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("一\n\n二\n三\n")
+            f.flush()
+            code, out = b.run("probe.ps1", "-Log", log)                # 主機還開著它在寫也要讀得到。真的 Windows 上才測得出來
+        self.assertEqual([x.strip() for x in out.strip().splitlines()], ["mode %d %d" % (0x1B7, 0x187), "calls 4", "tail 二|三", "star no"], out)
 
     def test_models_keeps_going(self):
         b = self.box()

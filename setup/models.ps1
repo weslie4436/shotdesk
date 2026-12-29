@@ -9,7 +9,7 @@ $all = Read-Json "$PSScriptRoot/models.json"
 function Get-Local($File) {
     if ($File.PSObject.Properties['ollama']) { return Get-Place 'models' 'ollama' }
     $name = if ($File.PSObject.Properties['path']) { $File.path } elseif ($File.PSObject.Properties['url']) { $File.url } else { $File.match }
-    Get-Place $File.place ([IO.Path]::Combine($File.to, ($name -split '/')[-1]))
+    [IO.Path]::Combine((Get-Place $File.place ([string]$File.to)), ($name -split '/')[-1])      # 檔名可能有 *，不能交給 Get-Place
 }
 function Test-Have($File) {
     $l = Get-Ledger
@@ -119,12 +119,8 @@ function Receive-Ollama([string]$Name) {
     } finally { if (-not $srv.HasExited) { $srv.Kill() } }
 }
 function Read-Tail([string]$Path) {
-    # 讀一個還在寫的檔案的最後一行。寫到一半的那行看不懂就跳過。
-    $s = New-Object IO.FileStream ($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    try {
-        [void]$s.Seek([Math]::Max(0, $s.Length - 4096), [IO.SeekOrigin]::Begin)
-        $lines = @((New-Object IO.StreamReader ($s, $Utf8)).ReadToEnd() -split "`n" | Where-Object { $_.Trim() })
-    } finally { $s.Dispose() }
+    # 最後一筆看得懂的進度。寫到一半的那行看不懂就跳過。
+    $lines = @(Get-Tail $Path 40)
     for ($i = $lines.Count - 1; $i -ge 0; $i--) { try { return (ConvertFrom-Json $lines[$i]) } catch { continue } }
 }
 

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -120,7 +121,7 @@ class PublishTest(unittest.TestCase):
 
             def __exit__(self, *a):
                 pass
-        with mock.patch.object(tunnel.urllib.request, "urlopen", lambda url, timeout=0: Page(url)):
+        with mock.patch.object(tunnel.urllib.request, "urlopen", lambda url, **k: Page(url)):
             for remote, want in (("https://github.com/Someone/shotdesk.git", "https://someone.github.io/shotdesk/"), ("git@github.com:Someone/shotdesk.git", "https://someone.github.io/shotdesk/"),
                                  ("https://github.com/Someone/someone.github.io", "https://someone.github.io/"), ("https://example.com/a/b.git", A + "/")):
                 self.run_git(self.pc, "remote", "set-url", "origin", remote)
@@ -129,6 +130,16 @@ class PublishTest(unittest.TestCase):
             self.run_git(self.pc, "remote", "set-url", "origin", "https://github.com/Someone/shotdesk.git")
             self.assertEqual(tunnel.where(self.pc, A), A + "/")
         self.assertEqual(asked[0], "https://someone.github.io/shotdesk/config.js")
+
+
+# 照 cloudflared 2026.12.2 原始碼（quick_tunnel.go、logger/create.go）印出來的樣子：時間、INF、框起來的網址
+BANNER = """T = '2026-12-29T13:55:02Z INF '
+print(T + 'Requesting new quick Tunnel on trycloudflare.com...')
+print(T + '+' + '-' * 90 + '+')
+print(T + '|  Your quick Tunnel has been created! Visit it at (it may take some time to be reachable):  |')
+print(T + '|  https://word-%d.trycloudflare.com' % n + ' ' * 40 + '|')
+print(T + '+' + '-' * 90 + '+', flush=True)
+"""
 
 
 class LoopTest(unittest.TestCase):
@@ -153,16 +164,37 @@ class LoopTest(unittest.TestCase):
                 time.sleep(0.05)
         finally:
             t.stop()
+            for x in threading.enumerate():              # 它可能還在推網址。Windows 上有程式站在資料夾裡，資料夾就刪不掉
+                if x.name == "tunnel":
+                    x.join(30)
         self.assertFalse(t.server.alive())
         return sorted(seen), t, os.path.getsize(os.path.join(d, "n"))
 
     def test_new_address_after_the_tunnel_dies(self):
         """通道自己斷掉會重開，新網址要再公布一次。"""
         with tempfile.TemporaryDirectory() as d:
-            seen, t, _ = self.loop(d, "print('INF |  https://word-%d.trycloudflare.com  |' % n, flush=True)\ntime.sleep(1.5 if n == 0 else 60)\n", 20)
+            seen, t, _ = self.loop(d, BANNER + "time.sleep(1.5 if n == 0 else 60)\n", 20)
             self.assertEqual(seen, ["https://word-0.trycloudflare.com", "https://word-1.trycloudflare.com"])
             self.assertIn("word-1", read(d, "config.js"))
             self.assertIn((t.mood, t.site), (("ok", "https://word-0.trycloudflare.com/"), ("ok", "https://word-1.trycloudflare.com/")))
+
+    def test_a_stranger_cannot_swap_the_address(self):
+        """外人打進來的網址也會出現在紀錄裡。他故意寫成自己的通道網址，也不能被當成新網址公布出去。"""
+        before = "2026-12-29T13:55:00Z ERR x https://evil-zero.trycloudflare.com |"
+        after = ["2026-12-29T13:56:00Z ERR  error=x dest=https://word-0.trycloudflare.com/https://evil-one.trycloudflare.com event=0 type=http",
+                 "2026-12-29T13:56:01Z ERR dest=https://word-0.trycloudflare.com/ INF |  https://evil-two.trycloudflare.com  |",
+                 "2026-12-29T13:56:02Z INF |  https://evil-three.trycloudflare.com  |"]      # 就算真的做得出一模一樣的一行，也只認最早的那個
+        with tempfile.TemporaryDirectory() as d:
+            seen, t, _ = self.loop(d, "print(%r, flush=True)\n" % before + BANNER + "print(%r, flush=True)\ntime.sleep(60)\n" % "\n".join(after), 3)
+            self.assertEqual(seen, ["https://word-0.trycloudflare.com"])
+            self.assertNotIn("evil", read(d, "config.js"))
+
+    def test_keeps_trying_after_something_odd(self):
+        """防毒擋、檔案被鎖、網路出怪事，都不能讓這條線默默死掉。"""
+        for trouble in (OSError(225, "virus"), PermissionError(13, "locked"), ValueError("怪事")):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(tunnel, "publish", side_effect=[trouble] + [(True, "好了")] * 9), mock.patch.object(tunnel.traceback, "print_exc"):
+                seen, t, _ = self.loop(d, BANNER + "time.sleep(60)\n", 3, want=9)
+                self.assertEqual((seen, t.mood), (["https://word-0.trycloudflare.com"], "ok"), trouble)
 
     def test_does_not_hammer_when_it_cannot_start(self):
         """一開就死（沒網路、被限流）：越隔越久才再試，畫面上講得出來。"""

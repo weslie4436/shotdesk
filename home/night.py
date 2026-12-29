@@ -98,9 +98,9 @@ class Night:
         return {"start": n["start"], "end": n["end"], "idle": n["idle_minutes"], "fast": bool(self.cfg["video"].get("fast_queue")), "on": True, **(self.store.get("night") or {})}
 
     def status(self, film=""):
-        s = self.settings()
+        s, b = self.settings(), self.store.get("backup") or {}
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "night": s, "fast": self.fast_ok()}
+        return {"run": self.run, "info": self.info, "night": s, "fast": self.fast_ok(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
 
     def fast_ok(self):
         """快速預覽要的加速外掛抓好了沒。沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
@@ -184,7 +184,33 @@ class Night:
             return True
         if self.used and time.time() - self.used > 60 and not self.run:      # 沒事了就把模型都收掉，顯示卡還給你
             self.rest()
+        if not self.run and not small and self.owed():
+            self.info, was = "正在備份", self.info
+            self.save()
+            self.info = was
         return False
+
+    # ------------------------------------------------------------ 備份
+    def owed(self):
+        """沒拍片的日子也要備份：劇本、選角、首尾幀都是你一個一個弄的。一天一次，東西有變才做，等你離開一下才做。"""
+        b, t = self.store.get("backup") or {}, self.sense.clock().timestamp() * 1000
+        if not self.backup or self.store.get("seq", 0) == b.get("seq", 0) or t - b.get("at", 0) < 20 * 3600000 or t - b.get("tried", 0) < 3600000:
+            return False
+        return self.sense.idle() >= 5 or t - b.get("at", 0) > 40 * 3600000       # 一直沒離開也不能一直拖
+
+    def save(self):
+        """備份一次，記下結果。回傳一句話。"""
+        if not self.backup:
+            return ""
+        seq, t = self.store.get("seq", 0), int(self.sense.clock().timestamp() * 1000)
+        try:
+            ok, say = self.backup()
+        except Exception as e:
+            traceback.print_exc()
+            ok, say = False, "備份沒成功：" + plain(e)
+        was = self.store.get("backup") or {}
+        self.store.set("backup", {"at": t if ok else was.get("at", 0), "seq": seq if ok else was.get("seq", 0), "tried": t, "ok": ok, "say": say})
+        return say
 
     def wake_up(self, s):
         """「先不要跑」只管一晚，那一晚過了自己恢復。順便決定要不要讓電腦醒著。"""
@@ -537,13 +563,7 @@ class Night:
         for j in self.store.jobs("queued", "running", "wait"):
             if j["kind"] == "video":
                 self.store.drop_job(j["id"])
-        note = ""
-        if self.backup:
-            try:
-                note = self.backup()
-            except Exception as e:
-                traceback.print_exc()
-                note = "備份沒成功：" + plain(e)
+        note = self.save()
         self.run, self.force, self.paused = None, False, False
         self.info = self.last = "。".join(x for x in (say, note) if x)
 
@@ -666,7 +686,7 @@ class Night:
             path = os.path.join(self.engine.work, "input", "voice.wav")
             media.save(path + ".tmp", x)
             media.ff("-f", "wav", "-i", path + ".tmp", "-ar", 32000, "-ac", 2, path)
-            os.remove(path + ".tmp")
+            proc.wipe(path + ".tmp")
             shot["audio"] = "voice.wav"
         return shot, clip, {"src": prev["id"], "first": first} if prev and route != "ref" else {"src": "", "first": first or ""}
 
@@ -699,15 +719,15 @@ class Night:
         media.save(wav, x)
         media.encode(use, wav, out)
         media.encode(use[-core.L["tail_frames"]:], None, out.replace(".mp4", ".move.mp4"), exact=True)
-        os.remove(wav)
+        proc.wipe(wav)
         tail = os.path.join(folder, t["id"] + "_tail.png")
-        shutil.move(use[-1], tail)
+        shutil.copyfile(use[-1], tail)
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         self.store.add_media(t["id"] + "_tail", "tail", tail, type="image/png", w=w, h=h, size=os.path.getsize(tail))
         self.store.add_media(t["id"], "video", out, type="video/mp4", w=w, h=h, dur=round(len(use) / core.FPS, 2), size=os.path.getsize(out))
         for f in files:
             if os.path.isfile(f):
-                os.remove(f)
+                proc.wipe(f)
         self.store.patch_take(t["id"], state="done", took=round(took), frames=len(use), gen=clip["length"], tail=t["id"] + "_tail", made=now())
 
     # ------------------------------------------------------------ 接成一支
@@ -747,7 +767,7 @@ class Night:
         wav, out = self.store.path("tmp", mid + ".wav"), os.path.join(folder, mid + ".mp4")
         media.save(wav, media.np.concatenate(sounds))
         media.join(parts, wav, out, size)
-        os.remove(wav)
+        proc.wipe(wav)
         held = {m["id"] for m in self.store.media(film["id"] + "_", "voice") if m.get("nc")}
         self.store.add_media(mid, "film", out, type="video/mp4", size=os.path.getsize(out), w=size[0], h=size[1], dur=round(sum(n for _, n in parts) / core.FPS, 1), hole=hole, nc=len(held & soft))
 

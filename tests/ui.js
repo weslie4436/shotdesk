@@ -19,6 +19,12 @@ const makePng = (w, h) => {
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 0;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(Buffer.concat(Array(h).fill(Buffer.concat([Buffer.alloc(1), Buffer.alloc(w, 120)]))))), chunk("IEND", Buffer.alloc(0))]);
 };
+/* 現做一段靜音的 WAV */
+const makeWav = (sec) => {
+  const n = Math.round(sec * 16000) * 2, b = Buffer.alloc(44 + n);
+  b.write("RIFF", 0); b.writeUInt32LE(36 + n, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n, 40);
+  return b;
+};
 const steps = [];
 const step = (name, f) => steps.push([name, f]);
 const nav = (p, name) => p.click(`.nav button[title="${name}"]`);
@@ -131,12 +137,38 @@ step("重新整理之後東西還在", async (p) => {
   await p.waitForFunction(() => { const i = document.querySelector(".rail img"); return i && i.src.startsWith("blob:"); });
 });
 step("匯出再匯入，變成另一支片，圖也在", async (p) => {
-  const id = await app(p, async () => { const b = await SD.exportFilm(); await SD.importFilm(new File([b], "x.shotdesk")); const m = SD.scene().cuts[0].last; return { id: SD.app.film.id, m, has: !!(await SD.box.get("blob", m)) }; });
+  const id = await app(p, async () => { const b = (await SD.exportFilm()).file; await SD.importFilm(new File([b], "x.shotdesk")); const m = SD.scene().cuts[0].last; return { id: SD.app.film.id, m, has: !!(await SD.box.get("blob", m)) }; });
   assert.equal(id.id, "F002"); assert(id.m.startsWith("F002_")); assert(id.has);
 });
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
   await nav(p, "首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
   assert(await p.isVisible("text=出靜圖")); assert.equal(await app(p, () => SD.app.out.length), 1);
+});
+step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
+  await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
+  await p.click("text=跟下一個合併"); await waitDraw(p); await p.click("text=從中間切開"); await waitDraw(p);
+  const cuts = () => app(p, () => SD.scene().cuts.map((c, i) => [c.id, SD.stateOf(SD.scene(), i).key])); let now = await cuts(); assert(now.length > 1 && !now.some(([c, s]) => c === id || s === "pass"), "切開：" + now);
+  await nav(p, "聲音軌"); await p.click(".tabs >> text=劇本").catch(() => {}); await p.click("text=照劇本排時間"); await p.click("dialog >> text=/^重排$/"); await waitDraw(p);
+  now = await cuts(); assert(now.length > 1 && !now.some(([c, s]) => c === id || s === "pass"), "重排：" + now);
+});
+step("刪掉的片，號碼不會給下一支", async (p) => {
+  const id = await app(p, async () => { const was = SD.app.film.id; await SD.dropFilm(was); await SD.newFilm("下一支"); return [was, SD.app.film.id]; }); assert.deepEqual(id, ["F002", "F003"]);
+});
+step("家裡不收的格式先轉好：GIF 變 JPG，沒看過的錄音變 WAV", async (p) => {
+  const r = await app(p, async (wav) => {
+    const bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0)), kind = async (id) => [SD.app.media.get(id).type, (await SD.box.get("blob", id)).type];
+    const pic = await SD.addPicture("F003_SC01_C010", new File([bytes("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")], "x.gif", { type: "image/gif" }));
+    const own = await SD.addPicture("F003_SC01_C010", new File([bytes(wav.png)], "x.png", { type: "image/png" })), snd = await SD.addSound("F003_SC01_L010", new Blob([bytes(wav.wav)], { type: "audio/x-caf" }));
+    return { pic: await kind(pic), own: await kind(own), snd: await kind(snd.id), dur: snd.dur };
+  }, { png: makePng(60, 90).toString("base64"), wav: makeWav(1.5).toString("base64") });
+  assert.deepEqual(r, { pic: ["image/jpeg", "image/jpeg"], own: ["image/png", "image/png"], snd: ["audio/wav", "audio/wav"], dur: 1.5 });
+});
+step("同一台開兩個分頁：一頁改了另一頁跟著變，按復原也不會把那邊改的洗掉", async (p) => {
+  await app(p, () => SD.flush()); const q = await p.context().newPage(); await q.goto(p.url()); await q.waitForFunction(() => window.SD && SD.app.ready && SD.app.film.id === "F003");
+  await app(q, () => SD.edit("改片名", (f) => { f.title = "右邊改的"; })); await p.waitForFunction(() => SD.app.film.title === "右邊改的");
+  await app(p, () => SD.edit("寫劇本", (f) => { f.scenes[0].script = "左邊寫的"; })); await q.waitForFunction(() => SD.app.film.scenes[0].script === "左邊寫的" && SD.app.film.title === "右邊改的");
+  await app(q, () => SD.undo()); await p.waitForTimeout(600); for (const x of [p, q]) assert.deepEqual(await app(x, () => [SD.app.film.title, SD.app.film.scenes[0].script]), ["右邊改的", "左邊寫的"]);
+  const d = await app(p, async () => (await SD.box.get("doc", "F003")).doc); assert.deepEqual([d.title, d.scenes[0].script], ["右邊改的", "左邊寫的"]); await q.close();
 });
 
 (async () => {

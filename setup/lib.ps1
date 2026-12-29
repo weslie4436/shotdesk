@@ -12,6 +12,8 @@ $Nowhere = if ($OnWindows) { 'NUL' } else { '/dev/null' }
 $HubSite = 'https://huggingface.co'
 $CodeSite = 'https://github.com'
 $LogFile = ''
+# 這個程式有沒有自己的視窗。有就讓它開的小程式共用，你把視窗關掉，下載也一起停；沒有（別的工具在背景叫的）就藏起來，不然會跳出新視窗。
+$HasWindow = try { [Console]::WindowWidth -gt 0 } catch { $false }
 
 # ---------- 說話和記錄 ----------
 function Add-Note([string]$Text) {
@@ -75,6 +77,7 @@ function Get-Place([string]$Name, [string]$More = '') {
     # 用 .NET 組路徑，磁碟不存在時才不會像 Join-Path 一樣直接報錯。
     $p = [IO.Path]::Combine($Root, [Environment]::ExpandEnvironmentVariables([string]$Cfg.base), [string]$Cfg.paths.$Name)
     if ($More) { $p = [IO.Path]::Combine($p, $More) }
+    if ($p -match '[*?]') { throw "路徑裡不能有 * 或 ?：$p" }      # 5.1 的 GetFullPath 遇到會直接報錯，新版的不會。這裡先擋，兩邊才測得一樣
     [IO.Path]::GetFullPath($p)
 }
 function Get-Sum($Rows, [string]$Field) {
@@ -93,14 +96,14 @@ function Format-Arg([string]$Text) {
     '"' + (($Text -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
 }
 function Start-Quiet([string]$Exe, [string[]]$With = @(), [string]$In = '', [hashtable]$Vars = @{}) {
-    # 不開視窗，也不搶焦點。
+    # 不開新視窗，也不搶焦點。
     $i = New-Object Diagnostics.ProcessStartInfo
     $i.FileName = $Exe
     $i.Arguments = (@($With | ForEach-Object { Format-Arg $_ }) -join ' ')
     if ($In) { $i.WorkingDirectory = $In }
     foreach ($k in $Vars.Keys) { $i.EnvironmentVariables[$k] = [string]$Vars[$k] }
     $i.UseShellExecute = $false
-    $i.CreateNoWindow = $true
+    $i.CreateNoWindow = -not $HasWindow
     $i.RedirectStandardOutput = $true
     $i.RedirectStandardError = $true
     $i.StandardOutputEncoding = $Utf8
@@ -153,13 +156,26 @@ function Get-GpuVars($Gpu) {
     # 指定顯示卡只有這一招：把別張卡藏起來，程式就只看得到這一張。
     @{ CUDA_DEVICE_ORDER = 'PCI_BUS_ID'; CUDA_VISIBLE_DEVICES = $Gpu.Id }
 }
+$Native = @'
+[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int which);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr handle, uint mode);
+'@
 function Set-Awake {
     # 抓大檔時不讓電腦睡著。只在這個程式活著的時候有效，不會改電源設定。
     if (-not $OnWindows) { return }
-    if (-not ('Shotdesk.Power' -as [type])) {
-        Add-Type -Namespace Shotdesk -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);'
-    }
+    if (-not ('Shotdesk.Power' -as [type])) { Add-Type -Namespace Shotdesk -Name Power -MemberDefinition $Native }
     [void][Shotdesk.Power]::SetThreadExecutionState([uint32]2147483649)
+    # Windows 10 的黑視窗，滑鼠點到就會整個停住，要按一個鍵才繼續。整晚下載的時候不能這樣，先關掉這個視窗的「點一下就選字」
+    $in = [Shotdesk.Power]::GetStdHandle(-10)
+    [uint32]$mode = 0
+    if ([Shotdesk.Power]::GetConsoleMode($in, [ref]$mode)) { [void][Shotdesk.Power]::SetConsoleMode($in, (Get-NoSelect $mode)) }
+}
+function Get-NoSelect([uint32]$Mode) {
+    # 0x40 是「點一下就選字」，要一起給 0x80 才算數。
+    if ($Mode -band 0x40) { $Mode -= 0x40 }
+    [uint32]($Mode -bor 0x80)
 }
 
 # ---------- 下載 ----------
@@ -195,8 +211,17 @@ function Format-Time([double]$Seconds) {
     if ($Seconds -lt 5400) { return ('{0:N0} 分' -f ($Seconds / 60)) }
     '{0:N1} 小時' -f ($Seconds / 3600)
 }
+function Wait-Part([string]$Part) {
+    # 上一次的下載如果還在背景寫同一個檔，兩邊一起寫會寫壞。等它放手，等不到就不要硬來。
+    foreach ($try in 1..6) {
+        if (-not (Test-Path -LiteralPath $Part)) { return }
+        try { [IO.File]::Open($Part, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None).Dispose(); return } catch { Start-Sleep -Seconds $RetryWait }
+    }
+    throw '上一次的下載還在背景跑。等它抓完，或重開機再執行一次，會從抓到的地方接著抓。'
+}
 function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) {
     # 斷線就從斷掉的地方接著抓。連續六次都沒有前進才放棄。
+    Wait-Part $Part
     $stuck = 0
     while ($true) {
         $had = Get-Size $Part
@@ -213,7 +238,8 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) 
             if ($Bytes) { Show-Line ('  {0}　{1:N2} / {2:N2} GB　每秒 {3:N0} MB　{4}' -f $Name, ($now / 1e9), ($Bytes / 1e9), ($speed / 1e6), $left) }
             if (((Get-Date) - $told).TotalSeconds -gt 5) {
                 $told = Get-Date
-                Write-Json (Get-Place 'logs' 'download.json') ([pscustomobject]@{ name = $Name; got = $now; bytes = $Bytes; speed = [Math]::Round($speed); at = (Get-Date -Format 's') })
+                # 這個檔只是給人看進度的，剛好被別人開著寫不進去就算了，不能因為它把下載停掉
+                try { Write-Json (Get-Place 'logs' 'download.json') ([pscustomobject]@{ name = $Name; got = $now; bytes = $Bytes; speed = [Math]::Round($speed); at = (Get-Date -Format 's') }) } catch { Add-Note '進度檔這次沒寫進去' }
             }
         }
         $p.WaitForExit()
@@ -304,7 +330,14 @@ function Get-HomeProcess {
     if ($p -and $p.Path -and (Split-Path -Parent $p.Path) -eq (Split-Path -Parent (Get-Python))) { $p }
 }
 function Get-Tail([string]$Path, [int]$Count) {
-    if (Test-Path -LiteralPath $Path) { @([IO.File]::ReadAllLines($Path, $Utf8) | Where-Object { $_.Trim() }) | Select-Object -Last $Count }
+    # 讀最後幾行。對方還在寫也讀得到，一般的讀法會被擋。
+    if (-not (Test-Path -LiteralPath $Path)) { return }
+    $s = New-Object IO.FileStream ($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    try {
+        [void]$s.Seek([Math]::Max(0, $s.Length - 8192), [IO.SeekOrigin]::Begin)
+        $text = (New-Object IO.StreamReader ($s, $Utf8)).ReadToEnd()
+    } finally { $s.Dispose() }
+    @($text -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last $Count
 }
 function Start-Home {
     # 在背景開，沒有視窗，關掉這個視窗它也會繼續跑。

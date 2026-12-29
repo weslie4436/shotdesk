@@ -21,15 +21,15 @@
   };
   H.key = () => ls.get(KEY);
   H.on = () => A.home.state === "on";
-  /* 聲音挪過的片，檔案內容換過了，網址要跟著變，不然瀏覽器會拿舊的來播 */
-  H.media = (id) => { const t = /_T\d+$/.test(id) && A.takes.find((x) => x.id === id); return `${H.base()}/media/${encodeURIComponent(id)}?k=${encodeURIComponent(H.key())}${t && t.shift ? "&v=" + t.shift : ""}`; };
+  /* 聲音挪過的片、重新匯入的角色圖，檔案內容換過了，網址要跟著變，不然瀏覽器會拿舊的來用 */
+  H.media = (id) => { const t = /_T\d+$/.test(id) && A.takes.find((x) => x.id === id), v = t ? t.shift : (A.media.get(id) || {}).made; return `${H.base()}/media/${encodeURIComponent(id)}?k=${encodeURIComponent(H.key())}${v ? "&v=" + v : ""}`; };
   const call = async (method, path, body, more = {}) => {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), more.wait || 12000), raw = body instanceof Blob;
     try {
       const r = await fetch(H.base() + path, { method, signal: stop.signal, headers: { "X-Key": H.key(), ...(body && !raw ? { "Content-Type": "application/json" } : {}) }, body: raw ? body : body ? JSON.stringify(body) : undefined });
       const j = await r.json().catch(() => null);
       if (r.status === 409) return { clash: true, ...j };
-      if (!r.ok || !j) throw Object.assign(new Error((j && j.say) || (r.status === 401 ? "鑰匙不對" : "主機回應有問題")), { status: r.status });
+      if (!r.ok || !j) throw Object.assign(new Error((j && j.say) || ({ 401: "鑰匙不對", 413: "檔案太大，通道一次最多送 100MB" }[r.status] || "主機回應有問題")), { status: r.status });
       return j;
     } finally { clearTimeout(t); }
   };
@@ -52,22 +52,36 @@
   const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), quiet = async () => { while (A.dialog) await nap(300); };
   /* 換編號的那一兩秒先不給改，不然你打的字會存到舊號碼上 */
   const hold = async (text, f) => { await quiet(); SD.ask(() => [h("h2", null, text), h("p", { class: "dim" }, "幾秒就好。")], true); try { await nap(80); await SD.flush(); return await f(); } finally { SD.shut(); } };
+  const tried = {};                                          /* 每份資料送出去過、還沒聽到回音的內容 */
   const send = async () => {
     await SD.flush();                                       /* 劇本先到，才輪到「唸這句」「拍這個」，不然家裡找不到是哪一句 */
+    for (const op of A.out.filter((x) => x.op === "dropfilm")) await deliver(op);      /* 只有刪片要最先講，不然會跟後面新開的片搞混 */
     for (const d of (await SD.box.all("doc")).sort((a, b) => (b.id === "library") - (a.id === "library"))) {      /* 選角先送：人的編號可能要換，片子裡寫的是編號 */
       if (!d.dirty || d.id === "F000" || d.id === "library-demo") continue;
-      const r = await call("PUT", "/api/doc/" + d.id, { base: d.rev, doc: d.doc });
-      const now = r.clash && await SD.box.get("doc", d.id);
-      if (r.clash) { if (now && now.rev) await clash(d.id, r); else if (now) await hold("跟家裡的資料合在一起", () => join(d.id, r)); again = true; return; }
-      await SD.box.change("doc", d.id, (x) => x && { ...x, rev: r.rev, dirty: x.updated !== d.updated });
+      const text = JSON.stringify(d.doc);
+      tried[d.id] = [...(tried[d.id] || []), text].slice(-5);
+      const r = await call("PUT", "/api/doc/" + d.id, { base: d.rev, doc: d.doc }), theirs = r.clash && JSON.stringify(r.doc);
+      if (r.clash && !tried[d.id].includes(theirs)) {
+        const now = await SD.box.get("doc", d.id);
+        if (now && now.rev) await clash(d.id, r); else if (now) await hold("跟家裡的資料合在一起", () => join(d.id, r));
+        again = true; return;
+      }
+      /* 對不上號碼、內容卻是我自己送的：上次其實存到了，只是回音在路上斷掉。不用拿這個煩你 */
+      if (r.clash && theirs !== text) again = true;
+      const saved = await SD.box.change("doc", d.id, (x) => x && { ...x, rev: r.rev, dirty: x.updated !== d.updated || (r.clash && theirs !== text) });
+      if (saved) SD.base(d.id, saved.rev);
+      delete tried[d.id];
     }
     if (A.nightNew) { const n = JSON.stringify(A.night); await call("PUT", "/api/night", A.night); if (JSON.stringify(A.night) === n) { A.nightNew = false; await SD.box.del("kv", "nightNew"); } }
-    for (const op of [...A.out]) {
-      /* 主機明白說不收的（資料不對），就拿掉並且講出來，不要卡住後面的 */
-      try { const g = op.job && op.job.layout && await SD.box.get("media", op.job.layout); if (g && !g.sent) await up(g); await call("POST", "/api/op", op); } catch (e) { if (!no(e)) throw e; SD.say("有一件事主機不收：" + e.message); }
-      A.out = A.out.filter((x) => x !== op); await SD.box.del("out", op.key); told.set(op.take || (op.job && op.job.id) || op.job, Date.now());
-    }
-    for (const m of await SD.box.all("media")) if (!m.sent && !m.demo && !m.id.startsWith("F000_")) { try { await up(m); } catch (e) { if (!no(e)) throw e; SD.say(`「${m.name || m.id}」主機不收：${e.message}`); await sent(m); } }
+    for (const op of [...A.out]) await deliver(op);
+    for (const m of await SD.box.all("media")) if (!m.sent && !m.refused && !m.demo && !m.id.startsWith("F000_")) { try { await up(m); } catch (e) { if (!no(e)) throw e; SD.say(`「${m.name || m.id}」家裡不收：${e.message}`); await mark(m, "refused", e.message); } }
+  };
+  /* 主機明白說不收的（資料不對），就拿掉並且講出來，不要卡住後面的 */
+  const deliver = async (op) => {
+    const film = op.op === "dropfilm";
+    try { const g = op.job && op.job.layout && await SD.box.get("media", op.job.layout); if (g && !g.sent) await up(g); await call("POST", "/api/op", op); }
+    catch (e) { if (!no(e)) throw e; SD.say((film ? "沒有拿掉：" : "有一件事主機不收：") + e.message); if (film) H.seq = {}; }
+    A.out = A.out.filter((x) => x.key !== op.key); await SD.box.del("out", op.key); told.set(op.take || (op.job && op.job.id) || op.job, Date.now());
   };
   const told = new Map();                                    /* 剛送出去的判定和工作，什麼時候送的 */
   const no = (e) => [400, 404, 413].includes(e.status);
@@ -80,13 +94,13 @@
     if (shown === id) await SD.open(to);
     SD.say(`家裡已經有一支 ${id}，這台新開的改成 ${to}，兩支都留著`);
   };
-  const sent = async (m) => { m.sent = true; if (A.media.has(m.id)) A.media.get(m.id).sent = true; await SD.box.put("media", m.id, m); };
+  const mark = async (m, k, v) => { m[k] = v; if (A.media.has(m.id)) A.media.get(m.id)[k] = v; await SD.box.put("media", m.id, m); };
   const up = async (m) => {
     const b = await SD.box.get("blob", m.id);
     if (!b) return;
     const { id, ...meta } = m;
     await call("PUT", `/api/media/${encodeURIComponent(id)}?meta=${encodeURIComponent(JSON.stringify(meta))}`, b, { wait: 120000 });
-    await sent(m);
+    await mark(m, "sent", true);
   };
   H.upload = () => H.push();
   H.when = (t) => new Date(t).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -112,14 +126,14 @@
     let turned = false, listed = false;
     await SD.flush();                                       /* 你正在打的字先記下來，才不會被家裡的版本蓋過去 */
     for (const d of r.docs || []) {
-      const was = await SD.box.get("doc", d.id);
-      if ((was && (was.dirty || was.rev >= d.rev)) || A.out.some((o) => o.op === "dropfilm" && o.film === d.id)) continue;
-      await SD.box.put("doc", d.id, { id: d.id, rev: d.rev, dirty: false, updated: d.updated, doc: d.doc });
+      if (SD.pending(d.id) || A.out.some((o) => o.op === "dropfilm" && o.film === d.id)) continue;
+      if (!await SD.box.change("doc", d.id, (x) => (x && (x.dirty || x.rev >= d.rev) ? null : { id: d.id, rev: d.rev, dirty: false, updated: d.updated, doc: d.doc }))) continue;
       if (d.id !== "library") listed = true;
-      if (A.film.demo) continue;
-      if (d.id === A.film.id) { A.film = SD.copy(d.doc); turned = true; }
-      if (d.id === "library") { A.lib = SD.copy(d.doc); turned = true; }
+      /* 存進去的那一瞬間你又打了字：手上這份照舊的號碼存，等一下送回家會問你要留哪一份 */
+      if (A.film.demo || SD.pending(d.id) || (d.id !== A.film.id && d.id !== "library")) continue;
+      SD.adopt(d); turned = true;
     }
+    await SD.usedFilm(...Object.keys(r.gone || {}));       /* 別台用過又刪掉的號碼也不能再發 */
     for (const [id, rev] of Object.entries(r.gone || {})) {
       const was = await SD.box.get("doc", id);
       if (!was || !was.rev || was.rev > rev) continue;
@@ -134,14 +148,17 @@
       if (here()) { if (i < 0) A.takes.push(x); else A.takes[i] = x; A.takeRev++; }
       await SD.box.put("take", x.id, x);
     }
-    for (const m of r.media || []) if (!A.media.has(m.id)) { const x = { ...m, sent: true }; A.media.set(m.id, x); await SD.box.put("media", m.id, x); }
+    for (const m of r.media || []) {
+      const was = A.media.get(m.id), x = { ...m, sent: true };
+      if (!was) { A.media.set(m.id, x); await SD.box.put("media", m.id, x); } else if (was.sent && was.made !== m.made) await SD.renew(x);
+    }
     if (film && here()) {
       const was = A.jobs, off = (id) => A.out.some((o) => o.op === "drop" && o.job === id) || (fresher(id) && !was.some((j) => j.id === id));
       const own = was.filter((j) => fresher(j.id) || A.out.some((o) => o.op === "job" && o.job.id === j.id));
       A.jobs = [...r.jobs.filter((j) => !off(j.id)), ...own.filter((j) => !r.jobs.some((x) => x.id === j.id))];
       if (JSON.stringify(was) !== JSON.stringify(A.jobs)) { A.jobRev++; for (const j of was) if (!A.jobs.some((x) => x.id === j.id)) await SD.box.del("job", j.id); for (const j of A.jobs) await SD.box.put("job", j.id, j); }
     }
-    if (turned) { A.rev++; SD.go({}); }
+    if (turned) SD.go({});
   };
   H.pull = async () => {
     if (!H.base()) await fresh();
@@ -152,7 +169,7 @@
       /* 這支片還沒存回家過就先不問它的 take，家裡同編號的可能是別支片 */
       const d = A.film.demo ? null : await SD.box.get("doc", A.film.id), film = d && d.rev ? d.id : "", from = film || "-", began = Date.now();
       const r = await call("GET", `/api/sync?film=${film}&since=${H.seq[from] || 0}`);
-      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast !== false, site: r.site || "", pace: r.pace || 0, device: r.device || "", at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
+      Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast !== false, site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
       await take(r, film, began);
       H.seq[from] = r.seq;
       const first = !H.on(); miss = 0; set("on"); if (first || late) { late = false; H.push(); } SD.draw();
@@ -170,6 +187,11 @@
   };
   H.night = () => { A.nightNew = true; SD.box.put("kv", "nightNew", true).catch(() => {}); H.push(); };
   const calm = async () => { H.push(); while (pushing) await pushing; };
+  /* 拿掉過的片子：家裡的垃圾桶還有哪些、放一支回來 */
+  H.trash = async () => { A.trash = H.on() ? (await call("GET", "/api/trash")).films : []; SD.draw(); };
+  H.back = async (name) => { const r = await call("POST", "/api/back", { name }); H.seq = {}; while (H.busy) await nap(100); await H.pull(); SD.say(`${r.id} 放回來了，在「片子」裡面`); };
+  const saved = () => { const s = A.home.saved; return s ? [s.say, s.at ? `上次備份 ${H.when(s.at)}。` : s.say ? "" : "還沒備份過，有東西要備份的時候會自己做。"].filter(Boolean).join("。") : ""; };
+  const refused = () => [...A.media.values()].filter((m) => m.refused);
   H.now = () => SD.guard(calm().then(() => call("POST", "/api/now", {})).then(() => { SD.say("開始跑了"); H.pull(); }));
   const soon = () => A.jobs.some((j) => j.kind !== "video" && (j.state === "queued" || j.state === "running"));      /* 你在等它唸、等它寫，問勤一點 */
   const loop = async () => { if (document.visibilityState === "visible") await H.pull(); setTimeout(loop, !H.on() ? 10000 : soon() ? 1500 : 4000); };
@@ -193,7 +215,8 @@
     SD.ask(() => [h("h2", null, "家裡的電腦"), h("p", null, { on: "已經連上。改的東西會自動存回家，晚上由它來跑。", off: "現在連不到。沒關係，改的東西先存在這台裝置，連上之後自動送回去。", key: "連得到，但鑰匙不對。重貼一次鑰匙。", none: "還沒設定。現在寫的劇本、選的圖都先存在這台裝置的瀏覽器裡，電腦裝好後再接上。" }[A.home.state]),
       !A.keep && h("p", { class: "warn" }, "這個瀏覽器不給存資料（無痕模式或預覽頁），關掉就沒了。要留下來請先匯出。"),
       SD.field("主機網址", h("input", { type: "text", value: addr, placeholder: "https://…", oninput: (e) => { addr = e.target.value.trim(); } })), SD.field("鑰匙", h("input", { type: "text", value: key, placeholder: "安裝完電腦上會顯示一串", oninput: (e) => { key = e.target.value.trim(); } }), "只記在這台裝置，不會上傳。"),
-      H.on() && h("p", { class: "dim sm" }, [A.home.device && "用 " + A.home.device + " 拍。", A.home.gate, A.home.info].filter(Boolean).join("　")), H.on() && h("p", null, SD.btn("讓手機連進來", H.invite)),
+      H.on() && h("p", { class: "dim sm" }, [A.home.device && "用 " + A.home.device + " 拍。", A.home.gate, A.home.info, saved()].filter(Boolean).join("　")),
+      refused().length > 0 && h("p", { class: "warn sm" }, `有 ${refused().length} 個檔案家裡不收，要換一個再傳：` + refused().slice(0, 4).map((m) => `${m.name || m.id}（${m.refused}）`).join("、")), H.on() && h("p", null, SD.btn("讓手機連進來", H.invite)),
       h("div", null, h("p", { class: "dim sm" }, "說明"), h("p", { class: "helps" }, ...[["setup", "電腦怎麼裝"], ["ladder", "一層一層怎麼試"], ["skeleton", "東西放哪、角色怎麼匯入"], ["studio", "攝影棚規格"]].map(([f, t]) => h("a", { href: `docs/${f}.html`, target: "_blank", rel: "noopener" }, t)))), h("div", { class: "acts" }, SD.btn("關掉", SD.shut), SD.btn("連線", async () => { ls.set(ADDR, clean(addr) === clean(window.VAULT_ORIGIN) ? "" : clean(addr)); ls.set(KEY, key); turn = 0; await H.pull(); SD.say(H.on() ? "連上了" : A.home.say || "連不上"); if (H.on()) SD.shut(); }, { pri: true }))]);
   };
 })();

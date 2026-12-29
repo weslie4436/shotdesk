@@ -9,6 +9,7 @@
 import base64
 import json
 import os
+import re
 import socket
 import struct
 import time
@@ -56,7 +57,7 @@ class Engine:
         for d in ("input", "output", "temp"):
             for f in os.scandir(os.path.join(self.work, d)):
                 if f.is_file():
-                    os.remove(f.path)
+                    proc.wipe(f.path)
         self.server = proc.Server("影片引擎", self.command(), self.cfg.path("logs", "engine.log"), ready=lambda: proc.call(self.url + "/system_stats", wait=5),
                                   env={**machine.gpu_env(self.cfg["device"]["name"]), "PYTHONUTF8": "1"}, wait=300)
         self.server.start()
@@ -137,8 +138,8 @@ class Engine:
 
     def oops(self, d):
         text = "%s：%s" % (d.get("node_type", ""), str(d.get("exception_message", "")).strip().splitlines()[0] if d.get("exception_message") else "")
-        # 記憶體不夠是機器的問題，不是內容的問題，換省記憶體設定再試
-        if "OutOfMemory" in str(d.get("exception_type")) or "out of memory" in text.lower():
+        # 記憶體不夠是機器的問題，不是內容的問題，換省記憶體設定再試。顯示卡不夠、主記憶體不夠、Windows 的分頁檔不夠，講法都不一樣
+        if re.search(r"OutOfMemory|MemoryError|out of memory|not enough memory|allocation failed|error 1455\b", "%s %s" % (d.get("exception_type"), d.get("exception_message")), re.I):
             raise proc.Dead("記憶體不夠：" + text)
         raise Refused(text)
 

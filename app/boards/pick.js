@@ -60,7 +60,7 @@
     if (P.on) stop();
     if (f < FPS) { SD.say("先把畫面停在要剪的地方。前面至少留 1 秒"); return; }
     if (used(t, c) - f < FPS) { SD.say("後面剩不到 1 秒，拍不成一支。往前一點再按，或整支用"); return; }
-    const was = SD.judge(t.id, "pass", [], t.note || ""), n = SD.edit("只留前段", (film) => SD.keepTo(film, s, i, f / FPS));
+    const was = SD.judge(t.id, "pass", [], t.note || ""), n = SD.edit("只留前段", (film) => SD.keepTo(film, film.scenes.find((x) => x.id === s.id), i, f / FPS, SD.usedCuts(s)));
     SD.say(`${c.id} 留前 ${(f / FPS).toFixed(1)} 秒，後面變成 ${n.id}，會從這一格接著拍`, { label: "復原", run: () => { SD.undo(); SD.unjudge(was); } });
   };
   /* 標完留在這一支：才看得到怎麼修，也能再勾第二個原因 */
@@ -101,7 +101,7 @@
       n < t.frames - 1 && h("p", { class: "sm dim" }, `片子裡只用這支的前 ${(n / FPS).toFixed(1)} 秒`),
       h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
-      SD.field("備註", SD.text(t.note, (v) => { t.note = v; SD.draw(); }, { area: 2, place: "例：第 40 格開始右手糊掉", more: { onchange: () => SD.judge(t.id, t.verdict, t.why, t.note) } })),
+      SD.field("備註", SD.text(t.note, (v) => SD.noteTake(t.id, v), { area: 2, place: "例：第 40 格開始右手糊掉" })),
       h("hr"), h("h3", null, "自動檢查"), checks(t), h("p", { class: "sm dim3" }, "檢查只是提醒，好不好看還是你說了算。頭髮變長、鈕扣、年齡感這些它看不出來。"));
   };
 

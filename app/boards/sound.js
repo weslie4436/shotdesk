@@ -49,7 +49,7 @@
         SD.btn("", () => (T.playing ? T.stop() : SD.guard(T.play(s, T.at >= len - 0.05 ? 0 : T.at, len))), { icon: T.playing ? "pause" : "play", title: "播放整場（空白鍵）" }),
         SD.btn("", () => { const c = s.cuts.find((x) => x.in > T.at + 0.05); if (c) { T.seek(c.in); SD.draw(); } }, { icon: "next", bare: true, title: "到下一個切點" }),
         h("span", { class: "time" }, h("span", { "data-now": "", raw: true, ref: () => requestAnimationFrame(T.head) }), !SD.small() && h("span", { class: "dim3" }, " / " + SD.tc(len))),
-        SD.btn(SD.slim() ? "" : "在這裡切開", () => { const i = s.cuts.findIndex((c) => T.at > c.in && T.at < c.out); const c = s.cuts[i]; if (!c || T.at - c.in < 1 || c.out - T.at < 1) return SD.say("播放頭離前後切點至少要 1 秒，才切得開"); edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, T.at)); if (n) A.ui.cut = n.id; }); }, { icon: "split", title: "在播放頭的位置多切一刀" }),
+        SD.btn(SD.slim() ? "" : "在這裡切開", () => { const i = s.cuts.findIndex((c) => T.at > c.in && T.at < c.out); const c = s.cuts[i]; if (!c || T.at - c.in < 1 || c.out - T.at < 1) return SD.say("播放頭離前後切點至少要 1 秒，才切得開"); edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, T.at), SD.usedCuts(sc)); if (n) A.ui.cut = n.id; }); }, { icon: "split", title: "在播放頭的位置多切一刀" }),
         SD.btn(SD.slim() ? "" : "跟下一個合併", () => { const a = s.cuts[ci], b = s.cuts[ci + 1]; edit(`合併 ${a.id} 和 ${b.id}`, (sc) => SD.mergeCut(sc, ci)); }, { icon: "merge", title: "把選到的 cut 和下一個併成一個", off: !cut || ci >= s.cuts.length - 1 }),
         h("span", { class: "end row g4" }, SD.btn("", () => SD.go({ pps: Math.max(20, k * 0.75) }), { icon: "minus", bare: true, title: "縮小" }), SD.btn("", () => SD.go({ pps: Math.min(220, k * 1.33) }), { icon: "plus", bare: true, title: "放大" }))),
       h("div", { class: "tl-scroll" }, h("div", { class: "tl-in" },
@@ -98,7 +98,7 @@
   };
   const rebuild = (s) => {
     const used = A.takes.filter((t) => t.scene === s.id).length, set = s.cuts.filter((c) => c.first || c.last).length, own = s.lines.filter((l) => l.audio).length;
-    const go = () => { edit("照劇本重排", (sc) => SD.buildScene(sc, A.lib.people)); SD.shut(); SD.go({ cut: "", line: "", tab2: "lines" }); SD.say("排好了，切點先照聲音切在 3 到 5 秒之間", { label: "復原", run: SD.undo }); };
+    const go = () => { edit("照劇本重排", (sc) => SD.buildScene(sc, A.lib.people, SD.usedCuts(sc))); SD.shut(); SD.go({ cut: "", line: "", tab2: "lines" }); SD.say("排好了，切點先照聲音切在 3 到 5 秒之間", { label: "復原", run: SD.undo }); };
     if (!used && !set && !own) return go();
     SD.ask(() => [h("h2", null, "照劇本重新排時間？"), h("p", null, `這場的台詞和 cut 會整個重來。${[own && `${own} 句已經有聲音`, set && `${set} 個 cut 已經選好首尾幀`, used && `已經拍了 ${used} 支 take`].filter(Boolean).join("、")}，重排之後會對不起來。`), h("p", { class: "dim" }, "只想改一兩句的話，直接在台詞上改就好，不用重排。重排後可以按復原。"), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("重排", go, { pri: true }))]);
   };

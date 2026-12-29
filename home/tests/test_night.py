@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,9 +33,15 @@ class NightTest(unittest.TestCase):
         self.s = Store(os.path.join(self.tmp.name, "data"))
         self.e, self.v, self.w, self.see, self.check = Engine(os.path.join(self.tmp.name, "work")), Voices(), Writer(), Sense(), Check(self.s)
         self.saved = []
-        self.n = night.Night(config.load("沒有這個檔"), self.s, self.e, self.v, self.w, self.check, lambda: self.saved.append(1) or "備份好了", self.see)
+        self.cfg = config.load("沒有這個檔")
+        self.cfg["base"] = self.tmp.name               # 不要去看這台電腦真的裝了哪些模型
+        self.n = night.Night(self.cfg, self.s, self.e, self.v, self.w, self.check, lambda: self.backup(), self.see)
         for k in "ABCD":
             self.pic("F001_SC01_%s_U000%s" % ("C010", k.lower()))
+
+    def backup(self, ok=True):
+        self.saved.append(1)
+        return ok, "備份好了" if ok else "備份的硬碟沒接上"
 
     def tearDown(self):
         core.R["sizes"]["9:16"] = self.was
@@ -101,6 +108,45 @@ class NightTest(unittest.TestCase):
         self.assertIn("拍了 4 支", self.n.info)
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 都在等你挑，不會再拍
         self.assertIn("拍了 4 支", self.n.info)
+
+    def test_backs_up_even_when_nothing_is_shot(self):
+        """沒拍片的日子也要備份，一天一次；沒接硬碟就說一聲，一小時後再試。"""
+        self.see.at = day = datetime.datetime(2026, 12, 29, 14, 0)
+        said = lambda: self.n.status("F001")["saved"]["say"]
+        self.assertFalse(self.n.step())
+        self.assertEqual((self.saved, said()), ([1], ""))
+        self.see.at = day + datetime.timedelta(hours=30)
+        self.n.step()
+        self.assertEqual(self.saved, [1], "東西沒變就不用再抄一次")
+        self.film(self.cut(1))
+        self.see.at = day + datetime.timedelta(hours=5)
+        self.n.step()
+        self.assertEqual(self.saved, [1], "一天一次就好")
+        self.see.at, self.see.away = day + datetime.timedelta(hours=21), 1
+        self.n.step()
+        self.assertEqual(self.saved, [1], "你正在用電腦就先不要搶硬碟")
+        good, self.see.away = self.backup, 60
+        self.backup = lambda: good(False)
+        self.n.step()
+        self.n.step()
+        self.assertEqual((self.saved, said()), ([1, 1], "備份的硬碟沒接上"))
+        self.see.at += datetime.timedelta(minutes=61)
+        self.backup = good
+        self.n.step()
+        self.assertEqual((self.saved, said()), ([1, 1, 1], ""))
+
+    def test_locked_leftovers_do_not_fail_a_good_take(self):
+        """防毒剛好開著一張暫存圖，刪不掉：片子照樣算拍好。"""
+        self.film(self.cut(1))
+        real = os.remove
+
+        def remove(p, **k):
+            if str(p).endswith((".png", ".wav")):
+                raise PermissionError(13, "used by another process")
+            return real(p, **k)
+        with mock.patch("os.remove", remove):
+            self.assertEqual(self.go(1), ["C010_1"])
+        self.assertEqual(self.s.takes("F001")[0]["state"], "done")
 
     def test_only_at_night_and_only_when_you_are_away(self):
         self.film(self.cut(1))
@@ -331,7 +377,7 @@ class NightTest(unittest.TestCase):
         self.s.new_take("F001", "SC01", "C010", state="running")
         self.s.add_job("F001", "video", scene="SC01", cut="C010", lap=0)
         self.s.patch_job(self.s.add_job("F001", "write", "w1", idea="x", scene="SC01")["id"], state="running")
-        self.n = night.Night(config.load("沒有這個檔"), self.s, self.e, self.v, self.w, self.check, None, self.see)
+        self.n = night.Night(self.cfg, self.s, self.e, self.v, self.w, self.check, None, self.see)
         self.assertEqual(self.s.takes("F001")[0]["state"], "error")
         self.assertEqual(self.go(), ["C010_1", "C010_2"])
         self.assertEqual(self.s.jobs()[0]["state"], "done")

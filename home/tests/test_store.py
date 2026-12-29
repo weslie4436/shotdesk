@@ -9,7 +9,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import core  # noqa: E402
 import seeds  # noqa: E402
-from store import Conflict, Store  # noqa: E402
+from store import Conflict, Store, now  # noqa: E402
 
 
 def png(path, w, h):
@@ -68,11 +68,60 @@ class StoreTest(unittest.TestCase):
         self.s.save_film({"id": "F001", "title": "甲"}, 0)
         p = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), "F001_SC01_C010_S01.png")
         png(p, 8, 8)
-        self.s.add_media("F001_SC01_C010_S01", "still", p)
+        self.s.add_media("F001_SC01_C010_S01", "still", p, w=8, h=8, made=1234567)
+        t = self.s.new_take("F001", "SC01", "C010", state="done")
+        self.s.judge(t["id"], "pass")
+        before = self.s.changes("F001", 0)
         self.s.drop_film("F001")
-        self.assertEqual(self.s.films(), [])
+        self.assertEqual((self.s.films(), self.s.takes("F001"), self.s.changes("F001", 0)["gone"]), ([], [], {"F001": 1}))
         self.assertIsNone(self.s.media_path("F001_SC01_C010_S01"))
-        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.s.path("trash"))), 1)
+        # 放回來：劇本、判定、圖都跟原本一樣，別台裝置也會重新拿到
+        gone = self.s.trash()
+        self.assertEqual([(x["id"], x["title"], x["takes"]) for x in gone], [("F001", "甲", 1)])
+        self.assertEqual(self.s.bring_back(gone[0]["name"]), "F001")
+        after = self.s.changes("F001", 0)
+        self.assertEqual((after["gone"], after["takes"], after["media"], after["docs"][0]["doc"], after["docs"][0]["rev"]), ({}, before["takes"], before["media"], before["docs"][0]["doc"], 2))
+        self.assertTrue(os.path.isfile(self.s.media_path("F001_SC01_C010_S01")))
+        self.assertEqual((self.s.trash(), os.listdir(self.s.path("trash")), os.listdir(self.s.path("films", "F001"))), ([], [], ["SC01"]))
+        with self.assertRaises(KeyError):
+            self.s.bring_back(gone[0]["name"])
+        with self.assertRaises(KeyError):
+            self.s.bring_back("../films/F001")
+
+    def test_trash_does_not_overwrite_a_new_film(self):
+        """刪掉以後同一個號碼又有新的片，舊的就放不回來，兩邊都不能壞掉。"""
+        self.s.save_film({"id": "F001", "title": "舊的"}, 0)
+        self.s.drop_film("F001")
+        self.s.save_film({"id": "F001", "title": "新的"}, 0)
+        name = self.s.trash()[0]["name"]
+        with self.assertRaises(ValueError):
+            self.s.bring_back(name)
+        self.assertEqual((self.s.film("F001")[1]["title"], self.s.trash()[0]["title"]), ("新的", "舊的"))
+
+    def test_late_delete_does_not_kill_newer_work(self):
+        """手機斷線的時候按了刪除，家裡這邊後來又改過：不能刪。"""
+        self.s.save_film({"id": "F001", "title": "甲"}, 0)
+        self.s.save_film({"id": "F001", "title": "甲，改過"}, 1)
+        with self.assertRaises(Conflict):
+            self.s.drop_film("F001", 1)
+        self.assertEqual((self.s.film("F001")[1]["title"], self.s.trash()), ("甲，改過", []))
+        self.s.drop_film("F001", 2)
+        self.assertEqual(self.s.films(), [])
+
+    def test_late_verdict_does_not_win(self):
+        """手機斷線時判的，晚了半天才送到，不能蓋掉你後來在電腦上判的。"""
+        a, b = (self.s.new_take("F001", "SC01", "C010", state="done") for _ in range(2))
+        t0 = now() - 100000
+        self.s.judge(a["id"], "pass", at=t0 + 5000)
+        seq = self.s.get("seq")
+        self.assertEqual(self.s.judge(a["id"], "fail", ["hand"], "舊的", at=t0)["verdict"], "pass")
+        self.assertEqual([t["id"] for t in self.s.changes("F001", seq)["takes"]], [a["id"]], "晚到的那台要再收到一次現在的，畫面才會對")
+        self.assertIsNone(self.s.judge(b["id"], "pass", at=t0 + 1000)["verdict"], "你後來選的是 a，b 不能把它擠掉")
+        self.assertEqual(self.s.take(a["id"])["verdict"], "pass")
+        self.s.judge(b["id"], "pass", at=now() + 9 * 3600000)                 # 手機的鐘快了九小時
+        self.assertEqual([t["verdict"] for t in self.s.takes("F001")], [None, "pass"])
+        self.s.judge(a["id"], "pass", at=now())
+        self.assertEqual([t["verdict"] for t in self.s.takes("F001")], ["pass", None], "鐘快的那台不能把後面的判定都擋掉")
 
     def test_order_gives_every_cut_a_first_take(self):
         jobs = [{"id": i, "kind": "video", "lap": lap, "made": i, "model": "fl2va"} for i, lap in enumerate([0, 1, 0, 1, 0])]
@@ -158,6 +207,28 @@ class SeedTest(unittest.TestCase):
         seeds.bring_in(s, seeds.scan(self.dir)[0])
         p = s.library()[1]["people"][0]
         self.assertEqual((p["age"], p["height"], p["img"]["anchor_face"]), (31, 164, "ACT01_local"))
+        s.db.close()
+
+    def test_import_again_keeps_what_you_did_on_the_page(self):
+        """再匯入一次：你換過的圖、錄音的逐字稿都不能被種子庫洗掉，拿掉的人的號碼也不能發給別人。"""
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\nACT02,阿明,男,34,185\n")
+        for n, view in (("ACT01_小安", "臉錨點.png"), ("ACT01_小安", "全身正面.png"), ("ACT02_阿明", "臉錨點.png")):
+            os.makedirs(os.path.join(self.dir, n), exist_ok=True)
+            png(os.path.join(self.dir, n, view), 600, 800)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        s.save_library({"v": 1, "people": [{"id": "ACT02", "name": "老王", "height": 170, "img": {}}], "places": [], "gone": ["ACT03"]}, 0)       # ACT03 是你在網頁上拿掉的
+        self.assertEqual(seeds.bring_in(s, seeds.scan(self.dir)[0]), [("ACT02", "ACT04", "阿明")])
+        rev, lib = s.library()
+        a = next(p for p in lib["people"] if p["id"] == "ACT01")
+        a["img"]["anchor_face"], a["said"], a["voice"] = "ACT01_U0abc", {"calm": "今天天氣不錯"}, {"calm": "ACT01_R0abc"}
+        s.save_library(lib, rev)
+        seq = s.get("seq")
+        png(os.path.join(self.dir, "ACT01_小安", "全身正面.png"), 640, 800)       # 這張你重新出過
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        p = {x["id"]: x for x in s.library()[1]["people"]}
+        self.assertEqual({k: v["name"] for k, v in p.items()}, {"ACT01": "小安", "ACT02": "老王", "ACT04": "阿明"})
+        self.assertEqual((p["ACT01"]["img"]["anchor_face"], p["ACT01"]["said"], p["ACT01"]["voice"]), ("ACT01_U0abc", {"calm": "今天天氣不錯"}, {"calm": "ACT01_R0abc"}))
+        self.assertEqual([m["id"] for m in s.changes("", seq)["media"]], ["ACT01_view_front"], "只有換過內容的那張要手機重拿")
         s.db.close()
 
 

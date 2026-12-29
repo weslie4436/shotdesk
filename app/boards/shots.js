@@ -87,7 +87,7 @@
       h("div", { class: "row wrap g12" }, SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"), h("label", { class: "tick" }, "一次", SD.pickOne(String(c.takes || 2), ["1", "2", "3"].map((x) => ({ key: x, label: x + " 支" })), (v) => setCut("改支數", { takes: +v }))), SD.tick(c.lock !== false, (v) => setCut("改聲音鎖", { lock: v }), "聲音照我給的，不讓模型改"), c.lock !== false && SD.linesOf(s, c).some((l) => l.kind === "say" && l.face.startsWith("off")) && SD.tick(!!c.hear, (v) => setCut("改給模型聽的聲音", { hear: v }), "畫面外的人講話也給它聽")),
       h("hr"), blockEditor(s, c, i), h("hr"),
       SD.field("備註", SD.text(c.note, (v) => setCut("改備註", { note: v }, "note"), { area: 2, place: "給自己看，也會給模型看" })),
-      h("div", { class: "row wrap" }, SD.btn("從中間切開", () => edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, (c.in + c.out) / 2, 0.8)); if (n) A.ui.cut = n.id; }), { icon: "split", off: c.out - c.in < 2.2 }), SD.btn("跟下一個合併", () => edit("合併 cut", (sc) => SD.mergeCut(sc, i)), { icon: "merge", off: i >= s.cuts.length - 1 })));
+      h("div", { class: "row wrap" }, SD.btn("從中間切開", () => edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, (c.in + c.out) / 2, 0.8), SD.usedCuts(sc)); if (n) A.ui.cut = n.id; }), { icon: "split", off: c.out - c.in < 2.2 }), SD.btn("跟下一個合併", () => edit("合併 cut", (sc) => SD.mergeCut(sc, i)), { icon: "merge", off: i >= s.cuts.length - 1 })));
   };
   SD.boards.push({ key: "board", label: "分鏡", icon: "board", view, side, count: () => 0 });
 })();

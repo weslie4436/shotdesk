@@ -10,6 +10,7 @@
                    臉正面.png  臉斜側.png    臉側面.png    表情1.png … 表情4.png
 """
 import csv
+import filecmp
 import io
 import os
 import re
@@ -171,7 +172,7 @@ def bring_in(store, people):
     rev, lib = store.library()
     have, moved = {p["id"]: p for p in lib["people"]}, []
     came = {p["seed"]: p for p in lib["people"] if p.get("seed")}          # 上次匯入過的，照表格裡的編號認
-    taken = set(have) | {p["id"] for p in people}
+    taken = set(have) | {p["id"] for p in people} | set(lib.get("gone") or [])
     for p in people:
         files, was = p.pop("files", {}), have.get(p["id"])
         p["seed"] = p["id"]
@@ -185,17 +186,24 @@ def bring_in(store, people):
             moved.append((p["seed"], p["id"], p["name"]))
         if old:
             p["img"], p["outfits"], p["voice"], p["local"] = old.get("img", {}), old.get("outfits", []), old.get("voice", {}), old.get("local", False)
+            if old.get("said"):                      # 錄音裡實際講的字，丟了的話會拿稿子去對，學歪掉
+                p["said"] = old["said"]
         if not p["local"]:
             d = store.path("library", p["id"])
             os.makedirs(d, exist_ok=True)
             for v, src in files.items():
                 mid = "%s_%s" % (p["id"], v)
                 dst = os.path.join(d, mid + os.path.splitext(src)[1].lower())
-                shutil.copyfile(src, dst)
-                w, h = picture_size(dst)
-                p["img"][v] = store.add_media(mid, "still", dst, w=w, h=h)
+                if store.media_path(mid) != dst or not filecmp.cmp(src, dst, shallow=False):       # 一樣的圖就不動，手機才不用全部重抓
+                    shutil.copyfile(src, dst)
+                    w, h = picture_size(dst)
+                    store.add_media(mid, "still", dst, w=w, h=h)
+                if p["img"].get(v) in (None, "", mid):         # 你在網頁上換過的那張，不換回種子圖
+                    p["img"][v] = mid
         have[p["id"]] = p
     lib["people"] = [have[k] for k in sorted(have)]
+    if lib.get("gone"):                              # 拿掉過又匯回來的，號碼還是他的
+        lib["gone"] = [k for k in lib["gone"] if k not in have]
     store.save_library(lib, rev)
     return moved
 

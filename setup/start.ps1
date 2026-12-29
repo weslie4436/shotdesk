@@ -26,7 +26,7 @@ if ($now) { if ($now.mood -eq 'ok') { Good $now.gate } else { Warn $now.gate } }
 
 $here = "$(Get-HomeUrl)/?k=$(Get-Key)"
 Say ''
-Say "在這台電腦打開：$here"
+Write-Host "在這台電腦打開：$here"      # 網址裡有鑰匙，只印在畫面上，不寫進紀錄檔
 Say '手機要連的話：先在這台電腦打開上面那一頁，點右上角的連線狀態，按「讓手機連進來」，用手機相機掃方塊碼。'
 if ($Yes) { exit 0 }
 

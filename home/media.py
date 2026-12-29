@@ -28,6 +28,8 @@ def tool(name):
 
 
 def ff(*args, data=None, wait=900):
+    if proc.WIN and sum(len(str(a)) + 3 for a in args) > 32000:
+        raise RuntimeError("這支片的 cut 太多，一次接不起來。先一場一場接")      # Windows 一行指令最多這麼長
     p = subprocess.run([tool("ffmpeg"), "-v", "error", "-nostdin", "-y"] + [str(a) for a in args] if data is None else [tool("ffmpeg"), "-v", "error", "-y"] + [str(a) for a in args],
                        input=data, stdin=subprocess.DEVNULL if data is None else None, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=wait, creationflags=proc.HIDE)
     if p.returncode:
@@ -166,9 +168,9 @@ def encode(frames, sound, out, fps=core.FPS, exact=False):
         f.writelines("file '%s'\nduration %.6f\n" % (os.path.abspath(p).replace("\\", "/").replace("'", "'\\''"), 1 / fps) for p in frames)
     try:
         ff("-f", "concat", "-safe", "0", "-r", fps, "-i", listing, *(("-i", sound) if sound else ()), *(EXACT if exact else VIDEO), "-r", fps, *(("-c:a", "aac", "-b:a", "192k", "-t", "%.4f" % (len(frames) / fps)) if sound else ()), out + ".part.mp4")
-        os.replace(out + ".part.mp4", out)
+        proc.swap(out + ".part.mp4", out)
     finally:
-        os.remove(listing)
+        proc.wipe(listing)
     return out
 
 
@@ -178,9 +180,9 @@ def resound(video, x):
     save(wav, x)
     try:
         ff("-i", video, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", part)
-        os.replace(part, video)
+        proc.swap(part, video)
     finally:
-        os.remove(wav)
+        proc.wipe(wav)
 
 
 def frame(video, k, out):
@@ -192,7 +194,7 @@ def frame(video, k, out):
 def piece(video, a, b, out):
     """影片的第 a 格到第 b 格（不含 b）另存一份，不再壓縮一次，給下一個 cut 接動作用。"""
     ff("-i", video, "-an", "-vf", "select=between(n\\,%d\\,%d),setpts=N/%d/TB" % (a, b - 1, core.FPS), "-r", core.FPS, *EXACT, out + ".part.mp4")
-    os.replace(out + ".part.mp4", out)
+    proc.swap(out + ".part.mp4", out)
     return out
 
 
@@ -204,14 +206,21 @@ def count(video):
 
 def join(parts, sound, out, size):
     """parts：[(影片或圖的路徑, 幾格)]，照順序接起來，聲音整段鋪上去，切點不會有聲音斷掉。"""
-    args, chain = [], []
+    args, chain, note = [], [], out + ".txt"
     for k, (p, n) in enumerate(parts):
         still = p.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
-        args += (["-loop", "1", "-framerate", core.FPS] if still else []) + ["-i", p]
+        args += (["-loop", "1", "-framerate", core.FPS] if still else ["-threads", 1]) + ["-i", p]       # 每支只用一條線解，幾百支一起開才不會吃光記憶體
         chain.append("[%d:v]fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=%d,trim=end_frame=%d[v%d]"
                      % (k, core.FPS, n, size[0], size[1], size[0], size[1], n, n, k))
     chain.append("".join("[v%d]" % k for k in range(len(parts))) + "concat=n=%d:v=1:a=0[v]" % len(parts))
-    ff(*args, "-i", sound, "-filter_complex", ";".join(chain), "-map", "[v]", "-map", "%d:a" % len(parts), "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-r", core.FPS,
+    how = ["-filter_complex", ";".join(chain)]
+    if len(how[1]) > 20000:                           # 一百多個 cut 的長片，剪接清單長到塞不進一行指令，改寫成檔案給它讀
+        with open(note, "w", encoding="utf-8") as f:
+            f.write(how[1])
+        how = ["-/filter_complex", note]
+    ff(*args, "-i", sound, *how, "-map", "[v]", "-map", "%d:a" % len(parts), "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-r", core.FPS,
        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", SR, "-c:a", "aac", "-b:a", "192k", "-t", "%.4f" % (sum(n for _, n in parts) / core.FPS), "-movflags", "+faststart", out + ".part.mp4", wait=3600)
-    os.replace(out + ".part.mp4", out)
+    proc.swap(out + ".part.mp4", out)
+    if how[1] == note:
+        proc.wipe(note)
     return out

@@ -4,6 +4,7 @@
   python main.py              開起來，一直跑
   python main.py --selftest   只檢查東西齊不齊，印出結果就結束
   python main.py --trial 3    試跑：真的唸一句、出一張圖、拍 3 支，量速度和記憶體（見 trial.py）
+  python main.py --restore    從備份救回來，用最近的一份。要指定哪一天就再加 20261229。主機要先停
 """
 import os
 import sys
@@ -21,6 +22,7 @@ import core                      # noqa: E402
 import engine                    # noqa: E402
 import night                     # noqa: E402
 import parts as kit              # noqa: E402
+import proc                      # noqa: E402
 import server                    # noqa: E402
 import trial                     # noqa: E402
 import tunnel                    # noqa: E402
@@ -50,8 +52,11 @@ def key():
 def log_to(path):
     """背景程式沒有視窗，印出來的字全部進紀錄檔。上一次的留一份。"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.isfile(path):
-        os.replace(path, path + ".old")
+    try:
+        if os.path.isfile(path):
+            os.replace(path, path + ".old")
+    except OSError:
+        pass                                          # 你正開著看就接著寫，不要因為這個開不起來
     f = open(path, "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = f
 
@@ -63,6 +68,10 @@ def main(parts=None):
         rows = kit.report(cfg)
         print(json.dumps([{"name": n, "ok": ok, "say": say, "kind": kind} for n, ok, say, kind in rows], ensure_ascii=False))
         return 0 if all(r[1] for r in rows) else 1
+    if "--restore" in sys.argv:
+        ok, say = backup.back(cfg, "".join(x for x in sys.argv[sys.argv.index("--restore") + 1:][:1] if x.isdigit()))
+        print(say)
+        return 0 if ok else 1
     make = [parts.get(k, cls) for k, cls in (("engine", engine.Engine), ("voices", voice.Voices), ("writer", writer.Writer))]
     if "--trial" in sys.argv:
         more = sys.argv[sys.argv.index("--trial") + 1:]
@@ -72,7 +81,7 @@ def main(parts=None):
     store, over = Store(cfg.path("data")), threading.Event()
     check = Checker(cfg, store)
     crew = night.Night(cfg, store, *(m(cfg, store) for m in make),
-                       check, lambda: backup.run(cfg, store, over.is_set)[2], parts.get("sense"))
+                       check, lambda: backup.run(cfg, store, over.is_set), parts.get("sense"))
     try:
         web = server.Server(server.App(cfg, store, parts.get("key") or key(), crew, over.set))
     except OSError as e:                               # 已經開著一個了，或連接埠被別的程式佔走
@@ -100,7 +109,7 @@ def main(parts=None):
     check.stop()
     crew.thread.join(40)                               # 等它把背景的引擎都關好
     crew.rest()
-    os.remove(pid)
+    proc.wipe(pid)
     return 0
 
 

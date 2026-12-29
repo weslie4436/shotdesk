@@ -7,6 +7,11 @@ window.SD_RULES = {
     "cut_min": 3, "cut_max": 5, "max_tries": 3, "takes": 2, "max_refs": 9
   },
   "sizes": { "9:16": [480, 864], "16:9": [864, 480] },
+  "files": {
+    "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
+    "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
+    "video/mp4": ".mp4", "video/quicktime": ".mov"
+  },
   "guess_minutes": { "video": 8, "preview": 3, "still": 1.5, "voice": 0.3 },
 
   "states": [

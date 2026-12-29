@@ -3,10 +3,13 @@
 import http.client
 import json
 import os
+import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config  # noqa: E402
@@ -111,6 +114,73 @@ class ServerTest(unittest.TestCase):
         self.ask("PUT", "/api/media/F001_SC01_C010_G0abc?meta=%7B%22kind%22%3A%22layout%22%7D", body, Content_Type="image/png")
         self.ask("PUT", "/api/media/ACT01_face_front", body, Content_Type="image/jpeg")
         self.assertEqual([(x["id"], x["kind"]) for x in self.s.media() if x["id"][5:] != "SC01_C010_U0abc"], [("F001_SC01_C010_G0abc", "layout"), ("ACT01_face_front", "still")])
+
+    def raw(self, text, wait=4):
+        """不照規矩的請求：直接送字過去，看它回什麼、會不會掛著不放。"""
+        with socket.create_connection(("127.0.0.1", self.port), timeout=wait) as c:
+            c.sendall(text.encode())
+            out = b""
+            try:
+                while True:
+                    b = c.recv(65536)
+                    if not b:
+                        return out.decode("utf-8", "replace")
+                    out += b
+            except socket.timeout:
+                return out.decode("utf-8", "replace") + "【還掛著】"
+
+    def test_strangers_cannot_hang_it(self):
+        """沒有鑰匙的人說要送 400MB、送負的、送分段的：馬上回絕、馬上掛斷，不能佔著位子。"""
+        for head, code in (("Content-Length: 419430400", 401), ("Content-Length: -1", 400), ("Content-Length: 99999999999999", 400), ("Transfer-Encoding: chunked", 400), ("Content-Length: 5", 401)):
+            t = time.time()
+            got = self.raw("PUT /api/media/F001_SC01_C010_U0abc HTTP/1.1\r\nHost: x\r\n%s\r\n\r\nhello" % head)
+            self.assertIn(" %d " % code, got.splitlines()[0], head)
+            self.assertNotIn("還掛著", got, head)
+            self.assertLess(time.time() - t, 3, head)
+        got = self.raw("GET /app/core.js HTTP/1.1\r\nHost: x\r\nContent-Length: 30\r\n\r\nGET /api/quit HTTP/1.1\r\nX: y\r\n\r\n")
+        self.assertEqual(got.count("HTTP/1.1 "), 1, "多塞的字不能被當成下一個請求")
+        got = self.raw("PUT /api/media/F001_SC01_C010_U0abc HTTP/1.1\r\nHost: x\r\nX-Key: %s\r\nContent-Length: %d\r\n\r\n" % (KEY, server.BIG + 1))
+        self.assertIn(" 413 ", got.splitlines()[0])
+        t = [threading.Thread(target=self.ask, args=("GET", "/api/sync"), kwargs={"key": "wrong"}) for _ in range(20)]     # 有人一直猜鑰匙的時候，你自己還是進得來
+        for x in t:
+            x.start()
+        began = time.time()
+        self.assertEqual(self.ask("GET", "/api/sync")[0], 200)
+        self.assertLess(time.time() - began, 2)
+        for x in t:
+            x.join()
+
+    def test_quiet_line_is_closed(self):
+        with mock.patch.object(server.Handler, "timeout", 0.5):
+            self.assertNotIn("還掛著", self.raw("PUT /api/doc/F001 HTTP/1.1\r\nHost: x\r\nX-Key: %s\r\nContent-Length: 100\r\n\r\n{" % KEY))
+
+    def test_drop_and_bring_back(self):
+        self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "甲"}})
+        self.ask("PUT", "/api/doc/F001", {"base": 1, "doc": {"title": "甲，改過"}})
+        code, b, _ = self.ask("POST", "/api/op", {"key": "d1", "op": "dropfilm", "film": "F001", "rev": 1})
+        self.assertEqual((code, "又改過" in b["say"], len(self.s.films())), (400, True, 1))
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "d2", "op": "dropfilm", "film": "F001", "rev": 2})[0], 200)
+        rows = self.ask("GET", "/api/trash")[1]["films"]
+        self.assertEqual([(x["id"], x["title"]) for x in rows], [("F001", "甲，改過")])
+        self.assertEqual(self.ask("POST", "/api/back", {"name": "../../x"})[0], 400)
+        self.assertEqual(self.ask("POST", "/api/back", {"name": rows[0]["name"]})[1], {"id": "F001"})
+        self.assertEqual(self.ask("GET", "/api/sync?film=F001")[1]["docs"][0]["doc"]["title"], "甲，改過")
+        # 檔案正被打開、搬不動：先說等一下，工作要留著，下次再送會成功
+        os.makedirs(self.s.path("films", "F001", "SC01"), exist_ok=True)
+        with mock.patch.object(server.proc.os, "replace", side_effect=PermissionError(13, "used by another process")), mock.patch.object(server.proc.time, "sleep"):
+            self.assertEqual(self.ask("POST", "/api/op", {"key": "d3", "op": "dropfilm", "film": "F001", "rev": 3})[0], 503)
+        self.assertEqual(self.s.film("F001")[1]["title"], "甲，改過")
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "d3", "op": "dropfilm", "film": "F001", "rev": 3})[0], 200)
+        self.assertEqual(self.s.films(), [])
+
+    def test_file_kinds_do_not_depend_on_the_computer(self):
+        """別的軟體在 Windows 上把 .js 登記成純文字，網頁也不能壞掉。"""
+        for path, kind in (("/", "text/html"), ("/app/core.js", "text/javascript"), ("/app/style.css", "text/css"), ("/icons/icon.svg", "image/svg+xml"), ("/manifest.json", "application/json")):
+            self.assertTrue(self.ask("GET", path)[2].getheader("Content-Type").startswith(kind), path)
+        for kind, ext in server.EXT.items():
+            mid = "F001_SC01_C010_U" + ext[1:]
+            self.assertEqual(self.ask("PUT", "/api/media/" + mid, b"x", Content_Type=kind + ";codecs=x")[0], 200, kind)
+            self.assertEqual(self.ask("GET", "/media/" + mid)[2].getheader("Content-Type").split("/")[0], kind.split("/")[0], kind)
 
     def test_pages_from_github_may_call(self):
         code, _, r = self.ask("OPTIONS", "/api/sync", key=None)

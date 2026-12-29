@@ -18,16 +18,13 @@
     const top = list.reduce((m, x) => { const n = num(x.id || x); return prefix === "ACT" && n > 97 ? m : Math.max(m, n); }, 0);
     return prefix + String((Math.floor(top / step) + 1) * step).padStart(width, "0");
   };
-  /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。 */
-  SD.idBetween = (list, i, prefix) => {
-    const a = num(list[i] && list[i].id), next = list[i + 1];
-    const b = next ? num(next.id) : 0;
-    const used = new Set(list.map((x) => num(x.id)));
-    if (next && b - a > 1) {
-      const mid = Math.floor((a + b) / 2);
-      if (!used.has(mid)) return prefix + String(mid).padStart(3, "0");
-    }
-    return SD.nextId(list, prefix, 3, 10);
+  /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。
+     gone 是用過又拿掉的號碼：不能再發，不然新的 cut 會接收舊 cut 拍過的片和判定。 */
+  SD.idBetween = (list, i, prefix, gone = []) => {
+    const a = num(list[i] && list[i].id), next = list[i + 1], b = next ? num(next.id) : 0, mid = Math.floor((a + b) / 2);
+    const used = new Set([...list.map((x) => num(x.id)), ...gone.map(num)]);
+    if (next) for (let d = 0; mid - d > a || mid + d < b; d++) for (const n of [mid - d, mid + d]) if (n > a && n < b && !used.has(n)) return prefix + String(n).padStart(3, "0");
+    return SD.nextId([...list, ...gone], prefix, 3, 10);
   };
   SD.full = (...ids) => ids.map((x) => (typeof x === "string" ? x : x.id)).join("_");
   SD.parseName = (s) => {
@@ -167,15 +164,20 @@
     route: "fl", lock: true, takes: L.takes, on: true, note: "", ...more,
   });
 
-  /* 劇本一次變成聲音軌＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。 */
-  SD.buildScene = (scene, people) => {
+  /* 劇本一次變成聲音軌＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。
+     可能拍過的 cut（挑過尾幀或臉）和 used 裡的號碼不再發，新的分鏡跳過它們。 */
+  SD.buildScene = (scene, people, used = []) => {
     const plan = SD.layout(SD.parseScript(scene.script, people));
     const spans = SD.autoCuts(plan.lines, plan.acts, plan.total);
+    const gone = [...new Set([...(scene.gone || []), ...used, ...(scene.cuts || []).filter((c) => c.last || (c.refs || {}).face).map((c) => c.id)])];
+    let n = 0;
+    const id = () => { do n += 10; while (gone.some((x) => num(x) === n)); return "C" + String(n).padStart(3, "0"); };
+    if (gone.length) scene.gone = gone;
     scene.lines = plan.lines;
     scene.cuts = spans.map(([a, b], i) => {
       const act = plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text).join(" ");
       const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !l.face.startsWith("off")).map((l) => l.who))];
-      return SD.newCut("C" + String((i + 1) * 10).padStart(3, "0"), a, b, { act, who, link: i ? "still" : "none" });
+      return SD.newCut(id(), a, b, { act, who, link: i ? "still" : "none" });
     });
     return scene;
   };
@@ -212,17 +214,18 @@
     for (const l of scene.lines) for (const e of [l.at, l.at + l.dur]) if (Math.abs(e - t) < reach && (best === null || Math.abs(e - t) < Math.abs(best - t))) best = e;
     return best === null ? Math.round(t * L.fps) / L.fps : best;
   };
-  SD.splitCut = (scene, i, t) => {
+  /* used：這場拍過片的 cut 號碼，新切出來的不能撞到 */
+  SD.splitCut = (scene, i, t, used = []) => {
     const c = scene.cuts[i];
     if (!c || t - c.in < 1 || c.out - t < 1) return null;
-    const n = SD.newCut(SD.idBetween(scene.cuts, i, "C"), t, c.out, { act: "", cam: c.cam, move: c.move, who: [...c.who], link: "still", last: c.last, refs: { ...c.refs }, route: c.route, block: c.block ? { first: c.block.last, last: c.block.last } : undefined });
+    const n = SD.newCut(SD.idBetween(scene.cuts, i, "C", [...(scene.gone || []), ...used]), t, c.out, { act: "", cam: c.cam, move: c.move, who: [...c.who], link: "still", last: c.last, refs: { ...c.refs }, route: c.route, block: c.block ? { first: c.block.last, last: c.block.last } : undefined });
     c.out = r2(t); c.last = null;
     scene.cuts.splice(i + 1, 0, n);
     return n;
   };
   /* 前半段好、後半段壞：這個 cut 只留前 sec 秒，後面變成新的 cut，從留下來的最後一格接著拍 */
-  SD.keepTo = (film, scene, i, sec) => {
-    const c = scene.cuts[i], n = SD.splitCut(scene, i, c.in + sec);
+  SD.keepTo = (film, scene, i, sec, used = []) => {
+    const c = scene.cuts[i], n = SD.splitCut(scene, i, c.in + sec, used);
     if (!n) return null;
     for (const k of ["act", "note", "lock", "hear", "takes"]) if (c[k] !== undefined) n[k] = c[k];
     if (c.route !== "ref") n.link = "take";
@@ -238,6 +241,7 @@
     a.act = [a.act, b.act].filter(Boolean).join(" ");
     a.who = [...new Set([...a.who, ...b.who])];
     if (a.block && b.block) a.block.last = b.block.last;
+    scene.gone = [...(scene.gone || []), b.id];
     scene.cuts.splice(i + 1, 1);
   };
 

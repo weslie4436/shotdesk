@@ -7,15 +7,20 @@
 """
 import os
 import re
+import ssl
 import subprocess
+import tempfile
 import threading
 import time
+import traceback
 import urllib.request
 
 import core
 import proc
 
-ADDR = re.compile(rb"https://[a-z0-9-]+\.trycloudflare\.com")
+# 只認 cloudflared 開起來時自己印的那個框，而且只認第一個。紀錄裡也會有外人打進來的網址，
+# 有人故意把他自己的通道網址塞在裡面，照抄出去的話，你的手機就會連去他那裡、把鑰匙送給他
+ADDR = re.compile(rb"^\S+ INF \|\s+(https://[a-z0-9-]+\.trycloudflare\.com)\s+\|\s*$", re.M)
 CONFIG = """/* 家裡主機的網址（Cloudflare tunnel），主機程式會自己改這一行。空的就是還沒接上：照樣能寫劇本、排分鏡，資料先放在這台裝置。
    這個檔會上 GitHub，只能放網址，不能放鑰匙。鑰匙第一次用 ?k=… 打開，之後記在自己的裝置裡。 */
 window.VAULT_ORIGIN = "%s";
@@ -61,13 +66,16 @@ class Tunnel:
                     self.say, self.mood = ("通道開著，還沒拿到網址", "wait") if up else ("通道開不起來，等一下會再試", "warn")
             except proc.Dead as e:
                 self.say, self.mood = str(e), "warn"
+            except Exception as e:                       # 這條線不能死，死了手機就連不回來，畫面上還看不出來
+                traceback.print_exc()
+                self.url, self.say, self.mood = "", "通道出了點狀況，等一下會再試：%s" % e, "warn"
             self.over.wait(20 if self.url else 5)
 
     def find(self):
         try:
             with open(self.log, "rb") as f:
-                m = ADDR.findall(f.read())
-            return m[-1].decode() if m else ""
+                m = ADDR.search(f.read(65536))
+            return m.group(1).decode() if m else ""
         except OSError:
             return ""
 
@@ -78,17 +86,28 @@ class Tunnel:
             if self.over.is_set():
                 return False
             try:
-                with urllib.request.urlopen(url + "/config.js", timeout=10) as r:
+                with urllib.request.urlopen(url + "/config.js", timeout=10, context=trust()) as r:
                     return r.status == 200
             except OSError:
                 self.over.wait(5)
         return False
 
 
+def trust():
+    """要相信哪些網站憑證。Windows 的清單是用到才補，剛裝好的電腦可能少幾張，Python 就會說網站不可信；引擎附的 Python 自己帶了一份完整的。"""
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except (ImportError, OSError):
+        return ssl.create_default_context()
+
+
 def git(root, *args, wait=120):
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}       # 在背景不能跳出登入視窗
-    p = subprocess.run(["git", "-C", root] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=wait, creationflags=proc.HIDE)
-    return p.returncode, p.stdout.decode("utf-8", "replace").strip()
+    with tempfile.TemporaryFile() as out:        # 印到檔案，不用管線接：太久沒回應砍掉 git 的時候，它開的小程式還抓著管線，會在那裡永遠等下去
+        p = subprocess.run(["git", "-C", root] + list(args), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env, timeout=wait, creationflags=proc.HIDE)
+        out.seek(0)
+        return p.returncode, out.read().decode("utf-8", "replace").strip()
 
 
 def where(root, url):
@@ -99,7 +118,7 @@ def where(root, url):
         if m:
             user, repo = m.group(1).lower(), m.group(2)
             page = "https://%s.github.io/%s" % (user, "" if repo.lower() == user + ".github.io" else repo + "/")
-            with urllib.request.urlopen(page + "config.js", timeout=10) as r:
+            with urllib.request.urlopen(page + "config.js", timeout=10, context=trust()) as r:
                 if r.status == 200:
                     return page
     except (OSError, subprocess.TimeoutExpired):

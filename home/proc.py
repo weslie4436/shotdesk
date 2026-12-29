@@ -16,6 +16,25 @@ class Dead(Exception):
     """背景程式沒開起來，或跑到一半不見了。"""
 
 
+def wipe(path):
+    """刪暫存檔。Windows 上防毒或檔案總管正開著就刪不掉，那就留著，不能為了這個讓拍好的片算失敗。"""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def swap(a, b):
+    """把 a 改名成 b（b 有舊的就換掉），檔案、資料夾都可以。正被打開（手機在播、防毒在掃）會換不動，等一下再試；一直不行就丟 OSError，原本的不動。"""
+    for k in range(8):
+        try:
+            return os.replace(a, b)
+        except PermissionError:
+            if k == 7:
+                raise
+            time.sleep(0.4)
+
+
 def call(url, body=None, wait=30, method=None, head=None, raw=False):
     """跟本機的程式講話。body 是字典就送 JSON，是 bytes 就照原樣送。"""
     h = dict(head or {})
@@ -81,12 +100,15 @@ class Server:
                 return
             if not os.path.isfile(self.cmd[0]):
                 raise Dead("%s還沒安裝（找不到 %s）" % (self.name, self.cmd[0]))
-            os.makedirs(os.path.dirname(self.log), exist_ok=True)
-            if os.path.isfile(self.log):                  # 上一次的紀錄留一份，出事才查得到
-                os.replace(self.log, self.log + ".old")
-            with open(self.log, "wb") as out:
-                self.p = subprocess.Popen(self.cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=self.cwd,
-                                          env={**os.environ, **(self.env or {})}, creationflags=HIDE)
+            try:
+                os.makedirs(os.path.dirname(self.log), exist_ok=True)
+                if os.path.isfile(self.log):              # 上一次的紀錄留一份，出事才查得到
+                    swap(self.log, self.log + ".old")
+                with open(self.log, "wb") as out:
+                    self.p = subprocess.Popen(self.cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, cwd=self.cwd,
+                                              env={**os.environ, **(self.env or {})}, creationflags=HIDE)
+            except OSError as e:                          # 防毒擋下來、紀錄檔被鎖住
+                raise Dead("%s開不起來：%s" % (self.name, e)) from None
             _Job.add(self.p)
             end = time.time() + self.wait
             while self.ready:

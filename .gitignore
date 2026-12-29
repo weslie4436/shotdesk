@@ -13,3 +13,8 @@ Thumbs.db
 /data/
 /seeds/
 /out/
+home/key*
+home/config*.json
+!home/config.default.json
+*.log.*
+*.part

@@ -89,6 +89,11 @@ step("另一台裝置：看得到同一支片，兩邊改的東西會互相更�
   const q = await two(); await until(q, () => SD.app.home.state === "on"); await until(q, async () => (await SD.box.all("doc")).some((d) => d.id === "F001")); await q.click('.topbar button[title="換片、開新片、匯出"]'); await shot(q, "9-手機換片"); await q.click("dialog >> text=水管");
   await until(q, () => SD.app.film.id === "F001" && SD.app.takes.length > 2 && SD.app.lib.people.length === 1); await app(q, () => SD.edit("改片名", (f) => { f.title = "老水管"; })); await sent(q); await pull(p); await until(p, () => SD.app.film.title === "老水管");
 });
+step("別台剛改的，這台按復原不會把它洗掉", async (p, two) => {
+  const q = await two(); await app(p, () => SD.open("F001")); await app(p, () => SD.edit("改片名", (f) => { f.title = "這台先改"; })); await sent(p); await pull(q); await until(q, () => SD.app.film.title === "這台先改");
+  await app(q, () => SD.edit("改片名", (f) => { f.title = "那台後改"; })); await sent(q); await pull(p); await until(p, () => SD.app.film.title === "那台後改"); await p.keyboard.press("Control+z"); await p.waitForTimeout(500); await sent(p);
+  assert.equal(await app(p, () => SD.app.film.title), "那台後改"); assert.equal((await api("GET", "/api/sync?film=F001")).docs.find((d) => d.id === "F001").doc.title, "那台後改");
+});
 step("兩台同時改：會問你留哪一份，另一份收起來", async (p, two) => {
   const q = await two(); await until(q, () => SD.app.film.id === "F001" && SD.app.home.state === "on"); await q.context().setOffline(true); await app(q, () => SD.edit("改片名", (f) => { f.title = "手機改的"; })); await app(q, () => SD.flush());
   await app(p, () => SD.edit("改片名", (f) => { f.title = "桌機改的"; })); await sent(p); await q.context().setOffline(false); await app(q, () => SD.home.push()); await until(q, () => /有兩個版本/.test(document.body.innerText)); await shot(q, "10-兩個版本");
@@ -100,6 +105,20 @@ step("家裡的電腦關掉：照樣能改、能判，開機後自己補送", as
   await p.reload(); await until(p, () => SD.app.ready && SD.app.film.title === "斷線改的" && SD.app.out.length === 2); door = "home-b.test"; await start(); await until(p, () => /home-b/.test(SD.home.base()) || SD.home.pull()); await until(p, () => SD.app.home.state === "on" && !SD.app.out.length);
   await until(p, () => SD.app.jobs.length === 0); const r = await api("GET", "/api/sync?film=F001"); assert.equal(r.takes.find((t) => t.id === id).verdict, "pass"); assert.equal(r.docs.find((d) => d.id === "F001").doc.title, "斷線改的"); assert.equal(r.night.start, "01:15");
 });
+step("通道網址換過了，手機沒重開，家裡的圖和影片也還看得到", async (p, two) => {
+  const q = await two(), id = await app(q, () => SD.app.film.scenes[0].cuts[0].first); assert.match(await app(q, (x) => SD.url(x), id), /home-a/); await q.context().route(/\/\/home-a\.test/, (r) => r.abort()); await pull(q);      /* 舊網址從這裡開始不通 */ await until(q, () => SD.app.home.state === "on" && /home-b/.test(SD.home.base()));
+  const src = await app(q, (x) => SD.url(x), id); assert.match(src, /home-b/); assert.equal(await app(q, async (x) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.naturalWidth); i.onerror = () => ok(0); i.src = x; }), src) > 0, true);
+});
+step("備註打到一半，檢查結果剛好送回來，字還在", async (p) => {
+  const id = await app(p, () => SD.app.takes.find((t) => t.cut === "C010").id); await app(p, (x) => { SD.noteTake(x, "打到一"); SD.noteTake(x, "打到一半"); }, id);
+  await api("POST", "/api/op", { key: "k" + Date.now(), op: "judge", take: id, verdict: "fail", why: ["hand"], note: "別台寫的", at: Date.now() - 5000 }); await app(p, () => { SD.home.seq = {}; }); await pull(p);
+  assert.equal(await app(p, (x) => SD.app.takes.find((t) => t.id === x).note, id), "打到一半"); await until(p, () => !SD.app.out.length); assert.equal((await api("GET", "/api/sync?film=F001")).takes.find((t) => t.id === id).note, "打到一半");
+});
+step("家裡不收的檔案會講出來，後面的照送", async (p) => {
+  const id = await app(p, async () => { await SD.putMedia({ id: "F001_SC01_C010_Ubad0", kind: "still", name: "怪檔.tiff" }, new Blob(["x"], { type: "image/tiff" })); return SD.putMedia({ id: "F001_SC01_C010_Ugood", kind: "still", name: "好檔.png" }, new Blob(["x"], { type: "image/png" })); });
+  await until(p, (x) => SD.app.media.get(x).sent, id); assert(await app(p, () => { const m = SD.app.media.get("F001_SC01_C010_Ubad0"); return !m.sent && !!m.refused; }));
+  await p.click('.topbar button[title="已連上"]'); await until(p, () => /有 1 個檔案家裡不收[^]*怪檔/.test((document.querySelector("dialog") || {}).innerText)); assert.match(await p.innerText("dialog"), /上次備份 \d+\/\d+/); await shot(p, "11-家裡的電腦"); await p.click("dialog >> text=關掉");
+});
 step("鑰匙不對：講清楚，不會把東西弄丟", async (p) => {
   const k = await app(p, () => { const a = localStorage.getItem("shotdesk.key"); localStorage.setItem("shotdesk.key", "wrong-key-000"); return a; }); await pull(p); await until(p, () => SD.app.home.state === "key"); assert.equal(await app(p, () => SD.app.film.title), "斷線改的");
   await app(p, (a) => localStorage.setItem("shotdesk.key", a), k); await pull(p); await until(p, () => SD.app.home.state === "on");
@@ -110,7 +129,7 @@ step("晚上自己開跑；機器出錯會講是哪支、為什麼", async (p) =
   await nav(p, "佇列"); await until(p, () => /引擎不收/.test(document.body.innerText)); await shot(p, "11-出錯"); assert.match(await app(p, () => SD.app.home.info), /拍了 \d 支，1 支機器出錯/);
 });
 step("驗證片也走得完：開片、放聲音、放圖、拍、判、開下一層", async (p) => {
-  await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.click("dialog >> text=開驗證片"); await until(p, () => /五層，一層一層試/.test(document.querySelector("dialog").innerText)); await p.click("dialog >> text=開始"); await until(p, () => SD.app.film.ladder);
+  await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.click("dialog >> text=開驗證片"); await until(p, () => /五層，一層一層試/.test((document.querySelector("dialog") || {}).innerText)); await p.click("dialog >> text=開始"); await until(p, () => SD.app.film.ladder);
   await app(p, () => { const s = SD.app.film.scenes[1]; SD.go({ scene: s.id, board: "sound" }); }); await p.click("text=/請機器唸 \\d 句/"); await until(p, () => /機器唸好 3 句/.test(document.body.innerText)); await p.click(`.bar button:text-is("放進去")`); await until(p, () => SD.app.film.scenes.slice(1, 4).every((s) => s.lines.every((l) => l.audio)));
   const id = await app(p, async (b) => SD.addPicture("F002_SC10_C010", new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })), png(480, 864, 140).toString("base64"));
   await app(p, (x) => SD.edit("放圖", (f) => { for (const s of f.scenes) for (const c of s.cuts) { c.first = x; c.last = x; c.refs = { face: x, body: x, expr: x, plate: x }; if (s.id === "SC12" || s.id === "SC49") c.on = false; } }), id); await sent(p, "F002"); await until(p, () => SD.app.media.get(SD.app.film.scenes[0].cuts[0].first).sent);
@@ -128,7 +147,7 @@ step("電腦還沒接上就先寫的：接上那一刻兩邊合起來，編號�
   }, picture);
   await nav(q, "聲音軌"); await q.click("text=照劇本排時間"); await until(q, () => SD.app.film.scenes[0].cuts.length === 1);
   await app(q, async (b) => { const x = await SD.addPicture("F001_SC01_C010", new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })); SD.edit("放圖", (f) => { f.scenes[0].cuts[0].first = x; }); SD.addJob("voice", { scene: "SC01", line: f1() }); function f1() { return SD.app.film.scenes[0].lines[0].id; } }, picture);
-  await q.click('.topbar button[title="換片、開新片、匯出"]'); await q.click("dialog >> text=開驗證片"); await until(q, () => /五層，一層一層試/.test(document.querySelector("dialog").innerText)); await q.click("dialog >> text=開始"); await until(q, () => SD.app.film.ladder);
+  await q.click('.topbar button[title="換片、開新片、匯出"]'); await q.click("dialog >> text=開驗證片"); await until(q, () => /五層，一層一層試/.test((document.querySelector("dialog") || {}).innerText)); await q.click("dialog >> text=開始"); await until(q, () => SD.app.film.ladder);
   assert.deepEqual(await app(q, () => [SD.app.film.id, SD.app.film.ladder.cast.lead, SD.app.film.ladder.cast.tall]), ["F002", "ACT01", "ACT02"]); await app(q, () => SD.open("F001"));
   door = at; await q.click('.topbar button[title="只存在這台"]'); await q.fill('dialog input[placeholder="https://…"]', `http://${door}:${new URL(url).port}`); await q.fill('dialog input[placeholder="安裝完電腦上會顯示一串"]', new URL(url).searchParams.get("k")); await shot(q, "13-第一次接上"); await q.click("dialog >> text=連線");
   await until(q, async () => { const d = (await SD.box.all("doc")).filter((x) => /^F\d|^library$/.test(x.id) && x.id !== "F000"); return SD.app.home.state === "on" && d.length === 5 && d.every((x) => !x.dirty && x.rev) && !SD.app.out.length && !SD.app.dialog; });
@@ -144,6 +163,17 @@ step("別台拿掉的片，這台也會不見；這台還有沒送回家的改�
   await until(p, () => SD.app.films.length === 2 && !SD.app.out.length); const gone = await api("GET", "/api/sync?film="); assert.deepEqual(gone.docs.map((d) => d.id).filter((x) => x !== "library").sort(), ["F001", "F002"]);
   await q.context().setOffline(false); await pull(q); await until(q, () => SD.app.home.state === "on" && !SD.app.films.some((f) => f.id === "F003")); await until(q, async () => { const d = await SD.box.get("doc", "F004"); return d && !d.dirty; });
   assert.equal(await app(q, async () => (await SD.box.all("media")).filter((m) => m.id.startsWith("F003_")).length), 0); await until(p, () => SD.app.films.some((f) => f.id === "F004" && f.title === "平板的驗證片"));
+});
+step("拿掉的片放得回來：劇本、圖都在，別台也看得到", async (p, two, more) => {
+  await p.click('.topbar button[title="換片、開新片、匯出"]'); await until(p, () => /拿掉過的片子 \d 支/.test((document.querySelector("dialog") || {}).innerText)); await p.click("dialog .row:has-text('拿掉過的片子') >> text=看一下"); await until(p, () => /放回來/.test((document.querySelector("dialog") || {}).innerText)); await shot(p, "15-拿掉過的片子");
+  await p.click("dialog li:has-text('平板先寫的') >> text=放回來"); await until(p, () => SD.app.films.some((f) => f.id === "F003" && f.title === "平板先寫的")); await app(p, () => SD.open("F003")); await until(p, () => SD.app.film.id === "F003" && SD.app.media.has(SD.app.film.scenes[0].cuts[0].first));
+  const r = await app(p, () => { const s = SD.app.film.scenes[0]; return { script: s.script, id: s.cuts[0].first }; }); assert.match(r.script, /便當到了沒/); assert.equal((await fetch(new URL(`/media/${r.id}${new URL(url).search}`, url))).status, 200);
+  const q = await more("iPad Mini"); await pull(q); await until(q, () => SD.app.films.some((f) => f.id === "F003" && f.title === "平板先寫的"));
+});
+step("斷線的時候刪片又開新片：刪的是舊的那支，新的不會被一起刪掉", async (p) => {
+  const top = await app(p, () => Math.max(...SD.app.films.map((f) => +f.id.slice(1)))), id = "F00" + top; await p.context().setOffline(true); await app(p, (x) => SD.dropFilm(x), id); await app(p, () => SD.newFilm("斷線時開的")); assert.equal(await app(p, () => SD.app.film.id), "F00" + (top + 1));
+  await app(p, () => SD.flush()); await p.context().setOffline(false); await pull(p); await until(p, () => SD.app.home.state === "on" && !SD.app.out.length); await sent(p, "F00" + (top + 1));
+  const docs = (await api("GET", "/api/sync?film=")).docs, name = Object.fromEntries(docs.map((d) => [d.id, d.doc.title])); assert.equal(name["F00" + (top + 1)], "斷線時開的"); assert(!(id in name)); await app(p, () => SD.open("F001"));
 });
 step("沒選到的那個版本找得回來", async (p, two) => {
   const q = await two(); await until(q, () => SD.app.home.state === "on"); await q.click('.topbar button[title="換片、開新片、匯出"]'); await q.click("dialog >> text=看一下"); await shot(q, "15-收起來的版本"); await q.click("dialog >> text=換回這份"); await until(q, () => SD.app.film.id === "F001" && SD.app.film.title === "手機改的"); await sent(q);

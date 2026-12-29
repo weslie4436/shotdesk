@@ -51,6 +51,12 @@ class Screen:
             return True
         import ctypes                                     # Windows 10 的視窗要先打開才認得顏色
         k, m = ctypes.windll.kernel32, ctypes.c_ulong()
+        k.GetStdHandle.restype, k.GetStdHandle.argtypes = ctypes.c_void_p, [ctypes.c_long]
+        k.GetConsoleMode.argtypes, k.SetConsoleMode.argtypes = [ctypes.c_void_p, ctypes.c_void_p], [ctypes.c_void_p, ctypes.c_ulong]
+        # 滑鼠點到視窗，Windows 10 會整個停住等你按鍵，試跑量到的時間就不準了。先關掉這個視窗的「點一下就選字」
+        i = k.GetStdHandle(-10)
+        if k.GetConsoleMode(i, ctypes.byref(m)):
+            k.SetConsoleMode(i, (m.value | 0x80) & ~0x40)
         h = k.GetStdHandle(-11)
         return bool(k.GetConsoleMode(h, ctypes.byref(m)) and k.SetConsoleMode(h, m.value | 4))
 
