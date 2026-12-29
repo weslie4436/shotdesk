@@ -11,7 +11,7 @@
   SD.r2 = r2;
 
   /* ---------- 命名：F001_SC01_C010_T03 ----------
-     F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、U 你傳的圖、R 你錄的聲音 */
+     F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、X 接好的片、U 你傳的圖、R 你錄的聲音 */
   const num = (id) => parseInt((/(\d+)[A-Z]?$/.exec(id || "") || [0, 0])[1], 10);
   SD.nextId = (list, prefix, width = 2, step = 1) => {
     const top = list.reduce((m, x) => Math.max(m, num(x.id || x)), 0);
@@ -30,7 +30,7 @@
   };
   SD.full = (...ids) => ids.map((x) => (typeof x === "string" ? x : x.id)).join("_");
   SD.parseName = (s) => {
-    const m = /^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVS]\d{2}|[UR][0-9a-z]{4}))?$/.exec(s || "");
+    const m = /^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVSX]\d{2}|[UR][0-9a-z]{4}))?$/.exec(s || "");
     return m ? { film: m[1], scene: m[2] || "", item: m[3] || "", version: m[4] || "" } : null;
   };
 
@@ -255,7 +255,7 @@
     if (c.route !== "ref") {
       const f = SD.firstOf(scene, i);
       if (f.from === "take" || f.from === "motion") {
-        if (!SD.passed(takes, scene, f.prev)) out.push("前一個 cut 還沒通過");
+        if (!SD.source(takes, scene, c, f.prev)) out.push(c.auto ? "前一個 cut 還沒拍好" : "前一個 cut 還沒通過");
       } else if (!f.id) out.push(f.from === "still" ? "前一個 cut 的尾幀" : "首幀");
       if (!c.last) out.push("尾幀");
     }
@@ -264,6 +264,9 @@
   };
   SD.takesOf = (takes, scene, cut) => (takes || []).filter((t) => t.scene === scene.id && t.cut === cut.id).sort((a, b) => a.n - b.n);
   SD.passed = (takes, scene, cut) => SD.takesOf(takes, scene, cut).find((t) => t.verdict === "pass") || null;
+
+  /* 接前一支影片時用哪一支：通過的優先。勾了「不等我挑」就先拿最新拍好、你沒判不行的那支。 */
+  SD.source = (takes, scene, cut, prev) => SD.passed(takes, scene, prev) || (cut.auto && SD.takesOf(takes, scene, prev).filter((t) => t.state === "done" && t.verdict !== "fail").pop()) || null;
 
   /* ---------- 內容指紋：東西沒變，指紋就不變；重跑次數照指紋算 ---------- */
   SD.hash = (s) => {
@@ -282,13 +285,16 @@
     return SD.hash(bag.join("\u0001"));
   };
 
+  /* 同樣的設定最多跑幾次。平常 3 次；驗證用的 cut 自己寫要拍 6 支，就給它 6 支。 */
+  SD.limit = (cut) => Math.max(L.max_tries, cut.takes || 0);
+
   /* ---------- 這個 cut 現在是什麼狀態（不存檔，永遠從資料推算） ---------- */
   SD.cutState = (film, scene, i, takes, jobs = []) => {
     const c = scene.cuts[i], mine = SD.takesOf(takes, scene, c), fp = SD.print(film, scene, i);
     const busy = jobs.filter((j) => j.kind === "video" && j.scene === scene.id && j.cut === c.id && (j.state === "queued" || j.state === "running"));
     const done = mine.filter((t) => t.state === "done");
     const same = done.filter((t) => t.fp === fp);
-    const tries = same.length, left = Math.max(0, L.max_tries - tries);
+    const tries = same.length, left = Math.max(0, SD.limit(c) - tries);
     const missing = SD.missing(scene, i, takes);
     const why = {};
     for (const t of done) if (t.verdict === "fail") for (const w of t.why || []) why[w] = (why[w] || 0) + 1;

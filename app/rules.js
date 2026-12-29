@@ -39,22 +39,30 @@ window.SD_RULES = {
     { "key": "room", "label": "環境" }
   ],
   "how": [
-    { "key": "anchor", "label": "播報", "rate": 5.0, "words": ["播報", "主播腔", "字正腔圓"], "en": "a composed professional news-anchor delivery" },
-    { "key": "chat", "label": "講話", "rate": 4.6, "words": ["聊天", "平常", "講話"], "en": "a natural conversational voice" },
-    { "key": "whisper", "label": "氣音", "rate": 3.9, "words": ["氣音", "小聲", "悄悄", "低聲", "壓低"], "en": "a hushed, breathy whisper" },
-    { "key": "tired", "label": "疲累", "rate": 3.8, "words": ["累", "疲", "沒力", "有氣無力"], "en": "a low, tired voice at a slow pace" },
-    { "key": "pant", "label": "喘", "rate": 3.6, "words": ["喘", "上氣不接下氣"], "en": "a slightly out-of-breath voice" },
-    { "key": "forced", "label": "強裝鎮定", "rate": 4.7, "words": ["強裝", "硬撐", "僵", "鎮定"], "en": "a professional voice that is slightly too controlled" },
-    { "key": "rush", "label": "急", "rate": 5.6, "words": ["急", "趕", "快快"], "en": "a hurried voice" }
+    { "key": "anchor", "label": "播報", "rate": 5.0, "words": ["播報", "主播腔", "字正腔圓"], "en": "a composed professional news-anchor delivery", "by": "basic", "db": -22, "read": "各位觀眾晚安，歡迎收看晚間新聞。今天北部整天都有雨，出門記得帶把傘。", "act": { "tag": "", "say": "Speak like a composed television news anchor, clear and steady.", "cfg": 1 } },
+    { "key": "chat", "label": "講話", "rate": 4.6, "words": ["聊天", "平常", "講話"], "en": "a natural conversational voice", "by": "basic", "db": -23, "read": "欸，你等一下要不要順便買便當？我想吃雞腿的，飯少一點就好。", "act": { "tag": "", "say": "Speak casually, like talking to a colleague right next to you.", "cfg": 1.5 } },
+    { "key": "whisper", "label": "氣音", "rate": 3.9, "words": ["氣音", "小聲", "悄悄", "低聲", "壓低"], "en": "a hushed, breathy whisper", "by": "acting", "db": -31, "read": "小聲一點，前面還在錄。你的麥克風沒關，等一下我幫你弄。", "act": { "tag": "(whispering)", "say": "Speak in a breathy, hushed whisper.", "cfg": 3 } },
+    { "key": "tired", "label": "疲累", "rate": 3.8, "words": ["累", "疲", "沒力", "有氣無力"], "en": "a low, tired voice at a slow pace", "by": "acting", "db": -26, "read": "今天真的好累，我坐一下再走。你們先回去，門我來關就好。", "act": { "tag": "", "say": "Tired and low on energy, speaking slowly after a long day.", "cfg": 2.5 } },
+    { "key": "pant", "label": "喘", "rate": 3.6, "words": ["喘", "上氣不接下氣"], "en": "a slightly out-of-breath voice", "by": "acting", "db": -25, "read": "等一下，讓我喘一口氣。電梯壞掉了，我從一樓跑上來的。", "act": { "tag": "(breathing heavily)", "say": "Out of breath after running, panting between words.", "cfg": 3 } },
+    { "key": "forced", "label": "強裝鎮定", "rate": 4.7, "words": ["強裝", "硬撐", "僵", "鎮定"], "en": "a professional voice that is slightly too controlled", "by": "basic", "db": -22, "read": "沒有問題，我們繼續看下一則。剛剛的畫面，請各位不要在意。", "act": { "tag": "", "say": "A news anchor trying hard to stay professional while holding back a nervous laugh.", "cfg": 2 } },
+    { "key": "rush", "label": "急", "rate": 5.6, "words": ["急", "趕", "快快"], "en": "a hurried voice", "by": "basic", "db": -21, "read": "快一點快一點，還有三十秒就要開播了，稿子在哪裡？", "act": { "tag": "", "say": "In a hurry, urgent and fast.", "cfg": 2 } }
+  ],
+  "breaths": [
+    { "words": ["喘"], "tag": "(breathing heavily)", "say": "Out of breath, breathing hard.", "en": "breathes heavily" },
+    { "words": ["嘆"], "tag": "(sigh)", "say": "Tired, letting out a long breath.", "en": "lets out a long sigh" },
+    { "words": ["咳"], "tag": "(cough)", "say": "A small dry cough.", "en": "coughs once" },
+    { "words": ["喉嚨"], "tag": "(clears throat)", "say": "Clearing the throat quietly.", "en": "clears her throat" },
+    { "words": ["吞口水"], "tag": "(gulp)", "say": "Swallowing nervously.", "en": "swallows nervously" },
+    { "words": ["吸", "氣", "呼"], "tag": "(inhales)", "say": "Taking an audible breath in before speaking.", "en": "takes an audible breath in" }
   ],
   "face": [
-    { "key": "cam", "label": "對鏡頭", "pan": 0, "cut": 16000, "wet": 0.04, "gain": 1 },
-    { "key": "left", "label": "轉頭向左", "pan": -0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
-    { "key": "right", "label": "轉頭向右", "pan": 0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
-    { "key": "down", "label": "低著頭", "pan": 0, "cut": 7000, "wet": 0.08, "gain": 0.85 },
-    { "key": "away", "label": "背對鏡頭", "pan": 0, "cut": 2600, "wet": 0.24, "gain": 0.62 },
-    { "key": "offl", "label": "畫面外左邊", "pan": -0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 },
-    { "key": "offr", "label": "畫面外右邊", "pan": 0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 }
+    { "key": "cam", "label": "對鏡頭", "en": "looks into the camera", "pan": 0, "cut": 16000, "wet": 0.04, "gain": 1 },
+    { "key": "left", "label": "轉頭向左", "en": "turns to someone on the left side of the frame", "pan": -0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
+    { "key": "right", "label": "轉頭向右", "en": "turns to someone on the right side of the frame", "pan": 0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
+    { "key": "down", "label": "低著頭", "en": "looks down", "pan": 0, "cut": 7000, "wet": 0.08, "gain": 0.85 },
+    { "key": "away", "label": "背對鏡頭", "en": "faces away from the camera", "pan": 0, "cut": 2600, "wet": 0.24, "gain": 0.62 },
+    { "key": "offl", "label": "畫面外左邊", "en": "from off-screen on the left", "pan": -0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 },
+    { "key": "offr", "label": "畫面外右邊", "en": "from off-screen on the right", "pan": 0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 }
   ],
 
   "moves": [
@@ -63,6 +71,11 @@ window.SD_RULES = {
     { "key": "in", "label": "慢慢靠近", "en": "The camera pushes in with small amplitude at slow speed." },
     { "key": "follow", "label": "跟著人", "en": "The camera follows the subject handheld." }
   ],
+  "look": {
+    "en": "Live-action, unpolished everyday footage. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center.",
+    "still": "An unpolished everyday photo taken on a phone. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center."
+  },
+  "hair": { "short": "short hair", "long": "long hair", "bob": "a chin-length bob", "bun": "hair tied up in a bun", "bald": "a shaved head", "cap": "a cap", "mask": "a cloth mask covering the face" },
   "links": [
     { "key": "none", "label": "不接", "hint": "自己的首幀，跟前一個 cut 沒關係" },
     { "key": "still", "label": "接前一張尾幀", "hint": "首幀直接用前一個 cut 的尾幀靜圖。整夜可以一起跑，不用等。" },

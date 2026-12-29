@@ -1,0 +1,128 @@
+# -*- coding: utf-8 -*-
+"""真的開一個伺服器，像手機那樣跟它講話。"""
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
+import server  # noqa: E402
+from store import Store  # noqa: E402
+
+KEY = "test-key-12345"
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.s = Store(self.tmp.name)
+        cfg = config.load("沒有這個檔")
+        cfg["server"] = {"host": "127.0.0.1", "port": 0}
+        self.gone = threading.Event()
+        self.web = server.Server(server.App(cfg, self.s, KEY, None, self.gone.set))
+        self.port = self.web.server_address[1]
+        threading.Thread(target=self.web.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.web.shutdown()
+        self.web.server_close()
+        self.s.db.close()
+        self.tmp.cleanup()
+
+    def ask(self, method, path, body=None, key=KEY, **head):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        h = {"X-Key": key, **{k.replace("_", "-"): v for k, v in head.items()}}
+        raw = body if isinstance(body, bytes) else json.dumps(body).encode() if body is not None else None
+        c.request(method, path, raw, {k: v for k, v in h.items() if v is not None})
+        r = c.getresponse()
+        b = r.read()
+        c.close()
+        return r.status, (json.loads(b) if "json" in (r.getheader("Content-Type") or "") and b else b), r
+
+    def test_key_is_needed_for_everything_private(self):
+        for path in ("/api/sync?film=F001", "/media/F001_SC01_C010_U0001"):
+            self.assertEqual(self.ask("GET", path, key="wrong")[0], 401)
+            self.assertEqual(self.ask("GET", path, key=None)[0], 401)
+        self.assertEqual(self.ask("GET", "/api/sync?film=F001&k=" + KEY, key=None)[0], 200)
+
+    def test_only_the_tool_itself_is_public(self):
+        self.assertEqual(self.ask("GET", "/", key=None)[0], 200)
+        self.assertEqual(self.ask("GET", "/app/core.js", key=None)[0], 200)
+        for path in ("/home/key.txt", "/home/config.json", "/home/main.py", "/setup/models.json", "/.git/config", "/app/../home/main.py", "/app/%2e%2e/home/main.py", "/app/..%5chome%5cmain.py", "//etc/passwd"):
+            self.assertEqual(self.ask("GET", path, key=None)[0], 404, path)
+
+    def test_two_devices_cannot_overwrite_each_other(self):
+        self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "手機"}})[1]["rev"], 1)
+        code, body, _ = self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "電腦"}})
+        self.assertEqual((code, body["rev"], body["doc"]["title"]), (409, 1, "手機"))
+        self.assertGreater(body["updated"], 1e12)
+        self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 1, "doc": {"title": "電腦"}})[1]["rev"], 2)
+        self.assertEqual(self.ask("PUT", "/api/doc/F000", {"base": 0, "doc": {}})[0], 400)
+
+    def test_sync_only_sends_what_changed(self):
+        self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "一"}})
+        self.ask("PUT", "/api/doc/F002", {"base": 0, "doc": {"title": "二"}})
+        t = self.s.new_take("F001", "SC01", "C010", state="done")
+        self.s.new_take("F002", "SC01", "C010", state="done")
+        a = self.ask("GET", "/api/sync?film=F001&since=0")[1]
+        self.assertEqual(([d["id"] for d in a["docs"]], [x["id"] for x in a["takes"]]), (["F001", "F002"], [t["id"]]))
+        b = self.ask("GET", "/api/sync?film=F001&since=%d" % a["seq"])[1]
+        self.assertEqual((b["docs"], b["takes"], b["media"], b["seq"]), ([], [], [], a["seq"]))
+        self.s.judge(t["id"], "pass")
+        self.assertEqual([x["verdict"] for x in self.ask("GET", "/api/sync?film=F001&since=%d" % a["seq"])[1]["takes"]], ["pass"])
+
+    def test_resent_order_is_done_once(self):
+        b = {"key": "k1", "op": "job", "job": {"id": "jabc", "kind": "still", "film": "F001", "scene": "SC01", "cut": "C010", "which": "first", "count": 4, "layout": "F001_SC01_C010_G0001", "evil": 1}}
+        for _ in range(3):
+            self.assertEqual(self.ask("POST", "/api/op", b)[0], 200)
+        j = self.s.jobs()
+        self.assertEqual((len(j), j[0]["layout"], "evil" in j[0]), (1, "F001_SC01_C010_G0001", False))
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "k2", "op": "job", "job": {"id": "jx1", "kind": "video", "film": "F001"}})[0], 400)
+        self.ask("POST", "/api/op", {"key": "k3", "op": "drop", "job": "jabc"})
+        self.assertEqual(self.s.jobs(), [])
+
+    def test_judge(self):
+        t = self.s.new_take("F001", "SC01", "C010", state="done")
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "a1", "op": "judge", "take": t["id"], "verdict": "fail", "why": []})[0], 400)
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "a2", "op": "judge", "take": t["id"], "verdict": "fail", "why": ["hand"], "note": "六根"})[0], 200)
+        self.assertEqual(self.s.take(t["id"])["why"], ["hand"])
+        self.assertEqual(self.ask("POST", "/api/op", {"key": "a3", "op": "judge", "take": "F001_SC09_C010_T01", "verdict": "pass"})[0], 200)
+
+    def test_upload_and_play_in_pieces(self):
+        body = bytes(range(256)) * 40
+        self.assertEqual(self.ask("PUT", "/api/media/F001_SC01_C010_U0abc?meta=%7B%22w%22%3A480%2C%22h%22%3A864%7D", body, Content_Type="image/png")[0], 200)
+        self.assertEqual(self.ask("PUT", "/api/media/F001_SC01_C010_U0abc", body, Content_Type="application/x-msdownload")[0], 400)
+        self.assertIn(self.ask("PUT", "/api/media/..%2f..%2fx_y", body, Content_Type="image/png")[0], (400, 404))
+        self.assertIn(self.ask("PUT", "/api/media/..%5cx_y", body, Content_Type="image/png")[0], (400, 404))
+        self.assertEqual([m["id"] for m in self.s.media()], ["F001_SC01_C010_U0abc"])
+        url = "/media/F001_SC01_C010_U0abc?k=" + KEY
+        code, b, r = self.ask("GET", url, key=None)
+        self.assertEqual((code, b, r.getheader("Accept-Ranges")), (200, body, "bytes"))
+        for rng, a, z in (("bytes=0-1", 0, 2), ("bytes=100-", 100, len(body)), ("bytes=-50", len(body) - 50, len(body))):
+            code, b, r = self.ask("GET", url, key=None, Range=rng)
+            self.assertEqual((code, b, r.getheader("Content-Range")), (206, body[a:z], "bytes %d-%d/%d" % (a, z - 1, len(body))))
+        self.assertEqual(self.ask("GET", url, key=None, Range="bytes=99999999-")[0], 416)
+        m = self.s.media("F001_SC01")[0]
+        self.assertEqual((m["kind"], m["w"], m["path"]), ("still", 480, "films/F001/SC01/stills/F001_SC01_C010_U0abc.png"))
+        self.ask("PUT", "/api/media/F001_SC01_C010_G0abc?meta=%7B%22kind%22%3A%22layout%22%7D", body, Content_Type="image/png")
+        self.ask("PUT", "/api/media/ACT01_face_front", body, Content_Type="image/jpeg")
+        self.assertEqual([(x["id"], x["kind"]) for x in self.s.media() if x["id"][5:] != "SC01_C010_U0abc"], [("F001_SC01_C010_G0abc", "layout"), ("ACT01_face_front", "still")])
+
+    def test_pages_from_github_may_call(self):
+        code, _, r = self.ask("OPTIONS", "/api/sync", key=None)
+        self.assertEqual((code, r.getheader("Access-Control-Allow-Origin")), (204, "*"))
+        self.assertIn("X-Key", r.getheader("Access-Control-Allow-Headers"))
+
+    def test_quit(self):
+        self.assertEqual(self.ask("POST", "/api/quit", {}, key="nope")[0], 401)
+        self.assertFalse(self.gone.is_set())
+        self.ask("POST", "/api/quit", {})
+        self.assertTrue(self.gone.is_set())
+
+
+if __name__ == "__main__":
+    unittest.main()

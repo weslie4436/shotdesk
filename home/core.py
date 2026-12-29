@@ -21,7 +21,7 @@ def _js_json(path):
 R = _js_json(os.path.join(ROOT, "app", "rules.js"))
 L = R["limits"]
 FPS = L["fps"]
-NAME = re.compile(r"^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVS]\d{2}|[UR][0-9a-z]{4}))?$")
+NAME = re.compile(r"^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVSX]\d{2}|[UR][0-9a-z]{4}))?$")
 
 
 def table(key):
@@ -68,6 +68,15 @@ def passed(takes, scene, cut):
     return next((t for t in takes_of(takes, scene, cut) if t.get("verdict") == "pass"), None)
 
 
+def source(takes, scene, cut, prev):
+    """接前一支影片時用哪一支：通過的優先。勾了「不等我挑」就先拿最新拍好、你沒判不行的那支。"""
+    p = passed(takes, scene, prev)
+    if p or not cut.get("auto"):
+        return p
+    got = [t for t in takes_of(takes, scene, prev) if t.get("state") == "done" and t.get("verdict") != "fail"]
+    return got[-1] if got else None
+
+
 def first_of(scene, i):
     """首幀從哪裡來：自己選的、前一個 cut 的尾幀靜圖、或前一支實際影片。"""
     c = scene["cuts"][i]
@@ -89,8 +98,8 @@ def missing(scene, i, takes):
     if c.get("route", "fl") != "ref":
         f = first_of(scene, i)
         if f["from"] in ("take", "motion"):
-            if not passed(takes, scene, f["prev"]):
-                out.append("前一個 cut 還沒通過")
+            if not source(takes, scene, c, f["prev"]):
+                out.append("前一個 cut 還沒拍好" if c.get("auto") else "前一個 cut 還沒通過")
         elif not f["id"]:
             out.append("前一個 cut 的尾幀" if f["from"] == "still" else "首幀")
         if not c.get("last"):
@@ -135,10 +144,44 @@ def fingerprint(film, scene, i):
     return hash16("\x01".join(bag))
 
 
+def limit(cut):
+    """同樣的設定最多跑幾次。平常 3 次；驗證用的 cut 自己寫要拍 6 支，就給它 6 支。"""
+    return max(L["max_tries"], cut.get("takes") or 0)
+
+
 def tries_left(takes, scene, cut, fp):
     """同樣的設定還能再跑幾次。上限寫在規則表，不靠自覺。"""
     used = sum(1 for t in takes_of(takes, scene, cut) if t.get("fp") == fp and t.get("state") in ("done", "queued", "running"))
-    return max(0, L["max_tries"] - used)
+    return max(0, limit(cut) - used)
+
+
+def state(film, scene, i, takes):
+    """這個 cut 現在是什麼狀態，跟 app/core.js 的 cutState 同一套（不管「排隊中」，那是網頁自己看工作單）。"""
+    c, fp = scene["cuts"][i], fingerprint(film, scene, i)
+    done = [t for t in takes_of(takes, scene, c) if t.get("state") == "done"]
+    same = [t for t in done if t.get("fp") == fp]
+    if passed(takes, scene, c):
+        return "pass"
+    if any(not t.get("verdict") for t in done):
+        return "review"
+    if missing(scene, i, takes):
+        return "short"
+    if same and len(same) >= limit(c):
+        return "stuck"
+    return "fail" if same else "ready"
+
+
+def tonight(film, takes):
+    """今晚要拍的：[{scene, cut, lap, frames, model}]。每個 cut 先都有第 1 支，再輪第 2 支。"""
+    out, model = [], {r["key"]: r["model"] for r in R["routes"]}
+    for sc in film.get("scenes", []):
+        for i, c in enumerate(sc.get("cuts", [])):
+            if c.get("on") is False or state(film, sc, i, takes) not in ("ready", "fail"):
+                continue
+            fp = fingerprint(film, sc, i)
+            n = min(tries_left(takes, sc, c, fp), c.get("takes") or L["takes"])
+            out += [{"scene": sc["id"], "cut": c["id"], "lap": k, "frames": frames(c["out"] - c["in"]), "model": model.get(c.get("route", "fl"), ""), "fp": fp} for k in range(n)]
+    return sorted(out, key=lambda x: x["lap"])
 
 
 def find(film, scene_id, cut_id):
@@ -155,7 +198,7 @@ def order(jobs):
     """整夜的順序：先讓每個 cut 都有第 1 支，再輪第 2 支。就算天亮前跑不完，早上每個 cut 都有東西可以看。
     同一輪裡，同一種模型排在一起，少換幾次模型。"""
     rank = {"voice": 0, "still": 1, "preview": 2, "video": 3}
-    return sorted(jobs, key=lambda j: (-j.get("urgent", 0), rank.get(j["kind"], 9), j.get("lap", 0), j.get("model", ""), j.get("made", 0)))
+    return sorted(jobs, key=lambda j: (-j.get("urgent", 0), rank.get(j["kind"], 9), j.get("lap", 0), j.get("model", ""), j.get("made", 0), j.get("n", 0)))
 
 
 def minutes(hhmm):

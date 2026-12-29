@@ -1,0 +1,114 @@
+# -*- coding: utf-8 -*-
+"""手機在外面連回家的通道。
+
+用 cloudflared 的臨時通道，不用買網域、不用開路由器。缺點是每次重開網址都會變，
+所以新網址一出來就寫進 config.js 推上 GitHub，網頁連不上時會自己去抓新的。
+只推 config.js 這一個檔。鑰匙、圖、聲音、片子都不會上去。
+"""
+import os
+import re
+import subprocess
+import threading
+import time
+
+import core
+import proc
+
+ADDR = re.compile(rb"https://[a-z0-9-]+\.trycloudflare\.com")
+CONFIG = """/* 家裡主機的網址（Cloudflare tunnel），主機程式會自己改這一行。空的就是還沒接上：照樣能寫劇本、排分鏡，資料先放在這台裝置。
+   這個檔會上 GitHub，只能放網址，不能放鑰匙。鑰匙第一次用 ?k=… 打開，之後記在自己的裝置裡。 */
+window.VAULT_ORIGIN = "%s";
+"""
+
+
+class Tunnel:
+    def __init__(self, cfg, root=core.ROOT):
+        self.cfg, self.root, self.url, self.say = cfg, root, "", "還沒開"
+        self.over = threading.Event()
+        self.log = cfg.path("logs", "tunnel.log")
+        self.server = proc.Server("對外通道", [cfg.path("tools", "cloudflared.exe" if proc.WIN else "cloudflared"), "tunnel", "--no-autoupdate", "--url",
+                                               "http://%s:%d" % (cfg["server"]["host"], cfg["server"]["port"])], self.log)
+
+    def start(self):
+        threading.Thread(target=self.loop, daemon=True, name="tunnel").start()
+
+    def stop(self):
+        self.over.set()
+        self.server.stop()
+
+    def loop(self):
+        wait = 5
+        while not self.over.is_set():
+            try:
+                if not self.server.alive():
+                    self.url = ""
+                    self.server.start()
+                new = self.find()
+                if new and new != self.url and self.works(new):
+                    self.url, wait = new, 5
+                    self.say = publish(self.root, new)
+                elif not new and self.server.alive():
+                    self.say = "通道開著，還沒拿到網址"
+            except proc.Dead as e:
+                self.say, wait = str(e), min(600, wait * 2)      # 沒網路就越等越久，不要一直敲
+            self.over.wait(wait if not self.url else 20)
+
+    def find(self):
+        try:
+            with open(self.log, "rb") as f:
+                m = ADDR.findall(f.read())
+            return m[-1].decode() if m else ""
+        except OSError:
+            return ""
+
+    def works(self, url):
+        """從外面繞一圈，確定真的連得回來再公布。"""
+        for _ in range(12):
+            if self.over.is_set():
+                return False
+            try:
+                import urllib.request
+                with urllib.request.urlopen(url + "/config.js", timeout=10) as r:
+                    return r.status == 200
+            except OSError:
+                self.over.wait(5)
+        return False
+
+
+def git(root, *args, wait=120):
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}       # 在背景不能跳出登入視窗
+    p = subprocess.run(["git", "-C", root] + list(args), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=wait, creationflags=proc.HIDE)
+    return p.returncode, p.stdout.decode("utf-8", "replace").strip()
+
+
+def publish(root, url):
+    """把新網址寫進 config.js，只送這一個檔。你或別的工具正在改的東西不會被一起送出去。"""
+    path = os.path.join(root, "config.js")
+    text = CONFIG % url
+    try:
+        with open(path, encoding="utf-8") as f:
+            same = f.read() == text
+    except OSError:
+        same = False
+    if not same:
+        with open(path + ".part", "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        os.replace(path + ".part", path)
+    try:
+        if git(root, "rev-parse", "--is-inside-work-tree")[0] or git(root, "remote", "get-url", "origin")[0]:
+            return "通道開好了。這個資料夾還沒接上 GitHub，網址只寫在這台電腦"
+        git(root, "commit", "-m", "更新主機網址", "--only", "--", "config.js")
+        for k in range(4):
+            code, out = git(root, "push", "origin", "HEAD")
+            if not code:
+                return "通道開好了，新網址也推上去了"
+            if "fetch first" in out or "non-fast-forward" in out or "rejected" in out:
+                # 別的地方先推過了：把這個小改動接在後面。有沒存的東西會先收起來再放回去
+                if git(root, "pull", "--rebase", "--autostash", "origin", git(root, "rev-parse", "--abbrev-ref", "HEAD")[1])[0]:
+                    git(root, "rebase", "--abort")
+                    return "通道開好了，但網址推不上去：GitHub 上的版本跟這台不一樣，要人看一下"
+            else:
+                time.sleep(3 * (k + 1))
+        return "通道開好了，但網址推不上去：" + out.splitlines()[-1][:120]
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "通道開好了，但推不上去：%s" % e

@@ -1,0 +1,71 @@
+# -*- coding: utf-8 -*-
+"""排隊檢查剛拍好的片。檢查本身在 qa.py，另外開一個低優先權的程式跑，只用處理器，不搶顯示卡。"""
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+import traceback
+
+import core
+import proc
+
+
+class Checker:
+    def __init__(self, cfg, store):
+        self.cfg, self.store, self.q, self.over = cfg, store, queue.Queue(), threading.Event()
+        self.now = ""
+
+    def start(self):
+        for t in self.store.takes():                   # 上次沒檢查完的補上
+            if t.get("state") == "done" and "qa" not in t:
+                self.q.put((t["id"], None))
+        self.thread = threading.Thread(target=self.loop, daemon=True, name="check")
+        self.thread.start()
+
+    def stop(self):
+        self.over.set()
+        self.q.put(None)
+
+    def busy(self):
+        return bool(self.now) or not self.q.empty()
+
+    def add(self, tid, again=None):
+        self.q.put((tid, again))
+
+    def loop(self):
+        while not self.over.is_set():
+            x = self.q.get()
+            if not x:
+                return
+            self.now = x[0]
+            try:
+                rows = self.one(x[0])
+                if rows is not None:
+                    self.store.patch_take(x[0], qa=rows)
+                    if x[1] and any(r["level"] == "bad" for r in rows):
+                        x[1](x[0])
+            except Exception as e:
+                traceback.print_exc()
+                self.store.patch_take(x[0], qa=[{"key": "", "level": "none", "text": "自動檢查沒跑成：%s" % str(e)[:120]}])
+            finally:
+                self.now = ""
+
+    def one(self, tid):
+        t = self.store.take(tid)
+        film, lib = (self.store.film(t["film"])[1], self.store.library()[1]) if t else (None, None)
+        sc, i = core.find(film, t["scene"], t["cut"]) if film else (None, -1)
+        if sc is None:
+            return None
+        import qa
+        job = qa.job(self.store, film, sc, i, lib, t)
+        job["models"] = self.cfg.path("models", "check")
+        p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.join(core.ROOT, "home", "qa.py")], input=json.dumps(job, ensure_ascii=False).encode("utf-8"),
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, creationflags=proc.HIDE)
+        if p.returncode:
+            raise RuntimeError(p.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if p.stderr.strip() else "沒說原因")
+        return json.loads(p.stdout.decode("utf-8"))
+
+    def look(self, writer, stop):
+        """看得懂圖的 AI 只看「要你看」的那幾支，而且等影片全部拍完才開。"""

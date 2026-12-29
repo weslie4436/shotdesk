@@ -4,6 +4,8 @@
 誰能改什麼分得很清楚，手機和機器才不會互相蓋掉：
 - 片子和選角只有人改（手機、電腦網頁）。存檔要帶版本號，版本對不上就退回，不會默默蓋掉。
 - 影片 take 和工作單只有機器建立；人只能下判定（通過／失敗原因）和取消。
+
+時間一律是毫秒，跟網頁同一種。每筆資料有一個只會變大的流水號 seq，網頁拿著上次的號碼來問，就只回後來變過的。
 """
 import json
 import os
@@ -14,6 +16,10 @@ import threading
 import time
 
 import core
+
+def now():
+    return int(time.time() * 1000)
+
 
 MEDIA_ID = re.compile(r"^[A-Za-z0-9]+(?:_[A-Za-z0-9]+){1,5}$")
 
@@ -31,10 +37,10 @@ class Store:
         self.db = sqlite3.connect(os.path.join(self.root, "studio.db"), check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript("""
-            CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, rev INTEGER, updated REAL, doc TEXT);
-            CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY, film TEXT, scene TEXT, cut TEXT, n INTEGER, doc TEXT);
-            CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY AUTOINCREMENT, film TEXT, kind TEXT, state TEXT, doc TEXT);
-            CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, kind TEXT, path TEXT, made REAL, meta TEXT);
+            CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY, rev INTEGER, updated INTEGER, doc TEXT, seq INTEGER);
+            CREATE TABLE IF NOT EXISTS takes(id TEXT PRIMARY KEY, film TEXT, scene TEXT, cut TEXT, n INTEGER, doc TEXT, seq INTEGER);
+            CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, film TEXT, kind TEXT, state TEXT, made INTEGER, doc TEXT);
+            CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, kind TEXT, path TEXT, made INTEGER, meta TEXT, seq INTEGER);
             CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
             CREATE INDEX IF NOT EXISTS takes_cut ON takes(film, scene, cut);
             CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state);
@@ -49,6 +55,12 @@ class Store:
         os.makedirs(d, exist_ok=True)
         return d
 
+    def step(self):
+        """下一個流水號。呼叫的人已經拿著 lock。"""
+        n = self.get("seq", 0) + 1
+        self.set("seq", n)
+        return n
+
     # ---------------------------------------------------------------- 片子、選角（人改的）
     def doc(self, did):
         with self.lock:
@@ -57,11 +69,13 @@ class Store:
 
     def save_doc(self, did, doc, base_rev):
         with self.lock:
-            rev, _ = self.doc(did)
-            if rev != int(base_rev or 0):
+            rev, was = self.doc(did)
+            if was is None:                      # 家裡這份已經不在了（換硬碟、別台刪掉），照收，不要弄丟你手上的
+                rev = int(base_rev or 0)
+            elif rev != int(base_rev or 0):
                 raise Conflict(rev)
-            self.db.execute("INSERT OR REPLACE INTO docs VALUES(?,?,?,?)",
-                            (did, rev + 1, time.time(), json.dumps(doc, ensure_ascii=False)))
+            self.db.execute("INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?)",
+                            (did, rev + 1, now(), json.dumps(doc, ensure_ascii=False), self.step()))
             self.db.commit()
             return rev + 1
 
@@ -91,7 +105,7 @@ class Store:
         with self.lock:
             src = self.path("films", fid)
             if os.path.isdir(src):
-                shutil.move(src, self.path("trash", "%s_%d" % (fid, time.time())))
+                shutil.move(src, self.path("trash", "%s_%d" % (fid, now())))
             for t, col in (("docs", "id"), ("takes", "film"), ("jobs", "film")):
                 self.db.execute("DELETE FROM %s WHERE %s=?" % (t, col), (fid,))
             self.db.execute("DELETE FROM media WHERE substr(id,1,?)=?", (len(fid) + 1, fid + "_"))
@@ -119,14 +133,15 @@ class Store:
             n = max(self.get(key, 0), max([t["n"] for t in self.takes(film, scene, cut)] or [0])) + 1
             self.set(key, n)
             t = dict(id="%s_T%02d" % (core.full(film, scene, cut), n), film=film, scene=scene, cut=cut, n=n,
-                     state="queued", verdict=None, why=[], note="", made=time.time(), **more)
+                     state="queued", verdict=None, why=[], note="", made=now())
+            t.update(more)
             self.put_take(t)
             return t
 
     def put_take(self, t):
         with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO takes VALUES(?,?,?,?,?,?)",
-                            (t["id"], t["film"], t["scene"], t["cut"], t["n"], json.dumps(t, ensure_ascii=False)))
+            self.db.execute("INSERT OR REPLACE INTO takes VALUES(?,?,?,?,?,?,?)",
+                            (t["id"], t["film"], t["scene"], t["cut"], t["n"], json.dumps(t, ensure_ascii=False), self.step()))
             self.db.commit()
         return t
 
@@ -159,12 +174,15 @@ class Store:
             return self.patch_take(tid, verdict=verdict, why=why if verdict == "fail" else [], note=note or "")
 
     # ---------------------------------------------------------------- 工作單
-    def add_job(self, film, kind, **more):
+    def add_job(self, film, kind, jid=None, **more):
+        """jid 是手機先編好的號碼；同一張重送不會變兩張。"""
         with self.lock:
-            j = dict(film=film, kind=kind, state="queued", made=time.time(), **more)
-            cur = self.db.execute("INSERT INTO jobs(film, kind, state, doc) VALUES(?,?,?,?)", (film, kind, "queued", "{}"))
-            j["id"] = cur.lastrowid
-            self.db.execute("UPDATE jobs SET doc=? WHERE id=?", (json.dumps(j, ensure_ascii=False), j["id"]))
+            jid = jid or "h%x%s" % (now(), os.urandom(2).hex())
+            r = self.db.execute("SELECT doc FROM jobs WHERE id=?", (jid,)).fetchone()
+            if r:
+                return json.loads(r[0])
+            j = {**more, "id": jid, "film": film, "kind": kind, "state": "queued", "made": now()}
+            self.db.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?)", (jid, film, kind, "queued", j["made"], json.dumps(j, ensure_ascii=False)))
             self.db.commit()
             return j
 
@@ -177,7 +195,7 @@ class Store:
             q += " AND film=?"
             a.append(film)
         with self.lock:
-            return [json.loads(r[0]) for r in self.db.execute(q + " ORDER BY id", a).fetchall()]
+            return [json.loads(r[0]) for r in self.db.execute(q + " ORDER BY made, id", a).fetchall()]
 
     def patch_job(self, jid, **kv):
         with self.lock:
@@ -189,6 +207,23 @@ class Store:
             self.db.commit()
             return j
 
+    def drop_job(self, jid):
+        with self.lock:
+            self.db.execute("DELETE FROM jobs WHERE id=?", (jid,))
+            self.db.commit()
+
+    # ---------------------------------------------------------------- 給網頁：上次之後變過什麼
+    def changes(self, film, since):
+        since = int(since or 0)
+        with self.lock:
+            docs = self.db.execute("SELECT id, rev, updated, doc FROM docs WHERE seq>?", (since,)).fetchall()
+            takes = self.db.execute("SELECT doc FROM takes WHERE film=? AND seq>? ORDER BY scene, cut, n", (film, since)).fetchall()
+            media = self.db.execute("SELECT id, kind, made, meta FROM media WHERE seq>? AND (substr(id,1,5)=? OR substr(id,1,1)<>'F') ORDER BY made, id",
+                                    (since, film + "_")).fetchall()
+            return {"seq": self.get("seq", 0), "docs": [{"id": i, "rev": r, "updated": u, "doc": json.loads(d)} for i, r, u, d in docs],
+                    "takes": [json.loads(r[0]) for r in takes], "media": [{**json.loads(x), "id": i, "kind": k, "made": m} for i, k, m, x in media],
+                    "jobs": self.jobs(film=film) if film else []}
+
     # ---------------------------------------------------------------- 圖片、聲音、影片的位置
     def add_media(self, mid, kind, path, **meta):
         if not MEDIA_ID.match(mid):
@@ -197,8 +232,8 @@ class Store:
         if rel.startswith(".."):
             raise ValueError("檔案不在資料夾裡")
         with self.lock:
-            self.db.execute("INSERT OR REPLACE INTO media VALUES(?,?,?,?,?)",
-                            (mid, kind, rel, time.time(), json.dumps(meta, ensure_ascii=False)))
+            self.db.execute("INSERT OR REPLACE INTO media VALUES(?,?,?,?,?,?)",
+                            (mid, kind, rel, int(meta.pop("made", 0) or now()), json.dumps(meta, ensure_ascii=False), self.step()))
             self.db.commit()
         return mid
 
@@ -215,6 +250,14 @@ class Store:
             r = self.db.execute("SELECT path FROM media WHERE id=?", (mid,)).fetchone()
         p = self.path(*r[0].split("/")) if r else None
         return p if p and os.path.isfile(p) else None
+
+    def next_media(self, owner, letter):
+        """機器做的東西下一個號碼：F001_SC01_C010_S01、_S02 …。用過的號碼不回收。"""
+        with self.lock:
+            key = "last:%s_%s" % (owner, letter)
+            n = self.get(key, 0) + 1
+            self.set(key, n)
+            return "%s_%s%02d" % (owner, letter, n)
 
     # ---------------------------------------------------------------- 雜項
     def get(self, k, default=None):
