@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+"""對外通道：新網址要寫進 config.js 推上去，而且只推這一個檔。用一個假的 GitHub（本機的空倉庫）和假的 cloudflared 跑。"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import proc  # noqa: E402
+import tunnel  # noqa: E402
+
+
+def read(*path):
+    with open(os.path.join(*path), encoding="utf-8") as f:
+        return f.read()
+
+
+A, B = "https://one-two.trycloudflare.com", "https://three-four.trycloudflare.com"
+
+
+@unittest.skipUnless(shutil.which("git"), "這台電腦還沒裝 Git")
+class PublishTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.hub, self.pc, self.other = (os.path.join(self.tmp.name, n) for n in ("hub.git", "pc", "other"))
+        # 不要吃到這台電腦自己的 git 設定；也順便驗沒設定過名字的情況
+        self.was = {k: os.environ.get(k) for k in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL")}
+        for k in self.was:
+            os.environ.pop(k, None)
+        os.environ["GIT_CONFIG_GLOBAL"] = os.environ["GIT_CONFIG_SYSTEM"] = os.devnull
+        self.run_git(None, "init", "-q", "--bare", self.hub)
+        self.run_git(self.hub, "symbolic-ref", "HEAD", "refs/heads/main")          # 舊版 Git 沒有 init -b
+        self.run_git(None, "clone", "-q", self.hub, self.other)
+        self.write(self.other, "config.js", tunnel.CONFIG % "")
+        self.write(self.other, "app.js", "1")
+        self.save(self.other, "開頭")
+        self.run_git(None, "clone", "-q", "-b", "main", self.hub, self.pc)
+
+    def tearDown(self):
+        for k, v in self.was.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def run_git(self, cwd, *a):
+        p = subprocess.run(["git"] + list(a), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(p.returncode, 0, p.stdout.decode("utf-8", "replace"))
+        return p.stdout.decode("utf-8").strip()
+
+    def write(self, where, name, text):
+        with open(os.path.join(where, name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+    def save(self, where, say):
+        self.run_git(where, "add", "-A")
+        self.run_git(where, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", say)
+        self.run_git(where, "push", "-q", "origin", "HEAD:main")
+
+    def online(self, name="config.js"):
+        return self.run_git(self.hub, "show", "main:" + name)
+
+    def test_only_the_address_goes_up(self):
+        self.write(self.pc, "app.js", "改到一半")
+        self.write(self.pc, "key.txt", "secret")
+        self.assertIn("推上去了", tunnel.publish(self.pc, A))
+        self.assertIn(A, self.online())
+        self.assertEqual(self.online("app.js"), "1")
+        self.assertEqual(self.run_git(self.hub, "ls-tree", "--name-only", "main").split(), ["app.js", "config.js"])
+        self.assertEqual(read(self.pc, "app.js"), "改到一半")
+        n = self.run_git(self.hub, "rev-list", "--count", "main")
+        self.assertIn("推上去了", tunnel.publish(self.pc, A))
+        self.assertEqual(self.run_git(self.hub, "rev-list", "--count", "main"), n, "網址沒變就不要多一筆紀錄")
+
+    def test_someone_pushed_first(self):
+        """雲端這邊先推了新版網頁，家裡的網址要接在後面，手上改到一半的東西也還在。"""
+        self.write(self.other, "app.js", "2")
+        self.save(self.other, "新版")
+        self.write(self.pc, "note.txt", "x")
+        self.run_git(self.pc, "add", "note.txt")
+        self.assertIn("推上去了", tunnel.publish(self.pc, B))
+        self.assertEqual((B in self.online(), self.online("app.js")), (True, "2"))
+        self.assertTrue(os.path.isfile(os.path.join(self.pc, "note.txt")))
+        self.assertNotIn("note.txt", self.run_git(self.hub, "ls-tree", "--name-only", "main"))
+
+    def test_same_file_changed_on_both_sides(self):
+        self.write(self.other, "config.js", tunnel.CONFIG % "https://typed-by-hand.example.com")
+        self.save(self.other, "手動改")
+        self.assertIn("要人看一下", tunnel.publish(self.pc, A))
+        self.assertIn("typed-by-hand", self.online())
+        self.assertNotIn("<<<<", read(self.pc, "config.js"))
+        self.assertFalse(os.path.isdir(os.path.join(self.pc, ".git", "rebase-merge")))
+
+    def test_not_a_repo_yet(self):
+        d = os.path.join(self.tmp.name, "plain")
+        os.makedirs(d)
+        self.assertIn("還沒接上 GitHub", tunnel.publish(d, A))
+        self.assertIn(A, read(d, "config.js"))
+
+
+class LoopTest(unittest.TestCase):
+    def loop(self, d, body, secs, want=2):
+        """拿一小段程式假裝是 cloudflared。回傳 (出現過的網址, 通道, 開了幾次)。"""
+        fake = os.path.join(d, "fake.py")
+        with open(fake, "w", encoding="utf-8") as f:
+            f.write("import os, time\np = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'n')\n"
+                    "n = os.path.getsize(p) if os.path.exists(p) else 0\nopen(p, 'a').write('x')\n" + body)
+        cfg = type("C", (dict,), {"path": lambda self, *p: os.path.join(d, *p)})({"server": {"host": "127.0.0.1", "port": 1}})
+        os.makedirs(os.path.join(d, "logs"))
+        t = tunnel.Tunnel(cfg, d)
+        t.server = proc.Server("對外通道", [sys.executable, fake], t.log)
+        t.works = lambda url: True
+        real, t.over.wait = t.over.wait, lambda s=None: real(0.1)
+        t.start()
+        seen, end = set(), time.time() + secs
+        try:
+            while time.time() < end and len(seen) < want:
+                if t.url:
+                    seen.add(t.url)
+                time.sleep(0.05)
+        finally:
+            t.stop()
+        self.assertFalse(t.server.alive())
+        return sorted(seen), t, os.path.getsize(os.path.join(d, "n"))
+
+    def test_new_address_after_the_tunnel_dies(self):
+        """通道自己斷掉會重開，新網址要再公布一次。"""
+        with tempfile.TemporaryDirectory() as d:
+            seen, _, _ = self.loop(d, "print('INF |  https://word-%d.trycloudflare.com  |' % n, flush=True)\ntime.sleep(1.5 if n == 0 else 60)\n", 20)
+            self.assertEqual(seen, ["https://word-0.trycloudflare.com", "https://word-1.trycloudflare.com"])
+            self.assertIn("word-1", read(d, "config.js"))
+
+    def test_does_not_hammer_when_it_cannot_start(self):
+        """一開就死（沒網路、被限流）：越隔越久才再試，畫面上講得出來。"""
+        with tempfile.TemporaryDirectory() as d:
+            seen, t, times = self.loop(d, "raise SystemExit(1)\n", 3)
+            self.assertEqual((seen, t.say), ([], "通道開不起來，等一下會再試"))
+            self.assertLessEqual(times, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

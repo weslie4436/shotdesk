@@ -37,21 +37,25 @@ class Tunnel:
         self.server.stop()
 
     def loop(self):
-        wait = 5
+        rest, after = 5, 0                       # 開不起來就越隔越久再試，不要一直敲 Cloudflare 的門
         while not self.over.is_set():
             try:
-                if not self.server.alive():
-                    self.url = ""
+                if not self.server.alive() and time.time() >= after:
+                    self.url, after, rest = "", time.time() + rest, min(600, rest * 2)
                     self.server.start()
-                new = self.find()
-                if new and new != self.url and self.works(new):
-                    self.url, wait = new, 5
-                    self.say = publish(self.root, new)
-                elif not new and self.server.alive():
-                    self.say = "通道開著，還沒拿到網址"
+                up = self.server.alive()
+                new = self.find() if up else ""
+                if new and new != self.url:
+                    # 連不回來也照樣公布：有時候只是這台電腦還查不到新網址，舊網址反正已經死了
+                    note = "" if self.works(new) else "（這台電腦還連不回來，手機可能要等幾分鐘）"
+                    if self.server.alive():
+                        self.url, rest = new, 5
+                        self.say = publish(self.root, new) + note
+                elif not new:
+                    self.say = "通道開著，還沒拿到網址" if up else "通道開不起來，等一下會再試"
             except proc.Dead as e:
-                self.say, wait = str(e), min(600, wait * 2)      # 沒網路就越等越久，不要一直敲
-            self.over.wait(wait if not self.url else 20)
+                self.say = str(e)
+            self.over.wait(20 if self.url else 5)
 
     def find(self):
         try:
@@ -62,7 +66,8 @@ class Tunnel:
             return ""
 
     def works(self, url):
-        """從外面繞一圈，確定真的連得回來再公布。"""
+        """從外面繞一圈，看是不是真的連得回來。新網址要幾秒才查得到，太早問反而會被記成「沒有這個網址」。"""
+        self.over.wait(4)
         for _ in range(12):
             if self.over.is_set():
                 return False
@@ -97,14 +102,18 @@ def publish(root, url):
     try:
         if git(root, "rev-parse", "--is-inside-work-tree")[0] or git(root, "remote", "get-url", "origin")[0]:
             return "通道開好了。這個資料夾還沒接上 GitHub，網址只寫在這台電腦"
-        git(root, "commit", "-m", "更新主機網址", "--only", "--", "config.js")
+        # 這台電腦沒設定過 git 的名字也要能存，不然會說推好了其實沒推
+        me = [] if git(root, "config", "user.email")[1] else ["-c", "user.name=Shotdesk", "-c", "user.email=shotdesk@localhost"]
+        git(root, *me, "commit", "-m", "更新主機網址", "--only", "--", "config.js")
+        if git(root, "status", "--porcelain", "--", "config.js")[1]:
+            return "通道開好了，但新網址存不進版本紀錄，要人看一下"
         for k in range(4):
             code, out = git(root, "push", "origin", "HEAD")
             if not code:
                 return "通道開好了，新網址也推上去了"
             if "fetch first" in out or "non-fast-forward" in out or "rejected" in out:
                 # 別的地方先推過了：把這個小改動接在後面。有沒存的東西會先收起來再放回去
-                if git(root, "pull", "--rebase", "--autostash", "origin", git(root, "rev-parse", "--abbrev-ref", "HEAD")[1])[0]:
+                if git(root, *me, "pull", "--rebase", "--autostash", "origin", git(root, "rev-parse", "--abbrev-ref", "HEAD")[1])[0]:
                     git(root, "rebase", "--abort")
                     return "通道開好了，但網址推不上去：GitHub 上的版本跟這台不一樣，要人看一下"
             else:
