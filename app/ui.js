@@ -40,10 +40,22 @@
   SD.shut = () => { A.dialog = null; A.stay = false; SD.draw(); };
   SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), oncancel: (e) => { if (A.stay) e.preventDefault(); }, onclose: (e) => { if (!A.dialog) return; if (A.stay) e.target.showModal(); else SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG" && !A.stay) SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
 
-  SD.file = (accept, many, got) => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = many; i.onchange = () => { if (i.files.length) got([...i.files]); }; i.click(); };
+  /* iPhone、iPad。iPad 會說自己是 Mac，要再看有沒有觸控。pinned：從主畫面的圖示打開的 */
+  SD.apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/^Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  SD.pinned = SD.apple && navigator.standalone === true;
+  /* 選檔案那顆要掛在頁面上，也要抓在手上，不然 Safari 會趁你在挑的時候把它清掉，挑完沒反應（WebKit 201289） */
+  let picker = null;
+  SD.file = (accept, many, got) => { if (picker) picker.remove(); const i = (picker = document.createElement("input")); i.type = "file"; i.hidden = true; i.accept = accept; i.multiple = many; i.onchange = () => { i.remove(); if (i.files.length) got([...i.files]); }; document.body.append(i); i.click(); };
   /* 預覽頁是放在別人的框框裡，瀏覽器不給下載、不給錄音，也連不到家裡 */
   SD.preview = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
-  SD.save = (blob, name) => { if (SD.preview) return SD.say("這是預覽頁，不能下載檔案。放到正式網址之後才能匯出。"); const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+  /* iPhone 從主畫面圖示按下載，會沒反應，或卡在一個回不來的畫面（WebKit 275288、290847），所以 iPhone、iPad 改走「分享」。
+     分享要在手指按下去的當下才叫得出來，檔案準備好之後得再按一次 */
+  SD.save = (blob, name) => {
+    if (SD.preview) return SD.say("這是預覽頁，不能下載檔案。放到正式網址之後才能匯出。");
+    const file = SD.apple && navigator.canShare ? new File([blob], name, { type: blob.type }) : null, film = /^video/.test(blob.type);
+    if (file && navigator.canShare({ files: [file] })) return SD.ask(() => [h("h2", null, "準備好了"), h("p", null, film ? "按「存起來」，再選「儲存影片」，就會在相簿裡。" : "按「存起來」，再選「儲存到檔案」。"), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("存起來", () => navigator.share({ files: [file] }).then(SD.shut, (e) => { if (e.name !== "AbortError") SD.say("沒有存成，再按一次"); }), { pri: true }))]);
+    const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+  };
   SD.guard = (p) => Promise.resolve(p).catch((e) => SD.say(e && e.message ? e.message : "沒有成功，再試一次"));
 
   /* 拖曳：滑鼠和手指同一套 */

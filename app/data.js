@@ -566,8 +566,9 @@
     return { file: new Blob([text], { type: "application/json" }), lost };
   };
   SD.importFilm = async (file) => {
-    const j = JSON.parse(await file.text());
-    if (j.kind !== "shotdesk" || !j.film) throw new Error("這不是從這裡匯出的檔案");
+    /* iPhone 上什麼檔都選得到。先看開頭是不是我們的，才整個讀進來 */
+    const j = (await file.slice(0, 20).text()).startsWith('{"kind":"shotdesk"') ? await file.text().then(JSON.parse).catch(() => null) : null;
+    if (!j || !j.film) throw new Error("這不是從這裡匯出的檔案，或是檔案壞了");
     const was = j.film.id, taken = was === "F000" || (await box.get("doc", was)) || numOf(was) <= (await SD.usedFilm());
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
     const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };

@@ -191,5 +191,7 @@
   $("#versus").textContent = `同樣 ${c.shots} 個 cut，三種做法各拍 ${c.takes} 支，共 ${all} 支，約 ${hours(all)}，分 ${Math.ceil(all * MIN / 60 / NIGHT)} 個晚上跑。結果記成一張表：`;
 })();
 </script>
+<script>/* 從主畫面的圖示打開的沒有上一頁，要給一條回去的路 */
+if (navigator.standalone) document.querySelector(".toc div").insertAdjacentHTML("afterbegin", '<a href="../index.html">回分鏡桌</a>');</script>
 </body>
 </html>

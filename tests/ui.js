@@ -1,6 +1,6 @@
 /* 用真的瀏覽器走一遍主要流程。跑法：node tests/ui.js（需要 playwright）。
    檢查的是「使用者做一件事，結果對不對」，不檢查長相。 */
-const { chromium } = require("playwright");
+const { chromium, devices } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const ROOT = path.join(__dirname, "..");
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".m4a": "audio/mp4", ".json": "application/json" };
@@ -99,7 +99,10 @@ step("挑片：兩支都判不行，cut 變失敗，會出現修法", async (p) 
   assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "fail");
 });
 step("接起來看：三段會一段接一段播下去", async (p) => {
-  await app(p, () => SD.go({ scene: "SC05", cut: "C020", take: "" })); await p.click("text=接起來看"); await waitDraw(p); await p.click("text=從前一個 cut 開始播");
+  await nav(p, "挑片"); await app(p, () => SD.go({ scene: "SC05", cut: "C020", take: "" })); await p.click("text=接起來看"); await waitDraw(p); await p.click("text=從前一個 cut 開始播");
+  /* 播到一半去別的板、換別場戲，回來時要是停的，按鈕也要這樣寫 */
+  const rest = () => p.waitForFunction(() => { const v = [...document.querySelectorAll(".joined video")]; return v.length === 2 && v.every((x) => x.paused) && /從前一個 cut 開始播/.test(document.querySelector(".scrub.wrap").innerText); }), live = () => p.waitForFunction(() => [...document.querySelectorAll(".joined video")].some((v) => !v.paused));
+  await live(); await nav(p, "分鏡"); await waitDraw(p); await nav(p, "挑片"); await rest(); await p.click("text=從前一個 cut 開始播"); await live(); await app(p, () => SD.go({ scene: "SC01", cut: "C010" })); await rest(); await app(p, () => SD.go({ scene: "SC05", cut: "C020" })); await waitDraw(p); await p.click("text=從前一個 cut 開始播");
   await p.waitForFunction(() => { const b = document.querySelector('.scrub button[aria-pressed="true"]'); return b && b.textContent.startsWith("C020"); }, null, { timeout: 9000 });
   await p.click("text=並排比");
 });
@@ -245,6 +248,34 @@ step("站位：換到自己拍的場景，灰模貼在照片上；拖、拉遠�
   const foot = await app(p, () => { const i = document.querySelector(".stage .who"), s = document.querySelector(".stage").getBoundingClientRect(), r = i.getBoundingClientRect(); return [(r.left + r.width / 2 - s.left) / s.width, (r.top + (r.height * 2.1) / 2.2 - s.top) / s.height]; }); assert(Math.abs(foot[0] - b[0].x) < 0.01 && Math.abs(foot[1] - b[0].y) < 0.01, JSON.stringify([foot, b[0]]));
   await p.locator(".pair", { has: p.locator('select[aria-label="朝哪邊"]') }).first().locator('select[aria-label="朝哪邊"]').selectOption("back"); assert.equal((await man())[0].turn, "back");
   await p.locator(".field", { hasText: "場景（整場）" }).locator("select").selectOption({ label: "小新聞棚" }); await waitDraw(p); b = await man(); assert.deepEqual(b.map((x) => x.mark), ["seat", "seat2"], "換回攝影棚，兩個人不能坐同一張椅子"); assert.equal(await app(p, () => SD.scene().cuts[0].cam), "");
+});
+
+/* 另外開一台乾淨的。pinned：從 iPhone 主畫面的圖示打開。這裡沒有真的 iPhone，「分享」和「聲音用途」用假的頂著，只看有沒有叫對 */
+const other = async (p, device, { pinned = false, host = "phone.localhost" } = {}, f) => {
+  const c = await p.context().browser().newContext({ ...(device ? devices[device] : { viewport: { width: 1200, height: 800 } }), locale: "zh-TW" }), q = await c.newPage(), errs = []; q.on("pageerror", (e) => errs.push(e.message));
+  await q.addInitScript((pinned) => {
+    window.shared = []; const put = (k, value) => Object.defineProperty(navigator, k, { value, configurable: true });
+    if (/iP(hone|ad)/.test(navigator.userAgent)) { put("standalone", pinned); put("audioSession", { type: "auto" }); put("canShare", (d) => d.files.length === 1); put("share", async (d) => { window.shared.push([d.files[0].name, d.files[0].size > 100, navigator.userActivation.isActive]); }); }
+  }, pinned);
+  await q.goto(`http://${host}:${srv.address().port}/`); await q.waitForFunction(() => window.SD && SD.app.ready); try { await f(q); } finally { await c.close(); } assert.deepEqual(errs, []);
+};
+const films = (q) => q.click('.topbar button[title="換片、開新片、匯出"]'), begin = async (q, name) => { await films(q); await q.fill('dialog input[aria-label="片名"]', name); await q.click("dialog >> text=開始"); await q.waitForFunction((n) => SD.app.film.title === n, name); };
+step("電腦裝好之前先寫：iPhone 會說要從哪裡寫，桌機不用說；沒有鑰匙不能說成電腦沒開", async (p) => {
+  const says = (q) => q.innerText("dialog");
+  await other(p, "iPhone 13", {}, async (q) => { await films(q); assert.match(await says(q), /加入主畫面.*七天沒打開/); await q.keyboard.press("Escape"); await begin(q, "手機寫的"); await q.click('.topbar button[title="只存在這台"]'); assert.match(await says(q), /還沒設定[^]*加入主畫面/); });
+  await other(p, "iPad Mini", { pinned: true }, async (q) => { await films(q); assert.match(await says(q), /這個圖示和 Safari 是分開存的/); });
+  await other(p, "", {}, async (q) => { await films(q); assert.doesNotMatch(await says(q), /Safari/); });
+  await other(p, "iPhone 13", { host: "localhost" }, async (q) => { await begin(q, "有網址沒鑰匙"); await q.click('.topbar button[title="只存在這台"]'); assert.match(await says(q), /還差一把鑰匙/); assert.doesNotMatch(await says(q), /加入主畫面/); await q.click("dialog >> text=/^連線$/"); await q.waitForFunction(() => /還沒貼鑰匙/.test((document.querySelector(".toast") || {}).innerText)); });
+});
+step("iPhone：匯出走「分享」，手指按下去那一刻才叫；匯入選得到自己的檔，選錯會講；按播放就算切靜音也有聲音", async (p) => {
+  await other(p, "iPhone 13", { pinned: true }, async (q) => {
+    await begin(q, "手機寫的"); await films(q); await q.click("dialog >> text=匯出這支片"); await q.click("dialog button >> text=存起來"); await q.waitForFunction(() => !SD.app.dialog);
+    assert.deepEqual(await app(q, () => shared), [["F001_手機寫的.shotdesk", true, true]]); const file = Buffer.from(await app(q, async () => (await SD.exportFilm()).file.text()));
+    const pick = async (f) => { await films(q); const [box] = await Promise.all([q.waitForEvent("filechooser"), q.click("dialog >> text=匯入")]); assert.deepEqual(await box.element().evaluate((i) => [i.accept, i.isConnected]), ["", true]); await box.setFiles(f); };
+    for (const bad of [Buffer.alloc(9000, 7), file.subarray(0, file.length - 40)]) { await app(q, () => { document.querySelector(".toast") && SD.say(""); }); await pick({ name: "別的.mp4", mimeType: "video/mp4", buffer: bad }); await q.waitForFunction(() => /不是從這裡匯出的檔案/.test((document.querySelector(".toast") || {}).innerText)); }
+    await pick({ name: "F001_手機寫的.shotdesk", mimeType: "application/octet-stream", buffer: file }); await q.waitForFunction(() => SD.app.film.id === "F002" && SD.app.film.title === "手機寫的"); assert.equal(await q.locator("input[type=file]").count(), 0);
+    await app(q, () => SD.open("F000")); await nav(q, "聲音軌"); await q.locator('button[title^="播放"]').first().click(); await q.waitForFunction(() => SD.sound.playing); assert.equal(await app(q, () => navigator.audioSession.type), "playback");
+  });
 });
 
 (async () => {

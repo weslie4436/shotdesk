@@ -30,15 +30,18 @@
   const toggle = () => { if (tab() === "join") return J.on ? J.stop() : J.play(); return P.on ? stop() : play(); };
 
   /* ---------- 接起來看：兩個播放器輪流，下一段先載好，接點才不會卡 ---------- */
+  const where = () => A.film.id + SD.scene().id;
   const J = {
-    on: false, k: 0, segs: [], live: 0,
+    on: false, at: "", raf: 0, k: 0, segs: [], live: 0,
     list: () => { const s = SD.scene(), c = s.cuts[SD.cutAt()], now = sel(ready(s, c)); return s.cuts.map((x) => { const t = x === c && now ? now : SD.passed(A.takes, s, x); return t ? { cut: x.id, id: t.id, src: src(t), end: used(t, x) < t.frames ? used(t, x) / FPS : 0 } : { cut: x.id, id: "" }; }); },
     els: () => [...document.querySelectorAll(".joined video")],
     from: (k) => { const e = J.els(); J.k = k; J.live = 0; const a = J.segs[k], b = J.nextOf(k); if (!a || !e.length) return; e[0].src = a.src; if (b >= 0) e[1].src = J.segs[b].src; e[0].style.opacity = 1; e[1].style.opacity = 0; },
     nextOf: (k) => { for (let i = k + 1; i < J.segs.length; i++) if (J.segs[i].id) return i; return -1; },
     play: () => { const e = J.els(); J.segs = J.list(); const first = J.segs.findIndex((x) => x.id); if (first < 0 || !e.length) return; const c = SD.scene().cuts[SD.cutAt()], here = J.segs.findIndex((x) => x.cut === c.id); let k = here; for (let i = here - 1; i >= 0; i--) if (J.segs[i].id) { k = i; break; } if (!J.segs[k].id) k = first; J.from(k); J.go(); },
-    go: () => { J.on = true; J.els()[0].play().catch(() => {}); requestAnimationFrame(J.watch); SD.draw(); },
-    watch: () => { if (!J.on) return; const v = J.els().find((x) => x.style.opacity === "1"), q = J.segs[J.k]; if (v && q && q.end && v.currentTime >= q.end - 0.02) { v.pause(); J.ended(v); } requestAnimationFrame(J.watch); },      /* 後來剪短的，播到剪掉的地方就換下一段 */
+    /* iPhone 只准「手指按下去那一刻」碰過的播放器出聲，第二個要趁現在先載一次，不然播到下一段就停住 */
+    go: () => { const e = J.els(); J.on = true; J.at = where(); e[1].load(); e[0].play().catch(() => {}); cancelAnimationFrame(J.raf); J.raf = requestAnimationFrame(J.watch); SD.draw(); },
+    /* 後來剪短的，播到剪掉的地方就換下一段。走到別的板、別場戲就停，不然回來時按鈕寫著「停」，其實沒在播 */
+    watch: () => { if (!J.on) return; const e = J.els(); if (!e.length || J.at !== where()) return J.stop(); const v = e.find((x) => x.style.opacity === "1"), q = J.segs[J.k]; if (v && q && q.end && v.currentTime >= q.end - 0.02) { v.pause(); J.ended(v); } J.raf = requestAnimationFrame(J.watch); },
     stop: () => { J.on = false; for (const x of J.els()) x.pause(); SD.draw(); },
     ended: (el) => { if (!J.on) return; const e = J.els(), other = el === e[0] ? e[1] : e[0], k = J.nextOf(J.k); if (k < 0) { J.on = false; SD.draw(); return; } J.k = k; other.style.opacity = 1; el.style.opacity = 0; other.play().catch(() => {}); const n = J.nextOf(k); if (n >= 0) { el.src = J.segs[n].src; el.load(); } SD.draw(); }
   };
@@ -130,7 +133,18 @@
   /* ---------- 輸出：家裡的電腦照順序接成一支，還沒通過的 cut 用靜圖頂著 ---------- */
   const filmName = (m) => `${A.film.title || A.film.id}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""} ${m.id.split("_").pop()}`;
   const flaws = (m) => [m.hole && m.hole.length > 0 && `${m.hole.length} 個 cut 還沒通過，先用靜圖頂著：${m.hole.slice(0, 6).join("、")}${m.hole.length > 6 ? "…" : ""}`, m.nc > 0 && `有 ${m.nc} 句用了「只准非商用」的聲音，要拿去賺錢的話先換掉`].filter(Boolean);
-  const watch = (m) => SD.ask(() => { const src = SD.home.on() ? SD.home.media(m.id) : ""; return [h("h2", null, filmName(m)), src ? h("video", { src, controls: true, playsinline: true, style: "max-width:100%;max-height:66dvh;margin:0 auto;background:#000" }) : h("p", { class: "dim" }, "片子放在家裡的電腦，連上才看得到。"), flaws(m).map((t) => h("p", { key: t, class: "sm warn" }, t)), h("p", { class: "sm dim" }, "放上網的時候要標明是 AI 生成的。"), h("div", { class: "acts" }, src && h("a", { class: "btn", href: src + "&save=" + encodeURIComponent(filmName(m) + ".mp4") }, "存到這台裝置"), SD.btn("關掉", SD.shut, { pri: true }))]; });
+  /* iPhone、iPad：先整支拿到手上，再交給「分享」。關掉視窗就不拿了 */
+  let got = "";
+  const grab = async (m, src) => {
+    if (got) return;
+    const mine = A.dialog; got = "正在拿"; SD.draw();
+    try {
+      const r = await fetch(src), all = +r.headers.get("content-length"), parts = []; if (!r.ok) throw new Error("拿不到，等一下再試");
+      for (let n = 0, rd = r.body.getReader(); ; ) { const x = await rd.read(); if (x.done) break; if (A.dialog !== mine) { rd.cancel(); return; } parts.push(x.value); n += x.value.length; got = all ? `拿了 ${Math.floor((n / all) * 100)}%` : "正在拿"; SD.draw(); }
+      SD.save(new Blob(parts, { type: "video/mp4" }), filmName(m) + ".mp4");
+    } finally { got = ""; SD.draw(); }
+  };
+  const watch = (m) => SD.ask(() => { const src = SD.home.on() ? SD.home.media(m.id) : ""; return [h("h2", null, filmName(m)), src ? h("video", { src, controls: true, playsinline: true, style: "max-width:100%;max-height:66dvh;margin:0 auto;background:#000" }) : h("p", { class: "dim" }, "片子放在家裡的電腦，連上才看得到。"), flaws(m).map((t) => h("p", { key: t, class: "sm warn" }, t)), h("p", { class: "sm dim" }, "放上網的時候要標明是 AI 生成的。"), h("div", { class: "acts" }, src && (SD.apple ? SD.btn(got || "存到這台裝置", () => SD.guard(grab(m, src)), { off: !!got }) : h("a", { class: "btn", href: src + "&save=" + encodeURIComponent(filmName(m) + ".mp4") }, "存到這台裝置")), SD.btn("關掉", SD.shut, { pri: true }))]; });
   const output = (s) => {
     const done = SD.mediaOf(A.film.id, "film").reverse(), jobs = A.jobs.filter((j) => j.kind === "join" && (j.state === "queued" || j.state === "running")), ask = (scene) => { SD.addJob("join", scene ? { scene } : {}); SD.say(SD.home && SD.home.on() ? "開始接了，好了會出現在這裡" : "記下來了，電腦接上後會接"); };
     return h("div", { class: "out", key: "out" }, h("div", { class: "row wrap" }, h("h3", { class: "grow" }, "輸出"), jobs.length > 0 && h("span", { class: "dim" }, jobs.some((j) => j.state === "running") ? "正在接" : "排進去了"), SD.btn("接這一場", () => ask(s.id), { off: A.film.demo || jobs.some((j) => j.scene === s.id) }), SD.btn("接整支片", () => ask(""), { off: A.film.demo || jobs.some((j) => !j.scene) })),

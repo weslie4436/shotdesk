@@ -5,6 +5,9 @@
   let ctx = null, wet = null, mic = null;
   const bufs = new Map(), waiting = new Map(), peaks = new Map();
   const S = (SD.sound = { playing: false, at: 0, scene: "" });
+  /* iPhone 側邊切到靜音，這裡的聲音會跟著沒有（WebKit 237322）。你按了播放就是要聽，所以先說這是「播放」；
+     錄音的時候要換成「邊錄邊放」，不然麥克風收不到。舊的手機沒有這個，就照舊 */
+  const session = (type) => { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* 照舊 */ } };
   const audio = () => {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -13,7 +16,7 @@
       for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
       wet = ctx.createConvolver(); wet.buffer = b; wet.connect(ctx.destination);
     }
-    if (ctx.state === "suspended") ctx.resume();
+    if (ctx.state !== "running") ctx.resume();                /* iPhone 接完電話是 interrupted，不是 suspended */
     return ctx;
   };
   S.decode = (ab) => { const c = ctx || audio(); return new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, () => no(new Error("這個聲音檔瀏覽器讀不懂，換成 wav、mp3 或 m4a"))); if (p && p.catch) p.catch(() => {}); }); };
@@ -70,7 +73,7 @@
   };
   /* 從 a 秒播到 b 秒。沒有聲音檔的台詞會靜音，但播放頭照走，抓得到節奏 */
   S.play = async (scene, a, b) => {
-    S.stop(); audio();
+    S.stop(); if (!mic) session("playback"); audio();
     const list = scene.lines.filter((l) => l.audio && l.at + l.dur > a && l.at < b);
     const got = await Promise.all(list.map((l) => S.load(l.audio).then((buf) => ({ l, buf })).catch(() => null)));
     t0 = ctx.currentTime + 0.06; from = a; till = b; S.playing = true; S.scene = scene.id;
@@ -82,7 +85,7 @@
     tick = requestAnimationFrame(move); SD.draw();
   };
   S.one = async (line) => {
-    S.stop(); audio();
+    S.stop(); if (!mic) session("playback"); audio();
     const b = await S.load(line.audio), s = ctx.createBufferSource();
     s.buffer = b; s.connect(chain(line.face)); s.start(); live = [s]; S.solo = line.id; SD.draw();
     s.onended = () => { if (S.solo === line.id) { S.solo = ""; SD.draw(); } };
@@ -99,7 +102,7 @@
     const was = S.recording;
     if (was) { await S.finish(); if (was === tag) return; }
     if (!S.canRecord()) return SD.say("這裡錄不了音（預覽頁不給用麥克風，或瀏覽器沒開放）。可以先用手機錄好再上傳。");
-    S.stop(); audio();
+    S.stop(); session("play-and-record"); audio();
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
     catch (e) { return SD.say("麥克風沒有開。到瀏覽器設定允許這個網站用麥克風，再按一次。"); }

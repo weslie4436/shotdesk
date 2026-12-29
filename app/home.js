@@ -262,7 +262,8 @@
   };
   H.pull = async () => {
     if (!H.base()) await fresh();
-    if (!H.base() || !H.key() || H.busy) return;
+    if (!H.base() || !H.key()) return set("none");           /* 沒有鑰匙，等再久也連不上，不能說成「電腦沒開」 */
+    if (H.busy) return;
     H.busy = true;
     let retry = false;
     try {
@@ -302,8 +303,8 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") H.pull(); });
   H.start = () => {
     const q = new URLSearchParams(location.search).get("k") || (/(?:^#|&)k=([^&]+)/.exec(location.hash) || [])[1];
-    if (q && /^[A-Za-z0-9_-]{8,128}$/.test(q)) ls.set(KEY, q); /* 網址列上的鑰匙不拿掉：iPhone「加到主畫面」是照這個網址開的，拿掉就進不來了 */
-    A.home.state = H.base() ? "off" : "none"; loop();
+    if (q && /^[A-Za-z0-9_-]{8,128}$/.test(q)) ls.set(KEY, q); /* 網址列上的鑰匙不拿掉：iPhone「加入主畫面」是照這個網址開的，拿掉就進不來了 */
+    A.home.state = H.base() && H.key() ? "off" : "none"; loop();
   };
 
   /* ---------- 右上角那顆和它的說明 ---------- */
@@ -311,17 +312,22 @@
   /* 把這一頁連同鑰匙畫成方塊碼給手機掃。在這台電腦上開的是 127.0.0.1，手機進不來，所以改用主機說的網址 */
   H.invite = () => {
     const here = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? A.home.site : location.origin + location.pathname, url = here && H.key() ? here + "?k=" + H.key() : "";
-    SD.ask(() => [h("h2", null, "讓手機連進來"), url ? [h("p", null, "用手機相機掃這個方塊碼，打開就是連好的。iPhone 可以再按「分享」裡的「加到主畫面」，之後直接點圖示。"), SD.qrArt(url, 5), h("p", { class: "dim sm" }, "鑰匙就在裡面，拿到這張圖的人都進得來，不要截圖傳出去。")] : h("p", null, "通道還沒好，等一下再打開這裡。" + (A.home.gate || "")), h("div", { class: "acts" }, SD.btn("關掉", SD.shut, { pri: true }))]);
+    SD.ask(() => [h("h2", null, "讓手機連進來"), url ? [h("p", null, "用手機相機掃這個方塊碼，打開就是連好的。iPhone 可以再按「分享」裡的「加入主畫面」，之後直接點圖示。"), SD.qrArt(url, 5), h("p", { class: "dim sm" }, "鑰匙就在裡面，拿到這張圖的人都進得來，不要截圖傳出去。"), h("p", { class: "dim sm" }, "電腦裝好之前就用主畫面圖示寫過的，要打開原本那個圖示貼一次鑰匙，寫的才會送回家。")] : h("p", null, "通道還沒好，等一下再打開這裡。" + (A.home.gate || "")), h("div", { class: "acts" }, SD.btn("關掉", SD.shut, { pri: true }))]);
   };
+  /* iPhone、iPad 有兩個坑，都是蘋果故意的：只用 Safari 開，七天沒打開會把網頁存的東西清掉；主畫面的圖示和 Safari 各存各的。
+     所以電腦裝好之前要先寫的話，一開始就要在圖示裡寫 */
+  H.first = () => (!SD.apple || SD.preview || A.home.state !== "none" || H.base() ? "" : SD.pinned ? "這個圖示和 Safari 是分開存的。電腦裝好後回到這裡貼鑰匙，在這裡寫的才會送回家。" : "電腦裝好之前要先寫的話，按「分享」裡的「加入主畫面」，從圖示打開再寫。只用 Safari 開，七天沒打開，寫的東西可能會被系統清掉。已經寫了的，用「匯出」「匯入」搬過去，兩邊是分開存的。");
+  const copyKey = async () => { try { await navigator.clipboard.writeText(H.key()); SD.say("鑰匙複製好了，到另一台貼上"); } catch (e) { SD.say("這個瀏覽器不給複製。點一下上面那串，自己選起來"); } };
   H.dialog = () => {
     let addr = ls.get(ADDR) || window.VAULT_ORIGIN || "", key = H.key();
     if (SD.preview) return SD.ask(() => [h("h2", null, "這是預覽頁"), h("p", null, "六個板都能點、能改、能播，資料是示範用的。預覽頁連不到你家的電腦，也不能錄音、下載；放到正式網址之後才會開。"), h("p", { class: "dim" }, A.keep ? "你在這裡改的東西只留在這個瀏覽器，不會送出去。" : "你在這裡改的東西關掉就會恢復原狀，不會送出去。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]);
-    SD.ask(() => [h("h2", null, "家裡的電腦"), h("p", null, { on: "已經連上。改的東西會自動存回家，晚上由它來跑。", off: "現在連不到。沒關係，改的東西先存在這台裝置，連上之後自動送回去。", key: "連得到，但鑰匙不對。重貼一次鑰匙。", none: "還沒設定。現在寫的劇本、選的圖都先存在這台裝置的瀏覽器裡，電腦裝好後再接上。" }[A.home.state]),
+    SD.ask(() => [h("h2", null, "家裡的電腦"), h("p", null, { on: "已經連上。改的東西會自動存回家，晚上由它來跑。", off: "現在連不到。沒關係，改的東西先存在這台裝置，連上之後自動送回去。", key: "連得到，但鑰匙不對。重貼一次鑰匙。", none: H.base() ? "這台還差一把鑰匙。在已經連上的那台點右上角，按「複製鑰匙」，貼到下面再按「連線」，在這台寫的就會送回家。" : "還沒設定。現在寫的劇本、選的圖都先存在這台裝置的瀏覽器裡，電腦裝好後再接上。" }[A.home.state]),
+      H.first() && h("p", { class: "dim" }, H.first()),
       !A.keep && h("p", { class: "warn" }, "這個瀏覽器不給存資料（無痕模式或預覽頁），關掉就沒了。要留下來請先匯出。"),
       SD.field("主機網址", h("input", { type: "text", value: addr, placeholder: "https://…", oninput: (e) => { addr = e.target.value.trim(); } })), SD.field("鑰匙", h("input", { type: "text", value: key, placeholder: "安裝完電腦上會顯示一串", oninput: (e) => { key = e.target.value.trim(); } }), "只記在這台裝置，不會上傳。"),
       A.home.hint && h("p", { class: "warn" }, A.home.hint),
       H.on() && h("p", { class: "dim sm" }, [A.home.device && "用 " + A.home.device + " 拍。", A.home.gate, A.home.hint ? "" : A.home.info, saved()].filter(Boolean).join("　")),
-      refused().length > 0 && h("p", { class: "warn sm" }, `有 ${refused().length} 個檔案家裡不收，要換一個再傳：` + refused().slice(0, 4).map((m) => `${m.name || m.id}（${m.refused}）`).join("、")), H.on() && h("p", null, SD.btn("讓手機連進來", H.invite)),
-      h("div", null, h("p", { class: "dim sm" }, "說明"), h("p", { class: "helps" }, ...[["setup", "電腦怎麼裝"], ["ladder", "一層一層怎麼試"], ["skeleton", "東西放哪、角色怎麼匯入"], ["studio", "攝影棚規格"]].map(([f, t]) => h("a", { href: `docs/${f}.html`, target: "_blank", rel: "noopener" }, t)))), h("div", { class: "acts" }, SD.btn("關掉", SD.shut), SD.btn("連線", async () => { ls.set(ADDR, clean(addr) === clean(window.VAULT_ORIGIN) ? "" : clean(addr)); ls.set(KEY, key); turn = 0; await H.pull(); SD.say(H.on() ? "連上了" : A.home.say || "連不上"); if (H.on()) SD.shut(); }, { pri: true }))]);
+      refused().length > 0 && h("p", { class: "warn sm" }, `有 ${refused().length} 個檔案家裡不收，要換一個再傳：` + refused().slice(0, 4).map((m) => `${m.name || m.id}（${m.refused}）`).join("、")), H.on() && h("div", { class: "row wrap" }, SD.btn("讓手機連進來", H.invite), SD.btn("複製鑰匙", copyKey)),
+      h("div", null, h("p", { class: "dim sm" }, "說明"), h("p", { class: "helps" }, ...[["setup", "電腦怎麼裝"], ["ladder", "一層一層怎麼試"], ["skeleton", "東西放哪、角色怎麼匯入"], ["studio", "攝影棚規格"]].map(([f, t]) => h("a", { href: `docs/${f}.html`, target: SD.pinned ? null : "_blank", rel: "noopener" }, t)))), h("div", { class: "acts" }, SD.btn("關掉", SD.shut), SD.btn("連線", async () => { ls.set(ADDR, clean(addr) === clean(window.VAULT_ORIGIN) ? "" : clean(addr)); ls.set(KEY, key); turn = 0; await H.pull(); SD.say(H.on() ? "連上了" : !key ? "還沒貼鑰匙" : A.home.say || "連不上"); if (H.on()) SD.shut(); }, { pri: true }))]);
   };
 })();

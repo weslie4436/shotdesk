@@ -41,7 +41,8 @@ const cuts = (p) => app(p, () => SD.app.film.scenes[0].cuts.map((c, i) => c.id +
 const shot = (p, name) => SHOT && p.screenshot({ path: path.join(SHOT, name + ".png") });
 
 step("第一次打開：連得上，看到的是示範片；在家裡那台直接開也可以", async (p) => {
-  const q = await p.context().newPage(); await q.goto(url); await until(q, () => SD.app.ready && SD.app.home.state === "on"); await q.close();
+  const q = await p.context().newPage(); await q.goto(url); await until(q, () => SD.app.ready && SD.app.home.state === "on");
+  await p.context().grantPermissions(["clipboard-read", "clipboard-write"]); await q.click('.topbar button[title="示範片"]'); await q.click("dialog >> text=複製鑰匙"); await until(q, () => /複製好了/.test((document.querySelector(".toast") || {}).innerText)); assert.equal(await app(q, () => navigator.clipboard.readText()), new URL(url).searchParams.get("k")); await q.close();
   await until(p, () => SD.app.home.state === "on"); assert.equal(await app(p, () => SD.app.film.id), "F000");
 });
 step("開新片、請副導寫劇本，寫好先給你看，不會自己蓋掉", async (p) => {
@@ -84,7 +85,11 @@ step("挑片：影片播得出來，通過／失敗回到家裡", async (p) => {
 step("輸出整支片：接好會出現在清單，點開能播、能存", async (p) => {
   await app(p, () => SD.go({ tab3: "join" })); await p.click("text=接整支片"); await until(p, () => document.querySelectorAll(".out tbody tr").length === 1); await shot(p, "7-接好");
   const n = await app(p, () => SD.app.film.scenes[0].cuts.length); assert.match(await p.innerText(".out tbody tr"), new RegExp(`${n - 1} 個 cut 還沒通過`)); await p.click(".out tbody tr"); await until(p, () => { const v = document.querySelector("dialog video"); return v && v.readyState >= 2 && v.duration > 3; }); await shot(p, "8-看成品");
-  const [d] = await Promise.all([p.waitForEvent("download"), p.click("dialog >> text=存到這台裝置")]); assert.equal(d.suggestedFilename(), "水管 X01.mp4"); assert(fs.statSync(await d.path()).size > 2000); await p.click("dialog >> text=關掉");
+  const [d] = await Promise.all([p.waitForEvent("download"), p.click("dialog >> text=存到這台裝置")]), size = fs.statSync(await d.path()).size; assert.equal(d.suggestedFilename(), "水管 X01.mp4"); assert(size > 2000); await p.click("dialog >> text=關掉");
+  /* iPhone 不能用下載：整支拿到手上，再按一次交給「分享」 */
+  const q = await p.context().browser().newContext({ ...devices["iPhone 13"] }).then((c) => c.newPage()); await q.addInitScript(() => { window.shared = []; Object.defineProperty(navigator, "canShare", { value: () => true }); Object.defineProperty(navigator, "share", { value: async (x) => { const f = x.files[0]; shared.push([f.name, f.type, f.size, navigator.userActivation.isActive]); } }); });
+  await q.goto(p.url()); await until(q, () => SD.app.ready && SD.app.home.state === "on"); await until(q, async () => !!(await SD.box.get("doc", "F001"))); await app(q, () => SD.open("F001")); await nav(q, "挑片"); await until(q, () => SD.app.film.id === "F001" && SD.mediaOf("F001", "film").length === 1); await app(q, () => SD.go({ tab3: "join" }));
+  await q.click(".out tbody tr"); await q.click("dialog >> text=存到這台裝置"); await until(q, () => /準備好了[^]*儲存影片/.test((document.querySelector("dialog") || {}).innerText)); await shot(q, "8-存到手機"); await q.click("dialog button >> text=存起來"); await until(q, () => !SD.app.dialog); assert.deepEqual(await app(q, () => shared), [["水管 X01.mp4", "video/mp4", size, true]]); await q.context().close();
 });
 step("另一台裝置：看得到同一支片，兩邊改的東西會互相更新", async (p, two) => {
   const q = await two(); await until(q, () => SD.app.home.state === "on"); await until(q, async () => (await SD.box.all("doc")).some((d) => d.id === "F001")); await q.click('.topbar button[title="換片、開新片、匯出"]'); await shot(q, "9-手機換片"); await q.click("dialog >> text=水管");
@@ -189,7 +194,8 @@ step("電腦還沒接上就先寫的：接上那一刻兩邊合起來，編號�
   await app(q, async (b) => { const x = await SD.addPicture("F001_SC01_C010", new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })); SD.edit("放圖", (f) => { f.scenes[0].cuts[0].first = x; }); SD.addJob("voice", { scene: "SC01", line: f1() }); function f1() { return SD.app.film.scenes[0].lines[0].id; } }, picture);
   await q.click('.topbar button[title="換片、開新片、匯出"]'); await q.click("dialog >> text=開驗證片"); await until(q, () => /五層，一層一層試/.test((document.querySelector("dialog") || {}).innerText)); await q.click("dialog >> text=開始"); await until(q, () => SD.app.film.ladder);
   assert.deepEqual(await app(q, () => [SD.app.film.id, SD.app.film.ladder.cast.lead, SD.app.film.ladder.cast.tall]), ["F002", "ACT01", "ACT02"]); await app(q, () => SD.open("F001"));
-  door = at; await q.click('.topbar button[title="只存在這台"]'); await q.fill('dialog input[placeholder="https://…"]', `http://${door}:${new URL(url).port}`); await q.fill('dialog input[placeholder="安裝完電腦上會顯示一串"]', new URL(url).searchParams.get("k")); await shot(q, "13-第一次接上"); await q.click("dialog >> text=連線");
+  /* 電腦裝好了，重開原本寫的那一頁：家裡的網址自己找到，只差鑰匙 */
+  door = at; await q.reload(); await until(q, () => SD.app.ready && SD.app.film.title === "平板先寫的"); await q.click('.topbar button[title="只存在這台"]'); assert.match(await q.innerText("dialog"), /還差一把鑰匙/); assert.equal(await q.inputValue('dialog input[placeholder="https://…"]'), `http://${door}:${new URL(url).port}`); await q.fill('dialog input[placeholder="安裝完電腦上會顯示一串"]', new URL(url).searchParams.get("k")); await shot(q, "13-第一次接上"); await q.click("dialog button >> text=/^連線$/");
   await until(q, async () => { const d = (await SD.box.all("doc")).filter((x) => /^F\d|^library$/.test(x.id) && x.id !== "F000"); return SD.app.home.state === "on" && d.length === 5 && d.every((x) => !x.dirty && x.rev) && !SD.app.out.length && !SD.app.dialog; });
   const mine = await app(q, () => ({ id: SD.app.film.id, title: SD.app.film.title, who: SD.app.film.scenes[0].lines.map((l) => l.who), first: SD.app.film.scenes[0].cuts[0].first, people: SD.app.lib.people.map((x) => x.id + x.name).sort(), wang: SD.app.lib.people.find((x) => x.name === "老王").img.face_front }));
   assert.deepEqual([mine.id, mine.title, mine.who, mine.people], ["F003", "平板先寫的", ["ACT03"], ["ACT01女主播", "ACT02阿明", "ACT03老王", "ACT99頂替高個子"]]); assert.match(mine.first, /^F003_SC01_C010_U/); assert.match(mine.wang, /^ACT03_U/);

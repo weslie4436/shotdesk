@@ -49,6 +49,7 @@
 python home/tests/test_same.py        網頁和主機的規則有沒有一致（其他 test_*.py 同樣跑法）
 node tests/ui.js                      網頁自己
 node tests/together.js                網頁和主機一起排演一整天（約 4 分鐘，要 playwright 和 ffmpeg）
+python tests/safari.py                用 Safari 同一家的核心走一遍（只能在 Linux 跑，要先裝的寫在檔頭）
 python tests/test_setup.py            安裝、啟動、停止的腳本
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```

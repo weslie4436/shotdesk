@@ -193,5 +193,7 @@
   all(); one();
 })();
 </script>
+<script>/* 從主畫面的圖示打開的沒有上一頁，要給一條回去的路 */
+if (navigator.standalone) document.querySelector(".toc div").insertAdjacentHTML("afterbegin", '<a href="../index.html">回分鏡桌</a>');</script>
 </body>
 </html>
