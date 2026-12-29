@@ -1,0 +1,89 @@
+/* 分鏡：一列一個 cut，首幀、尾幀、台詞、時間、狀態排在一起，一眼看完整場戲。 */
+(() => {
+  const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
+  const cams = () => window.SD_STUDIO.cams;
+  const camName = (c) => { const k = cams().find((x) => x.id === c.cam); return k ? k.id + " " + k.name : c.cam || "沒選機位"; };
+  const edit = (label, f, key) => SD.edit(label, (film) => { const s = film.scenes.find((x) => x.id === SD.scene().id); return f(s, s.cuts.find((c) => c.id === A.ui.cut)); }, key);
+  SD.editCut = edit; SD.camName = camName;
+  const setCut = (label, v, key) => edit(label, (s, c) => Object.assign(c, v), key ? key + A.ui.cut : "");
+  const wide = () => A.film.ratio === "16:9";
+  const says = (s, c) => SD.linesIn(s.lines, c.in, c.out).filter((l) => l.kind !== "room");
+  const lineText = (l) => (l.kind === "say" ? l.text : `（${l.text || "呼吸"}）`);
+  const nameOf = (l) => l.name || (l.who ? SD.nameOf(l.who) : "");
+  SD.linesOf = says;
+
+  /* 狀態旁邊的說明：缺什麼、為什麼失敗、還能跑幾次 */
+  const why = (st, c) => {
+    if (st.key === "short") return "還缺：" + st.missing.join("、");
+    if (st.key === "ready") return c.on === false ? "今晚不跑" : "今晚跑 " + Math.min(st.left, c.takes || R.limits.takes) + " 支";
+    if (st.key === "review") return st.takes.filter((t) => t.state === "done" && !t.verdict).length + " 支等你看";
+    if (st.key === "fail" || st.key === "stuck") return st.why.map((k) => SD.FAIL[k].label).join("、");
+    if (st.key === "pass") return st.changed ? "選定之後內容又改過" : "用 " + (st.takes.find((t) => t.verdict === "pass") || {}).id.slice(-3);
+    return "";
+  };
+  SD.whyOf = why;
+  const next = (st) => (st.key === "review" ? "pick" : st.key === "short" && st.missing[0] === "聲音" ? "sound" : st.key === "short" && st.missing.some((m) => /幀|參考/.test(m)) ? "frames" : "");
+  const jump = (c, st) => { const b = next(st); if (b) return SD.btn({ pick: "去挑片", sound: "去補聲音", frames: "去選圖" }[b], (e) => { e.stopPropagation(); SD.go({ board: b, cut: c.id, sheet: false }); }, { txt: true, cls: "sm" }); return null; };
+  const thumbs = (s, i) => { const f = SD.frameOf(s, i, "first", 240), l = SD.frameOf(s, i, "last", 240); return h("div", { class: "pair2" }, SD.pic(f.src, { alt: "首幀", tag: f.set ? "" : "站位" }), h("span", { class: "arrow" }, SD.icon("next", 10)), SD.pic(l.src, { alt: "尾幀", tag: l.set ? "" : "站位" })); };
+  const pick = (c) => () => { SD.go({ cut: c.id, sheet: SD.small() }); };
+
+  const table = (s) => {
+    const small = SD.slim();
+    return h("table", { class: "shots" + (wide() ? " wide" : "") },
+      !small && h("thead", null, h("tr", null, h("th", null, ""), h("th", null, "cut"), h("th", null, "首幀到尾幀"), h("th", null, "動作和台詞"), h("th", null, "怎麼拍"), h("th", null, "狀態"))),
+      h("tbody", null, s.cuts.map((c, i) => {
+        const st = SD.stateOf(s, i), d = c.out - c.in, props = { key: c.id, class: "pickable" + (c.on === false ? " off" : ""), "aria-selected": String(c.id === A.ui.cut), onclick: pick(c) };
+        const talk = h("div", { class: "says" }, h("p", { class: "dim", style: "margin-bottom:3px" }, c.act || h("span", { class: "warn" }, "還沒寫動作")), says(s, c).map((l) => h("p", { key: l.id, class: "l" }, h("span", { class: "who cut1" }, l.kind === "say" ? nameOf(l) : ""), h("span", null, lineText(l)))));
+        const on = h("input", { type: "checkbox", checked: c.on !== false, "aria-label": c.id + " 今晚要跑", title: "今晚要跑", onclick: (e) => e.stopPropagation(), onchange: (e) => SD.edit(e.target.checked ? "排進今晚" : "今晚不跑", (f) => { f.scenes.find((x) => x.id === s.id).cuts[i].on = e.target.checked; }) });
+        if (small) return h("tr", props, h("td", { style: "width:118px;padding-right:0" }, thumbs(s, i)), h("td", null, h("div", { class: "row", style: "margin-bottom:4px" }, h("b", null, c.id), h("span", { class: "dim sm" }, d.toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), talk, h("div", { class: "sm dim", style: "margin-top:4px" }, why(st, c), " ", jump(c, st))));
+        return h("tr", props, h("td", null, on), h("td", { class: "nw" }, h("b", null, c.id), h("div", { class: "dim sm" }, SD.tc(c.in), h("br"), SD.tc(c.out)), h("div", { class: d > R.limits.cut_max + 0.05 || d < R.limits.cut_min - 0.05 ? "warn" : "" }, d.toFixed(1) + " 秒")), h("td", null, thumbs(s, i)), h("td", { style: "width:100%;min-width:200px" }, talk),
+          h("td", { class: "nw" }, camName(c), h("div", { class: "dim sm" }, (R.moves.find((m) => m.key === c.move) || {}).label), c.link !== "none" && h("div", { class: "dim sm" }, SD.LINK[c.link].label), h("div", { class: "dim sm" }, "拍法：" + (SD.ROUTE[c.route] || {}).label)),
+          h("td", { style: "min-width:128px" }, SD.st(st.key), h("div", { class: "sm dim", style: "margin-top:2px" }, why(st, c)), jump(c, st)));
+      })));
+  };
+  const wall = (s) => h("div", { class: "wall" }, s.cuts.map((c, i) => {
+    const st = SD.stateOf(s, i), w = wide() ? 240 : 128, full = SD.small();
+    return h("button", { type: "button", key: c.id, "aria-pressed": String(c.id === A.ui.cut), onclick: pick(c), style: full ? "width:100%" : `width:${w * 2 + 12}px` }, h("div", { class: "row g4" }, ["first", "last"].map((k) => SD.pic(SD.frameOf(s, i, k, 360).src, { key: k, alt: k === "first" ? "首幀" : "尾幀", style: full ? `flex:1;aspect-ratio:${wide() ? "16/9" : "9/16"}` : `width:${w}px;height:${wide() ? 135 : 228}px` }))), h("div", { class: "row" }, h("b", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), h("div", { class: "dim sm" }, says(s, c).map(lineText).join(" ") || c.act));
+  }));
+
+  const view = () => {
+    const s = SD.scene(), mode = A.ui.mode || "list", n = {};
+    s.cuts.forEach((c, i) => { const k = SD.stateOf(s, i).key; n[k] = (n[k] || 0) + 1; });
+    return [
+      h("div", { class: "head" }, !SD.small() && h("h2", null, s.id + " " + s.title), h("span", { class: "row wrap g12 sm" }, R.states.filter((x) => n[x.key]).map((x) => h("span", { key: x.key }, SD.st(x.key, x.label + " " + n[x.key])))), h("span", { class: "end" }, SD.seg(mode, [{ key: "list", label: "清單" }, { key: "wall", label: "圖牆" }], (v) => SD.go({ mode: v })))),
+      h("div", { class: "body" }, s.cuts.length ? (mode === "wall" ? wall(s) : table(s)) : h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到聲音軌寫劇本，按「照劇本排時間」，cut 會照聲音切好放到這裡。"), SD.btn("去聲音軌", () => SD.go({ board: "sound" }), { pri: true })))
+    ];
+  };
+
+  /* ---------- 檢視器：這個 cut 的內容 ---------- */
+  const blockEditor = (s, c, i) => {
+    const b = SD.block(A.film, s, i, A.ui.which === "last" ? "last" : "first"), which = A.ui.which === "last" ? "last" : "first", S = window.SD_STUDIO;
+    const put = (label, f) => edit(label, (sc, x) => { x.block = x.block || { first: SD.copy(SD.block(A.film, s, i, "first").people), last: SD.copy(SD.block(A.film, s, i, "last").people) }; f(x.block[which]); x.who = [...new Set([...x.block.first, ...x.block.last].map((p) => p.who))]; });
+    const poses = Object.entries(SD.PV.POSE).map(([key, p]) => ({ key, label: p.label }));
+    return h("div", { class: "col" },
+      h("div", { class: "row" }, h("h3", { class: "grow" }, "站位"), SD.seg(which, [{ key: "first", label: "開始" }, { key: "last", label: "結束" }], (v) => SD.go({ which: v }))),
+      SD.pic(SD.gray({ ...b, cam: c.cam || "A" }, 360), { alt: "灰模站位", style: wide() ? "width:100%;aspect-ratio:16/9" : "width:150px;height:267px;margin:0 auto" }),
+      b.people.map((p, k) => h("div", { key: k, class: "col g4" }, h("div", { class: "row g4" }, SD.pickOne(p.who, A.lib.people.map((x) => ({ key: x.id, label: x.name + " " + (x.height || "") })), (v) => put("換人", (l) => { l[k].who = v; }), { label: "誰" }), SD.btn("", () => put("拿掉一個人", (l) => l.splice(k, 1)), { icon: "x", bare: true, title: "這個人不在畫面裡" })), h("div", { class: "pair", style: "gap:4px" }, SD.pickOne(p.mark, S.marks.map((m) => ({ key: m.id, label: m.name })), (v) => put("換位置", (l) => { l[k].mark = v; }), { label: "站在哪" }), SD.pickOne(p.pose, poses, (v) => put("換姿勢", (l) => { l[k].pose = v; }), { label: "姿勢" })))),
+      h("div", { class: "row wrap" }, SD.btn("加一個人", () => put("加一個人", (l) => { const used = l.map((x) => x.who), q = A.lib.people.find((x) => !used.includes(x.id)); if (q) l.push({ who: q.id, mark: "deskR", pose: "stand" }); }), { icon: "plus", off: b.people.length > 2 || !A.lib.people.length })),
+      h("p", { class: "sm dim3" }, "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
+  };
+  const side = () => {
+    const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
+    if (!c) return h("div", { class: "insp" }, h("p", { class: "dim" }, "選一個 cut。"));
+    const st = SD.stateOf(s, i), link = SD.LINK[c.link], route = SD.ROUTE[c.route], cam = cams().find((x) => x.id === c.cam);
+    return h("div", { class: "insp", key: s.id + c.id },
+      h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, `${SD.tc(c.in)} 到 ${SD.tc(c.out)}`), h("span", { class: "end" }, SD.st(st.key))),
+      (st.key === "fail" || st.key === "stuck") && h("div", { class: "col g4" }, st.why.map((k) => h("p", { key: k, class: "sm" }, h("b", null, SD.FAIL[k].label + "："), SD.FAIL[k].fix)), st.key === "stuck" && h("p", { class: "sm bad" }, "同樣的設定已經跑滿 " + R.limits.max_tries + " 次，再跑也一樣。先改上面任何一項，次數會重新算。")),
+      st.key === "short" && h("p", { class: "sm" }, "還缺：" + st.missing.join("、"), "。 ", jump(c, st)),
+      SD.field("動作（只寫鏡頭拍得到的）", SD.text(c.act, (v) => setCut("改動作", { act: v }, "act"), { area: 3, place: "例：低頭把稿子對齊，抬頭看鏡頭。" })),
+      h("div", { class: "pair" }, SD.field("機位", SD.pickOne(c.cam, cams().map((x) => ({ key: x.id, label: x.id + " " + x.name })), (v) => setCut("換機位", { cam: v }), { none: "還沒選" })), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
+      cam && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
+      SD.field("跟前一個 cut 怎麼接", SD.pickOne(c.link, R.links, (v) => setCut("換接法", { link: v })), i ? link.hint : "這是第一個 cut，前面沒有東西可以接。"),
+      SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => setCut("換拍法", { route: v })), route.hint),
+      h("div", { class: "row wrap g12" }, SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"), h("label", { class: "tick" }, "一次", SD.pickOne(String(c.takes || 2), ["1", "2", "3"].map((x) => ({ key: x, label: x + " 支" })), (v) => setCut("改支數", { takes: +v }))), SD.tick(c.lock !== false, (v) => setCut("改聲音鎖", { lock: v }), "聲音照我給的，不讓模型改")),
+      h("hr"), blockEditor(s, c, i), h("hr"),
+      SD.field("備註", SD.text(c.note, (v) => setCut("改備註", { note: v }, "note"), { area: 2, place: "給自己看，也會給模型看" })),
+      h("div", { class: "row wrap" }, SD.btn("從中間切開", () => edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, (c.in + c.out) / 2, 0.8)); if (n) A.ui.cut = n.id; }), { icon: "split", off: c.out - c.in < 2.2 }), SD.btn("跟下一個合併", () => edit("合併 cut", (sc) => SD.mergeCut(sc, i)), { icon: "merge", off: i >= s.cuts.length - 1 })));
+  };
+  SD.boards.push({ key: "board", label: "分鏡", icon: "board", view, side, count: () => 0 });
+})();

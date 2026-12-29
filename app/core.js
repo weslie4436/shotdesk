@@ -1,0 +1,343 @@
+/* 不碰畫面、不碰網路的規則：命名、斷句、排時間、切鏡頭、判斷狀態。
+   home/core.py 有同一套（只取主機需要的），改這裡要一起改，tests/test_same.py 會比對兩邊結果。 */
+(() => {
+  const SD = (window.SD = window.SD || {});
+  const R = (SD.R = window.SD_RULES);
+  const L = R.limits;
+  const by = (list) => Object.fromEntries(list.map((x) => [x.key, x]));
+  const HOW = by(R.how), FACE = by(R.face), LINK = by(R.links), ROUTE = by(R.routes), STATE = by(R.states), FAIL = by(R.fails);
+  Object.assign(SD, { HOW, FACE, LINK, ROUTE, STATE, FAIL });
+  const r2 = (n) => Math.round(n * 100) / 100;
+  SD.r2 = r2;
+
+  /* ---------- 命名：F001_SC01_C010_T03 ----------
+     F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、U 你傳的圖、R 你錄的聲音 */
+  const num = (id) => parseInt((/(\d+)[A-Z]?$/.exec(id || "") || [0, 0])[1], 10);
+  SD.nextId = (list, prefix, width = 2, step = 1) => {
+    const top = list.reduce((m, x) => Math.max(m, num(x.id || x)), 0);
+    return prefix + String((Math.floor(top / step) + 1) * step).padStart(width, "0");
+  };
+  /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。 */
+  SD.idBetween = (list, i, prefix) => {
+    const a = num(list[i] && list[i].id), next = list[i + 1];
+    const b = next ? num(next.id) : 0;
+    const used = new Set(list.map((x) => num(x.id)));
+    if (next && b - a > 1) {
+      const mid = Math.floor((a + b) / 2);
+      if (!used.has(mid)) return prefix + String(mid).padStart(3, "0");
+    }
+    return SD.nextId(list, prefix, 3, 10);
+  };
+  SD.full = (...ids) => ids.map((x) => (typeof x === "string" ? x : x.id)).join("_");
+  SD.parseName = (s) => {
+    const m = /^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVS]\d{2}|[UR][0-9a-z]{4}))?$/.exec(s || "");
+    return m ? { film: m[1], scene: m[2] || "", item: m[3] || "", version: m[4] || "" } : null;
+  };
+
+  /* ---------- 說話要幾秒（還沒有聲音檔時先估） ---------- */
+  const count = (text) => {
+    const cjk = (text.match(/[\u3400-\u9fff]/g) || []).length;
+    const word = (text.match(/[A-Za-z]+/g) || []).length;
+    const digit = (text.match(/\d/g) || []).length;
+    return cjk + word * 1.6 + digit;
+  };
+  SD.speakSec = (text, how = "chat", kind = "say") => {
+    text = String(text || "");
+    if (kind === "breath") return /嘆/.test(text) ? 1.2 : /喘/.test(text) ? 1.6 : /咳|喉嚨/.test(text) ? 0.9 : 0.7;
+    if (kind === "fx") return 1;
+    if (kind === "room") return 5;
+    const rate = (HOW[how] || HOW.chat).rate;
+    const soft = (text.match(/[，、；：,;:]/g) || []).length * 0.2;
+    const hard = (text.replace(/[。！？!?.…]+\s*$/, "").match(/[。！？!?]|…+|——/g) || []).length * 0.42;
+    return r2(Math.max(0.5, count(text) / rate + soft + hard));
+  };
+
+  /* ---------- 劇本 → 動作和台詞 ---------- */
+  const BREATH = /吸(一口)?氣|喘|嘆|呼(一口|出)|深呼吸|清.{0,2}喉嚨|咳|吞口水|吐(一口)?氣/;
+  const HEAD = /^(場景|時間|地點|人物|備註|場次|日|夜|內|外)$/;
+  const NUMS = { 半: 0.5, 一: 1, 兩: 2, 二: 2, 三: 3, 四: 4, 五: 5 };
+  const pauseOf = (s) => {
+    const m = /停(?:頓|了|個)?\s*(\d+(?:\.\d+)?|[半一兩二三四五])\s*秒/.exec(s || "");
+    return m ? (NUMS[m[1]] || parseFloat(m[1])) : 0;
+  };
+  const howOf = (hint, dflt) => (R.how.find((h) => h.words.some((w) => hint.includes(w))) || { key: dflt }).key;
+  const faceOf = (hint) => {
+    const right = /右/.test(hint);
+    if (/畫面外|畫外|旁白|\bOS\b|\bO\.S|\bVO\b|\bV\.O/i.test(hint)) return right ? "offr" : "offl";
+    if (/背對/.test(hint)) return "away";
+    if (/低頭|低著頭/.test(hint)) return "down";
+    if (/轉頭|旁邊|側過|往左|往右/.test(hint)) return right ? "right" : "left";
+    return "cam";
+  };
+  SD.parseScript = (text, people = []) => {
+    const out = [];
+    const idOf = (name) => {
+      const p = people.find((x) => x.name === name || x.id === name) || people.find((x) => name && x.name && (x.name.includes(name) || name.includes(x.name)));
+      return p ? p.id : "";
+    };
+    for (const raw of String(text || "").split(/\r?\n/)) {
+      const s = raw.trim();
+      if (!s) continue;
+      if (/^[△▲]/.test(s)) { out.push({ type: "act", text: s.replace(/^[△▲]\s*/, "") }); continue; }
+      const only = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s);
+      if (only) {
+        const wait = pauseOf(only[1]);
+        if (wait) out.push({ type: "wait", sec: wait });
+        else if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "cam", text: only[1] });
+        else out.push({ type: "act", text: only[1] });
+        continue;
+      }
+      const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.+)$/.exec(s);
+      if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
+        const name = m[1].trim(), hint = m[2] || "";
+        let body = m[3].trim(), inner = "";
+        body = body.replace(/[（(]([^）)]*)[）)]/g, (_, x) => { inner += " " + x; return ""; }).trim();
+        const all = hint + inner;
+        if (BREATH.test(inner) || BREATH.test(hint)) out.push({ type: "line", kind: "breath", who: idOf(name), name, how: "chat", face: faceOf(all), text: (all.match(BREATH) || ["吸氣"])[0] });
+        if (body) out.push({ type: "line", kind: "say", who: idOf(name), name, how: howOf(all, "chat"), face: faceOf(all), text: body });
+        continue;
+      }
+      if (m) continue;                                   // 場景、時間這種抬頭，不進時間軸
+      const last = out[out.length - 1];
+      if (last && last.type === "line" && last.kind === "say") last.text += s;
+      else out.push({ type: "act", text: s });
+    }
+    return out;
+  };
+
+  /* 照劇本順序排時間。回傳 { lines, acts, total } */
+  SD.layout = (items) => {
+    const lines = [], acts = [];
+    let t = 0.5;
+    items.forEach((it, i) => {
+      if (it.type === "wait") { t += it.sec; return; }
+      if (it.type === "act") {
+        const next = items[i + 1];
+        const n = count(it.text);
+        const sec = next && next.type === "line" && n < 16 ? 0.8 : Math.min(5, Math.max(1.6, n * 0.15));
+        acts.push({ at: r2(t), dur: r2(sec), text: it.text });
+        t += sec;
+        return;
+      }
+      const dur = SD.speakSec(it.text, it.how, it.kind);
+      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, face: it.face, at: r2(t), dur, src: "est", audio: null });
+      t += dur + (it.kind === "breath" ? 0.1 : /[。！？!?]$/.test(it.text) ? 0.4 : 0.25);
+    });
+    return { lines, acts, total: r2(t + 0.4) };
+  };
+
+  /* ---------- 照聲音切鏡頭 ----------
+     先列出所有「可以剪」的地方：兩句中間最好，句子裡的句號次之，逗號再次之；
+     再挑一組切點，讓每個 cut 盡量落在 3–5 秒、又少切在話中間。 */
+  SD.autoCuts = (lines, acts, total) => {
+    const pts = new Map([[0, 0], [r2(total), 0]]);
+    const put = (t, cost) => { t = r2(t); if (t > 0.8 && t < total - 0.8) pts.set(t, Math.min(cost, pts.has(t) ? pts.get(t) : 99)); };
+    const say = lines.filter((l) => l.kind === "say" || l.kind === "breath").sort((a, b) => a.at - b.at);
+    say.forEach((l, i) => {
+      const end = l.at + l.dur, next = say[i + 1];
+      if (next && next.at >= end - 0.01) put((end + next.at) / 2, l.kind === "breath" ? 0.8 : 0);
+      if (!next) put(end + 0.2, 0);
+      if (l.kind !== "say") return;
+      const all = Math.max(1, count(l.text));
+      for (const m of l.text.matchAll(/[。！？!?，、；,;]/g)) {
+        if (m.index >= l.text.length - 1) continue;
+        put(l.at + l.dur * (count(l.text.slice(0, m.index)) / all), /[。！？!?]/.test(m[0]) ? 0.5 : 1.3);
+      }
+    });
+    for (const a of acts) { put(a.at, 0.2); put(a.at + a.dur, 0.2); }
+    for (let t = 4; t < total - 1; t += 1) put(t, say.some((l) => t > l.at && t < l.at + l.dur) ? 7 : 1.5);
+    const xs = [...pts.keys()].sort((a, b) => a - b);
+    const want = (d) => (d < 2 ? 25 + (2 - d) * 20 : d < L.cut_min ? (L.cut_min - d) * 5 : d <= L.cut_max ? Math.abs(d - 4) * 0.4 : 1 + (d - L.cut_max) * 6);
+    const best = xs.map(() => ({ c: Infinity, from: -1 }));
+    best[0] = { c: 0, from: -1 };
+    for (let j = 1; j < xs.length; j++)
+      for (let i = 0; i < j; i++) {
+        const c = best[i].c + want(xs[j] - xs[i]) + pts.get(xs[j]);
+        if (c < best[j].c) best[j] = { c, from: i };
+      }
+    const cut = [];
+    for (let j = xs.length - 1; j > 0; j = best[j].from) cut.unshift([xs[best[j].from], xs[j]]);
+    return cut;
+  };
+
+  SD.newCut = (id, a, b, more = {}) => ({
+    id, in: r2(a), out: r2(b), act: "", cam: "", move: "still", who: [], link: "none",
+    first: null, last: null, refs: { face: null, body: null, expr: null, plate: null },
+    route: "fl", lock: true, takes: L.takes, on: true, note: "", ...more,
+  });
+
+  /* 劇本一次變成聲音軌＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。 */
+  SD.buildScene = (scene, people) => {
+    const plan = SD.layout(SD.parseScript(scene.script, people));
+    const spans = SD.autoCuts(plan.lines, plan.acts, plan.total);
+    scene.lines = plan.lines;
+    scene.cuts = spans.map(([a, b], i) => {
+      const act = plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text).join(" ");
+      const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !l.face.startsWith("off")).map((l) => l.who))];
+      return SD.newCut("C" + String((i + 1) * 10).padStart(3, "0"), a, b, { act, who, link: i ? "still" : "none" });
+    });
+    return scene;
+  };
+
+  SD.linesIn = (lines, a, b) => (lines || []).filter((l) => l.at < b - 0.05 && l.at + l.dur > a + 0.05).sort((x, y) => x.at - y.at);
+  SD.sceneEnd = (sc) => Math.max(0, ...(sc.cuts || []).map((c) => c.out), ...(sc.lines || []).map((l) => l.at + l.dur));
+
+  /* 一句話變長或變短：後面的台詞和切點一起往後推，句子中間的切點照比例移。 */
+  SD.setDur = (scene, lineId, dur) => {
+    const l = scene.lines.find((x) => x.id === lineId);
+    if (!l || dur <= 0) return;
+    const a = l.at, old = l.dur, end = a + old, d = dur - old;
+    const f = (t) => (t <= a ? t : t >= end ? t + d : a + ((t - a) * dur) / old);
+    for (const x of scene.lines) if (x !== l && x.kind !== "room") x.at = r2(f(x.at));
+    for (const c of scene.cuts) { c.in = r2(f(c.in)); c.out = r2(f(c.out)); }
+    l.dur = r2(dur);
+  };
+  /* 從某個時間點開始，全部往後（或往前）挪。 */
+  SD.shift = (scene, from, d) => {
+    const f = (t) => (t < from ? t : Math.max(from, t + d));
+    for (const x of scene.lines) if (x.at >= from) x.at = r2(f(x.at));
+    for (const c of scene.cuts) { c.in = r2(f(c.in)); c.out = r2(f(c.out)); }
+  };
+  SD.moveEdge = (scene, i, t) => {                        // 第 i 個 cut 和下一個之間的切點
+    const a = scene.cuts[i], b = scene.cuts[i + 1];
+    if (!a) return;
+    const hi = b ? b.out - 1 : 1e9;
+    t = r2(Math.min(hi, Math.max(a.in + 1, t)));
+    a.out = t;
+    if (b) b.in = t;
+  };
+  SD.snap = (scene, t, reach = 0.15) => {
+    let best = null;
+    for (const l of scene.lines) for (const e of [l.at, l.at + l.dur]) if (Math.abs(e - t) < reach && (best === null || Math.abs(e - t) < Math.abs(best - t))) best = e;
+    return best === null ? Math.round(t * L.fps) / L.fps : best;
+  };
+  SD.splitCut = (scene, i, t) => {
+    const c = scene.cuts[i];
+    if (!c || t - c.in < 1 || c.out - t < 1) return null;
+    const n = SD.newCut(SD.idBetween(scene.cuts, i, "C"), t, c.out, { act: "", cam: c.cam, move: c.move, who: [...c.who], link: "still", last: c.last, refs: { ...c.refs }, route: c.route, block: c.block ? { first: c.block.last, last: c.block.last } : undefined });
+    c.out = r2(t); c.last = null;
+    scene.cuts.splice(i + 1, 0, n);
+    return n;
+  };
+  SD.mergeCut = (scene, i) => {
+    const a = scene.cuts[i], b = scene.cuts[i + 1];
+    if (!a || !b) return;
+    a.out = b.out; a.last = b.last;
+    a.act = [a.act, b.act].filter(Boolean).join(" ");
+    a.who = [...new Set([...a.who, ...b.who])];
+    if (a.block && b.block) a.block.last = b.block.last;
+    scene.cuts.splice(i + 1, 1);
+  };
+
+  /* ---------- 模型的長度規矩：一次最少 124 格，而且要是 17k+5 ---------- */
+  SD.frames = (sec) => {
+    let n = Math.max(L.min_frames, Math.min(L.max_frames, Math.round(sec * L.fps)));
+    while (n % 17 !== 5) n++;
+    return Math.min(n, L.max_frames);
+  };
+  SD.keepFrames = (cut) => Math.max(1, Math.round((cut.out - cut.in) * L.fps));
+
+  /* ---------- 首尾幀從哪裡來 ---------- */
+  SD.firstOf = (scene, i) => {
+    const c = scene.cuts[i], p = scene.cuts[i - 1];
+    if (!c) return { id: null };
+    if (c.link === "none" || !p) return { id: c.first, from: "own" };
+    if (c.link === "still") return { id: p.last, from: "still", prev: p };
+    return { id: null, from: c.link, prev: p };
+  };
+
+  /* 這個 cut 還缺什麼。順序就是該先補的順序。 */
+  SD.missing = (scene, i, takes) => {
+    const c = scene.cuts[i], out = [];
+    if (!c) return out;
+    if (SD.linesIn(scene.lines, c.in, c.out).some((l) => l.kind === "say" && !l.audio)) out.push("聲音");
+    if (!c.act.trim()) out.push("動作");
+    if (c.route !== "ref") {
+      const f = SD.firstOf(scene, i);
+      if (f.from === "take" || f.from === "motion") {
+        if (!SD.passed(takes, scene, f.prev)) out.push("前一個 cut 還沒通過");
+      } else if (!f.id) out.push(f.from === "still" ? "前一個 cut 的尾幀" : "首幀");
+      if (!c.last) out.push("尾幀");
+    }
+    if (c.route !== "fl" && !c.refs.face) out.push("臉部參考");
+    return out;
+  };
+  SD.takesOf = (takes, scene, cut) => (takes || []).filter((t) => t.scene === scene.id && t.cut === cut.id).sort((a, b) => a.n - b.n);
+  SD.passed = (takes, scene, cut) => SD.takesOf(takes, scene, cut).find((t) => t.verdict === "pass") || null;
+
+  /* ---------- 內容指紋：東西沒變，指紋就不變；重跑次數照指紋算 ---------- */
+  SD.hash = (s) => {
+    const bytes = new TextEncoder().encode(s);
+    let a = 0x811c9dc5, b = 0x01000193;
+    for (const x of bytes) { a = Math.imul(a ^ x, 16777619) >>> 0; b = Math.imul(b ^ x, 2246822519) >>> 0; }
+    return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+  };
+  /* 只看首尾幀的拍法，站位已經在圖裡了；看參考圖的拍法才會把站位寫進提示詞 */
+  const blockText = (c) => (c.route === "fl" ? "" : ["first", "last"].map((w) => ((c.block || {})[w] || []).map((p) => [p.who || "", p.mark || "", p.pose || "", p.top || ""].join(",")).join(";")).join("|"));
+  SD.print = (film, scene, i) => {
+    const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
+    const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
+      ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), scene.light || "L1", blockText(c)];
+    for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", l.text, l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
+    return SD.hash(bag.join("\u0001"));
+  };
+
+  /* ---------- 這個 cut 現在是什麼狀態（不存檔，永遠從資料推算） ---------- */
+  SD.cutState = (film, scene, i, takes, jobs = []) => {
+    const c = scene.cuts[i], mine = SD.takesOf(takes, scene, c), fp = SD.print(film, scene, i);
+    const busy = jobs.filter((j) => j.kind === "video" && j.scene === scene.id && j.cut === c.id && (j.state === "queued" || j.state === "running"));
+    const done = mine.filter((t) => t.state === "done");
+    const same = done.filter((t) => t.fp === fp);
+    const tries = same.length, left = Math.max(0, L.max_tries - tries);
+    const missing = SD.missing(scene, i, takes);
+    const why = {};
+    for (const t of done) if (t.verdict === "fail") for (const w of t.why || []) why[w] = (why[w] || 0) + 1;
+    const top = Object.keys(why).sort((a, b) => why[b] - why[a]);
+    let key;
+    if (mine.some((t) => t.verdict === "pass")) key = "pass";
+    else if (busy.length) key = "running";
+    else if (done.some((t) => !t.verdict)) key = "review";
+    else if (missing.length) key = "short";
+    else if (tries && !left) key = "stuck";
+    else if (same.some((t) => t.verdict === "fail")) key = "fail";
+    else key = "ready";
+    return { key, missing, tries, left, why: top, fp, takes: mine, changed: key === "pass" && mine.find((t) => t.verdict === "pass").fp !== fp };
+  };
+
+  /* ---------- 今晚的順序：每個 cut 先都有第 1 支，再輪第 2 支 ---------- */
+  SD.tonight = (film, takes, jobs, opt = {}) => {
+    const list = [];
+    for (const sc of film.scenes) {
+      if (opt.scene && sc.id !== opt.scene) continue;
+      sc.cuts.forEach((c, i) => {
+        if (c.on === false) return;
+        const s = SD.cutState(film, sc, i, takes, jobs);
+        if (s.key !== "ready" && s.key !== "fail") return;
+        const want = Math.min(s.left, c.takes || L.takes);
+        for (let k = 0; k < want; k++) list.push({ scene: sc.id, cut: c.id, lap: k, frames: SD.frames(c.out - c.in) });
+      });
+    }
+    return list.map((x, i) => ({ ...x, i })).sort((a, b) => a.lap - b.lap || a.i - b.i);
+  };
+  /* 一支大約幾分鐘：有這台電腦自己的紀錄（至少 3 支）就用中位數，沒有才用粗估。 */
+  SD.minutesPer = (takes) => {
+    const own = (takes || []).filter((t) => t.took > 0 && t.frames > 0).map((t) => (t.took / 60) * (L.min_frames / t.frames)).sort((a, b) => a - b);
+    return own.length >= 3 ? { min: own[own.length >> 1], real: true } : { min: R.guess_minutes.video, real: false };
+  };
+  const mm = (s) => { const [h, m] = String(s).split(":"); return +h * 60 + +m; };
+  SD.nightLength = (start, end) => ((mm(end) - mm(start) + 1440) % 1440) || 1440;
+
+  /* 整場戲的小提醒：不擋人，只講出來 */
+  SD.notices = (scene) => {
+    const out = [], seen = {};
+    for (const l of scene.lines) if (l.kind === "breath" && l.audio) (seen[l.audio] = seen[l.audio] || []).push(l.id);
+    for (const ids of Object.values(seen)) if (ids.length > 1) out.push({ key: "breath", text: `同一段呼吸用了 ${ids.length} 次（${ids.join("、")}），聽得出來是重複的，換一段。` });
+    scene.cuts.forEach((c) => {
+      const d = c.out - c.in;
+      if (d > L.cut_max + 0.05) out.push({ key: "long", cut: c.id, text: `${c.id} 有 ${d.toFixed(1)} 秒，超過 5 秒。` });
+      if (d < L.cut_min - 0.05) out.push({ key: "brief", cut: c.id, text: `${c.id} 只有 ${d.toFixed(1)} 秒，短於 3 秒。` });
+    });
+    return out;
+  };
+  SD.tc = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); return m + ":" + (t - m * 60).toFixed(1).padStart(4, "0"); };
+})();

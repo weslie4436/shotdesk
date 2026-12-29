@@ -1,0 +1,93 @@
+/* 首尾幀：左右並排，一起放大看臉和手；挑候選圖、指定參考圖、把前一個 cut 的尾幀接過來。 */
+(() => {
+  const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
+  const wide = () => A.film.ratio === "16:9";
+  const z = { k: 1, x: 0.5, y: 0.5, spot: "" };
+  const edit = (label, f, key) => SD.editCut(label, f, key);
+  const owner = (s, c) => SD.full(A.film.id, s.id, c.id);
+  const clampZ = () => { const m = 0.5 / z.k; z.x = Math.min(1 - m, Math.max(m, z.x)); z.y = Math.min(1 - m, Math.max(m, z.y)); };
+  const zoomTo = (k, x, y, spot = "") => { Object.assign(z, { k: Math.max(1, Math.min(8, k)), x, y, spot }); clampZ(); SD.draw(); };
+  const fingers = new Map();
+
+  const big = (s, i, which) => {
+    const f = SD.frameOf(s, i, which, 900), sp = z.spot && z.k > 1 ? SD.spotOf(s, i, which, z.spot) : z, q = { ...z, x: sp.x, y: sp.y }, m = 0.5 / q.k;
+    q.x = Math.min(1 - m, Math.max(m, q.x)); q.y = Math.min(1 - m, Math.max(m, q.y));
+    const at = (e, el) => { const r = el.getBoundingClientRect(); return { x: q.x + ((e.clientX - r.left) / r.width - 0.5) / q.k, y: q.y + ((e.clientY - r.top) / r.height - 0.5) / q.k }; };
+    return h("div", {
+      class: "big" + (A.ui.which === which ? " on" : "") + (z.k > 1 ? " zoomed" : ""),
+      onwheel: (e) => { e.preventDefault(); const p = at(e, e.currentTarget), k = Math.max(1, Math.min(8, z.k * Math.exp(-e.deltaY * 0.0016))), r = z.k / k; zoomTo(k, p.x + (q.x - p.x) * r, p.y + (q.y - p.y) * r); },
+      onpointerdown: (e) => {
+        const el = e.currentTarget; fingers.set(e.pointerId, [e.clientX, e.clientY]);
+        if (A.ui.which !== which) SD.go({ which });
+        if (fingers.size === 2) { const [a, b] = [...fingers.values()]; z.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: z.k }; }
+        const r = el.getBoundingClientRect(), p0 = at(e, el), from = { x: q.x, y: q.y }; z.spot = "";
+        SD.drag(e, (dx, dy, v) => {
+          fingers.set(v.pointerId, [v.clientX, v.clientY]);
+          if (z.pinch && fingers.size === 2) { const [a, b] = [...fingers.values()]; zoomTo((z.pinch.k * Math.hypot(a[0] - b[0], a[1] - b[1])) / z.pinch.d, z.x, z.y); return; }
+          if (z.k > 1) zoomTo(z.k, from.x - dx / r.width / z.k, from.y - dy / r.height / z.k);
+        }, (moved, v) => { fingers.delete(v.pointerId); if (z.pinch) { z.pinch = null; return; } if (!moved) { if (z.k > 1) zoomTo(1, 0.5, 0.5); else zoomTo(3, p0.x, p0.y); } });
+      }
+    }, f.src && h("img", { src: f.src, alt: which === "first" ? "首幀" : "尾幀", draggable: "false", style: `transform:translate(${(0.5 - q.x * q.k) * 100}%,${(0.5 - q.y * q.k) * 100}%) scale(${q.k})` }), !f.set && h("span", { class: "pic", style: "position:absolute;left:0;bottom:0;background:none;width:100%;height:24px" }, h("span", { class: "tag" }, "還沒選圖，這是站位灰模")));
+  };
+
+  const setPic = (s, i, which, id) => {
+    const c = s.cuts[i];
+    edit(which === "first" ? "選首幀" : "選尾幀", (sc, x) => { if (which === "first") { x.first = id; if (id && x.link !== "none") x.link = "none"; } else x.last = id; });
+    if (which === "last" && s.cuts[i + 1] && s.cuts[i + 1].link === "still") SD.say(`${s.cuts[i + 1].id} 的首幀接著這張，也一起換了`);
+    void c;
+  };
+  const upload = (s, i, which) => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = await SD.addPicture(owner(s, s.cuts[i]), f, { which }).catch((e) => { SD.say(e.message); return ""; }); one = one || id; } if (one) setPic(s, i, which, one); });
+  const order = (s, c, which) => { SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4 }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
+
+  const under = (s, i, which) => {
+    const c = s.cuts[i], f = SD.firstOf(s, i), id = which === "last" ? c.last : f.id, m = id && A.media.get(id), prev = s.cuts[i - 1];
+    const odd = m && m.w && Math.abs(m.w / m.h - (wide() ? 1.8 : 0.5556)) > 0.03;
+    const linked = which === "first" && f.prev;
+    const small = SD.slim(), off = !linked && id && SD.btn("", () => setPic(s, i, which, null), { icon: "x", bare: true, title: "拿掉這張" });
+    return h("div", { class: "col g4" }, small && h("div", { class: "row" }, h("b", null, which === "first" ? "首幀" : "尾幀"), h("span", { class: "end" }, off)), h("div", { class: "row wrap g4" }, !small && h("b", { style: "margin-right:4px" }, which === "first" ? "首幀" : "尾幀"),
+      which === "first" && prev && (linked ? SD.btn(`已接 ${prev.id} 的尾幀`, () => edit("首幀自己選", (sc, x) => { x.first = x.first || f.id; x.link = "none"; }), { icon: "link", on: true, title: "按一下改成自己選" }) : SD.btn(`接 ${prev.id} 的尾幀`, () => { edit("接前一個尾幀", (sc, x) => { x.link = "still"; }); if (!prev.last) SD.say(`${prev.id} 還沒有尾幀，選好之後這裡會自己跟上`); }, { icon: "link" })),
+      !linked && SD.btn("", () => upload(s, i, which), { icon: "upload", title: "傳一張圖" }), !linked && SD.btn(small ? "出 4 張" : "請機器出 4 張", () => order(s, c, which), { off: A.jobs.some((j) => j.kind === "still" && j.cut === c.id && j.scene === s.id && j.which === which && j.state === "queued") }), !small && off),
+      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : "還沒選"));
+  };
+
+  /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
+  const guess = (s, c, key) => {
+    const p = SD.who(c.who[0]), pl = A.lib.places.find((x) => x.id === s.place) || A.lib.places[0];
+    if (key === "plate") return (pl && pl.img && pl.img[(c.cam || "A") + "_" + (s.light || "L1")]) || null;
+    if (!p) return null;
+    return { face: p.img.face_front || p.img.anchor_face, body: p.img.view_front, expr: p.img.expr_1 }[key] || null;
+  };
+  const choices = (s, c, key) => {
+    if (key === "plate") return A.lib.places.flatMap((pl) => Object.entries(pl.img || {}).map(([k, id]) => ({ id, label: pl.name + " " + k.replace("_", " ") })));
+    const g = { face: ["錨點", "臉部"], body: ["三視圖"], expr: ["表情"] }[key];
+    return c.who.flatMap((w) => { const p = SD.who(w); return p ? [...R.views.filter((v) => g.includes(v.group) && p.img[v.key]).map((v) => ({ id: p.img[v.key], label: p.name + " " + v.label })), ...(key === "body" ? (p.outfits || []).map((o) => ({ id: o.id, label: p.name + " " + o.name })) : [])] : []; });
+  };
+  const choose = (s, c, r) => { const list = choices(s, c, r.key); SD.ask(() => [h("h2", null, "選" + r.label + "參考"), list.length ? h("div", { class: "views" }, list.map((x) => h("button", { type: "button", key: x.id, style: "height:auto;padding:4px;display:grid;gap:4px", "aria-pressed": String(c.refs[r.key] === x.id), onclick: () => { edit("選" + r.label + "參考", (sc, y) => { y.refs[r.key] = x.id; }); SD.shut(); } }, SD.pic(SD.url(x.id, 400), { style: "width:100%;aspect-ratio:3/4" }), h("span", { class: "sm cut1" }, x.label)))) : h("p", { class: "dim" }, r.key === "plate" ? "還沒有空景圖。到選角板的「場景」放進來，或等攝影棚建好。" : "這個 cut 裡的人還沒有種子圖。種子庫匯入之後這裡就有得選。"), h("div", { class: "acts" }, c.refs[r.key] && SD.btn("拿掉", () => { edit("拿掉參考", (sc, y) => { y.refs[r.key] = null; }); SD.shut(); }), SD.btn("關掉", SD.shut))]); };
+  const refs = (s, c) => h("div", { class: "col" }, h("div", { class: "row" }, h("h3", { class: "grow" }, "參考圖"), SD.btn("自動帶入", () => { let n = 0; edit("帶入參考圖", (sc, x) => { for (const r of R.refs) { const g = guess(sc, x, r.key); if (g) { x.refs[r.key] = g; n++; } } }); SD.say(n ? `帶入了 ${n} 張` : "選角板還沒有圖可以帶。先匯入種子庫。"); })),
+    h("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:6px" }, R.refs.map((r) => { const id = c.refs[r.key]; return h("button", { type: "button", key: r.key, class: "slot", onclick: () => choose(s, c, r) }, SD.pic(id ? SD.url(id, 300) : null, { none: "選" }), h("span", { class: "sm" }, r.label)); })),
+    h("p", { class: "sm dim" }, c.route === "fl" ? "這個 cut 用「首尾幀」拍法，影片模型只看首尾幀。這四張是給機器出靜圖用的。" : "這個 cut 的影片模型會直接看這四張。"));
+
+  const side = () => {
+    const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
+    if (!c) return h("div", { class: "insp" });
+    const st = SD.stateOf(s, i), route = SD.ROUTE[c.route];
+    return h("div", { class: "insp", key: s.id + c.id }, h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), h("p", null, c.act || h("span", { class: "warn" }, "還沒寫動作")), h("div", { class: "says" }, SD.linesOf(s, c).map((l) => h("p", { key: l.id, class: "dim" }, l.kind === "say" ? "「" + l.text + "」" : `（${l.text}）`))),
+      st.missing.length > 0 && h("p", { class: "sm" }, "還缺：" + st.missing.join("、")),
+      h("hr"), refs(s, c), h("hr"), SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => edit("換拍法", (sc, x) => { x.route = v; })), route.hint), SD.field("機位", SD.pickOne(c.cam, window.SD_STUDIO.cams.map((x) => ({ key: x.id, label: x.id + " " + x.name })), (v) => edit("換機位", (sc, x) => { x.cam = v; }), { none: "還沒選" })), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
+  };
+
+  const view = () => {
+    const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
+    if (!c) return h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), SD.btn("去聲音軌寫劇本", () => SD.go({ board: "sound" }), { pri: true }));
+    const which = A.ui.which === "last" ? "last" : "first", all = A.ui.pool === "scene", pool = all ? SD.mediaOf(SD.full(A.film.id, s.id), "still") : SD.mediaOf(owner(s, c), "still"), cur = which === "last" ? c.last : SD.firstOf(s, i).id, linked = which === "first" && SD.firstOf(s, i).prev;
+    return [
+      h("div", { class: "head" }, SD.small() ? h("b", null, c.id) : h("h2", { class: "nw" }, s.id + " " + c.id), h("span", { class: "row g4" }, SD.btn("全圖", () => zoomTo(1, 0.5, 0.5), { on: z.k === 1 }), SD.btn("看臉", () => zoomTo(4.2, 0.5, 0.5, "face"), { on: z.spot === "face" }), SD.btn("看手", () => zoomTo(3.4, 0.5, 0.5, "hands"), { on: z.spot === "hands" })), !SD.slim() && h("span", { class: "dim3 sm nw" }, "點圖放大，兩張會一起動"),
+        h("span", { class: "end row g4" }, SD.btn(SD.small() ? "" : "首尾對調", () => edit("首尾對調", (sc, x) => { const f = SD.firstOf(sc, i).id; x.first = x.last; x.last = f; x.link = "none"; }), { icon: "swap", title: "首幀和尾幀對調", off: !c.last && !c.first }), SD.small() && SD.btn("參考圖", () => SD.go({ sheet: true })))),
+      h("div", { class: "frames" }, h("div", { class: "rail" + (wide() ? " wide" : "") }, s.cuts.map((x, k) => h("button", { type: "button", key: x.id, "aria-pressed": String(x.id === c.id), onclick: () => { SD.go({ cut: x.id }); } }, h("div", { class: "pair2" }, SD.pic(SD.frameOf(s, k, "first", 160).src), SD.pic(SD.frameOf(s, k, "last", 160).src)), h("span", { class: "row g4 sm" }, h("span", { class: "st " + SD.stateOf(s, k).key }, SD.glyph(SD.stateOf(s, k).key)), x.id)))),
+        h("div", { style: "display:flex;flex-direction:column;min-height:0;min-width:0" }, h("div", { class: "duobox" }, h("div", { class: "duo" + (wide() ? " wide" : "") }, ["first", "last"].map((w) => h("div", { key: w }, big(s, i, w), under(s, i, w))))),
+          h("div", { class: "row", style: "padding:0 14px 6px" }, h("h3", null, which === "first" ? "首幀候選" : "尾幀候選"), h("span", { class: "dim sm grow cut1" }, linked ? "首幀現在接著前一個 cut。點一張就改成自己選。" : pool.length ? "點一張放上去" : "還沒有候選。傳圖，或請機器出。"), SD.seg(all ? "scene" : "cut", [{ key: "cut", label: "這個 cut" }, { key: "scene", label: "整場" }], (v) => SD.go({ pool: v }))),
+          h("div", { class: "tray" + (wide() ? " wide" : "") }, pool.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: all ? m.id.split("_")[2] : "" }))))))
+    ];
+  };
+  SD.boards.push({ key: "frames", label: "首尾幀", icon: "frames", view, side, count: () => 0 });
+})();

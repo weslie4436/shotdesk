@@ -1,0 +1,98 @@
+/* 聲音：試聽整場戲、畫波形、錄音。
+   轉頭、畫面外講話，用左右聲道、悶化、殘響做出方向感；這裡聽到的和主機最後混音用同一張表（rules.js 的 face）。 */
+(() => {
+  const SD = window.SD;
+  let ctx = null, wet = null, mic = null;
+  const bufs = new Map(), waiting = new Map(), peaks = new Map();
+  const S = (SD.sound = { playing: false, at: 0, scene: "" });
+  const audio = () => {
+    if (!ctx) {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      /* 小房間的殘響：很短，只是讓畫面外的聲音退後一點 */
+      const n = Math.round(ctx.sampleRate * 0.45), b = ctx.createBuffer(2, n, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+      wet = ctx.createConvolver(); wet.buffer = b; wet.connect(ctx.destination);
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  };
+  S.decode = (ab) => { const c = ctx || audio(); return new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, () => no(new Error("這個聲音檔瀏覽器讀不懂，換成 wav、mp3 或 m4a"))); if (p && p.catch) p.catch(() => {}); }); };
+  S.load = (id) => {
+    if (bufs.has(id)) return Promise.resolve(bufs.get(id));
+    if (waiting.has(id)) return waiting.get(id);
+    const p = (async () => {
+      const m = SD.app.media.get(id), blob = m && !m.url ? await SD.box.get("blob", id) : null;
+      const ab = blob ? await blob.arrayBuffer() : await (await fetch(m && m.url ? m.url : SD.url(id))).arrayBuffer();
+      const b = await S.decode(ab);
+      bufs.set(id, b); return b;
+    })();
+    waiting.set(id, p); p.catch(() => {}).finally(() => waiting.delete(id));
+    return p;
+  };
+  /* 波形：每秒 50 格的最大值。還沒好先回 null，好了自己重畫 */
+  S.peaks = (id) => {
+    if (peaks.has(id)) return peaks.get(id);
+    peaks.set(id, null);
+    S.load(id).then((b) => {
+      const d = b.getChannelData(0), step = Math.max(1, Math.round(b.sampleRate / 50)), out = [];
+      for (let i = 0; i < d.length; i += step) { let m = 0; for (let k = i; k < Math.min(d.length, i + step); k += 4) m = Math.max(m, Math.abs(d[k])); out.push(m); }
+      const top = Math.max(0.05, ...out); peaks.set(id, out.map((x) => x / top)); SD.draw();
+    }).catch(() => {});
+    return null;
+  };
+  const chain = (face) => {
+    const f = SD.FACE[face] || SD.FACE.cam, low = ctx.createBiquadFilter(), pan = ctx.createStereoPanner(), g = ctx.createGain(), w = ctx.createGain();
+    low.type = "lowpass"; low.frequency.value = f.cut; pan.pan.value = f.pan; g.gain.value = f.gain; w.gain.value = f.wet;
+    low.connect(pan); pan.connect(g); g.connect(ctx.destination); g.connect(w); w.connect(wet);
+    return low;
+  };
+  let live = [], tick = 0, t0 = 0, from = 0, till = 0;
+  S.stop = () => { for (const s of live) { try { s.stop(); } catch (e) { /* 已經停了 */ } } live = []; cancelAnimationFrame(tick); if (S.playing) { S.playing = false; SD.draw(); } };
+  const move = () => {
+    if (!S.playing) return;
+    S.at = Math.min(till, from + Math.max(0, ctx.currentTime - t0));
+    for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at);
+    if (S.at >= till) { S.stop(); S.at = from; for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at); SD.draw(); return; }
+    const now = SD.now && SD.now(S.at);
+    if (now !== S.now) { S.now = now; SD.draw(); }
+    tick = requestAnimationFrame(move);
+  };
+  /* 從 a 秒播到 b 秒。沒有聲音檔的台詞會靜音，但播放頭照走，抓得到節奏 */
+  S.play = async (scene, a, b) => {
+    S.stop(); audio();
+    const list = scene.lines.filter((l) => l.audio && l.at + l.dur > a && l.at < b);
+    const got = await Promise.all(list.map((l) => S.load(l.audio).then((buf) => ({ l, buf })).catch(() => null)));
+    t0 = ctx.currentTime + 0.06; from = a; till = b; S.playing = true; S.scene = scene.id;
+    for (const x of got) {
+      if (!x) continue;
+      const s = ctx.createBufferSource(), skip = Math.max(0, a - x.l.at), when = t0 + Math.max(0, x.l.at - a);
+      s.buffer = x.buf; s.connect(chain(x.l.face)); s.start(when, skip, Math.max(0.01, Math.min(x.buf.duration - skip, b - Math.max(a, x.l.at)))); live.push(s);
+    }
+    tick = requestAnimationFrame(move); SD.draw();
+  };
+  S.one = async (line) => {
+    S.stop(); audio();
+    const b = await S.load(line.audio), s = ctx.createBufferSource();
+    s.buffer = b; s.connect(chain(line.face)); s.start(); live = [s]; S.solo = line.id; SD.draw();
+    s.onended = () => { if (S.solo === line.id) { S.solo = ""; SD.draw(); } };
+  };
+  S.seek = (t) => { const was = S.playing; if (was) S.stop(); S.at = Math.max(0, t); for (const el of document.querySelectorAll("[data-head]")) el.style.setProperty("--t", S.at); return was; };
+
+  /* ---------- 錄音：你自己先演一遍 ---------- */
+  S.canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  S.record = async () => {
+    audio();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const rec = new MediaRecorder(stream), parts = [];
+    rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+    mic = { rec, stream, parts, since: Date.now() }; S.recording = true; rec.start(250); SD.draw();
+    const beat = setInterval(() => (S.recording ? SD.draw() : clearInterval(beat)), 200);
+  };
+  S.recSec = () => (mic ? (Date.now() - mic.since) / 1000 : 0);
+  S.finish = () => new Promise((ok) => {
+    if (!mic) return ok(null);
+    const m = mic; mic = null; S.recording = false;
+    m.rec.onstop = () => { for (const t of m.stream.getTracks()) t.stop(); ok(new Blob(m.parts, { type: m.rec.mimeType || "audio/webm" })); SD.draw(); };
+    m.rec.stop();
+  });
+})();

@@ -1,0 +1,60 @@
+/* 共用的小零件：圖示、狀態、輸入框、對話框。圖示全部自己畫，同一種粗細。 */
+(() => {
+  const SD = window.SD, h = SD.h, A = SD.app;
+  const mm = (px) => window.matchMedia(`(max-width: ${px}px)`).matches;
+  SD.small = () => mm(719); /* 手機 */
+  SD.slim = () => mm(1000); /* 手機和直拿的 iPad：清單收成兩欄 */
+  SD.tight = () => mm(1280); /* 橫拿的 iPad、小筆電：劇本和台詞分兩頁 */
+
+  const P = {
+    sound: "M2 8h1.5M5.5 4.5v7M8 2v12M10.5 5v6M13 7v2", board: "M2 3h5v4H2zM9 3h5v4H9zM2 9.5h5v3.5H2zM9 9.5h5v3.5H9z", people: "M6 7.2a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8M1.8 13.5c0-2.6 1.8-4 4.2-4s4.2 1.4 4.2 4M10.6 7a2 2 0 1 0-.6-3.9M11.6 9.7c1.6.3 2.6 1.6 2.6 3.8",
+    frames: "M2 2.5h4.5v11H2zM9.5 2.5H14v11H9.5zM6.5 8h3", queue: "M2 4h7M2 8h7M2 12h5M13.8 11.3a3 3 0 0 1-3.6-3.9 3.2 3.2 0 1 0 3.6 3.9", pick: "M2 3h12v10H2zM5.2 8.2l2 2 3.8-4.2",
+    play: "M4.5 2.8v10.4L13 8z", pause: "M5 3v10M11 3v10", stop: "M4 4h8v8H4z", prev: "M10.5 3.5 6 8l4.5 4.5", next: "M5.5 3.5 10 8l-4.5 4.5", undo: "M5.5 3 2.5 6l3 3M2.8 6H9a4 4 0 0 1 0 8H6", redo: "M10.5 3l3 3-3 3M13.2 6H7a4 4 0 0 0 0 8h3",
+    plus: "M8 3v10M3 8h10", minus: "M3 8h10", x: "M4 4l8 8M12 4l-8 8", check: "M3 8.5 6.5 12 13 4.5", trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5", up: "M8 13V3.5M4 7l4-4 4 4", down: "M8 3v9.5M4 9l4 4 4-4", upload: "M8 11V3M5 5.5 8 2.5l3 3M2.5 10.5v3h11v-3", save: "M8 2.5v8M5 8l3 3 3-3M2.5 10.5v3h11v-3",
+    mic: "M8 9.5A2 2 0 0 0 10 7.5v-3a2 2 0 1 0-4 0v3a2 2 0 0 0 2 2M4 7.5a4 4 0 0 0 8 0M8 11.5V14", split: "M8 2v12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5", merge: "M8 2v3M8 11v3M2 8h4M10 8h4M4.5 5.5 7 8l-2.5 2.5M11.5 5.5 9 8l2.5 2.5", link: "M6.5 9.5l3-3M7 5l1.6-1.6a2.6 2.6 0 0 1 3.7 3.7L10.7 8.7M9 11l-1.6 1.6a2.6 2.6 0 0 1-3.7-3.7L5.3 7.3",
+    swap: "M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13", zoom: "M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9M10.3 10.3 14 14", more: "M3.5 8h.01M8 8h.01M12.5 8h.01", loop: "M3 8.5V7a2.5 2.5 0 0 1 2.5-2.5H12M9.8 2.3 12 4.5 9.8 6.7M13 7.5V9a2.5 2.5 0 0 1-2.5 2.5H4M6.2 13.7 4 11.5l2.2-2.2", gear: "M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6 5 5M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4", house: "M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5", edit: "M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2z", warn: "M8 2.5 14.5 13.5h-13zM8 6.5v3.2M8 11.6h.01", film: "M2.5 3h11v10h-11zM5 3v10M11 3v10M2.5 6.3H5M2.5 9.7H5M11 6.3h2.5M11 9.7h2.5"
+  };
+  SD.icon = (n, size = 16) => h("svg", { viewBox: "0 0 16 16", width: size, height: size, fill: "none", stroke: "currentColor", "stroke-width": n === "more" ? 2.2 : 1.4, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, h("path", { d: P[n] || "" }));
+
+  const C = (more) => h("circle", { cx: 7, cy: 7, r: 5.2, fill: "none", stroke: "currentColor", "stroke-width": 1.4, ...more });
+  const line = (d) => h("path", { d, fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const G = {
+    short: () => [C({ "stroke-dasharray": "2.1 2" })], ready: () => [C()], running: () => [C({ opacity: 0.35 }), line("M7 1.8A5.2 5.2 0 0 1 12.2 7")], review: () => [C({ fill: "currentColor" })],
+    pass: () => [C(), line("M4.6 7.2 6.3 9l3.2-3.8")], fail: () => [C(), line("M5.2 5.2l3.6 3.6M8.8 5.2 5.2 8.8")], stuck: () => [h("rect", { x: 1.8, y: 1.8, width: 10.4, height: 10.4, rx: 1.5, fill: "currentColor" }), h("path", { d: "M4.4 7h5.2", stroke: "var(--bg)", "stroke-width": 1.8, "stroke-linecap": "round" })]
+  };
+  SD.glyph = (key) => h("svg", { viewBox: "0 0 14 14", width: 14, height: 14, "aria-hidden": "true" }, (G[key] || G.short)());
+  SD.st = (key, text) => h("span", { class: "st " + key, title: (SD.STATE[key] || {}).hint }, SD.glyph(key), text === undefined ? (SD.STATE[key] || {}).label : text);
+
+  /* why：按不下去的時候，滑過去看得到原因；手機點了會跳出來講 */
+  SD.btn = (label, onclick, o = {}) => h("button", { type: "button", key: o.key, class: [o.pri && "pri", o.bare && "bare", o.txt && "txt", !label && "ico", o.cls].filter(Boolean).join(" ") || null, title: o.why || o.title || null, "aria-label": label ? null : o.title, "aria-pressed": o.on === undefined ? null : String(!!o.on), "aria-disabled": o.why ? "true" : null, disabled: !!o.off, style: o.why ? { opacity: 0.5 } : null, onclick: (e) => (o.why ? SD.say(o.why) : onclick && onclick(e)) }, o.icon && SD.icon(o.icon), label);
+  SD.seg = (value, list, pick, o = {}) => h("div", { class: "seg", role: "group", "aria-label": o.label || null }, list.map((x) => SD.btn(x.label, () => pick(x.key), { on: x.key === value, title: x.hint, key: x.key })));
+  SD.field = (label, control, hint) => h("label", { class: "field" }, h("span", null, label), control, hint && h("small", null, hint));
+  SD.pickOne = (value, list, pick, o = {}) => h("select", { value: value || "", onchange: (e) => pick(e.target.value), "aria-label": o.label || null, title: o.title || null }, o.none !== undefined && h("option", { value: "" }, o.none), list.map((x) => h("option", { value: x.key }, x.label)));
+  SD.text = (value, set, o = {}) => h(o.area ? "textarea" : "input", { type: o.area ? null : "text", value: value || "", rows: o.area || null, placeholder: o.place || null, "aria-label": o.label || null, oninput: (e) => set(e.target.value), spellcheck: "false", autocomplete: "off", ...(o.more || {}) });
+  SD.num = (value, set, o = {}) => h("input", { type: "number", value: value === null || value === undefined ? "" : value, min: o.min, max: o.max, step: o.step || 1, "aria-label": o.label || null, onchange: (e) => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) set(Math.min(o.max === undefined ? 1e9 : o.max, Math.max(o.min === undefined ? -1e9 : o.min, v))); else SD.draw(); } });
+  SD.tick = (on, set, label) => h("label", { class: "tick" }, h("input", { type: "checkbox", checked: on, onchange: (e) => set(e.target.checked) }), label && h("span", null, label));
+  SD.pic = (src, o = {}) => (src === null ? h("div", { class: "pic none " + (o.cls || ""), style: o.style }, o.none || "") : h("div", { class: "pic " + (o.cls || ""), style: o.style }, src && h("img", { src, alt: o.alt || "", draggable: "false", decoding: "async" }), o.tag && h("span", { class: "tag" }, o.tag)));
+
+  /* ---------- 對話框：原生 dialog，Esc 可以關 ---------- */
+  SD.ask = (make) => { A.dialog = make; SD.draw(); };
+  SD.shut = () => { A.dialog = null; SD.draw(); };
+  SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), onclose: () => { if (A.dialog) SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG") SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
+
+  SD.file = (accept, many, got) => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = many; i.onchange = () => { if (i.files.length) got([...i.files]); }; i.click(); };
+  /* 預覽頁是放在別人的框框裡，瀏覽器不給下載、不給錄音，也連不到家裡 */
+  SD.preview = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+  SD.save = (blob, name) => { if (SD.preview) return SD.say("這是預覽頁，不能下載檔案。放到正式網址之後才能匯出。"); const a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); };
+  SD.guard = (p) => Promise.resolve(p).catch((e) => SD.say(e && e.message ? e.message : "沒有成功，再試一次"));
+
+  /* 拖曳：滑鼠和手指同一套 */
+  SD.drag = (e, move, end) => {
+    if (e.button) return;
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, y0 = e.clientY, id = e.pointerId; let moved = false;
+    const go = (v) => { if (v.pointerId !== id) return; if (!moved && Math.hypot(v.clientX - x0, v.clientY - y0) < 3) return; moved = true; move(v.clientX - x0, v.clientY - y0, v); };
+    const up = (v) => { if (v.pointerId !== id) return; window.removeEventListener("pointermove", go); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); if (end) end(moved, v); };
+    window.addEventListener("pointermove", go); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  };
+  SD.mins = (m) => (m < 1 ? "不到 1 分鐘" : m < 60 ? Math.round(m) + " 分鐘" : Math.floor(m / 60) + " 小時" + (Math.round(m % 60) ? " " + Math.round(m % 60) + " 分" : ""));
+  SD.clock = (start, add) => { const [a, b] = start.split(":").map(Number), t = (a * 60 + b + Math.round(add)) % 1440; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+})();

@@ -1,0 +1,177 @@
+# -*- coding: utf-8 -*-
+"""主機端的共同規則：命名、長度、指紋、缺料、重跑上限。
+
+規則表只有一份：app/rules.js。這裡的算法要和 app/core.js 一樣，tests/test_same.py 會比對。
+"""
+import json
+import math
+import os
+import re
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _js_json(path):
+    """讀 app/ 和 specs/ 底下那種「window.名字 = {純 JSON};」的檔。"""
+    with open(path, encoding="utf-8") as f:
+        s = f.read()
+    return json.loads(s[s.index("{", s.index("window.")):s.rindex("}") + 1])
+
+
+R = _js_json(os.path.join(ROOT, "app", "rules.js"))
+L = R["limits"]
+FPS = L["fps"]
+NAME = re.compile(r"^(F\d{3})(?:_(SC\d{2}))?(?:_([CL]\d{3}))?(?:_([TVS]\d{2}|[UR][0-9a-z]{4}))?$")
+
+
+def table(key):
+    return {x["key"]: x for x in R[key]}
+
+
+def rnd(x):
+    """和 JavaScript 的 Math.round 一樣，.5 一律往上。Python 內建的 round 會四捨六入五成雙，兩邊會對不起來。"""
+    return math.floor(x + 0.5)
+
+
+def full(*ids):
+    return "_".join(i if isinstance(i, str) else i["id"] for i in ids)
+
+
+def parse_name(s):
+    m = NAME.match(s or "")
+    return dict(zip(("film", "scene", "item", "version"), (g or "" for g in m.groups()))) if m else None
+
+
+def frames(sec):
+    """影片模型只收 17k+5 格，而且最少 124 格。往上取。"""
+    n = max(L["min_frames"], min(L["max_frames"], rnd(sec * FPS)))
+    while n % 17 != 5:
+        n += 1
+    return min(n, L["max_frames"])
+
+
+def keep_frames(cut):
+    """真正要留下來的格數，多生的會剪掉。"""
+    return max(1, rnd((cut["out"] - cut["in"]) * FPS))
+
+
+def lines_in(lines, a, b):
+    hit = [l for l in lines or [] if l["at"] < b - 0.05 and l["at"] + l["dur"] > a + 0.05]
+    return sorted(hit, key=lambda l: l["at"])
+
+
+def takes_of(takes, scene, cut):
+    return sorted((t for t in takes if t["scene"] == scene["id"] and t["cut"] == cut["id"]), key=lambda t: t["n"])
+
+
+def passed(takes, scene, cut):
+    return next((t for t in takes_of(takes, scene, cut) if t.get("verdict") == "pass"), None)
+
+
+def first_of(scene, i):
+    """首幀從哪裡來：自己選的、前一個 cut 的尾幀靜圖、或前一支實際影片。"""
+    c = scene["cuts"][i]
+    p = scene["cuts"][i - 1] if i > 0 else None
+    link = c.get("link", "none")
+    if link == "none" or not p:
+        return {"id": c.get("first"), "from": "own", "prev": None}
+    if link == "still":
+        return {"id": p.get("last"), "from": "still", "prev": p}
+    return {"id": None, "from": link, "prev": p}
+
+
+def missing(scene, i, takes):
+    c, out = scene["cuts"][i], []
+    if any(l["kind"] == "say" and not l.get("audio") for l in lines_in(scene.get("lines"), c["in"], c["out"])):
+        out.append("聲音")
+    if not (c.get("act") or "").strip():
+        out.append("動作")
+    if c.get("route", "fl") != "ref":
+        f = first_of(scene, i)
+        if f["from"] in ("take", "motion"):
+            if not passed(takes, scene, f["prev"]):
+                out.append("前一個 cut 還沒通過")
+        elif not f["id"]:
+            out.append("前一個 cut 的尾幀" if f["from"] == "still" else "首幀")
+        if not c.get("last"):
+            out.append("尾幀")
+    if c.get("route", "fl") != "fl" and not (c.get("refs") or {}).get("face"):
+        out.append("臉部參考")
+    return out
+
+
+def hash16(s):
+    a, b = 0x811C9DC5, 0x01000193
+    for x in s.encode("utf-8"):
+        a = ((a ^ x) * 16777619) & 0xFFFFFFFF
+        b = ((b ^ x) * 2246822519) & 0xFFFFFFFF
+    return "%08x%08x" % (a, b)
+
+
+def _block_text(c):
+    """只看首尾幀的拍法，站位已經在圖裡了；看參考圖的拍法才會把站位寫進提示詞。"""
+    if c.get("route", "fl") == "fl":
+        return ""
+    b = c.get("block") or {}
+    return "|".join(";".join(",".join(p.get(k) or "" for k in ("who", "mark", "pose", "top")) for p in b.get(w) or [])
+                    for w in ("first", "last"))
+
+
+def fingerprint(film, scene, i):
+    """內容指紋。提示詞、首尾幀、聲音、長度都沒變，指紋就一樣；重跑次數照它算。"""
+    c, f = scene["cuts"][i], first_of(scene, i)
+
+    def fr(t):
+        return str(rnd(t * FPS))
+    refs = c.get("refs") or {}
+    bag = [film.get("ratio") or "", (film.get("look") or {}).get("note") or "", c.get("route", "fl"),
+           "free" if c.get("lock") is False else "lock", c.get("cam") or "", c.get("move") or "", c.get("act") or "",
+           c.get("note") or "", c.get("link") or "", f["id"] or "", c.get("last") or ""]
+    bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
+    bag += [fr(c["out"] - c["in"]), scene.get("light") or "L1", _block_text(c)]
+    for l in lines_in(scene.get("lines"), c["in"], c["out"]):
+        bag += [l["kind"], l.get("who") or "", l.get("text") or "", l.get("how") or "", l.get("face") or "",
+                l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]
+    return hash16("\x01".join(bag))
+
+
+def tries_left(takes, scene, cut, fp):
+    """同樣的設定還能再跑幾次。上限寫在規則表，不靠自覺。"""
+    used = sum(1 for t in takes_of(takes, scene, cut) if t.get("fp") == fp and t.get("state") in ("done", "queued", "running"))
+    return max(0, L["max_tries"] - used)
+
+
+def find(film, scene_id, cut_id):
+    """回傳 (場, 第幾個 cut)。找不到就 (None, -1)。"""
+    for sc in film.get("scenes", []):
+        if sc["id"] == scene_id:
+            for i, c in enumerate(sc.get("cuts", [])):
+                if c["id"] == cut_id:
+                    return sc, i
+    return None, -1
+
+
+def order(jobs):
+    """整夜的順序：先讓每個 cut 都有第 1 支，再輪第 2 支。就算天亮前跑不完，早上每個 cut 都有東西可以看。
+    同一輪裡，同一種模型排在一起，少換幾次模型。"""
+    rank = {"voice": 0, "still": 1, "preview": 2, "video": 3}
+    return sorted(jobs, key=lambda j: (-j.get("urgent", 0), rank.get(j["kind"], 9), j.get("lap", 0), j.get("model", ""), j.get("made", 0)))
+
+
+def minutes(hhmm):
+    h, m = str(hhmm).split(":")
+    return int(h) * 60 + int(m)
+
+
+def in_night(now_min, start, end):
+    s, e = minutes(start), minutes(end)
+    if s == e:
+        return True
+    return s <= now_min < e if s < e else (now_min >= s or now_min < e)
+
+
+def left_tonight(now_min, start, end):
+    """離收工還有幾分鐘；不在夜班時間就是 0。"""
+    if not in_night(now_min, start, end):
+        return 0
+    return 1440 if minutes(start) == minutes(end) else (minutes(end) - now_min) % 1440

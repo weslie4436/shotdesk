@@ -1,0 +1,110 @@
+/* 用真的瀏覽器走一遍主要流程。跑法：node tests/ui.js（需要 playwright）。
+   檢查的是「使用者做一件事，結果對不對」，不檢查長相。 */
+const { chromium } = require("playwright");
+const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
+const ROOT = path.join(__dirname, "..");
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".mp4": "video/mp4", ".m4a": "audio/mp4", ".json": "application/json" };
+const srv = http.createServer((q, r) => {
+  const p = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
+  fs.readFile(p, (e, b) => {
+    if (e) { r.writeHead(404); return r.end(); }
+    const m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ""), h = { "Content-Type": MIME[path.extname(p)] || "application/octet-stream", "Accept-Ranges": "bytes" };
+    if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { ...h, "Content-Range": `bytes ${a}-${z}/${b.length}`, "Content-Length": z - a + 1 }); return r.end(b.subarray(a, z + 1)); }
+    r.writeHead(200, h); r.end(b);
+  });
+});
+/* 現做一張灰色的 PNG 當作上傳的圖 */
+const makePng = (w, h) => {
+  const zlib = require("zlib"), chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(8 + b.length); o.writeUInt32BE(d.length, 0); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), 4 + b.length); return o; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(Buffer.alloc((w + 1) * h, 120))), chunk("IEND", Buffer.alloc(0))]);
+};
+const steps = [];
+const step = (name, f) => steps.push([name, f]);
+const nav = (p, name) => p.click(`.nav button[title="${name}"]`);
+const app = (p, f, a) => p.evaluate(f, a);
+const waitDraw = (p) => p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+
+step("打開是示範片，六個板都點得開", async (p) => {
+  for (const n of ["聲音軌", "選角", "首尾幀", "佇列", "挑片", "分鏡"]) { await nav(p, n); await waitDraw(p); assert(await p.isVisible(".main"), n); }
+  assert.equal(await p.locator(".shots tbody tr").count(), 4);
+});
+step("挑片：播放會同步，按通過後那個 cut 變通過，可以復原", async (p) => {
+  await nav(p, "挑片"); await app(p, () => SD.go({ scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
+  await p.waitForFunction(() => [...document.querySelectorAll(".takes video")].length === 2 && [...document.querySelectorAll(".takes video")].every((v) => v.readyState >= 2));
+  await p.keyboard.press("Space"); await p.waitForTimeout(900);
+  const t = await app(p, () => [...document.querySelectorAll(".takes video")].map((v) => v.currentTime));
+  assert(t[0] > 0.3 && Math.abs(t[0] - t[1]) < 0.12, "兩支沒有同步：" + t);
+  await p.keyboard.press("Space"); await p.click("text=就用這支"); await waitDraw(p);
+  assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "pass");
+  await p.click(".toast button"); await waitDraw(p);
+  assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "review");
+});
+step("挑片：兩支都判不行，cut 變失敗，會出現修法", async (p) => {
+  await p.click("text=臉漂移"); await waitDraw(p); assert(await p.isVisible("text=先換一張臉更清楚的首幀"));
+  await app(p, () => SD.go({ take: "F000_SC01_C020_T02" })); await p.click("text=嘴型不同步"); await waitDraw(p);
+  assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "fail");
+});
+step("接起來看：三段會一段接一段播下去", async (p) => {
+  await app(p, () => SD.go({ scene: "SC05", cut: "C020", take: "" })); await p.click("text=接起來看"); await waitDraw(p); await p.click("text=從前一個 cut 開始播");
+  await p.waitForFunction(() => { const b = document.querySelector('.scrub button[aria-pressed="true"]'); return b && b.textContent.startsWith("C020"); }, null, { timeout: 9000 });
+  await p.click("text=並排比");
+});
+step("開新片：寫劇本，排時間，切成 3 到 5 秒", async (p) => {
+  await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.fill('dialog input[aria-label="片名"]', "測試片"); await p.click("dialog >> text=開始"); await waitDraw(p);
+  await p.waitForFunction(() => SD.app.film.id === "F001");
+  await p.fill('.script textarea', "△ 她把門推開，探頭看了一下。\n小美（小聲）：有人在嗎？我是來拿昨天忘記的外套。\n老闆（畫面外左邊）：在後面，自己進來拿就好。\n（嘆一口氣）\n小美（累）：好，謝謝，那我自己找喔。");
+  await p.click("text=照劇本排時間"); await waitDraw(p);
+  const s = await app(p, () => { const x = SD.scene(); return { lines: x.lines.length, cuts: x.cuts.map((c) => c.out - c.in), face: x.lines[1].face, how: x.lines[0].how }; });
+  assert.equal(s.lines, 4); assert.equal(s.face, "offl"); assert.equal(s.how, "whisper");
+  assert(s.cuts.every((d) => d >= 2 && d <= 5.3), "切點不對：" + s.cuts);
+});
+step("改台詞會重估秒數，後面的跟著移；復原回得來", async (p) => {
+  const was = await app(p, () => SD.scene().lines.map((l) => l.at));
+  await p.click(".lines tbody tr:nth-child(1)"); await p.fill(".insp textarea", "有人在嗎？我是來拿昨天忘記的外套，還有我的雨傘跟便當盒，應該都放在櫃台旁邊。"); await waitDraw(p);
+  const now = await app(p, () => SD.scene().lines.map((l) => l.at));
+  assert(now[1] > was[1] + 1, "後面的台詞沒有跟著移");
+  await p.click('.topbar button[title^="復原"]'); await waitDraw(p);
+  assert.deepEqual(await app(p, () => SD.scene().lines.map((l) => l.at)), was);
+});
+step("拖切點", async (p) => {
+  const a = await app(p, () => SD.scene().cuts[0].out), b = await p.locator(".knife").first().boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + 30); await p.mouse.down(); await p.mouse.move(b.x + b.width / 2 + 40, b.y + 30, { steps: 6 }); await p.mouse.up(); await waitDraw(p);
+  const c = await app(p, () => [SD.scene().cuts[0].out, SD.scene().cuts[1].in]);
+  assert(c[0] > a + 0.3, "切點沒動"); assert.equal(c[0], c[1]);
+});
+step("首尾幀：傳圖、接前一個 cut 的尾幀", async (p) => {
+  await nav(p, "首尾幀"); await waitDraw(p);
+  const png = makePng(90, 160);
+  const [f] = await Promise.all([p.waitForEvent("filechooser"), p.locator('.duo button[title="傳一張圖"]').nth(1).click()]);
+  await f.setFiles({ name: "尾幀.png", mimeType: "image/png", buffer: png });
+  await p.waitForFunction(() => !!SD.scene().cuts[0].last);
+  await app(p, () => SD.go({ cut: "C020" })); await waitDraw(p);
+  const r = await app(p, () => ({ link: SD.scene().cuts[1].link, first: SD.firstOf(SD.scene(), 1).id, last: SD.scene().cuts[0].last }));
+  assert.equal(r.link, "still"); assert.equal(r.first, r.last);
+});
+step("重新整理之後東西還在", async (p) => {
+  await p.waitForTimeout(700); await p.reload(); await p.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".nav button"));
+  const r = await app(p, () => ({ id: SD.app.film.id, title: SD.app.film.title, last: SD.scene().cuts[0].last }));
+  assert.equal(r.id, "F001"); assert.equal(r.title, "測試片"); assert(r.last);
+  await p.waitForFunction(() => { const i = document.querySelector(".rail img"); return i && i.src.startsWith("blob:"); });
+});
+step("匯出再匯入，變成另一支片，圖也在", async (p) => {
+  const id = await app(p, async () => { const b = await SD.exportFilm(); await SD.importFilm(new File([b], "x.shotdesk")); const m = SD.scene().cuts[0].last; return { id: SD.app.film.id, m, has: !!(await SD.box.get("blob", m)) }; });
+  assert.equal(id.id, "F002"); assert(id.m.startsWith("F002_")); assert(id.has);
+});
+step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
+  await nav(p, "首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
+  assert(await p.isVisible("text=出靜圖")); assert.equal(await app(p, () => SD.app.out.length), 1);
+});
+
+(async () => {
+  await new Promise((ok) => srv.listen(0, ok));
+  const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] }), c = await b.newContext({ viewport: { width: 1440, height: 860 }, locale: "zh-TW" }), p = await c.newPage(), bad = [];
+  p.on("pageerror", (e) => bad.push(e.message)); p.on("console", (m) => m.type() === "error" && bad.push(m.text()));
+  await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".nav button"));
+  let fail = 0;
+  for (const [name, f] of steps) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 4).join("\n    ")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }
+  if (bad.length) { fail++; console.log("網頁錯誤：\n" + bad.slice(0, 10).join("\n")); }
+  await b.close(); srv.close(); console.log(fail ? `有 ${fail} 項沒過` : `${steps.length} 項都過`); process.exit(fail ? 1 : 0);
+})();

@@ -1,0 +1,132 @@
+# -*- coding: utf-8 -*-
+import os
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import core  # noqa: E402
+import seeds  # noqa: E402
+from store import Conflict, Store  # noqa: E402
+
+
+def png(path, w, h):
+    def chunk(k, d):
+        return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    raw = b"".join(b"\0" + b"\x80" * w for _ in range(h))
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.s = Store(self.tmp.name)
+
+    def tearDown(self):
+        self.s.db.close()
+        self.tmp.cleanup()
+
+    def test_old_version_cannot_overwrite(self):
+        self.assertEqual(self.s.save_film({"id": "F001", "title": "甲"}, 0), 1)
+        with self.assertRaises(Conflict):
+            self.s.save_film({"id": "F001", "title": "乙"}, 0)
+        self.assertEqual(self.s.film("F001")[1]["title"], "甲")
+
+    def test_take_numbers_never_come_back(self):
+        a = self.s.new_take("F001", "SC01", "C010")
+        b = self.s.new_take("F001", "SC01", "C010")
+        self.s.drop_take(b["id"])
+        c = self.s.new_take("F001", "SC01", "C010")
+        self.assertEqual([a["id"], b["id"], c["id"]], ["F001_SC01_C010_T01", "F001_SC01_C010_T02", "F001_SC01_C010_T03"])
+
+    def test_only_one_pass_and_fail_needs_a_reason(self):
+        a, b = (self.s.new_take("F001", "SC01", "C010") for _ in range(2))
+        self.s.judge(a["id"], "pass")
+        self.s.judge(b["id"], "pass")
+        self.assertEqual([t["verdict"] for t in self.s.takes("F001")], [None, "pass"])
+        with self.assertRaises(ValueError):
+            self.s.judge(a["id"], "fail", ["不存在的原因"])
+        self.assertEqual(self.s.judge(a["id"], "fail", ["hand", "亂寫"])["why"], ["hand"])
+
+    def test_same_setup_stops_after_the_limit(self):
+        for _ in range(core.L["max_tries"]):
+            self.assertGreater(core.tries_left(self.s.takes(), {"id": "SC01"}, {"id": "C010"}, "abc"), 0)
+            t = self.s.new_take("F001", "SC01", "C010", fp="abc")
+            self.s.patch_take(t["id"], state="done")
+        self.assertEqual(core.tries_left(self.s.takes(), {"id": "SC01"}, {"id": "C010"}, "abc"), 0)
+        self.assertGreater(core.tries_left(self.s.takes(), {"id": "SC01"}, {"id": "C010"}, "changed"), 0)
+
+    def test_media_cannot_escape_the_folder(self):
+        with self.assertRaises(ValueError):
+            self.s.add_media("F001_x", "still", "/etc/passwd")
+        self.assertIsNone(self.s.media_path("../../etc/passwd"))
+
+    def test_film_goes_to_trash_not_deleted(self):
+        self.s.save_film({"id": "F001", "title": "甲"}, 0)
+        p = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), "F001_SC01_C010_S01.png")
+        png(p, 8, 8)
+        self.s.add_media("F001_SC01_C010_S01", "still", p)
+        self.s.drop_film("F001")
+        self.assertEqual(self.s.films(), [])
+        self.assertIsNone(self.s.media_path("F001_SC01_C010_S01"))
+        self.assertEqual(sum(len(f) for _, _, f in os.walk(self.s.path("trash"))), 1)
+
+    def test_order_gives_every_cut_a_first_take(self):
+        jobs = [{"id": i, "kind": "video", "lap": lap, "made": i, "model": "fl2va"} for i, lap in enumerate([0, 1, 0, 1, 0])]
+        self.assertEqual([j["id"] for j in core.order(jobs)], [0, 2, 4, 1, 3])
+
+
+class SeedTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "seeds")
+        os.makedirs(os.path.join(self.dir, "ACT01_小安"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def table(self, text, enc="utf-8-sig"):
+        with open(os.path.join(self.dir, "people.csv"), "wb") as f:
+            f.write(text.encode(enc))
+
+    def test_big5_table_and_chinese_file_names(self):
+        self.table("編號,名字,性別,年齡,身高,肩寬\r\nACT01,小安,女,30,163,1\r\n", "cp950")
+        for n in ("臉錨點", "頭部錨點", "全身正面", "全身側面", "全身背面", "臉正面", "臉斜側", "臉側面", "表情1", "表情2", "表情3", "表情4"):
+            png(os.path.join(self.dir, "ACT01_小安", n + ".png"), 600, 800)
+        people, problems = seeds.scan(self.dir)
+        self.assertEqual(problems, [])
+        self.assertEqual(people[0]["build"]["shoulder"], 1.0)
+        self.assertEqual(sorted(people[0]["files"]), sorted(v["key"] for v in core.R["views"]))
+        s = Store(os.path.join(self.tmp.name, "data"))
+        seeds.bring_in(s, people)
+        p = s.library()[1]["people"][0]
+        self.assertTrue(s.media_path(p["img"]["anchor_face"]))
+        s.db.close()
+
+    def test_bad_rows_are_blocked(self):
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,\nACT02,小童,女,16,150\nACT02,重複,男,40,1.7\n")
+        _, problems = seeds.scan(self.dir)
+        text = "\n".join(t for k, t in problems if k == "擋")
+        for word in ("沒有身高", "只收成年", "編號重複"):
+            self.assertIn(word, text)
+
+    def test_local_casting_is_not_overwritten(self):
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\n")
+        png(os.path.join(self.dir, "ACT01_小安", "臉錨點.png"), 600, 800)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        rev, lib = s.library()
+        lib["people"][0].update(local=True, img={"anchor_face": "ACT01_local"})
+        s.save_library(lib, rev)
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,31,164\n")
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        p = s.library()[1]["people"][0]
+        self.assertEqual((p["age"], p["height"], p["img"]["anchor_face"]), (31, 164, "ACT01_local"))
+        s.db.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

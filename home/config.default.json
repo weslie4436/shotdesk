@@ -1,0 +1,20 @@
+{
+  "base": "../shotdesk-home",
+  "backup": "E:/shotdesk-backup",
+  "paths": {
+    "data": "data",
+    "models": "models",
+    "engine": "engine",
+    "voice": "voice",
+    "tools": "tools",
+    "logs": "logs"
+  },
+  "server": { "host": "127.0.0.1", "port": 8791 },
+  "engine": { "port": 8792, "extra": [] },
+  "device": { "name": "5060 Ti", "index": "auto" },
+  "memory": "auto",
+  "night": { "start": "00:30", "end": "07:30", "idle_minutes": 15, "busy_gpu_percent": 25 },
+  "video": { "steps": 20, "sampler": "res_multistep", "speedup": true, "fast_queue": false },
+  "still": { "model": "still_edit" },
+  "writer": { "url": "http://127.0.0.1:11434", "model": "gemma4:12b" }
+}

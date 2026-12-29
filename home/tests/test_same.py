@@ -1,0 +1,56 @@
+# -*- coding: utf-8 -*-
+"""網頁（JavaScript）和主機（Python）各有一套算法，這裡隨機出題，兩邊答案要一樣。"""
+import json
+import os
+import random
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import core  # noqa: E402
+
+JS = """
+global.window = global;
+require(%r); require(%r);
+const q = JSON.parse(require("fs").readFileSync(0, "utf8"));
+console.log(JSON.stringify(q.map(({film, takes}) => film.scenes.map((s) => s.cuts.map((c, i) => ({
+  fp: SD.print(film, s, i), missing: SD.missing(s, i, takes), frames: SD.frames(c.out - c.in), keep: SD.keepFrames(c)
+}))))));
+""" % (os.path.join(core.ROOT, "app", "rules.js"), os.path.join(core.ROOT, "app", "core.js"))
+
+
+def film(rng):
+    pick = rng.choice
+    t, cuts, lines = 0.0, [], []
+    for i in range(rng.randint(1, 6)):
+        d = pick([3, 3.5, 4.2, 4.98, 5, 5.17, 6.04, rng.random() * 9 + 1])
+        cuts.append({"id": "C%03d" % ((i + 1) * 10), "in": round(t, 2), "out": round(t + d, 2), "act": pick(["", " ", "她抬頭看鏡頭。", "喝水 ☕"]),
+                     "cam": pick(["A", "B", ""]), "move": pick(["still", "hand"]), "who": rng.sample(["ACT01", "ACT02"], rng.randint(0, 2)),
+                     "link": pick(["none", "still", "take", "motion"]), "first": pick([None, "F001_SC01_C010_S01"]), "last": pick([None, "F001_SC01_C010_U0a9z"]),
+                     "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]),
+                     "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]}])})
+        t += d
+    for i in range(rng.randint(0, 5)):
+        lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
+                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"])})
+    f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
+    takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail"])} for i in range(rng.randint(0, 4))]
+    return {"film": f, "takes": takes}
+
+
+class Same(unittest.TestCase):
+    def test_web_and_home_agree(self):
+        rng = random.Random(7)
+        qs = [film(rng) for _ in range(300)]
+        out = subprocess.run(["node", "-e", JS], input=json.dumps(qs), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        for q, web in zip(qs, json.loads(out.stdout)):
+            sc = q["film"]["scenes"][0]
+            home = [{"fp": core.fingerprint(q["film"], sc, i), "missing": core.missing(sc, i, q["takes"]),
+                     "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c)} for i, c in enumerate(sc["cuts"])]
+            self.assertEqual(home, web[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

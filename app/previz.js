@@ -1,0 +1,403 @@
+/* 灰模：照真實尺寸、身高、焦段算出構圖。不是 AI 生成，也不是 Blender 成品，只用來看位置和比例。
+   自己做的小型繪圖器（三角形＋深度），瀏覽器和 Node 都能跑，所以示範影片也用它算。 */
+(() => {
+  const SD = (window.SD = window.SD || {});
+  const PV = (SD.PV = {});
+  const D = Math.PI / 180;
+  const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const len = (a) => Math.hypot(a[0], a[1], a[2]);
+  const unit = (a) => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const mix = (a, b, t) => a + (b - a) * t;
+  const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+  /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
+  class Mesh {
+    constructor() { this.v = []; this.tone = []; this.flat = []; }
+    tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); }
+    quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
+    /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑 */
+    loft(rings, tone, n = 14, sq = 2, cap = true) {
+      const pts = rings.map((r) => {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+          const px = Math.sign(c) * Math.pow(Math.abs(c), 2 / sq), py = Math.sign(s) * Math.pow(Math.abs(s), 2 / sq);
+          const lx = len(r.x) || 1e-6, ly = len(r.y) || 1e-6;
+          const nn = unit(add(add([0, 0, 0], r.x, c / (lx * lx) * lx), r.y, s / (ly * ly) * ly));
+          out.push([...add(add(r.c, r.x, px), r.y, py), ...nn]);
+        }
+        return out;
+      });
+      for (let k = 0; k + 1 < pts.length; k++)
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; this.quad(pts[k][i], pts[k][j], pts[k + 1][j], pts[k + 1][i], tone); }
+      if (cap) for (const [k, sgn] of [[0, -1], [pts.length - 1, 1]]) {
+        const o = pts[Math.min(pts.length - 1, Math.max(0, k + (k ? -1 : 1)))], r = rings[k];
+        const dir = unit(sub(r.c, rings[k + (k ? -1 : 1)].c));
+        const m = [...r.c, ...dir];
+        void o; void sgn;
+        for (let i = 0; i < n; i++) this.tri(m, pts[k][i], pts[k][(i + 1) % n], tone);
+      }
+    }
+    /* 貼在管子表面的一片（外套領口露出來的襯衫）。from/to 是第幾圈，wide(t) 是左右各開幾度 */
+    decal(rings, from, to, wide, tone, sq = 2, out = 0.004) {
+      const rows = 7, cols = 6, at = (L) => { const k = Math.min(rings.length - 2, Math.floor(L)), t = L - k, a = rings[k], b = rings[k + 1]; return { c: mix3(a.c, b.c, t), x: mix3(a.x, b.x, t), y: mix3(a.y, b.y, t) }; };
+      const P = [];
+      for (let i = 0; i <= rows; i++) {
+        const r = at(mix(from, to, i / rows)), w = wide(i / rows) * D, row = [];
+        for (let j = 0; j <= cols; j++) {
+          const a = Math.PI / 2 + mix(-w, w, j / cols), c = Math.cos(a), q = Math.sin(a), px = Math.sign(c) * Math.pow(Math.abs(c), 2 / sq), py = Math.pow(Math.abs(q), 2 / sq);
+          const nn = unit(add(add([0, 0, 0], unit(r.x), c), unit(r.y), q));
+          row.push([...add(add(add(r.c, r.x, px), r.y, py), nn, out), ...nn]);
+        }
+        P.push(row);
+      }
+      for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) this.quad(P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j], tone);
+    }
+    /* 兩端圓頭、可以一粗一細的管子：手臂、腿、脖子 */
+    limb(a, ra, b, rb, tone, n = 10) {
+      const d = unit(sub(b, a)), t = Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+      const x = unit(cross(d, t)), y = cross(d, x);
+      const ring = (c, r) => ({ c, x: [x[0] * r, x[1] * r, x[2] * r], y: [y[0] * r, y[1] * r, y[2] * r] });
+      const R = [];
+      for (const k of [-1, -0.8, -0.4, 0]) R.push(ring(add(a, d, ra * k), Math.max(1e-4, ra * Math.sqrt(1 - k * k))));
+      for (const k of [0, 0.4, 0.8, 1]) R.push(ring(add(b, d, rb * k), Math.max(1e-4, rb * Math.sqrt(1 - k * k))));
+      this.loft(R, tone, n, 2, false);
+    }
+    ball(c, x, y, z, tone, n = 14, keep = null) {
+      const rows = 9, P = [];
+      for (let i = 0; i <= rows; i++) {
+        const p = -Math.PI / 2 + (i / rows) * Math.PI, row = [];
+        for (let j = 0; j < n; j++) {
+          const q = (j / n) * Math.PI * 2, u = [Math.cos(p) * Math.cos(q), Math.cos(p) * Math.sin(q), Math.sin(p)];
+          const o = add(add(add([0, 0, 0], x, u[0]), y, u[1]), z, u[2]);
+          const nn = unit(add(add(add([0, 0, 0], x, u[0] / dot(x, x)), y, u[1] / dot(y, y)), z, u[2] / dot(z, z)));
+          row.push([...add(c, o), ...nn, u]);
+        }
+        P.push(row);
+      }
+      for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n, a = P[i][j], b = P[i][k], e = P[i + 1][k], f = P[i + 1][j];
+        if (keep && !(keep(a[6]) && keep(b[6]) && keep(e[6]) && keep(f[6]))) continue;
+        this.quad(a, b, e, f, tone);
+      }
+    }
+    box(at, size, tone, turn = 0, flat = 0) {
+      const c = Math.cos(turn * D), s = Math.sin(turn * D), [w, d, h] = size.map((n) => n / 2);
+      const p = (x, y, z) => [at[0] + x * c - y * s, at[1] + x * s + y * c, at[2] + z];
+      const F = [[[-w, -d, -h], [w, -d, -h], [w, -d, h], [-w, -d, h], [0, -1, 0]], [[w, d, -h], [-w, d, -h], [-w, d, h], [w, d, h], [0, 1, 0]],
+        [[-w, d, -h], [-w, -d, -h], [-w, -d, h], [-w, d, h], [-1, 0, 0]], [[w, -d, -h], [w, d, -h], [w, d, h], [w, -d, h], [1, 0, 0]],
+        [[-w, -d, h], [w, -d, h], [w, d, h], [-w, d, h], [0, 0, 1]], [[-w, d, -h], [w, d, -h], [w, -d, -h], [-w, -d, -h], [0, 0, -1]]];
+      for (const [a, b, e, f, n] of F) {
+        const nn = [n[0] * c - n[1] * s, n[0] * s + n[1] * c, n[2]];
+        const q = [a, b, e, f].map((v) => [...p(...v), ...nn]);
+        this.quad(q[0], q[1], q[2], q[3], tone, flat);
+      }
+    }
+    can(at, size, tone) {
+      const [w, , h] = size, r = w / 2, up = (z) => ({ c: [at[0], at[1], at[2] + z], x: [r, 0, 0], y: [0, r, 0] });
+      this.loft([up(-h / 2), up(h / 2)], tone, 14);
+    }
+  }
+
+  /* ---------- 姿勢：全部是數字，兩個姿勢之間可以平滑過去。左右一律是「主鏡頭看過去的畫面左右」 ---------- */
+  /* 手的位置：[離身體中線多遠, 往前多遠, 高度]。高度 <1 是身高的比例；桌上的用 desk 標記 */
+  const P0 = { sit: 0, lean: 2, side: 0, twist: 0, hy: 0, hp: 0, lh: [0.118, 0.04, 0.47], rh: [0.118, 0.04, 0.47], step: 0, desk: 0, top: 1, mouth: 0 };
+  const POSE = (PV.POSE = {
+    sit_read: { label: "坐著播報", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_down: { label: "低頭看稿", sit: 1, lean: 14, hp: 32, lh: [0.12, 0.35, 0], rh: [0.07, 0.4, 0], desk: 1 },
+    sit_left: { label: "轉向畫面左邊", sit: 1, lean: 6, hy: -42, twist: -8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_right: { label: "轉向畫面右邊", sit: 1, lean: 6, hy: 42, twist: 8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_sip: { label: "喝水", sit: 1, lean: 4, hp: -10, lh: [0.13, 0.36, 0], rh: [0.03, 0.13, 0.72], desk: 0.5 },
+    sit_back: { label: "靠著椅背", sit: 1, lean: -14, hp: -4, lh: [0.12, 0.16, 0.36], rh: [0.12, 0.16, 0.36] },
+    sit_collar: { label: "低頭拆麥克風", sit: 1, lean: 5, hp: 26, lh: [0.045, 0.12, 0.5], rh: [0.04, 0.13, 0.53] },
+    stand: { label: "站著" },
+    stand_desk: { label: "站著，手撐桌子", lean: 20, hp: 4, lh: [0.16, 0.34, 0], rh: [0.16, 0.34, 0], desk: 1 },
+    stand_paper: { label: "站著收稿子", lean: 8, hp: 24, lh: [0.09, 0.2, 0.6], rh: [0.09, 0.2, 0.6] },
+    stand_talk: { label: "站著講話", lean: 2, hy: 6, lh: [0.13, 0.05, 0.46], rh: [0.16, 0.2, 0.66] },
+    wave: { label: "招手示意", lean: 3, lh: [0.13, 0.05, 0.46], rh: [0.2, 0.18, 0.86] },
+    walk: { label: "走路", lean: 5, step: 1, lh: [0.13, 0.14, 0.5], rh: [0.13, -0.05, 0.5] },
+    jacket_a: { label: "脫外套（剛開始）", lean: 2, hp: 10, lh: [0.09, 0.1, 0.76], rh: [0.09, 0.1, 0.76] },
+    jacket_b: { label: "脫外套（脫一半）", lean: 6, twist: 16, hy: -14, lh: [0.2, -0.12, 0.6], rh: [0.15, -0.12, 0.56] },
+    roll: { label: "捲袖子", lean: 5, hp: 24, lh: [0.03, 0.19, 0.6], rh: [0.02, 0.2, 0.62] },
+    carry: { label: "提著便當", lean: 2, lh: [0.14, 0.03, 0.45], rh: [0.15, 0.12, 0.44] }
+  });
+  for (const k in POSE) POSE[k] = { ...P0, ...POSE[k], key: k };
+  PV.blend = (a, b, t) => {
+    const o = {}, k = t * t * (3 - 2 * t);
+    for (const n in P0) o[n] = Array.isArray(P0[n]) ? mix3(a[n], b[n], k) : mix(a[n], b[n], k);
+    return o;
+  };
+
+  /* ---------- 身體尺寸：身高＋體型（-2 到 2）---------- */
+  PV.body = (p) => {
+    const H = (p.height || 165) / 100, m = p.sex === "M", b = p.build || {}, g = (k) => Math.max(-2, Math.min(2, b[k] || 0));
+    const fr = g("frame"), k = 1 + 0.02 * fr;
+    return {
+      H, m,
+      hip: H * (0.505 + 0.011 * g("legs")),
+      sho: H * (m ? 0.117 : 0.104) * (1 + 0.06 * g("shoulder")) * k,
+      chest: H * (m ? 0.1 : 0.088) * (1 + 0.035 * g("shoulder") + 0.05 * fr), waist: H * (m ? 0.086 : 0.073) * (1 + 0.12 * g("waist") + 0.02 * fr),
+      hips: H * (m ? 0.096 : 0.101) * (1 + 0.075 * g("hip") + 0.03 * g("waist")) * k,
+      dep: H * 0.062 * (1 + 0.1 * g("waist") + 0.06 * fr), belly: H * 0.057 * (1 + 0.2 * g("waist")),
+      arm: H * 0.0255 * (1 + 0.12 * fr + 0.05 * g("waist")), leg: H * 0.047 * (1 + 0.08 * fr + 0.06 * g("hip") + 0.05 * g("waist")),
+      neck: H * (m ? 0.035 : 0.029) * (1 + 0.06 * fr), head: 0.1 + 0.074 * H, stoop: Math.max(0, g("stoop"))
+    };
+  };
+  /* 坐下時椅子調多高：小腿長決定，超出椅子範圍就停在上下限 */
+  PV.seat = (set, p) => { const h = (p.height || 165) / 100, s = (set || {}).seat || { min: 0.42, max: 0.54 }; return Math.min(s.max, Math.max(s.min, h * 0.247 + 0.055)); };
+
+  const bend = (a, c, l1, l2, pole) => {                    // 兩節關節：知道頭尾，算中間那個彎在哪裡
+    let v = sub(c, a), d = len(v);
+    const max = (l1 + l2) * 0.999;
+    if (d > max) { c = add(a, unit(v), max); v = sub(c, a); d = max; }
+    const u = unit(v), x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    let q = sub(pole, [u[0] * dot(pole, u), u[1] * dot(pole, u), u[2] * dot(pole, u)]);
+    q = unit(q);
+    return [add(add(a, u, x), q, h), c];
+  };
+
+  /* 把一個人加進場景。who: {height, sex, build, hair, tone, top}；at: [x,y]；yaw: 面向（0 = 往裡面） */
+  PV.figure = (M, who, pose, at, yaw, set) => {
+    const b0 = PV.body(who);
+    let k = 1, top = 0; const spot = { head: null, hands: [] };
+    const make = (mesh) => {
+      const b = { ...b0 }; for (const n of ["H", "hip", "sho", "chest", "waist", "hips", "dep", "belly", "arm", "leg", "neck"]) b[n] = b0[n] * k;
+      const H = b.H, seatZ = PV.seat(set, who), y0 = yaw * D;
+      const fw = [-Math.sin(y0), Math.cos(y0), 0], rt = [Math.cos(y0), Math.sin(y0), 0];
+      const W = (x, y, z) => [at[0] + rt[0] * x + fw[0] * y, at[1] + rt[1] * x + fw[1] * y, z];
+      const sit = pose.sit, pel = W(0, mix(0, -0.02, sit), mix(b.hip, seatZ + 0.052 * H, sit));
+      const st = b.stoop * 9, lo = (pose.lean * 0.5 + st * 0.2) * D, hi = (pose.lean + st) * D;
+      const dirOf = (a) => add([0, 0, Math.cos(a)], fw, Math.sin(a));
+      const waist = add(pel, dirOf(lo), 0.095 * H), chest = add(waist, dirOf(mix(lo, hi, 0.6)), 0.105 * H), neck = add(chest, dirOf(hi), 0.115 * H);
+      const tw = pose.twist * D, rs = add([rt[0] * Math.cos(tw), rt[1] * Math.cos(tw), 0], fw, Math.sin(tw));
+      const nod = pose.hp * D, turn = y0 + (pose.hy + pose.twist) * D;
+      const hf = [-Math.sin(turn) * Math.cos(nod), Math.cos(turn) * Math.cos(nod), -Math.sin(nod)], hr = [Math.cos(turn), Math.sin(turn), 0], hu = cross(hr, hf);
+      const h = b.head, chin = add(neck, dirOf(hi + st * 0.5 * D), 0.016 * H), hc = add(add(chin, hu, h * 0.5), hf, h * 0.09);
+      top = add(hc, hu, h * 0.5)[2];
+      if (!mesh) return;
+      spot.head = hc;
+
+      const skin = 0.8, cloth = who.tone === undefined ? 0.44 : who.tone, dark = Math.max(0.16, cloth - 0.18), shirt = 0.88;
+      const jacket = pose.top > 0.5, body = who.top === "shirt" || who.top === "rolled" || !jacket ? shirt : cloth;
+      const sv = (v, s) => [v[0] * s, v[1] * s, v[2] * s];
+      const fwd = (a) => { const u = dirOf(a); return sub(fw, sv(u, dot(fw, u))); };
+      const ring = (c, w, d, x, a) => ({ c, x: sv(x, w), y: sv(unit(fwd(a)), d) });
+      const midX = unit(add(rt, rs)), slack = body === shirt ? 1 : 1.06;
+      if (body === shirt) mesh.loft([ring(add(pel, dirOf(lo), -0.055 * H), b.hips * 0.92, b.dep, rt, lo), ring(pel, b.hips, b.dep * 1.1, rt, lo), ring(add(pel, dirOf(lo), 0.03 * H), b.hips * 0.95, b.dep * 1.05, rt, lo)], dark, 16, 2.3);
+      const torso = [
+        ring(add(pel, dirOf(lo), body === shirt ? 0.02 * H : -0.06 * H), b.hips * (body === shirt ? 0.955 : 1.03), b.dep * (body === shirt ? 1.06 : 1.12), rt, lo),
+        ring(add(pel, dirOf(lo), 0.025 * H), b.hips * (body === shirt ? 0.95 : 1.0), b.dep * 1.1, rt, lo),
+        ring(add(waist, dirOf(lo), -0.01 * H), b.waist * slack * 1.02, b.belly * slack * 1.03, midX, lo), ring(add(waist, dirOf(lo), 0.035 * H), b.waist * 1.05 * slack, b.belly * slack, midX, lo),
+        ring(chest, b.chest * slack, b.dep * 1.08 * slack, rs, hi), ring(add(chest, dirOf(hi), 0.05 * H), b.sho * 0.9, b.dep * 0.98, rs, hi),
+        ring(add(chest, dirOf(hi), 0.083 * H), b.sho * 0.77, b.dep * 0.8, rs, hi), ring(add(chest, dirOf(hi), 0.104 * H), b.sho * 0.5, b.dep * 0.62, rs, hi),
+        ring(add(neck, dirOf(hi), 0.004 * H), b.neck * 1.12, b.neck * 1.12, rs, hi)];
+      mesh.loft(torso, body, 20, 2.2);
+      if (body !== shirt && who.hair !== "mask") mesh.decal(torso, 4.05, 8, (t) => 4 + 52 * Math.pow(t, 1.5), shirt, 2.2, 0.003 * H);
+      mesh.limb(add(neck, dirOf(hi), -0.02 * H), b.neck, add(hc, hu, -h * 0.25), b.neck * 0.94, skin);
+
+      /* 頭：上寬下窄，加鼻子和耳朵就看得出往哪邊看。不畫五官，免得被當成角色長相 */
+      const hw = h * 0.365, hd = h * 0.43, face = who.hair === "mask" ? 0.2 : skin;
+      const egg = [[-0.5, 0.3, 0.34, 0.12], [-0.46, 0.5, 0.52, 0.11], [-0.36, 0.72, 0.74, 0.07], [-0.2, 0.9, 0.92, 0.02], [0, 0.99, 1, 0], [0.16, 1, 1, 0], [0.32, 0.9, 0.92, 0], [0.43, 0.66, 0.7, 0], [0.49, 0.32, 0.36, 0], [0.5, 0.04, 0.04, 0]];
+      mesh.loft(egg.map(([z, x, y, f]) => ({ c: add(add(hc, hu, h * z), hf, h * f), x: sv(hr, hw * x), y: sv(hf, hd * y) })), face, 16, 2, false);
+      mesh.ball(add(add(hc, hf, hd * 1.0), hu, -h * 0.09), sv(hr, h * 0.045), sv(hf, h * 0.06), sv(hu, h * 0.08), face - 0.03, 8);
+      if (pose.mouth > 0.03) mesh.ball(add(add(hc, hf, hd * 0.86), hu, -h * 0.275), sv(hr, h * 0.075), sv(hf, h * 0.05), sv(hu, h * (0.008 + 0.05 * pose.mouth)), 0.16, 8);
+      for (const s of [-1, 1]) {
+        if (who.hair !== "mask") mesh.ball(add(add(hc, hr, s * hw * 1.0), hu, -h * 0.03), sv(hr, h * 0.03), sv(hf, h * 0.055), sv(hu, h * 0.09), skin - 0.06, 8);
+      }
+      const hair = who.hairTone === undefined ? 0.17 : who.hairTone, big = [sv(hr, hw * 1.2), sv(hf, hd * 1.16), sv(hu, h * 0.6)];
+      if (who.hair !== "bald" && who.hair !== "mask")
+        mesh.ball(add(add(hc, hu, h * 0.02), hf, -h * 0.035), ...big, hair, 18, (u) => u[2] > 0.62 || (u[1] < 0.5 && u[2] > 0.1) || (u[1] < 0.18 && u[2] > -0.3) || (u[1] < -0.2 && u[2] > -0.7));
+      if (who.hair === "long") mesh.loft([[0.15, 1.08, 0.72], [-0.3, 1.2, 0.66], [-0.7, 1.14, 0.46], [-0.95, 0.85, 0.24]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.26), [0, 0, 1], h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);
+      if (who.hair === "bob") mesh.loft([[0.2, 1.12, 0.74], [-0.05, 1.24, 0.74], [-0.3, 1.24, 0.66], [-0.42, 1.12, 0.5]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.17), hu, h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);
+      if (who.hair === "bun") mesh.ball(add(add(hc, hf, -hd * 1.12), hu, h * 0.12), sv(hr, h * 0.16), sv(hf, h * 0.15), sv(hu, h * 0.16), hair, 10);
+      if (who.hair === "cap") mesh.ball(add(add(hc, hu, h * 0.3), hf, hd * 0.75), sv(hr, hw * 0.95), sv(hf, h * 0.24), sv(hu, h * 0.025), hair, 12);
+
+      /* 手 */
+      const deskZ = ((set || {}).desk || { top: 0.74 }).top + 0.03;
+      for (const s of [-1, 1]) {
+        const t = s < 0 ? pose.lh : pose.rh;
+        const S = add(add(chest, dirOf(hi), 0.054 * H), rs, s * (b.sho - b.arm * 0.95));
+        const z = t[2] < 0.05 ? deskZ : (sit > 0.5 ? pel[2] + (t[2] - 0.28) * H : t[2] * H);
+        const T = W(s * t[0] * (t[2] < 0.05 ? 1.6 : H), t[1] * (t[2] < 0.05 ? 1 : H), Math.max(z, 0.02));
+        const [E, hand] = bend(S, T, 0.168 * H, 0.152 * H, add(add([0, 0, -1], rt, s * mix(0.22, 0.6, Math.max(sit, pose.desk))), fw, -0.6));
+        mesh.limb(S, b.arm * 1.16, E, b.arm * 0.96, body);
+        mesh.limb(E, b.arm * 0.94, hand, b.arm * 0.68, who.top === "rolled" ? skin : body);
+        const dv = unit(sub(hand, E));
+        spot.hands.push(add(hand, dv, 0.03 * H));
+        mesh.limb(add(hand, dv, 0.004 * H), b.arm * 0.6, add(hand, dv, 0.045 * H), b.arm * 0.5, skin, 8);
+      }
+      /* 腿和鞋 */
+      for (const s of [-1, 1]) {
+        const A = add(add(pel, rt, s * b.hips * 0.52), [0, 0, -1], 0.012 * H), st2 = pose.step * (s < 0 ? 1 : -1);
+        const F = W(s * b.hips * mix(0.55, 0.75, sit), mix(0.17 * st2 * H, 0.225 * H, sit), 0.045 * H + Math.max(0, -st2) * 0.03 * H);
+        const ll = ((b.hip - 0.057 * H) / 2) * 1.004, [K, foot] = bend(A, F, ll, ll, add(fw, [0, 0, 1], 0.3));
+        mesh.limb(A, b.leg, K, b.leg * 0.7, dark); mesh.limb(add(K, sub(foot, K), 0.02), b.leg * 0.665, foot, b.leg * 0.44, dark);
+        const toe = add([foot[0], foot[1], 0.022 * H], fw, 0.105 * H);
+        mesh.limb([foot[0], foot[1], 0.024 * H], 0.024 * H, toe, 0.018 * H, 0.14, 8);
+      }
+    };
+    /* 駝背、低頭都不改「設定身高」的意思：站直量出來要等於身高，所以先量再縮放 */
+    const straight = { ...P0, lean: 0 };
+    const real = pose; pose = straight; make(null);
+    k = ((who.height || 165) / 100) / top; make(null);
+    k *= ((who.height || 165) / 100) / top;
+    pose = real; make(M);
+    return { top, ...spot };
+  };
+
+  PV.chair = (M, set, p, at, yaw) => {
+    const z = PV.seat(set, p), y0 = yaw * D, f = [-Math.sin(y0), Math.cos(y0)], P = (n, h) => [at[0] + f[0] * n, at[1] + f[1] * n, h];
+    M.box(P(-0.02, z - 0.035), [0.48, 0.46, 0.07], 0.27, yaw); M.box(P(-0.27, z + 0.36), [0.44, 0.05, 0.52], 0.27, yaw);
+    M.limb(P(0, z - 0.06), 0.03, P(0, 0.08), 0.03, 0.3, 8); M.box(P(0, 0.05), [0.5, 0.5, 0.05], 0.24, yaw + 30);
+  };
+
+  /* 場景：棚＋人。people: [{who, mark, pose, yaw, at}] */
+  PV.scene = (set, people = [], cam = null) => {
+    const M = new Mesh(), rx = set.room.x, ry = set.room.y, h = set.room.h, flat = [0, 0, 1];
+    M.spots = [];
+    const v = (x, y, z, n) => [x, y, z, ...n];
+    const grid = 0.9;                                       // 地面切小塊，近的地方才不會算歪
+    for (let x = rx[0]; x < rx[1] - 1e-6; x += grid) for (let y = ry[0]; y < ry[1] - 1e-6; y += grid) {
+      const X = Math.min(x + grid, rx[1]), Y = Math.min(y + grid, ry[1]);
+      M.quad(v(x, y, 0, flat), v(X, y, 0, flat), v(X, Y, 0, flat), v(x, Y, 0, flat), 0.4);
+    }
+    const wall = 0.6;
+    M.quad(v(rx[0], ry[1], 0, [0, -1, 0]), v(rx[1], ry[1], 0, [0, -1, 0]), v(rx[1], ry[1], h, [0, -1, 0]), v(rx[0], ry[1], h, [0, -1, 0]), wall);
+    M.quad(v(rx[1], ry[0], 0, [0, 1, 0]), v(rx[0], ry[0], 0, [0, 1, 0]), v(rx[0], ry[0], h, [0, 1, 0]), v(rx[1], ry[0], h, [0, 1, 0]), wall);
+    M.quad(v(rx[0], ry[0], 0, [1, 0, 0]), v(rx[0], ry[1], 0, [1, 0, 0]), v(rx[0], ry[1], h, [1, 0, 0]), v(rx[0], ry[0], h, [1, 0, 0]), wall);
+    M.quad(v(rx[1], ry[1], 0, [-1, 0, 0]), v(rx[1], ry[0], 0, [-1, 0, 0]), v(rx[1], ry[0], h, [-1, 0, 0]), v(rx[1], ry[1], h, [-1, 0, 0]), wall);
+    M.quad(v(rx[0], ry[1], h, [0, 0, -1]), v(rx[1], ry[1], h, [0, 0, -1]), v(rx[1], ry[0], h, [0, 0, -1]), v(rx[0], ry[0], h, [0, 0, -1]), 0.36);
+    for (const p of set.parts) {
+      if (cam && p.hide && p.hide.includes(cam.id)) continue;
+      if (p.round) M.can(p.at, p.size, p.tone); else M.box(p.at, p.size, p.tone, p.turn || 0, p.light ? 1 : 0);
+    }
+    const seated = new Set();
+    for (const q of people) {
+      const m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0];
+      const pose = typeof q.pose === "string" ? POSE[q.pose] || POSE.stand : q.pose || POSE.stand;
+      const yaw = q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw;
+      if (m.sit) { PV.chair(M, set, q.who, m.at, m.yaw); seated.add(m.id); }
+      const back = m.sit && pose.sit < 0.5 ? 0.1 : 0;
+      M.spots.push(PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, [m.at[0], m.at[1] + back], yaw, set));
+    }
+    const main = set.marks.find((x) => x.id === "seat");
+    if (main && !seated.has("seat")) PV.chair(M, set, { height: 165 }, main.at, main.yaw - 24);
+    return M;
+  };
+
+  PV.basis = (cam, shake) => {
+    let pos = cam.pos, look = cam.look, roll = 0;
+    if (shake) { pos = add(pos, shake.pos || [0, 0, 0]); look = add(look, shake.look || [0, 0, 0]); roll = (shake.roll || 0) * D; }
+    const f = unit(sub(look, pos)); let r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
+    if (roll) { const c = Math.cos(roll), s = Math.sin(roll), r2 = add([r[0] * c, r[1] * c, r[2] * c], u, s); u = cross(r2, f); r = r2; }
+    return { pos, f, r, u };
+  };
+  /* 焦段用「長邊 36mm」換算，直式畫面的長邊就是高度 */
+  PV.scale = (cam, w, h) => (cam.mm / 36) * Math.max(w, h);
+  PV.project = (cam, w, h, p) => {
+    const B = PV.basis(cam), q = sub(p, B.pos), z = dot(q, B.f), F = PV.scale(cam, w, h);
+    return { x: w / 2 + (dot(q, B.r) / z) * F, y: h / 2 - (dot(q, B.u) / z) * F, z };
+  };
+
+  /* ---------- 畫出來。回傳灰階畫面和深度 ---------- */
+  PV.render = (M, cam, w, h, opt = {}) => {
+    const ss = opt.ss || 2, W = w * ss, Hh = h * ss, F = PV.scale(cam, W, Hh), B = PV.basis(cam, opt.shake);
+    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), near = 0.06;
+    const L1 = unit([-0.62, -0.62, 0.62]), L2 = unit([0.7, -0.6, 0.35]), L3 = unit([0.1, 0.85, 0.5]);
+    const lit = opt.light === "L3" ? [0.12, 0.3, 0.1, 0.32] : opt.light === "L2" ? [0.34, 0.26, 0.14, 0.44] : [0.56, 0.2, 0.18, 0.36];
+    const shade = (n, t, flat) => {
+      if (flat) return Math.min(1, t);
+      const d = Math.max(0, dot(n, L1)) * lit[0] + Math.max(0, dot(n, L2)) * lit[1] + Math.max(0, dot(n, L3)) * lit[2] + (lit[3] + 0.16 * n[2]);
+      return Math.min(0.97, t * (0.16 + d * 1.04));
+    };
+    const vv = M.v, cam3 = (p) => { const q = [p[0] - B.pos[0], p[1] - B.pos[1], p[2] - B.pos[2]]; return [dot(q, B.r), dot(q, B.u), dot(q, B.f)]; };
+    const draw = (a, b, c) => {
+      const ax = W / 2 + (a[0] / a[2]) * F, ay = Hh / 2 - (a[1] / a[2]) * F, bx = W / 2 + (b[0] / b[2]) * F, by = Hh / 2 - (b[1] / b[2]) * F, cx = W / 2 + (c[0] / c[2]) * F, cy = Hh / 2 - (c[1] / c[2]) * F;
+      const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (Math.abs(area) < 1e-6) return;
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(Hh - 1, Math.ceil(Math.max(ay, by, cy)));
+      if (x0 > x1 || y0 > y1) return;
+      const ia = 1 / a[2], ib = 1 / b[2], ic = 1 / c[2], inv = 1 / area;
+      for (let y = y0; y <= y1; y++) {
+        const py = y + 0.5;
+        for (let x = x0; x <= x1; x++) {
+          const px = x + 0.5;
+          const wb = ((px - ax) * (cy - ay) - (py - ay) * (cx - ax)) * inv, wc = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) * inv, wa = 1 - wb - wc;
+          if (wa < 0 || wb < 0 || wc < 0) continue;
+          const iz = wa * ia + wb * ib + wc * ic, i = y * W + x;
+          if (iz <= zb[i]) continue;
+          zb[i] = iz; lum[i] = (wa * ia * a[3] + wb * ib * b[3] + wc * ic * c[3]) / iz;
+        }
+      }
+    };
+    for (let i = 0, t = 0; i < vv.length; i += 3, t++) {
+      const tone = M.tone[t], flat = M.flat[t], P = [];
+      let out = 0;
+      for (let j = 0; j < 3; j++) {
+        const p = vv[i + j], q = cam3(p);
+        let n = [p[3], p[4], p[5]];
+        if (n[0] * (p[0] - B.pos[0]) + n[1] * (p[1] - B.pos[1]) + n[2] * (p[2] - B.pos[2]) > 0 && flat) n = [-n[0], -n[1], -n[2]];
+        q.push(shade(n, tone, flat)); if (q[2] < near) out++; P.push(q);
+      }
+      if (out === 3) continue;
+      if (!out) { draw(P[0], P[1], P[2]); continue; }
+      const C = [];
+      for (let j = 0; j < 3; j++) {
+        const a = P[j], b = P[(j + 1) % 3];
+        if (a[2] >= near) C.push(a);
+        if (a[2] >= near !== b[2] >= near) { const k = (near - a[2]) / (b[2] - a[2]); C.push(a.map((v2, n) => mix(v2, b[n], k))); }
+      }
+      for (let j = 1; j + 1 < C.length; j++) draw(C[0], C[j], C[j + 1]);
+    }
+    /* 縫隙變暗（看得出東西有貼在一起），邊緣加細線（縮圖也看得清楚） */
+    const out = new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const cx = x * ss + (ss >> 1), cy = y * ss + (ss >> 1), zi = zb[cy * W + cx];
+      if (!zi) continue;
+      const z = 1 / zi, spin = (((x & 3) * 4 + (y & 3) * 7) % 16) / 16;      // 每格轉一點角度，再抹平，才不會有一圈一圈的假影
+      let occ = 0, seen = 0;
+      /* 平面的「1/距離」在畫面上是直線，先算出斜率，平的桌面和地板才不會自己變暗 */
+      const I = cy * W + cx, small = (a, b) => (Math.abs(a) < Math.abs(b) ? a : b);
+      const gx = small(cx + 1 < W ? zb[I + 1] - zi : 9, cx ? zi - zb[I - 1] : 9), gy = small(cy + 1 < Hh ? zb[I + W] - zi : 9, cy ? zi - zb[I - W] : 9);
+      for (let k = 0; k < 10; k++) {
+        const a = (k + spin) * 0.6283, r = Math.max(1.2, Math.min(26 * ss, ((0.02 + 0.011 * ((k * 3 + ((x + y) & 1)) % 10)) * F) / z));
+        const X = Math.round(cx + Math.cos(a) * r), Y = Math.round(cy + Math.sin(a) * r);
+        if (X < 0 || Y < 0 || X >= W || Y >= Hh) continue;
+        seen++;
+        const zz = zb[Y * W + X]; if (!zz) continue;
+        const want = zi + gx * (X - cx) + gy * (Y - cy), d = (want > 0.02 ? 1 / want : z) - 1 / zz; if (d > 0.012 && d < 0.4) occ += 1 - d / 0.4;
+      }
+      ao[y * w + x] = seen ? (occ * 10) / seen : 0;
+    }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0, zi = 0, hit = 0, o = 0, m = 0;
+      for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) { const k = (y * ss + j) * W + x * ss + i; if (zb[k]) { s += lum[k]; hit++; } zi += zb[k]; }
+      s = hit ? s / hit : 0; zi /= ss * ss;
+      if (depth) depth[y * w + x] = zi ? 1 / zi : 99;
+      for (let j = -2; j < 2; j++) for (let i = -2; i < 2; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < w && Y < h) { o += ao[Y * w + X]; m++; } }
+      const z = zi ? 1 / zi : 99, c = y * ss * W + x * ss, g = (dx, dy) => { const X = Math.min(W - 1, Math.max(0, x * ss + dx * ss)), Y = Math.min(Hh - 1, Math.max(0, y * ss + dy * ss)); return zb[Y * W + X]; };
+      const e = (Math.abs(g(-1, 0) + g(1, 0) - 2 * zb[c]) + Math.abs(g(0, -1) + g(0, 1) - 2 * zb[c])) * z;
+      const line = Math.min(0.38, Math.max(0, e - 0.022) * 5);
+      const q = Math.pow(Math.max(0, s * (1 - Math.min(0.5, (o / m) * 0.115)) * (1 - line)), 0.92) * 255, i4 = (y * w + x) * 4;
+      out[i4] = q; out[i4 + 1] = q; out[i4 + 2] = q * 1.004; out[i4 + 3] = opt.clear ? (255 * hit) / (ss * ss) : 255;
+    }
+    return { w, h, data: out, depth };
+  };
+  /* 深度圖：近白遠黑 */
+  PV.depthImage = (img, a = 0.6, b = 6) => {
+    const o = new Uint8ClampedArray(img.w * img.h * 4);
+    img.depth.forEach((z, i) => { const v = 255 * Math.pow(1 - Math.min(1, Math.max(0, (z - a) / (b - a))), 1.1); o[i * 4] = o[i * 4 + 1] = o[i * 4 + 2] = v; o[i * 4 + 3] = 255; });
+    return { w: img.w, h: img.h, data: o };
+  };
+  /* 選角板的身高線：正面、不變形 */
+  PV.lineup = (people, w, h, opt = {}) => {
+    const M = new Mesh(), n = people.length, step = opt.step || 0.62, tall = opt.tall || 2.0;
+    people.forEach((p, i) => PV.figure(M, p, POSE.stand, [(i - (n - 1) / 2) * step, 0], opt.yaw || 180, null));
+    const cam = { pos: [0, -60, tall / 2], look: [0, 0, tall / 2], mm: (36 * 60) / (Math.max(w, h) * (tall / h)) };
+    return PV.render(M, cam, w, h, { ss: 2, light: "L1", clear: true });
+  };
+  PV.Mesh = Mesh;
+})();

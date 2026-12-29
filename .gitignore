@@ -1,0 +1,15 @@
+# 素材、模型、個人設定都留在家裡，不上 GitHub
+home/config.json
+home/key.txt
+*.db
+*.db-wal
+*.db-shm
+*.safetensors
+*.gguf
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db
+/data/
+/seeds/
+/out/
