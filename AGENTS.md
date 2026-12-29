@@ -35,7 +35,7 @@
 |---|---|
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表，`core.js` 是算法 |
 | `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，自動檢查 `qa.py`，算法 `core.py` 要跟 `app/core.js` 一致 |
-| `setup/` | Windows 安裝腳本。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
+| `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格、驗證階梯的標準 |
 | `docs/` | 給他看的說明頁 |
 | `tests/`、`home/tests/` | 測試 |
@@ -47,7 +47,7 @@
 ```
 python home/tests/test_same.py        網頁和主機的規則有沒有一致（其他 test_*.py 同樣跑法）
 node tests/ui.js                      網頁自己
-node tests/together.js                網頁和主機一起排演一整天（約 2 分鐘，要 playwright 和 ffmpeg）
+node tests/together.js                網頁和主機一起排演一整天（約 2 分半，要 playwright 和 ffmpeg）
 python tests/test_setup.py            安裝、啟動、停止的腳本
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```

@@ -29,6 +29,20 @@ def days(to):
     return sorted(f for f in os.listdir(d) if f.startswith("studio-") and f.endswith(".db")) if os.path.isdir(d) else []
 
 
+def tell(cfg):
+    """給「救回備份」看的：哪幾天有備份，各有幾支片、幾支 take，最近的在前面。"""
+    to, out = ready(cfg), []
+    for f in reversed(days(to) if to else []):
+        db = sqlite3.connect(os.path.join(to, "db", f))
+        try:
+            out.append({"day": f[7:-3], "films": db.execute("SELECT count(*) FROM docs WHERE id LIKE 'F%'").fetchone()[0], "takes": db.execute("SELECT count(*) FROM takes").fetchone()[0]})
+        except sqlite3.Error:
+            continue                                  # 這一天的檔壞了，不要拿出來給人選
+        finally:
+            db.close()
+    return {"to": cfg.path("backup"), "days": out}
+
+
 def run(cfg, store, stop=lambda: False):
     """回傳 (有沒有備份好, 一句話)。"""
     to = ready(cfg)
@@ -98,11 +112,12 @@ def back(cfg, day=""):
     shutil.copyfile(os.path.join(to, "db", pick), os.path.join(data, "studio.db"))
     s = Store(data)
     try:
+        s.new_era()
         films, takes = len(s.films()), len(s.takes())
         lost = sum(1 for m in s.media() if not s.media_path(m["id"]))
     finally:
         s.db.close()
     say = "救回 %s 的備份：%d 支片、%d 支 take" % (pick[7:-3], films, takes)
     if lost:
-        say += "，有 %d 個檔備份裡沒有" % lost
-    return True, say + ("。原本那份改名成 %s，確定沒問題再自己刪" % old if old else "")
+        say += "。有 %d 個檔備份裡沒有，手機上還留著的會自己補回來" % lost
+    return True, say + ("\n原本那份沒有刪，改名成 %s，確定沒問題再自己刪" % old if old else "")

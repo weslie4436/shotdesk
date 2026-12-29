@@ -34,7 +34,7 @@
 <li><span class="mono">data\library\ACT01\</span><span>每位角色的圖</span></li>
 <li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
-<li><span class="mono">data\trash\</span><span>刪掉的先放這，不會直接消失</span></li>
+<li><span class="mono">data\trash\</span><span>刪掉的片子先放這，在網頁按「放回來」就會回去</span></li>
 <li><span class="mono">data\studio.db</span><span>劇本、分鏡、每支的判定</span></li>
 <li><span class="mono">trial\</span><span>試跑拍的，跟你的片子分開放，可以整個刪掉</span></li>
 <li><span class="mono">logs\</span><span>每次執行的紀錄，出狀況時把最新的丟給我</span></li>
@@ -42,7 +42,7 @@
 </ul>
 </div>
 </div>
-<p class="dim sm">備份到 <code>E:\shotdesk-backup</code>，只備份 <code>data</code>。模型可以重新下載，不佔備份空間。</p>
+<p class="dim sm">備份到 <code>E:\shotdesk-backup</code>，每天自己做，只備份 <code>data</code>。模型可以重新下載，不佔備份空間。要救回來，點 <code>setup</code> 裡的「救回備份」。</p>
 
 <h2 id="names">檔名怎麼看</h2>
 <p>從左讀到右，就是哪支片、哪一場、哪個 cut、第幾支。例如 <code>F001_SC02_C030_T02</code> 是第 1 支片、第 2 場、C030、第 2 支 take。</p>
@@ -51,7 +51,7 @@
 <tbody>
 <tr><td class="mono nw">F001</td><td data-l="是">片子</td><td></td></tr>
 <tr><td class="mono nw">SC01</td><td data-l="是">場次</td><td></td></tr>
-<tr><td class="mono nw">C010</td><td data-l="是">cut</td><td>一次跳 10。中間要插一個就叫 C015，後面的不用改名。</td></tr>
+<tr><td class="mono nw">C010</td><td data-l="是">cut</td><td>一次跳 10。中間要插一個就叫 C015，後面的不用改名。拍過又拿掉的號碼不會再用，新的 cut 才不會接到舊的片。</td></tr>
 <tr><td class="mono nw">L010</td><td data-l="是">台詞或呼吸</td><td>跟 cut 分開編號，因為一句話可以跨兩個 cut。</td></tr>
 <tr><td class="mono nw">T01</td><td data-l="是">機器生的影片</td><td></td></tr>
 <tr><td class="mono nw">S01、V01</td><td data-l="是">機器生的靜圖、聲音</td><td></td></tr>

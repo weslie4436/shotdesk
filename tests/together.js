@@ -202,6 +202,17 @@ step("前半段好、後半段壞：留下前面，後面從留下來的那一�
   await nav(p, "佇列"); await p.click("text=現在就跑"); await until(p, (id) => SD.app.takes.some((t) => t.cut === id && t.state === "done"), next, 60000);
   const t = (await api("GET", "/api/sync?film=F001")).takes.find((x) => x.cut === next && x.state === "done"); assert.deepEqual([t.first, t.src, t.head], [tail, tail.replace(/_tail36$/, ""), 1]);
 });
+step("家裡從備份救回舊的：手機上比較新的不會默默不見，會問你；沒備份到的片和圖自己補送", async (p, two) => {
+  const q = await two(); await until(q, () => SD.app.home.state === "on"); await app(p, () => SD.open("F001")); await app(p, () => SD.edit("改片名", (f) => { f.title = "備份之後改的"; })); await sent(p); await pull(q);
+  await app(p, () => SD.newFilm("備份之後開的")); const id = await app(p, () => SD.app.film.id), pic = await app(p, async ([b, own]) => { const x = await SD.addPicture(own, new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })); SD.edit("放臉", (f) => { f.look.pic = x; }); return x; }, [png(480, 864, 77).toString("base64"), id + "_SC01_C010"]);
+  await sent(p, id); await until(p, (x) => SD.app.media.get(x).sent, pic); await until(q, async () => (await SD.box.get("doc", "F001")).doc.title === "備份之後改的"); await stop();
+  const r = require("child_process").spawnSync(PY, [path.join(ROOT, "home", "tests", "rehearse.py"), dir, "--restore"], { encoding: "utf8" }); assert.match(r.stdout, /救回 \d{8} 的備份/); await start();
+  const old = (await api("GET", "/api/sync?film=F001")).docs; assert.notEqual(old.find((d) => d.id === "F001").doc.title, "備份之後改的"); assert(!old.some((d) => d.id === id));
+  await pull(p); await until(p, () => /有兩個版本[^]*從備份救回來過/.test((document.querySelector("dialog") || {}).innerText)); await shot(p, "20-救回來之後"); await p.click("dialog >> text=用這台的");
+  await until(p, async (x) => { const d = await SD.box.all("doc"); return !SD.app.dialog && SD.app.home.state === "on" && d.filter((y) => /^F(?!000)|^library$/.test(y.id)).every((y) => !y.dirty && y.rev > 0) && (await SD.box.get("media", x)).sent; }, pic);
+  const now = (await api("GET", "/api/sync?film=" + id)).docs, name = Object.fromEntries(now.map((d) => [d.id, d.doc.title])); assert.deepEqual([name.F001, name[id]], ["備份之後改的", "備份之後開的"]); assert.equal((await fetch(new URL(`/media/${pic}${new URL(url).search}`, url))).status, 200);
+  await pull(q); await until(q, async () => { const d = await SD.box.get("doc", "F001"); return SD.app.home.state === "on" && !d.dirty && d.rev > 0 && d.doc.title === "備份之後改的"; }); assert.equal(await app(q, () => !!SD.app.dialog), false, "兩邊一樣的不用拿來問");
+});
 
 (async () => {
   fs.mkdirSync(path.join(dir, "home"), { recursive: true }); if (SHOT) fs.mkdirSync(SHOT, { recursive: true }); tell({ at: "14:00" }); await start();

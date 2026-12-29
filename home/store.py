@@ -49,6 +49,12 @@ class Store:
             CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state);
         """)
         self.db.commit()
+        if not self.get("era"):
+            self.new_era()
+
+    def new_era(self):
+        """這個資料庫的身分。換硬碟、從備份救回來都會換一個，手機看到不一樣，就會一份一份重新對過。"""
+        self.set("era", os.urandom(6).hex())
 
     def path(self, *parts):
         return os.path.join(self.root, *parts)
@@ -277,7 +283,7 @@ class Store:
             takes = self.db.execute("SELECT doc FROM takes WHERE film=? AND seq>? ORDER BY scene, cut, n", (film, since)).fetchall()
             media = self.db.execute("SELECT id, kind, made, meta FROM media WHERE seq>? AND (substr(id,1,5)=? OR substr(id,1,1)<>'F') ORDER BY made, id",
                                     (since, film + "_")).fetchall()
-            return {"seq": self.get("seq", 0), "gone": self.get("gone", {}), "docs": [{"id": i, "rev": r, "updated": u, "doc": json.loads(d)} for i, r, u, d in docs],
+            return {"seq": self.get("seq", 0), "era": self.get("era"), "gone": self.get("gone", {}), "docs": [{"id": i, "rev": r, "updated": u, "doc": json.loads(d)} for i, r, u, d in docs],
                     "takes": [json.loads(r[0]) for r in takes], "media": [{**json.loads(x), "id": i, "kind": k, "made": m} for i, k, m, x in media],
                     "jobs": self.jobs(film=film) if film else []}
 

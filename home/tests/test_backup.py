@@ -42,6 +42,7 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(backup.run(self.cfg, self.s), (True, "備份好了，新的 1 個檔"))
         self.assertEqual(backup.run(self.cfg, self.s), (True, "備份好了，沒有新的檔"))
         # 備份完又做了別的事，然後硬碟壞了
+        era = self.s.get("era")
         self.s.save_film({"id": "F002", "title": "來不及備份的"}, 0)
         self.s.db.close()
         for f in os.listdir(self.s.root):
@@ -52,6 +53,7 @@ class BackupTest(unittest.TestCase):
         self.assertTrue(ok, say)
         self.assertIn("1 支片、1 支 take", say)
         self.s = Store(self.cfg.path("data"))
+        self.assertNotEqual(self.s.get("era"), era, "手機要靠這個知道家裡換過一份")
         self.assertEqual(([f["title"] for f in self.s.films()], self.s.takes()[0]["verdict"]), (["第一支"], "pass"))
         with open(self.s.media_path("F001_SC01_C010_U0abc"), "rb") as f:
             self.assertEqual(f.read(), b"picture")
@@ -80,6 +82,8 @@ class BackupTest(unittest.TestCase):
                 self.assertTrue(backup.run(self.cfg, self.s)[0])
         have = backup.days(self.cfg.path("backup"))
         self.assertEqual((len(have), have[0], have[-1]), (14, "studio-20261204.db", "studio-20261217.db"))
+        t = backup.tell(self.cfg)
+        self.assertEqual((len(t["days"]), t["days"][0]), (14, {"day": "20261217", "films": 1, "takes": 1}))
         ok, say = backup.back(self.cfg, "20261201")
         self.assertEqual((ok, "20261204、" in say), (False, True), say)
         self.s.db.close()
@@ -90,7 +94,7 @@ class BackupTest(unittest.TestCase):
     def test_no_second_disk(self):
         """備份的硬碟沒插：老實說，不要在別的地方亂建資料夾。"""
         os.rmdir(os.path.join(self.tmp.name, "E"))
-        self.assertEqual((backup.run(self.cfg, self.s)[0], backup.back(self.cfg)[0]), (False, False))
+        self.assertEqual((backup.run(self.cfg, self.s)[0], backup.back(self.cfg)[0], backup.tell(self.cfg)["days"]), (False, False, []))
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "E")))
 
     def test_restore_while_it_is_running(self):

@@ -22,7 +22,7 @@
   H.key = () => ls.get(KEY);
   H.on = () => A.home.state === "on";
   /* 聲音挪過的片、重新匯入的角色圖，檔案內容換過了，網址要跟著變，不然瀏覽器會拿舊的來用 */
-  H.media = (id) => { const t = /_T\d+$/.test(id) && A.takes.find((x) => x.id === id), v = t ? t.shift : (A.media.get(id) || {}).made; return `${H.base()}/media/${encodeURIComponent(id)}?k=${encodeURIComponent(H.key())}${v ? "&v=" + v : ""}`; };
+  H.media = (id) => { const t = /_T\d+$/.test(id) && A.takes.find((x) => x.id === id), v = t ? [t.made, t.shift].filter(Boolean).join("-") : (A.media.get(id) || {}).made; return `${H.base()}/media/${encodeURIComponent(id)}?k=${encodeURIComponent(H.key())}${v ? "&v=" + v : ""}`; };
   const call = async (method, path, body, more = {}) => {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), more.wait || 12000), raw = body instanceof Blob;
     try {
@@ -52,6 +52,7 @@
   const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), quiet = async () => { while (A.dialog) await nap(300); };
   /* 換編號的那一兩秒先不給改，不然你打的字會存到舊號碼上 */
   const hold = async (text, f) => { await quiet(); SD.ask(() => [h("h2", null, text), h("p", { class: "dim" }, "幾秒就好。")], true); try { await nap(80); await SD.flush(); return await f(); } finally { SD.shut(); } };
+  const BACK = -1;                                           /* 家裡退回舊的那份了：這個號碼對不上任何一版，送過去一定會問 */
   const tried = {};                                          /* 每份資料送出去過、還沒聽到回音的內容 */
   const send = async () => {
     await SD.flush();                                       /* 劇本先到，才輪到「唸這句」「拍這個」，不然家裡找不到是哪一句 */
@@ -116,10 +117,32 @@
       H.seq = {};                                           /* 你在想的時候家裡可能又存了新的，重新問一次 */
       SD.shut(); await SD.open(A.film.id); SD.say("留下來了。另一份也收著，在「片子」那個視窗找得到"); ok();
     };
-    await new Promise((ok) => SD.ask(() => [h("h2", null, name + "有兩個版本"), h("p", null, `你在別台裝置也改過，家裡那份是 ${when(home.updated)} 存的，這台是 ${when(mine.updated)}。`), h("p", { class: "dim" }, "選一份繼續用，另一份會先收起來，不會丟掉。"), h("div", { class: "acts" }, SD.btn("用家裡那份", () => use("home", ok)), SD.btn("用這台的", () => use("mine", ok), { pri: true }))], true));
+    await new Promise((ok) => SD.ask(() => [h("h2", null, name + "有兩個版本"), h("p", null, `${mine.rev === BACK ? "家裡的資料從備份救回來過" : "你在別台裝置也改過"}，家裡那份是 ${when(home.updated)} 存的，這台是 ${when(mine.updated)}。`), h("p", { class: "dim" }, "選一份繼續用，另一份會先收起來，不會丟掉。"), h("div", { class: "acts" }, SD.btn("用家裡那份", () => use("home", ok)), SD.btn("用這台的", () => use("mine", ok), { pri: true }))], true));
   };
 
   /* ---------- 拿回來 ---------- */
+  /* 家裡的資料庫換過了（從備份救回來、換了硬碟），版本號全部重來。光比號碼會兩邊各有各的、誰都不會發現，所以一份一份對內容：
+     一樣的跟家裡的號碼，不一樣的問你留哪份，家裡沒有的重送一次 */
+  const moved = async (era) => {
+    const was = await SD.box.get("kv", "era");
+    if (!era || was === era) return false;
+    if (was) {
+      await SD.flush();
+      const all = await call("GET", "/api/sync?film=&since=0"), home = new Map(all.docs.map((d) => [d.id, d]));
+      for (const d of await SD.box.all("doc")) {
+        const x = home.get(d.id), gone = (all.gone || {})[d.id] || 0, same = x && JSON.stringify(x.doc) === JSON.stringify(d.doc);
+        if (!d.rev || d.id === "F000" || d.id === "library-demo" || (!x && gone >= d.rev)) continue;
+        await SD.box.change("doc", d.id, (o) => o && { ...o, rev: x ? (same ? x.rev : BACK) : 0, dirty: !same });
+      }
+      const own = (x) => A.out.some((o) => o.take === x.id || (o.job && o.job.id === x.id));
+      for (const s of ["take", "job"]) for (const x of await SD.box.all(s)) if (x.film !== "F000" && !own(x)) await SD.box.del(s, x.id);
+      const sent = (await SD.box.all("media")).filter((m) => m.sent && !m.demo && !m.id.startsWith("F000_")), lack = new Set((await call("POST", "/api/lack", { ids: sent.map((m) => m.id) })).lack);
+      for (const m of sent) if (lack.has(m.id)) { if (await SD.box.get("blob", m.id)) await SD.box.put("media", m.id, { ...m, sent: false }); else await SD.box.del("media", m.id); }
+    }
+    await SD.box.put("kv", "era", era); H.seq = {};
+    if (was) { await SD.open(A.film.id); late = true; SD.say("家裡的資料換過一份，正在跟這台重新對一次"); }
+    return !!was;
+  };
   let miss = 0;
   const take = async (r, film, began) => {
     const here = () => !A.film.demo && A.film.id === film, fresher = (id) => (told.get(id) || 0) >= began;      /* fresher：這次問的時候還沒送到，家裡的回答是舊的 */
@@ -169,6 +192,7 @@
       /* 這支片還沒存回家過就先不問它的 take，家裡同編號的可能是別支片 */
       const d = A.film.demo ? null : await SD.box.get("doc", A.film.id), film = d && d.rev ? d.id : "", from = film || "-", began = Date.now();
       const r = await call("GET", `/api/sync?film=${film}&since=${H.seq[from] || 0}`);
+      if (await moved(r.era)) { retry = true; return; }
       Object.assign(A.home, { run: r.run || null, info: r.info || "", gate: r.gate || "", fast: r.fast !== false, site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
       await take(r, film, began);
       H.seq[from] = r.seq;

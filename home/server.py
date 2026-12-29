@@ -123,6 +123,10 @@ class App:
         self.wake()
         return {"ok": True}
 
+    def lack(self, ids):
+        """手機以為家裡有的這些檔，哪幾個其實不在。"""
+        return {"lack": [i for i in ids if isinstance(i, str) and not self.store.media_path(i)] if isinstance(ids, list) else []}
+
     def put_media(self, mid, meta, body, kind):
         p = mid.split("_")
         if not MEDIA_ID.match(mid) or len(p) < 2:
@@ -226,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts[0] == "media" and method in ("GET", "HEAD") and len(parts) == 2:
             return self.media(parts[1])
         do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("POST", "op"): lambda: a.op(data()),
-              ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")),
+              ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")), ("POST", "lack"): lambda: a.lack(data().get("ids")),
               ("PUT", "media"): lambda: a.put_media(parts[2], data(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
               ("PUT", "night"): lambda: a.night.plan(data()) if a.night else {}, ("POST", "now"): lambda: a.night.go() if a.night else {}, ("POST", "quit"): lambda: a.quit() if a.quit else {}}
         f = do.get((method, parts[1] if len(parts) > 1 else ""))

@@ -9,7 +9,7 @@
 | [writer.md](writer.md) | 本地副導：Ollama、Gemma，寫劇本、中翻英 |
 | [checks.md](checks.md) | 自動檢查片子、對嘴、讓 AI 看圖 |
 | [windows.md](windows.md) | PowerShell 5.1、背景程式、安裝、下載大檔 |
-| [phone-home.md](phone-home.md) | GitHub Pages 連回家裡主機：通道、同步、離線、iPhone |
+| [phone-home.md](phone-home.md) | GitHub Pages 連回家裡主機：通道、鑰匙、同步、備份、離線、iPhone |
 | [testing.md](testing.md) | 沒有顯示卡、沒有 Windows 的時候怎麼測；自動測試本身的坑 |
 | [facts.md](facts.md) | 查過的事實和出處：授權、速度、候補模型、查資料的路 |
 
