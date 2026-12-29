@@ -167,9 +167,11 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 /* ---------- 挑片 ---------- */
 .takebox { flex: 1; min-height: 0; container-type: size; margin: 12px 14px 8px; } .takes { display: flex; justify-content: center; gap: 12px; height: 100%; } .take { display: grid; gap: 6px; align-content: start; min-width: 0; width: min((100cqw - (var(--n) - 1) * 12px) / var(--n), (100cqh - 30px) * 9 / 16); }
 .take .vid { aspect-ratio: 9 / 16; width: 100%; background: var(--well); position: relative; border-radius: 2px; overflow: hidden; } .takes.wide .vid { aspect-ratio: 16 / 9; } .takes.wide .take { width: min((100cqw - (var(--n) - 1) * 12px) / var(--n), (100cqh - 30px) * 16 / 9); } .take .vid video, .take .vid img { width: 100%; height: 100%; object-fit: contain; } .take.on .vid { outline: 2px solid var(--ink); outline-offset: 1px; } .take .vid .lab { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.62); color: #fff; font-size: var(--f1); padding: 1px 6px; border-radius: 2px; }
-.scrub select { width: auto; flex: none; } .scrub > .row { flex: none; } .scrub input[type="range"] { flex: 1 1 90px; width: 90px; min-width: 90px; } .scrub { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-top: 1px solid var(--line); flex: none; }
+.scrub select { width: auto; flex: none; } .scrub > .row { flex: none; } .scrub .track { flex: 1 1 90px; min-width: 90px; position: relative; display: grid; align-items: center; } .scrub .track i { position: absolute; top: -3px; width: 2px; height: 6px; margin-left: -1px; background: var(--rev); left: calc(8px + (100% - 16px) * var(--at)); pointer-events: none; } .scrub { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-top: 1px solid var(--line); flex: none; }
 .why { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } .why label.tick { display: flex; height: var(--row); white-space: nowrap; } .why kbd { font: inherit; font-size: var(--f1); color: var(--ink3); margin-left: auto; }
-.qa { display: grid; gap: 4px; } .qa li { display: grid; grid-template-columns: 14px 1fr; gap: 6px; align-items: start; } .qa svg { margin-top: 3px; }
+.qa { display: grid; gap: 4px; } .qa li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: start; } .qa svg { margin-top: 3px; } .qa button.txt { text-align: left; white-space: normal; font-weight: inherit; color: inherit; line-height: inherit; }
+.qa figure { margin: 6px 0 8px; } .qa figure img, .sheet img { display: block; width: 100%; border-radius: 2px; } .qa figcaption { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; font-size: var(--f1); color: var(--ink2); } details > summary { cursor: pointer; color: var(--ink2); } details > .qa { margin-top: 6px; }
+.sheet { display: grid; gap: 6px; } .sheet button { height: auto; padding: 0; border: 0; background: none; border-radius: 2px; }
 
 /* ---------- 中等寬度（iPad） ---------- */
 @media (max-width: 1080px) { .app { grid-template-columns: 52px minmax(0, 1fr) 272px; } .app.noside { grid-template-columns: 52px minmax(0, 1fr) 0; } .nav button { padding: 0; justify-content: center; height: 38px; position: relative; } .nav button > span:not(.n), .nav h3, .nav .scn { display: none; } .nav .n { position: absolute; right: 3px; top: 1px; font-size: var(--f1); line-height: 14px; } }
@@ -182,7 +184,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 /* 直拿的平板和手機：中間只剩一欄，圖照寬度走，控制列分兩排 */
 @media (max-width: 1000px) {
   .duobox { flex: none; container-type: inline-size; } .duo { height: auto; } .duo > div, .duo.wide > div { width: calc(50cqw - 6px); } .duo.wide { flex-direction: column; } .duo.wide > div { width: 100cqw; }
-  .scrub { flex-wrap: wrap; } .scrub input[type="range"] { order: -1; flex: 1 0 100%; height: 34px; }
+  .scrub { flex-wrap: wrap; } .scrub .track { order: -1; flex: 1 0 100%; height: 34px; } .scrub .track input { height: 34px; } .scrub .track i { top: 2px; }
 }
 
 /* ---------- 手機 ---------- */

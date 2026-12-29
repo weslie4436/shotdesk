@@ -3,7 +3,7 @@
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
 const ROOT = path.join(__dirname, "..");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".mp4": "video/mp4", ".m4a": "audio/mp4", ".json": "application/json" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".m4a": "audio/mp4", ".json": "application/json" };
 const srv = http.createServer((q, r) => {
   const p = path.join(ROOT, decodeURIComponent(q.url.split("?")[0]).replace(/\/$/, "/index.html"));
   fs.readFile(p, (e, b) => {
@@ -54,6 +54,16 @@ step("挑片：播放會同步，按通過後那個 cut 變通過，可以復原
   assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "pass");
   await p.click(".toast button"); await waitDraw(p);
   assert.equal(await app(p, () => SD.stateOf(SD.app.film.scenes[0], 1).key), "review");
+});
+step("挑片：機器說哪裡怪，點一下就跳到那一格，還有前後並排的圖", async (p) => {
+  await app(p, () => SD.go({ scene: "SC01", cut: "C010", take: "F000_SC01_C010_T01" })); await waitDraw(p);
+  await p.waitForFunction(() => [...document.querySelectorAll(".takes video")].length === 2 && [...document.querySelectorAll(".takes video")].every((v) => v.readyState >= 2));
+  assert.equal(await p.locator(".qa li.warn").count(), 2); assert.equal(await p.locator(".scrub .track i").count(), 2);
+  await p.click(".qa button.txt >> nth=1"); await p.waitForTimeout(250);
+  assert(Math.abs(await app(p, () => document.querySelector(".takes video").currentTime) - 3) < 0.03);
+  await p.waitForFunction(() => [...document.querySelectorAll(".qa figure img")].every((x) => x.complete && x.naturalWidth > 300));
+  await p.click(".sheet button"); await waitDraw(p); assert(await p.isVisible("dialog img")); await p.click("dialog >> text=關閉"); await waitDraw(p); assert.equal(await p.locator("dialog").count(), 0);
+  await app(p, () => SD.go({ scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
 });
 step("挑片：兩支都判不行，cut 變失敗，會出現修法", async (p) => {
   await p.click("text=臉漂移"); await waitDraw(p); assert(await p.isVisible("text=先換一張臉更清楚的首幀"));

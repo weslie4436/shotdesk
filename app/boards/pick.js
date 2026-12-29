@@ -59,7 +59,24 @@
   };
 
   const QA = { ok: ["pass", "good"], warn: ["review", "warn"], bad: ["fail", "bad"], none: ["short", "dim3"] };
-  const checks = (t) => (t.qa && t.qa.length ? h("ul", { class: "qa sm" }, t.qa.map((q) => h("li", { key: q.key, class: (QA[q.level] || QA.none)[1] }, SD.glyph((QA[q.level] || QA.none)[0]), h("span", { style: q.level === "ok" || q.level === "none" ? "color:var(--ink2)" : null }, q.text)))) : h("p", { class: "sm dim" }, "還沒跑自動檢查。"));
+  const odd = (t) => ((t && t.qa) || []).filter((q) => q.level === "warn" || q.level === "bad");
+  const jump = (q) => { if (P.on) stop(); if (A.ui.join) { J.stop(); A.ui.join = false; SD.draw(); } requestAnimationFrame(() => { seek((Math.round(q.at * FPS) + 0.02) / FPS); const v = SD.small() && document.querySelector(".takebox"); if (v) v.scrollIntoView({ block: "start" }); }); };
+  const big = (id) => { const src = SD.url(id); if (src) SD.ask(() => [h("img", { src, alt: "臉和手的放大圖", style: "width:100%;display:block;border-radius:2px" }), h("div", { class: "acts" }, SD.btn("關閉", SD.shut))]); };
+  const check = (q, i) => {
+    const [icon, tone] = QA[q.level] || QA.none, src = q.pic && SD.url(q.pic);
+    return h("li", { key: q.key + i, class: tone }, SD.glyph(icon), h("div", null,
+      q.at === undefined ? h("span", { style: tone === "good" || tone === "dim3" ? "color:var(--ink2)" : null }, q.text) : SD.btn(q.text, () => jump(q), { txt: true, title: "跳到這一格" }),
+      src && h("figure", null, h("img", { src, alt: q.pair.join("、") + "的比較", loading: "lazy" }), h("figcaption", null, q.pair.map((x, k) => h("span", { key: k }, x))))));
+  };
+  /* 要看的先講，看不出來的收起來 */
+  const checks = (t) => {
+    if (!t.qa || !t.qa.length) return h("p", { class: "sm dim" }, "還沒跑自動檢查。");
+    const blind = t.qa.filter((q) => q.level === "none" && q.key !== "hand"), rest = t.qa.filter((q) => q.level !== "none"), src = t.sheet && SD.url(t.sheet);
+    return h("div", { class: "col" },
+      rest.length > 0 && h("ul", { class: "qa sm" }, rest.map(check)),
+      blind.length > 0 && h("details", { class: "sm" }, h("summary", null, `還有 ${blind.length} 項機器看不出來`), h("ul", { class: "qa" }, blind.map(check))),
+      src && h("figure", { class: "sheet" }, h("figcaption", { class: "sm dim" }, "臉和手放大，數字是第幾秒。手好不好機器不判，要你看"), h("button", { type: "button", onclick: () => big(t.sheet), title: "看大張的" }, h("img", { src, alt: "臉和手的放大圖", loading: "lazy" }))));
+  };
   const panel = (t) => {
     if (!t) return h("div", { class: "insp" });
     const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [];
@@ -68,7 +85,7 @@
       h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
       SD.field("備註", SD.text(t.note, (v) => { t.note = v; SD.draw(); }, { area: 2, place: "例：第 40 格開始右手糊掉", more: { onchange: () => SD.judge(t.id, t.verdict, t.why, t.note) } })),
-      h("hr"), h("h3", null, "自動檢查"), checks(t), h("p", { class: "sm dim3" }, "檢查只是提醒，好不好看還是你說了算。"));
+      h("hr"), h("h3", null, "自動檢查"), checks(t), h("p", { class: "sm dim3" }, "檢查只是提醒，好不好看還是你說了算。頭髮變長、鈕扣、年齡感這些它看不出來。"));
   };
 
   const compare = (s, c, list, t) => {
@@ -79,7 +96,7 @@
     return [
       h("div", { key: "takes", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": list.length } }, list.map((x) => h("div", { key: x.id, class: "take" + (x === t ? " on" : "") }, h("div", { class: "vid", onclick: () => { if (x === t) toggle(); else SD.go({ take: x.id }); } }, h("video", { src: src(x), playsinline: true, preload: "auto", muted: !(P.sound && x === t), ref: (el) => { el.muted = true; el.addEventListener("loadeddata", () => { if (P.t) el.currentTime = P.t; }); } }), h("span", { class: "lab" }, SD.takeName(x.id))), x.verdict ? SD.st(x.verdict, x.verdict === "fail" ? x.why.map((k) => SD.FAIL[k].label).join("、") : undefined) : SD.st("review", "還沒看"))))),
       h("div", { key: "scrub", class: "scrub" }, SD.btn("", toggle, { icon: P.on ? "pause" : "play", title: "播放（空白鍵）" }), SD.btn("", () => nudge(-1), { icon: "prev", bare: true, title: "前一格（←）" }), SD.btn("", () => nudge(1), { icon: "next", bare: true, title: "後一格（→）" }),
-        h("input", { type: "range", min: 0, max: Math.max(1, n - 1), step: 1, "data-scrub": "", "aria-label": "時間", ref: (el) => { el.value = 0; }, oninput: (e) => { if (P.on) stop(); seek((+e.target.value + 0.02) / FPS); } }), !SD.small() && h("span", { "data-tc": "", raw: true, class: "dim nw", style: "min-width:128px" }),
+        h("span", { class: "track" }, h("input", { type: "range", min: 0, max: Math.max(1, n - 1), step: 1, "data-scrub": "", "aria-label": "時間", ref: (el) => { el.value = 0; }, oninput: (e) => { if (P.on) stop(); seek((+e.target.value + 0.02) / FPS); } }), odd(t).filter((q) => q.at !== undefined).map((q, k) => h("i", { key: t.id + k, style: { "--at": Math.min(1, (q.at * FPS) / Math.max(1, n - 1)) } }))), !SD.small() && h("span", { "data-tc": "", raw: true, class: "dim nw", style: "min-width:128px" }),
         h("span", { class: "row g4" }, SD.pickOne(String(P.rate), [["0.25", "¼ 速"], ["0.5", "半速"], ["1", "正常"]].map(([key, label]) => ({ key, label })), (v) => { P.rate = +v; for (const x of vids()) x.playbackRate = P.rate; SD.draw(); }, { label: "速度" }), !SD.small() && SD.btn("", () => { P.loop = !P.loop; SD.draw(); }, { icon: "loop", on: P.loop, title: "重複播放" }), SD.btn("", () => { P.sound = !P.sound; SD.draw(); }, { icon: "sound", on: P.sound, title: "選到的那支有聲音" })))
     ];
   };

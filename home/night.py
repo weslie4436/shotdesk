@@ -442,9 +442,6 @@ class Night:
             if j["kind"] == "video":
                 self.store.drop_job(j["id"])
         note = ""
-        if self.check:
-            self.check.look(self.writer, lambda: self.over.is_set() or (not self.force and self.sense.idle() < 1 and self.settings()["idle"] > 0))
-            self.writer.stop()
         if self.backup:
             try:
                 note = self.backup()

@@ -77,6 +77,7 @@ class Check(unittest.TestCase):
     def test_jump_and_clean(self):
         bad, good = self.rows("F000_SC02_C020_T01"), self.rows("F000_SC02_C020_T02")
         self.assertEqual(bad["motion"]["level"], "warn", bad)
+        self.assertTrue(os.path.isfile(self.store.media_path(bad["motion"]["pic"])))        # 跳之前、下一格並排的圖
         self.assertAlmostEqual(bad["motion"]["at"], 1.42, delta=0.1)
         self.assertFalse([r for r in good.values() if r["level"] in ("warn", "bad")], good)
 

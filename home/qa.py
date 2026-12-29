@@ -82,6 +82,25 @@ class Look:
         im = self.cv.imdecode(np.fromfile(path, np.uint8), self.cv.IMREAD_COLOR) if path else None        # 路徑有中文時 imread 會失敗
         return self.cv.resize(im, (self.w, self.h), interpolation=self.cv.INTER_AREA) if im is not None else None
 
+    def pair(self, r, a, b, says, box=None):
+        """機器說哪裡怪，就把兩張圖並排存起來，掛在那一行底下。a、b 是第幾格或一張圖；有給位置就只放大那一塊。"""
+        if not self.job.get("pics") or self.memo.get("pics", 0) >= 6:
+            return r
+        cv, ims, half = self.cv, [], int(0.32 * max(self.w, self.h))
+        for im in (a, b):
+            im = self.x[int(np.clip(im, 0, self.n - 1))] if np.isscalar(im) else im
+            if box:
+                im = cv.resize(cv.getRectSubPix(im, (half, half), (box[0] * self.w, box[1] * self.h)), (320, 320), interpolation=cv.INTER_CUBIC)
+            ims.append(im)
+        n = self.memo["pics"] = self.memo.get("pics", 0) + 1
+        self.save("_d%d" % n, np.hstack([ims[0], np.full((ims[0].shape[0], 8, 3), 34, np.uint8), ims[1]]))
+        return {**r, "pic": "_d%d" % n, "pair": list(says)}
+
+    def save(self, tail, im):
+        ok, b = self.cv.imencode(".jpg", im, [self.cv.IMWRITE_JPEG_QUALITY, 86])
+        if ok:
+            b.tofile(self.job["pics"] + tail + ".jpg")
+
     def faces(self, im, zoom=None):
         """[[x, y, w, h, 右眼xy, 左眼xy, 鼻xy, 右嘴角xy, 左嘴角xy, 分數]]，大的在前。"""
         z = zoom or self.zoom
@@ -166,8 +185,9 @@ def motion(v):
             if spike[k]:
                 whole = d[k] > 12                                       # 整個畫面換掉，等於中間多剪了一刀
                 x, y = np.unravel_index(int(diff[k].argmax()), small.shape[1:])[::-1]
-                out.append(row("motion", "bad" if whole else "warn", "%s 的地方%s" % (sec(k + 1), "整個畫面突然換掉" if whole else where((x + 0.5) / small.shape[2], (y + 0.5) / small.shape[1]) + "突然跳了一下"),
-                               at=round(float(k + 1) / FPS, 2), v=round(float(top[k]), 1)))
+                x, y = (x + 0.5) / small.shape[2], (y + 0.5) / small.shape[1]
+                r = row("motion", "bad" if whole else "warn", "%s，%s" % (sec(k + 1), "整個畫面突然換掉" if whole else where(x, y) + "突然跳了一下"), at=round(float(k + 1) / FPS, 2), v=round(float(top[k]), 1))
+                out.append(v.pair(r, k, k + 1, ("跳之前", "下一格"), None if whole else (x, y)))
         # 停格：動作平常有在動，卻有一段幾乎不變
         still, run, best = top < max(0.25, 0.15 * float(np.median(top))), 0, (0, 0)
         for k, s in enumerate(still):
@@ -176,7 +196,7 @@ def motion(v):
                 best = (run, k)
         if best[0] >= v.limit["freeze"] and np.median(top) > 1:
             a = best[1] - best[0] + 1
-            out.append(row("motion", "warn", "%s 開始畫面停住 %.1f 秒" % (sec(a), best[0] / FPS), at=round(a / FPS, 2), v=best[0]))
+            out.append(row("motion", "warn", "%s開始，畫面停住 %.1f 秒" % (sec(a), best[0] / FPS), at=round(a / FPS, 2), v=best[0]))
     # 閃爍：把慢慢變的亮度扣掉，剩下的抖動
     lum = v.gray.reshape(v.n, -1).mean(1)
     if v.n > 24:
@@ -193,22 +213,22 @@ def motion(v):
             tone = (b - a).reshape(-1, 3).mean(0)
             off = float(np.abs(b - a).mean())
             if abs(tone[0]) > v.limit["seam"] or np.hypot(tone[1], tone[2]) > v.limit["seam"] * 0.75:
-                out.append(row("motion", "warn", "%s的亮度或顏色跟你選的圖差一截" % name, at=round(k / FPS, 2), v=round(float(np.abs(tone).max()), 1)))
+                out.append(v.pair(row("motion", "warn", "%s的亮度或顏色跟你選的圖差一截" % name, at=round(k / FPS, 2), v=round(float(np.abs(tone).max()), 1)), im, k, ("你選的圖", name)))
             else:
                 p, q = v.figure(im), v.figure(v.x[k])
                 if p and q:
                     tall, shift = q[3] / p[3] - 1, max(abs(q[1] - p[1]) / v.h, abs(q[0] + q[2] / 2 - p[0] - p[2] / 2) / v.w)
                     if abs(tall) > v.limit["tall"]:
-                        out.append(row("motion", "warn", "%s的人比你選的圖%s了大約 %d%%" % (name, "高" if tall > 0 else "矮", round(abs(tall) * 100)), at=round(k / FPS, 2), v=round(tall, 2)))
+                        out.append(v.pair(row("motion", "warn", "%s的人比你選的圖%s了大約 %d%%" % (name, "高" if tall > 0 else "矮", round(abs(tall) * 100)), at=round(k / FPS, 2), v=round(tall, 2)), im, k, ("你選的圖", name)))
                     elif shift > v.limit["shift"]:
-                        out.append(row("motion", "warn", "%s的人跟你選的圖位置不一樣" % name, at=round(k / FPS, 2), v=round(shift, 2)))
+                        out.append(v.pair(row("motion", "warn", "%s的人跟你選的圖位置不一樣" % name, at=round(k / FPS, 2), v=round(shift, 2)), im, k, ("你選的圖", name)))
                 elif off > v.limit["seam"] * 2:
-                    out.append(row("motion", "warn", "%s的畫面跟你選的圖對不起來" % name, at=round(k / FPS, 2), v=round(off, 1)))
+                    out.append(v.pair(row("motion", "warn", "%s的畫面跟你選的圖對不起來" % name, at=round(k / FPS, 2), v=round(off, 1)), im, k, ("你選的圖", name)))
     who = v.job["who"][0]["spot"] if len(v.job["who"]) == 1 else None
     if not v.job.get("last") and v.job["move"] in ("still", "hand") and who and who[0] and who[1] and (who[0].get("mark"), who[0].get("pose")) == (who[1].get("mark"), who[1].get("pose")):
         p, q = v.figure(v.x[0]), v.figure(v.x[-1])
         if p and q and abs(q[3] / p[3] - 1) > v.limit["tall"]:
-            out.append(row("motion", "warn", "到結尾時，人%s了大約 %d%%" % ("變大" if q[3] > p[3] else "縮小", round(abs(q[3] / p[3] - 1) * 100)), at=round((v.n - 1) / FPS, 2), v=round(q[3] / p[3] - 1, 2)))
+            out.append(v.pair(row("motion", "warn", "到結尾時，人%s了大約 %d%%" % ("變大" if q[3] > p[3] else "縮小", round(abs(q[3] / p[3] - 1) * 100)), at=round((v.n - 1) / FPS, 2), v=round(q[3] / p[3] - 1, 2)), 0, v.n - 1, ("開頭", "結尾")))
     return out or [row("motion", "ok", "長度對，沒有停格、跳格、閃爍")]
 
 
@@ -256,7 +276,7 @@ def scene(v):
     share = float(hit.sum() / max(1, (seen > 0).sum()))
     if share > 0.3:
         k = int(np.argmax(keep.sum(1) > hit.sum() * 0.3))
-        return [row("scene", "bad", "%s 起背景大半跟%s不一樣" % (sec(k * step), name), at=round(k * step / FPS, 2), v=round(share, 2))]
+        return [v.pair(row("scene", "bad", "%s起，背景大半跟%s不一樣" % (sec(k * step), name), at=round(k * step / FPS, 2), v=round(share, 2)), ref, k * step + 12, (name, sec(k * step + 12)))]
     groups, left = [], {i for i in range(len(cells)) if hit[i]}
     while left:                                                         # 相鄰的格子算同一個東西
         pile, group = [left.pop()], []
@@ -274,7 +294,8 @@ def scene(v):
     for g in groups[:2]:
         k = min(int(np.argmax(keep[:, i])) for i in g)
         x, y = np.mean([cells[i] for i in g], 0) + b / 2
-        out.append(row("scene", "warn", "%s 起%s的東西變了（跟%s比）" % (sec(k * step), where(x / v.w, y / v.h), name), at=round(k * step / FPS, 2), v=len(g), box=[round(float(x / v.w), 2), round(float(y / v.h), 2)]))
+        r, spot = row("scene", "warn", "%s起，%s有東西變了（跟%s比）" % (sec(k * step), where(x / v.w, y / v.h), name), at=round(k * step / FPS, 2), v=len(g)), (float(x / v.w), float(y / v.h))
+        out.append(v.pair(r, ref, k * step + 12, (name, sec(min(v.n - 1, k * step + 12))), spot))
     return out
 
 
@@ -306,9 +327,13 @@ def face(v):
     def code(im, f):
         f = f.copy()
         return net.feature(net.alignCrop(im, f.reshape(1, -1)))
-    known = []
+    def close(im, f):
+        x, y, w, h = f[:4]
+        half = int(max(w, h) * 1.8)
+        return cv.resize(cv.getRectSubPix(im, (half, half), (float(x + w / 2), float(y + h / 2))), (320, 320), interpolation=cv.INTER_CUBIC)
+    known, mine = [], []
     for w in who:
-        codes = []
+        codes, pic = [], None
         for path in w["faces"]:
             im = cv.imdecode(np.fromfile(path, np.uint8), cv.IMREAD_COLOR)
             if im is None:
@@ -318,7 +343,9 @@ def face(v):
             f = v.faces(im, 1)
             if len(f):
                 codes.append(code(im, f[0]))
+                pic = close(im, f[0]) if pic is None else pic
         known.append(codes)
+        mine.append(pic)
     if not any(known):
         return [row("face", "none", "核准的臉那張圖裡找不到臉，換一張正面的")]
     tracks = v.tracks()
@@ -333,17 +360,20 @@ def face(v):
     for w in range(len(who)):
         if not known[w]:
             continue
-        s = max((like[t][w] for t in range(len(tracks))), key=lambda s: np.mean([x for _, x in s]) if s else -1)
+        t = max(range(len(tracks)), key=lambda t: np.mean([x for _, x in like[t][w]]) if like[t][w] else -1)
+        s = like[t][w]
         val = np.array([x for _, x in s])
         share, low, n = float((val >= v.limit["face"]).mean()), s[int(val.argmin())], len(val) // 3
         drop = float(val[:n].mean() - val[-n:].mean()) if n >= 2 else 0.0
         name = who[w]["name"] if len(who) > 1 else "臉"
+        def beside(r, k):
+            return v.pair(r, mine[w], close(v.x[k], tracks[t][k]), ("你核准的臉", sec(k)))
         if share < 0.3:
-            out.append(row("face", "bad", "%s不像同一個人（平均 %.2f，要 %.2f 以上）" % (name, val.mean(), v.limit["face"]), v=round(float(val.mean()), 3)))
+            out.append(beside(row("face", "bad", "%s不像同一個人（平均 %.2f，要 %.2f 以上）" % (name, val.mean(), v.limit["face"]), at=round(low[0] / FPS, 2), v=round(float(val.mean()), 3)), low[0]))
         elif share < v.limit["face_share"]:
-            out.append(row("face", "warn", "%s 附近%s最不像（%.2f）" % (sec(low[0]), name, low[1]), at=round(low[0] / FPS, 2), v=round(share, 2)))
+            out.append(beside(row("face", "warn", "%s附近，%s最不像（%.2f）" % (sec(low[0]), name, low[1]), at=round(low[0] / FPS, 2), v=round(share, 2)), low[0]))
         elif drop > v.limit["face_drop"]:
-            out.append(row("face", "warn", "%s越到後面越不像" % name, at=round(s[-1][0] / FPS, 2), v=round(drop, 2)))
+            out.append(beside(row("face", "warn", "%s越到後面越不像" % name, at=round(s[-1][0] / FPS, 2), v=round(drop, 2)), s[-1][0]))
         else:
             out.append(row("face", "ok", "%s從頭到尾是同一個人（最低 %.2f）" % (name, low[1]), v=round(float(low[1]), 3)))
     return out
@@ -377,7 +407,7 @@ def cloth(v):
         run = np.convolve(far, np.ones(3) / 3, "valid")                     # 連著三次都不一樣才算，手晃過去不算
         if run.max() > v.limit["cloth"]:
             k = got[int(np.argmax(run > v.limit["cloth"]))][0]
-            out.append(row("cloth", "warn", "%s 起衣服跟開頭差很多" % sec(k), at=round(k / FPS, 2), v=round(float(run.max()), 2)))
+            out.append(v.pair(row("cloth", "warn", "%s起，衣服跟開頭差很多" % sec(k), at=round(k / FPS, 2), v=round(float(run.max()), 2)), 0, k + 6, ("開頭", sec(min(v.n - 1, k + 6)))))
         else:
             out.append(row("cloth", "ok", "衣服的顏色跟開頭一樣", v=round(float(run.max()), 2)))
     return sorted(out, key=lambda r: RANK[r["level"]])[:1] or [row("cloth", "none", "衣服露出來太少，看不出來")]
@@ -543,7 +573,7 @@ def text(v):
     if not fresh:
         return [row("text", "ok", "沒有冒出多的字")]
     k, x, y = fresh[0]
-    return [row("text", "warn", "%s%s多了像字的東西，你給的圖上沒有" % (sec(k), where(x, y)), at=round(k / FPS, 2), v=len(fresh), box=[round(float(x), 2), round(float(y), 2)])]
+    return [v.pair(row("text", "warn", "%s，%s多了像字的東西，你給的圖上沒有" % (sec(k), where(x, y)), at=round(k / FPS, 2), v=len(fresh)), 0, k, ("開頭", sec(k)), (float(x), float(y)))]
 
 
 # ---------------------------------------------------------------- 手：只負責找出來放大
@@ -565,8 +595,8 @@ def palms(v, im):
     return [((mid[i][0] * 192 - l) / s, (mid[i][1] * 192 - t) / s, float(size[i].max()) * 192 / s) for i in np.array(keep).flatten()[:4]]
 
 
-def sheet(v, path):
-    """放大圖：上排是臉（開頭、中間、結尾），下排是手。給人掃一眼用。"""
+def sheet(v):
+    """放大圖：上排是臉（開頭、中間、結尾），下排是手。給人掃一眼用。回傳找到幾次手。"""
     cv, cell, rows = v.cv, 220, [[], []]
 
     def crop(k, cx, cy, half):
@@ -586,20 +616,16 @@ def sheet(v, path):
                 rows[1].append(crop(int(k), cx, cy, max(20, size * 1.7)))      # 模型圈的是手掌，放大才看得到整根手指
     rows = [r for r in rows if r]
     if not rows:
-        return None, 0
-    wide = max(3, min(6, max(len(r) for r in rows)))
+        return 0
+    wide = 3                                                            # 一排三格，手機上也看得清楚
     lines = [r[k:k + wide] for r in rows for k in range(0, len(r), wide)]
     blank = np.full((cell, cell, 3), 34, np.uint8)
-    im = np.vstack([np.hstack(r + [blank] * (wide - len(r))) for r in lines])
-    ok, b = cv.imencode(".jpg", im, [cv.IMWRITE_JPEG_QUALITY, 86])
-    if ok:
-        b.tofile(path)
-    return (path if ok else None), hands
+    v.save("_sheet", np.vstack([np.hstack(r + [blank] * (wide - len(r))) for r in lines]))
+    return hands
 
 
 def hand(v):
-    path = v.job.get("sheet")
-    made, n = sheet(v, path) if path else (None, 0)
+    n = sheet(v) if v.job.get("pics") else 0
     if n:
         return [row("hand", "none", "找到 %d 次手，放大圖幫你排好了，好壞要你看" % n, v=n)]
     return [row("hand", "none", "這支沒找到看得清楚的手")]

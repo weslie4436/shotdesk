@@ -136,13 +136,15 @@
         out.push({ id: full + "_S02", kind: "still", demo: true, made: day + 1, gray: g("last"), name: "灰模示範" });
       });
     }
+    /* 自動檢查的放大圖和並排圖：拿示範片段真的跑出來的 */
+    for (const [id, rows] of Object.entries(DATA.qa)) for (const x of [id + "_sheet", ...rows.map((r) => r.pic).filter(Boolean)]) out.push({ id: x, kind: "sheet", demo: true, made: day, url: "demo/checks/" + x + ".jpg" });
     return out;
   };
   const takes = () => {
     const f = film();
     return shots.map(([scene, cut, n, verdict = null, why = [], note = "", bad = ""]) => {
       const s = f.scenes.find((x) => x.id === scene), i = s.cuts.findIndex((c) => c.id === cut), id = ["F000", scene, cut, "T" + String(n).padStart(2, "0")].join("_");
-      return { id, film: "F000", scene, cut, n, state: "done", verdict, why, note, bad, frames: SD.keepFrames(s.cuts[i]), made: day + n * 1000, fp: SD.print(f, s, i), url: "demo/clips/" + id + ".mp4", qa: DATA.qa[id] || null };
+      return { id, film: "F000", scene, cut, n, state: "done", verdict, why, note, bad, frames: SD.keepFrames(s.cuts[i]), made: day + n * 1000, fp: SD.print(f, s, i), url: "demo/clips/" + id + ".mp4", qa: DATA.qa[id] || null, sheet: id + "_sheet" };
     });
   };
   window.SD_DEMO = { stamp: "1", film, media, takes, library: () => ({ v: 1, people: JSON.parse(JSON.stringify(people)), places: [{ id: "SET01", name: "小新聞棚", studio: "SET01", note: "", img: {} }] }) };

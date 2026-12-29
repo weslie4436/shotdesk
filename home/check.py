@@ -63,17 +63,25 @@ class Checker:
             return None
         import qa
         job = qa.job(self.store, film, sc, i, lib, t)
-        job.update(models=self.cfg.path("models", "check"), sheet=os.path.join(self.store.scene_dir(film["id"], sc["id"], "takes"), tid + "_sheet.jpg"), limit=self.cfg.get("check") or {})
+        job.update(models=self.cfg.path("models", "check"), pics=os.path.join(self.store.scene_dir(film["id"], sc["id"], "takes"), tid), limit=self.cfg.get("check") or {})
         p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.join(core.ROOT, "home", "qa.py")], input=json.dumps(job, ensure_ascii=False).encode("utf-8"),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, creationflags=proc.HIDE | SLOW)
         if p.returncode:
             raise RuntimeError(p.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if p.stderr.strip() else "沒說原因")
         rows = json.loads(p.stdout.decode("utf-8"))
-        if os.path.isfile(job["sheet"]):
-            self.store.add_media(tid + "_sheet", "sheet", job["sheet"], type="image/jpeg", size=os.path.getsize(job["sheet"]))
-            self.store.patch_take(tid, sheet=tid + "_sheet")
+        for r in rows:
+            if r.get("pic"):
+                r["pic"] = self.picture(job["pics"], tid + r["pic"])
+        self.store.patch_take(tid, sheet=self.picture(job["pics"], tid + "_sheet"))
         self.mend(sc["cuts"][i], sc.get("lines"), t, rows)
         return rows
+
+    def picture(self, at, mid):
+        path = os.path.join(os.path.dirname(at), mid + ".jpg")
+        if not os.path.isfile(path):
+            return None
+        self.store.add_media(mid, "sheet", path, type="image/jpeg", size=os.path.getsize(path))
+        return mid
 
     def mend(self, c, lines, t, rows):
         """能修就修：嘴整段慢幾格或快幾格，挪聲音就救得回來，不用重拍。"""
@@ -81,12 +89,13 @@ class Checker:
         video = self.store.media_path(t["id"])
         if not r or not video or t.get("shift"):
             return
+        new = core.moved(lines, c, r["fix"])
+        said = [l["id"] for l in core.lines_in(lines, c["in"], c["out"]) if l["kind"] == "say" and l.get("audio") and not (l.get("face") or "cam").startswith("off")]
+        if any(l["id"] in said and l["at"] == o["at"] for l, o in zip(new, lines)):
+            return                                     # 這句從上一個 cut 就開始講，單獨挪這邊會斷掉，留給你決定
         try:
-            media.resound(video, media.mix(core.moved(lines, c, r["fix"]), c["in"], c["in"] + t["frames"] / core.FPS, self.store.media_path))
+            media.resound(video, media.mix(new, c["in"], c["in"] + t["frames"] / core.FPS, self.store.media_path))
         except (OSError, RuntimeError):                # 修不成就照原樣，那一行還是會叫你看
             return
         self.store.patch_take(t["id"], shift=r["fix"])
         r.update(level="ok", text="嘴比聲音%s %d 格，已經把聲音往%s挪 %d 格對上了" % (("慢", abs(r["fix"]), "後", abs(r["fix"])) if r["fix"] > 0 else ("快", abs(r["fix"]), "前", abs(r["fix"]))))
-
-    def look(self, writer, stop):
-        """看得懂圖的 AI 只看「要你看」的那幾支，而且等影片全部拍完才開。"""
