@@ -76,8 +76,9 @@ def selftest(cfg):
     return rows
 
 
-def main():
-    cfg = config.load()
+def main(parts=None):
+    """parts 是排演用的替身（假引擎、假配音、排演用的鑰匙），平常不用給。"""
+    parts, cfg = parts or {}, config.load()
     if "--selftest" in sys.argv:
         rows = selftest(cfg)
         print(json.dumps([{"name": n, "ok": ok, "say": say} for n, ok, say in rows], ensure_ascii=False))
@@ -86,9 +87,10 @@ def main():
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "開始")
     store, over = Store(cfg.path("data")), threading.Event()
     check = Checker(cfg, store)
-    crew = night.Night(cfg, store, engine.Engine(cfg, store), voice.Voices(cfg, store), writer.Writer(cfg, store), check, lambda: backup.run(cfg, store, over.is_set)[2])
+    crew = night.Night(cfg, store, *(parts.get(k, make)(cfg, store) for k, make in (("engine", engine.Engine), ("voices", voice.Voices), ("writer", writer.Writer))),
+                       check, lambda: backup.run(cfg, store, over.is_set)[2], parts.get("sense"))
     try:
-        web = server.Server(server.App(cfg, store, key(), crew, over.set))
+        web = server.Server(server.App(cfg, store, parts.get("key") or key(), crew, over.set))
     except OSError as e:                               # 已經開著一個了，或連接埠被別的程式佔走
         print("開不起來：%s" % e)
         return 2

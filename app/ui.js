@@ -35,10 +35,10 @@
   SD.tick = (on, set, label) => h("label", { class: "tick" }, h("input", { type: "checkbox", checked: on, onchange: (e) => set(e.target.checked) }), label && h("span", null, label));
   SD.pic = (src, o = {}) => (src === null ? h("div", { class: "pic none " + (o.cls || ""), style: o.style }, o.none || "") : h("div", { class: "pic " + (o.cls || ""), style: o.style }, src && h("img", { src, alt: o.alt || "", draggable: "false", decoding: "async" }), o.tag && h("span", { class: "tag" }, o.tag)));
 
-  /* ---------- 對話框：原生 dialog，Esc 可以關 ---------- */
-  SD.ask = (make) => { A.dialog = make; SD.draw(); };
-  SD.shut = () => { A.dialog = null; SD.draw(); };
-  SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), onclose: () => { if (A.dialog) SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG") SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
+  /* ---------- 對話框：原生 dialog，Esc 可以關。stay 的一定要選一個才會關（兩個版本要留哪份） ---------- */
+  SD.ask = (make, stay) => { A.dialog = make; A.stay = !!stay; SD.draw(); };
+  SD.shut = () => { A.dialog = null; A.stay = false; SD.draw(); };
+  SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), oncancel: (e) => { if (A.stay) e.preventDefault(); }, onclose: (e) => { if (!A.dialog) return; if (A.stay) e.target.showModal(); else SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG" && !A.stay) SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
 
   SD.file = (accept, many, got) => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = many; i.onchange = () => { if (i.files.length) got([...i.files]); }; i.click(); };
   /* 預覽頁是放在別人的框框裡，瀏覽器不給下載、不給錄音，也連不到家裡 */

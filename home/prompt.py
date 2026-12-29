@@ -96,7 +96,7 @@ class Script:
         return "%s (%s)" % (who, self.ids[key]), new
 
     def lines(self):
-        """這支影片裡聽得到的話，照時間順序寫。鎖聲音時畫面外的話後製才加，這裡不寫。"""
+        """這支影片裡聽得到的話，照時間順序寫。鎖聲音時畫面外的話後製才加，這裡不寫（勾了「也給它聽」才寫）。"""
         out = []
         for l in core.lines_in(self.scene.get("lines"), self.t0, self.t1):
             if l["at"] >= self.end - 0.05 or l["kind"] in ("fx", "room"):
@@ -108,7 +108,7 @@ class Script:
                     him = self.people.get(l.get("who"), {}).get("sex") == "M"
                     out.append("%s %s." % (cap(self.speaker(l)[0]), act.replace("her", "his") if him else act))
                 continue
-            if off and self.lock:
+            if off and self.lock and not self.cut.get("hear"):
                 continue
             text, cut_a, cut_b = heard(l, self.t0, self.t1)
             if not text:

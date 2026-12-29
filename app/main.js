@@ -6,11 +6,17 @@
   const now = () => boards.find((b) => b.key === A.ui.board) || boards[1];
   const open = (key) => { const b = now(); if (b.key === key) { SD.go({ sheet: false }); return; } if (b.leave) b.leave(); if (SD.sound.playing) SD.sound.stop(); SD.go({ board: key, sheet: false, take: "" }); };
 
+  /* 兩台同時改，沒選到的那份收在這裡 */
+  const kept = () => SD.ask(() => [h("h2", null, "收起來的版本"), h("p", { class: "dim" }, "兩台裝置同時改，沒選到的那一份會收在這台裝置。換回來的話，現在這份會改收在這裡，兩邊都不會丟。"),
+    h("ul", { class: "col g4" }, A.kept.map((k) => h("li", { key: k.id + k.at, class: "row" }, h("div", { class: "grow" }, h("div", null, SD.home.nameOf(k.id, k.doc)), h("div", { class: "dim sm" }, SD.home.when(k.at) + " 收的")), SD.btn("換回這份", () => { SD.shut(); SD.guard(SD.home.swap(k).then(() => SD.say("換回來了"))); })))),
+    h("div", { class: "acts" }, SD.btn("關掉", SD.shut))]);
   const films = () => {
     let title = "", ratio = "9:16";
     SD.ask(() => [h("h2", null, "片子"),
       h("ul", { class: "col g4" }, A.films.map((f) => h("li", { key: f.id, class: "row" }, SD.btn(f.title || f.id, () => { SD.shut(); SD.open(f.id); }, { bare: true, on: f.id === A.film.id }), h("span", { class: "dim3 sm grow" }, f.id), SD.btn("", () => SD.ask(() => [h("h2", null, `拿掉「${f.title}」？`), h("p", null, "這台裝置上的劇本、分鏡會拿掉。家裡電腦上的檔案會搬到垃圾桶資料夾，不會直接刪。"), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("拿掉", () => { SD.shut(); SD.guard(SD.dropFilm(f.id)); }, { pri: true }))]), { icon: "trash", bare: true, title: "拿掉這支片" }))), h("li", { key: "demo", class: "row" }, SD.btn("驗證階梯（示範）", () => { SD.shut(); SD.open("F000"); }, { bare: true, on: !!A.film.demo }), h("span", { class: "grow" }), A.film.demo && SD.btn("恢復原狀", () => { SD.shut(); SD.guard(SD.resetDemo()); }, { txt: true }))),
       h("hr", { style: "border:0;border-top:1px solid var(--line);width:100%" }), h("h3", null, "開新片"), h("input", { type: "text", placeholder: "片名，之後可以改", "aria-label": "片名", oninput: (e) => { title = e.target.value; } }), h("div", { class: "row" }, h("select", { "aria-label": "比例", style: "width:auto", onchange: (e) => { ratio = e.target.value; } }, h("option", { value: "9:16" }, "直式 9:16（手機）"), h("option", { value: "16:9" }, "橫式 16:9")), h("span", { class: "grow" }), SD.btn("開始", () => { SD.shut(); SD.guard(SD.newFilm(title.trim(), ratio)); }, { pri: true })),
+      h("div", { class: "row" }, h("span", { class: "grow dim" }, "驗證片：電腦回來先跑這支，看哪種拍法能用"), SD.btn(A.films.some((f) => f.ladder) ? "看驗證片" : "開驗證片", () => SD.guard(SD.ladder.start()))),
+      A.kept && A.kept.length > 0 && h("div", { class: "row" }, h("span", { class: "grow dim" }, `兩台同時改，收起來的版本 ${A.kept.length} 份`), SD.btn("看一下", kept)),
       h("hr", { style: "border:0;border-top:1px solid var(--line);width:100%" }), h("div", { class: "row wrap" }, SD.btn("匯出這支片", () => SD.guard(SD.exportFilm().then((b) => SD.save(b, `${A.film.id}_${A.film.title}.shotdesk`))), { icon: "save" }), SD.btn("匯入", () => SD.file(".shotdesk,application/json", false, ([f]) => { SD.shut(); SD.guard(SD.importFilm(f).then(() => SD.say("匯入好了"))); }), { icon: "upload" }), h("span", { class: "end" }, SD.btn("關掉", SD.shut)))]);
   };
   const settings = () => SD.ask(() => [h("h2", null, "這支片的設定"), SD.field("片名", SD.text(A.film.title, (v) => SD.edit("改片名", (f) => { f.title = v; }, "title"))), SD.field("比例", SD.pickOne(A.film.ratio, [{ key: "9:16", label: "直式 9:16，480×864" }, { key: "16:9", label: "橫式 16:9，864×480" }], (v) => SD.edit("改比例", (f) => { f.ratio = v; }))), SD.field("整支片的樣子", SD.text(A.film.look && A.film.look.note, (v) => SD.edit("改樣子", (f) => { f.look = { ...(f.look || {}), note: v }; }, "look"), { area: 4, place: "例：手機側拍，不置中，棚燈混日光燈，桌上有雜物。" }), "每個 cut 都會帶上這段。寫看得到的東西，不要寫「高級感」「電影感」。"), h("div", { class: "acts" }, SD.btn("好了", SD.shut, { pri: true }))]);
@@ -29,7 +35,7 @@
   const shell = () => {
     if (!A.ready) return h("div", { class: "empty" }, "載入中");
     const b = now(), small = SD.small(), inline = small && b.inline, side = !inline && b.side && b.side();
-    return [h("div", { class: "app", key: "app" }, top(), nav(), h("main", { class: "main", key: "m-" + b.key }, b.view()), side && h("aside", { class: "side" + (A.ui.sheet ? " open" : ""), "aria-label": "內容", key: "side" }, small && h("div", { class: "row", style: "padding:8px 12px 0;position:sticky;top:0;background:var(--bar);z-index:2" }, h("span", { class: "grow" }), SD.btn("收起來", () => SD.go({ sheet: false }), { icon: "down", bare: true })), side)),
+    return [h("div", { class: "app" + (side || small ? "" : " noside"), key: "app" }, top(), nav(), h("main", { class: "main", key: "m-" + b.key }, b.view()), side && h("aside", { class: "side" + (A.ui.sheet ? " open" : ""), "aria-label": "內容", key: "side" }, small && h("div", { class: "row", style: "padding:8px 12px 0;position:sticky;top:0;background:var(--bar);z-index:2" }, h("span", { class: "grow" }), SD.btn("收起來", () => SD.go({ sheet: false }), { icon: "down", bare: true })), side)),
       small && side && A.ui.sheet && h("div", { class: "veil", key: "veil", onclick: () => SD.go({ sheet: false }) }),
       A.toast && h("div", { class: "toast", role: "status", key: "toast" }, h("span", null, A.toast.text), A.toast.act && h("button", { type: "button", onclick: () => { const f = A.toast.act.run; A.toast = null; f(); SD.draw(); } }, A.toast.act.label)), SD.dialogs()];
   };
@@ -53,7 +59,9 @@
   /* 滑鼠或手指點過的按鈕不要留著焦點，不然接著按空白鍵會變成「再按一次那顆」，把剛判的通過收回去。用 Tab 走的人不受影響。 */
   document.addEventListener("click", (e) => { const b = e.detail > 0 && e.target.closest && e.target.closest("button"); if (b) b.blur(); });
   window.addEventListener("resize", () => SD.draw());
-  /* 圖片沒選就先不動；離開頁面前把還沒存的寫進去 */
+  /* 離開頁面前把還沒存的寫進去 */
+  window.addEventListener("pagehide", () => { if (A.ready) SD.flush(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && A.ready) SD.flush(); });
   document.addEventListener("dragstart", (e) => { if (e.target.tagName === "IMG") e.preventDefault(); });
   /* 預覽頁換新版時會自己重開，這裡讓它回到原來看的地方。瀏覽器不給存資料時，連片子一起帶過去。 */
   const hot = window.claude && window.claude.hot;

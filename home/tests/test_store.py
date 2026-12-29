@@ -131,6 +131,21 @@ class SeedTest(unittest.TestCase):
         self.assertEqual(sorted(m["id"] for m in s.media("ACT01")), ["ACT01_anchor_face", "ACT01_face_front"])
         s.db.close()
 
+    def test_someone_you_added_by_hand_keeps_the_number(self):
+        """先在手機上加了 ACT01 老王，之後才匯入種子：老王不能變成小安，再匯入一次也認得是同一位小安。"""
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\nACT02,阿明,男,34,185\n")
+        png(os.path.join(self.dir, "ACT01_小安", "臉錨點.png"), 600, 800)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        s.save_library({"v": 1, "people": [{"id": "ACT01", "name": "老王", "height": 170, "img": {}}, {"id": "ACT02", "name": "阿明", "height": 180, "img": {"face_front": "ACT02_U1"}, "voice": {"calm": "ACT02_R1"}}, {"id": "ACT99", "name": "頂替高個子"}], "places": []}, 0)
+        for _ in range(2):
+            moved = seeds.bring_in(s, seeds.scan(self.dir)[0])
+            self.assertEqual(moved, [("ACT01", "ACT03", "小安")])
+        p = {x["id"]: x for x in s.library()[1]["people"]}
+        self.assertEqual({k: v["name"] for k, v in p.items()}, {"ACT01": "老王", "ACT02": "阿明", "ACT03": "小安", "ACT99": "頂替高個子"})
+        self.assertEqual(p["ACT03"]["img"], {"anchor_face": "ACT03_anchor_face"})
+        self.assertEqual((p["ACT02"]["height"], p["ACT02"]["img"], p["ACT02"]["voice"]), (185, {"face_front": "ACT02_U1"}, {"calm": "ACT02_R1"}))
+        s.db.close()
+
     def test_local_casting_is_not_overwritten(self):
         self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\n")
         png(os.path.join(self.dir, "ACT01_小安", "臉錨點.png"), 600, 800)

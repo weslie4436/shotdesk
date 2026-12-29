@@ -9,6 +9,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 import traceback
@@ -99,6 +100,8 @@ class App:
                 raise Say("這件事主機不會做")
             keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout") if k in j}
             s.add_job(j["film"], j["kind"], j["id"], **keep)
+        elif kind == "dropfilm":
+            self.drop_doc(str(b.get("film")))
         elif kind == "drop":
             if self.night:
                 self.night.cancel(b.get("job"))
@@ -130,6 +133,7 @@ class App:
         os.replace(path + ".part", path)
         meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say")}
         self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
+        self.wake()
         return {"ok": True}
 
     def wake(self):
@@ -228,6 +232,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mimetypes.guess_type(path)[0] or "application/octet-stream")
         self.send_header("Content-Length", str(b - a + 1))
         self.send_header("Accept-Ranges", "bytes")
+        name = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(self.path).query)).get("save")
+        if name:                                       # 「存到這台裝置」：叫瀏覽器存檔，不要直接播。前面那個英文檔名是給看不懂中文的瀏覽器
+            self.send_header("Content-Disposition", "attachment; filename=\"%s\"; filename*=UTF-8''%s" % (os.path.basename(path), urllib.parse.quote(re.sub(r'[\\/:*?"<>|\r\n]', " ", name)[:80])))
         if code == 206:
             self.send_header("Content-Range", "bytes %d-%d/%d" % (a, b, size))
         self.send_header("Cache-Control", "private, max-age=31536000, immutable")  # 檔名不會重複用，存著就好
@@ -282,3 +289,9 @@ class Server(ThreadingHTTPServer):
     def __init__(self, app):
         self.app = app
         super().__init__((app.cfg["server"]["host"], app.cfg["server"]["port"]), Handler)
+
+    def handle_error(self, request, client_address):
+        """手機進電梯、關掉網頁，連線本來就會斷，不用記一大串。其他的才是真的有問題。"""
+        e = sys.exc_info()[1]
+        if not isinstance(e, (ConnectionError, TimeoutError)):
+            print("伺服器出錯：%s %s" % (type(e).__name__, e), file=sys.stderr)

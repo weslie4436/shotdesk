@@ -30,7 +30,7 @@ def film(rng):
         cuts.append({"id": "C%03d" % ((i + 1) * 10), "in": round(t, 2), "out": round(t + d, 2), "act": pick(["", " ", "她抬頭看鏡頭。", "喝水 ☕"]),
                      "cam": pick(["A", "B", ""]), "move": pick(["still", "hand"]), "who": rng.sample(["ACT01", "ACT02"], rng.randint(0, 2)),
                      "link": pick(["none", "still", "take", "motion"]), "first": pick([None, "F001_SC01_C010_S01"]), "last": pick([None, "F001_SC01_C010_U0a9z"]),
-                     "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), "takes": pick([2, 2, 1, 5]), "auto": pick([False, True]),
+                     "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), "takes": pick([2, 2, 1, 5]), "auto": pick([False, True]), "all": pick([False, False, True]), "hear": pick([False, True]),
                      "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]}])})
         t += d
     for i in range(rng.randint(0, 5)):

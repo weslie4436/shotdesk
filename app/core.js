@@ -13,8 +13,9 @@
   /* ---------- 命名：F001_SC01_C010_T03 ----------
      F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、X 接好的片、U 你傳的圖、R 你錄的聲音 */
   const num = (id) => parseInt((/(\d+)[A-Z]?$/.exec(id || "") || [0, 0])[1], 10);
+  /* 演員的 98、99 號留給驗證片頂替用的兩個人，不算進去，不然下一位會跳到 100 */
   SD.nextId = (list, prefix, width = 2, step = 1) => {
-    const top = list.reduce((m, x) => Math.max(m, num(x.id || x)), 0);
+    const top = list.reduce((m, x) => { const n = num(x.id || x); return prefix === "ACT" && n > 97 ? m : Math.max(m, n); }, 0);
     return prefix + String((Math.floor(top / step) + 1) * step).padStart(width, "0");
   };
   /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。 */
@@ -279,19 +280,19 @@
   const blockText = (c) => (c.route === "fl" ? "" : ["first", "last"].map((w) => ((c.block || {})[w] || []).map((p) => [p.who || "", p.mark || "", p.pose || "", p.top || ""].join(",")).join(";")).join("|"));
   SD.print = (film, scene, i) => {
     const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
-    const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
+    const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : c.hear ? "hear" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
       ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), scene.light || "L1", blockText(c)];
     for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", l.text, l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
     return SD.hash(bag.join("\u0001"));
   };
 
-  /* 同樣的設定最多跑幾次。平常 3 次；驗證用的 cut 自己寫要拍 6 支，就給它 6 支。 */
-  SD.limit = (cut) => Math.max(L.max_tries, cut.takes || 0);
+  /* 同樣的設定最多跑幾次，平常 3 次。驗證用的 cut（all）要每一支都判才算得出比例，所以寫幾支就剛好拍幾支。 */
+  SD.limit = (cut) => (cut.all ? cut.takes || L.takes : Math.max(L.max_tries, cut.takes || 0));
 
   /* ---------- 這個 cut 現在是什麼狀態（不存檔，永遠從資料推算） ---------- */
   SD.cutState = (film, scene, i, takes, jobs = []) => {
     const c = scene.cuts[i], mine = SD.takesOf(takes, scene, c), fp = SD.print(film, scene, i);
-    const busy = jobs.filter((j) => j.kind === "video" && j.scene === scene.id && j.cut === c.id && (j.state === "queued" || j.state === "running"));
+    const busy = jobs.filter((j) => j.kind === "video" && j.scene === scene.id && j.cut === c.id && j.state === "running");
     const done = mine.filter((t) => t.state === "done");
     const same = done.filter((t) => t.fp === fp);
     const tries = same.length, left = Math.max(0, SD.limit(c) - tries);
@@ -300,7 +301,8 @@
     for (const t of done) if (t.verdict === "fail") for (const w of t.why || []) why[w] = (why[w] || 0) + 1;
     const top = Object.keys(why).sort((a, b) => why[b] - why[a]);
     let key;
-    if (mine.some((t) => t.verdict === "pass")) key = "pass";
+    if (c.all) key = busy.length ? "running" : done.some((t) => !t.verdict) ? "review" : missing.length ? "short" : left ? "ready" : same.some((t) => t.verdict === "pass") ? "pass" : "stuck";
+    else if (mine.some((t) => t.verdict === "pass")) key = "pass";
     else if (busy.length) key = "running";
     else if (done.some((t) => !t.verdict)) key = "review";
     else if (missing.length) key = "short";
@@ -318,13 +320,15 @@
       sc.cuts.forEach((c, i) => {
         if (c.on === false) return;
         const s = SD.cutState(film, sc, i, takes, jobs);
-        if (s.key !== "ready" && s.key !== "fail") return;
+        if (c.all ? !s.left || s.missing.length : s.key !== "ready" && s.key !== "fail") return;
         const want = Math.min(s.left, c.takes || L.takes);
         for (let k = 0; k < want; k++) list.push({ scene: sc.id, cut: c.id, lap: k, frames: SD.frames(c.out - c.in) });
       });
     }
     return list.map((x, i) => ({ ...x, i })).sort((a, b) => a.lap - b.lap || a.i - b.i);
   };
+  /* 主機排好的工作單，照它真的會拍的順序 */
+  SD.order = (jobs) => { const by = (a, b, k, no) => { const x = a[k] || no, y = b[k] || no; return x < y ? -1 : x > y ? 1 : 0; }; return [...jobs].sort((a, b) => by(b, a, "urgent", 0) || by(a, b, "lap", 0) || by(a, b, "model", "") || by(a, b, "made", 0) || by(a, b, "n", 0)); };
   /* 一支大約幾分鐘：有這台電腦自己的紀錄（至少 3 支）就用中位數，沒有才用粗估。 */
   SD.minutesPer = (takes) => {
     const own = (takes || []).filter((t) => t.took > 0 && t.frames > 0).map((t) => (t.took / 60) * (L.min_frames / t.frames)).sort((a, b) => a - b);
@@ -333,6 +337,8 @@
   const mm = (s) => { const [h, m] = String(s).split(":"); return +h * 60 + +m; };
   SD.nightLength = (start, end) => ((mm(end) - mm(start) + 1440) % 1440) || 1440;
 
+  /* cut 太長或太短。模型一次最少生 5.17 秒，所以到 5.17 都不算超過；驗證用的長度是故意的，不提醒 */
+  SD.offLength = (c) => { const d = c.out - c.in; return c.all ? "" : d > Math.max(L.cut_max, L.min_frames / L.fps) + 0.05 ? "long" : d < L.cut_min - 0.05 ? "brief" : ""; };
   /* 整場戲的小提醒：不擋人，只講出來 */
   SD.notices = (scene) => {
     const out = [], seen = {};
@@ -340,8 +346,8 @@
     for (const ids of Object.values(seen)) if (ids.length > 1) out.push({ key: "breath", text: `同一段呼吸用了 ${ids.length} 次（${ids.join("、")}），聽得出來是重複的，換一段。` });
     scene.cuts.forEach((c) => {
       const d = c.out - c.in;
-      if (d > L.cut_max + 0.05) out.push({ key: "long", cut: c.id, text: `${c.id} 有 ${d.toFixed(1)} 秒，超過 5 秒。` });
-      if (d < L.cut_min - 0.05) out.push({ key: "brief", cut: c.id, text: `${c.id} 只有 ${d.toFixed(1)} 秒，短於 3 秒。` });
+      if (SD.offLength(c) === "long") out.push({ key: "long", cut: c.id, text: `${c.id} 有 ${d.toFixed(1)} 秒，超過 5 秒。` });
+      if (SD.offLength(c) === "brief") out.push({ key: "brief", cut: c.id, text: `${c.id} 只有 ${d.toFixed(1)} 秒，短於 3 秒。` });
     });
     return out;
   };

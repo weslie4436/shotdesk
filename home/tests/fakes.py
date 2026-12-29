@@ -1,0 +1,148 @@
+# -*- coding: utf-8 -*-
+"""排演用的替身：假引擎、假配音、假副導、假的「你在不在電腦前」。測試和排演共用。"""
+import datetime
+import os
+import shutil
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
+
+import engine as eng  # noqa: E402
+import proc  # noqa: E402
+
+
+class Sense:
+    def __init__(self):
+        self.away, self.gpu, self.at, self.on, self.disk = 60, False, datetime.datetime(2026, 12, 30, 1, 0), None, 100
+
+    def idle(self):
+        return self.away
+
+    def busy(self):
+        return self.gpu
+
+    def clock(self):
+        return self.at
+
+    def awake(self, on):
+        self.on = on
+
+    def space(self, path):
+        return self.disk
+
+
+class Engine:
+    """假引擎：收工作單，吐出對的格數。die 是接下來幾次要當掉，bad 是哪個 cut 的工作單要退件。"""
+
+    def __init__(self, work):
+        self.work, self.up, self.die, self.bad, self.sheets, self.starts, self.level, self.hook = work, False, 0, None, [], 0, 0, None
+        self.stops = 0
+
+    def alive(self):
+        return self.up
+
+    def start(self):
+        if not self.up:
+            for d in ("input", "output"):
+                shutil.rmtree(os.path.join(self.work, d), ignore_errors=True)
+                os.makedirs(os.path.join(self.work, d))
+            self.up, self.starts = True, self.starts + 1
+
+    def stop(self):
+        self.stops += self.up
+        self.up = False
+
+    def step_down(self):
+        self.level += 1
+
+    def put(self, path, name):
+        shutil.copy(path, os.path.join(self.work, "input", name))
+        return name
+
+    def run(self, graph, on=None):
+        assert self.up, "引擎沒開就送工作單"
+        for x in graph.values():                      # 工作單上寫的素材都要真的在資料夾裡
+            f = x["inputs"].get("image") if x["class_type"] == "LoadImage" else x["inputs"].get("audio") if x["class_type"] == "LoadAudio" else x["inputs"].get("file") if x["class_type"] == "LoadVideo" else None
+            assert f is None or os.path.isfile(os.path.join(self.work, "input", f)), "少素材 " + str(f)
+        self.sheets.append(graph)
+        if self.die:
+            self.die -= 1
+            self.up = False
+            raise proc.Dead("假裝當機")
+        text = " ".join(str(x["inputs"].get("prompt") or "") for x in graph.values())
+        if self.bad and self.bad in text:
+            raise eng.Refused("假裝退件")
+        if on:
+            on(0.5)
+            on(1.0)
+        n = next((x["inputs"]["length"] for x in graph.values() if "length" in x["inputs"]), 0) or sum(x["class_type"] == "SaveImage" for x in graph.values())
+        out = []
+        for k in range(n):
+            p = os.path.join(self.work, "output", "%03d_%05d.png" % (len(self.sheets), k))
+            Image.new("RGB", (96, 160), (k % 256, 90, 120)).save(p, compress_level=0)
+            out.append(p)
+        if self.hook:
+            self.hook()
+        return out
+
+
+class Voices:
+    def __init__(self):
+        self.up = False
+
+    def loaded(self):
+        return self.up
+
+    def stop(self):
+        self.up = False
+
+    def line(self, l, person, start):
+        self.up = True
+        for k in range(2):
+            yield np.zeros(24000, np.float32) + 0.1, {"by": "basic", "nc": False}
+
+
+class Writer:
+    def __init__(self):
+        self.up, self.asked, self.memo, self.dead = False, [], {}, False
+
+    def loaded(self):
+        return self.up
+
+    def stop(self):
+        self.up = False
+
+    def known(self, text):
+        return self.memo.get(text)
+
+    def english(self, text):
+        if self.dead:
+            raise proc.Dead("副導開不起來")
+        self.up = True
+        self.asked.append(text)
+        self.memo[text] = "EN(%s)" % text.replace("動作", "act")
+        return self.memo[text]
+
+    def script(self, idea, people, title):
+        self.up = True
+        return "△ " + idea
+
+
+class Check:
+    """假檢查：bad 裡面的 take 說明顯壞掉。"""
+
+    def __init__(self, store):
+        self.store, self.bad, self.seen = store, set(), []
+
+    def busy(self):
+        return False
+
+    def add(self, tid, again=None):
+        self.seen.append(tid)
+        if tid in self.bad and again:
+            again(tid)
+
+    def look(self, writer, stop):
+        pass

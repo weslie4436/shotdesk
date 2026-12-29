@@ -166,11 +166,23 @@ def scan(folder):
 
 
 def bring_in(store, people):
-    """匯入。已經在本地重新選角過的人（local），種子圖不會蓋掉他的圖，只更新文字設定。"""
+    """匯入。已經在本地重新選角過的人（local），種子圖不會蓋掉他的圖，只更新文字設定。
+    表格裡的編號如果已經給了你手動加的別人，種子換新號碼，不動你加的那位。回傳換過號碼的 [(原本, 現在, 名字)]。"""
     rev, lib = store.library()
-    have = {p["id"]: p for p in lib["people"]}
+    have, moved = {p["id"]: p for p in lib["people"]}, []
+    came = {p["seed"]: p for p in lib["people"] if p.get("seed")}          # 上次匯入過的，照表格裡的編號認
+    taken = set(have) | {p["id"] for p in people}
     for p in people:
-        files, old = p.pop("files", {}), have.get(p["id"])
+        files, was = p.pop("files", {}), have.get(p["id"])
+        p["seed"] = p["id"]
+        old = came.get(p["seed"]) or (was if was and not was.get("seed") and was["name"] in (p["name"], p["id"]) else None)
+        if old:
+            p["id"] = old["id"]
+        elif was:
+            p["id"] = next("ACT%02d" % n for n in range(1, 98) if "ACT%02d" % n not in taken)
+            taken.add(p["id"])
+        if p["id"] != p["seed"]:
+            moved.append((p["seed"], p["id"], p["name"]))
         if old:
             p["img"], p["outfits"], p["voice"], p["local"] = old.get("img", {}), old.get("outfits", []), old.get("voice", {}), old.get("local", False)
         if not p["local"]:
@@ -184,7 +196,8 @@ def bring_in(store, people):
                 p["img"][v] = store.add_media(mid, "still", dst, w=w, h=h)
         have[p["id"]] = p
     lib["people"] = [have[k] for k in sorted(have)]
-    return store.save_library(lib, rev)
+    store.save_library(lib, rev)
+    return moved
 
 
 def main(argv):
@@ -202,7 +215,8 @@ def main(argv):
     if argv[0] == "check":
         print("\n檢查完了，沒有會擋住的問題。要匯入就把 check 換成 import。")
         return 0
-    bring_in(Store(config.load().path("data")), people)
+    for was, new, name in bring_in(Store(config.load().path("data")), people):
+        print("  %s 已經有別人在用，%s 改成 %s。" % (was, name, new))
     print("\n匯入好了。原本的檔案沒有動，是複製一份進來。")
     return 0
 

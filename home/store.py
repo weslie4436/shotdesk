@@ -71,7 +71,8 @@ class Store:
         with self.lock:
             rev, was = self.doc(did)
             if was is None:                      # 家裡這份已經不在了（換硬碟、別台刪掉），照收，不要弄丟你手上的
-                rev = int(base_rev or 0)
+                rev = max(int(base_rev or 0), self.get("gone", {}).get(did, 0))
+                self.set("gone", {k: v for k, v in self.get("gone", {}).items() if k != did})
             elif rev != int(base_rev or 0):
                 raise Conflict(rev)
             self.db.execute("INSERT OR REPLACE INTO docs VALUES(?,?,?,?,?)",
@@ -103,9 +104,11 @@ class Store:
     def drop_film(self, fid):
         """片子拿掉。檔案搬去 trash，不直接刪。"""
         with self.lock:
-            src = self.path("films", fid)
+            src, rev = self.path("films", fid), self.doc(fid)[0]
             if os.path.isdir(src):
                 shutil.move(src, self.path("trash", "%s_%d" % (fid, now())))
+            if rev:                              # 記下來，別台裝置才知道是真的拿掉了，不是家裡的資料庫換過
+                self.set("gone", {**self.get("gone", {}), fid: rev})
             for t, col in (("docs", "id"), ("takes", "film"), ("jobs", "film")):
                 self.db.execute("DELETE FROM %s WHERE %s=?" % (t, col), (fid,))
             self.db.execute("DELETE FROM media WHERE substr(id,1,?)=?", (len(fid) + 1, fid + "_"))
@@ -156,7 +159,7 @@ class Store:
             self.db.commit()
 
     def judge(self, tid, verdict, why=(), note=""):
-        """通過、失敗、或收回判定。一個 cut 只會有一支通過，選了新的，舊的自動退回待挑。"""
+        """通過、失敗、或收回判定。一個 cut 只會有一支通過，選了新的，舊的自動退回待挑。驗證用的 cut 每支分開判，不互相影響。"""
         if verdict not in ("pass", "fail", None):
             raise ValueError("判定只有通過、失敗、還沒看")
         known = {f["key"] for f in core.R["fails"]}
@@ -167,7 +170,8 @@ class Store:
             t = self.take(tid)
             if not t:
                 raise KeyError(tid)
-            if verdict == "pass":
+            sc, i = core.find(self.film(t["film"])[1] or {}, t["scene"], t["cut"])
+            if verdict == "pass" and not (sc and sc["cuts"][i].get("all")):
                 for o in self.takes(t["film"], t["scene"], t["cut"]):
                     if o["id"] != tid and o.get("verdict") == "pass":
                         self.patch_take(o["id"], verdict=None, why=[])
@@ -220,7 +224,7 @@ class Store:
             takes = self.db.execute("SELECT doc FROM takes WHERE film=? AND seq>? ORDER BY scene, cut, n", (film, since)).fetchall()
             media = self.db.execute("SELECT id, kind, made, meta FROM media WHERE seq>? AND (substr(id,1,5)=? OR substr(id,1,1)<>'F') ORDER BY made, id",
                                     (since, film + "_")).fetchall()
-            return {"seq": self.get("seq", 0), "docs": [{"id": i, "rev": r, "updated": u, "doc": json.loads(d)} for i, r, u, d in docs],
+            return {"seq": self.get("seq", 0), "gone": self.get("gone", {}), "docs": [{"id": i, "rev": r, "updated": u, "doc": json.loads(d)} for i, r, u, d in docs],
                     "takes": [json.loads(r[0]) for r in takes], "media": [{**json.loads(x), "id": i, "kind": k, "made": m} for i, k, m, x in media],
                     "jobs": self.jobs(film=film) if film else []}
 

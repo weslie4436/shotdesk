@@ -88,15 +88,15 @@ def placed(x, face):
     return (wet * f["wet"]).astype(np.float32) if f["wet"] else dry
 
 
-def mix(lines, a, b, find, dry=False):
+def mix(lines, a, b, find, dry=False, hear=False):
     """a 到 b 秒的聲音，立體聲。
-    dry：給影片模型聽的版本。只放畫面裡的人、不加效果，而且不放 b 之後才開始的話。"""
+    dry：給影片模型聽的版本。只放畫面裡的人、不加效果，而且不放 b 之後才開始的話。hear 是連畫面外的人講話也放。"""
     out = np.zeros((round((b - a) * SR), 2), np.float32)
     for l in lines or []:
         path = find(l.get("audio"))
         if not path or l["at"] >= b or l["at"] + l["dur"] + 0.5 <= a:
             continue
-        if dry and ((l.get("face") or "").startswith("off") or l["kind"] not in ("say", "breath")):
+        if dry and (((l.get("face") or "").startswith("off") and not hear) or l["kind"] not in ("say", "breath")):
             continue
         x = load(path)[:, 0]
         x = x[:max(1, round((l["dur"] + 0.02) * SR))] if l["kind"] == "room" else x

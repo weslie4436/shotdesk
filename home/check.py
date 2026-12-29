@@ -62,8 +62,10 @@ class Checker:
         if sc is None:
             return None
         import qa
-        job = qa.job(self.store, film, sc, i, lib, t)
-        job.update(models=self.cfg.path("models", "check"), pics=os.path.join(self.store.scene_dir(film["id"], sc["id"], "takes"), tid), limit=self.cfg.get("check") or {})
+        job, small = qa.job(self.store, film, sc, i, lib, t), self.cfg.path("models", "check")
+        if not os.path.isdir(small):
+            return [{"key": "", "level": "none", "text": "自動檢查用的小模型還沒裝，這支沒檢查"}]
+        job.update(models=small, pics=os.path.join(self.store.scene_dir(film["id"], sc["id"], "takes"), tid), limit=self.cfg.get("check") or {})
         p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.join(core.ROOT, "home", "qa.py")], input=json.dumps(job, ensure_ascii=False).encode("utf-8"),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600, creationflags=proc.HIDE | SLOW)
         if p.returncode:

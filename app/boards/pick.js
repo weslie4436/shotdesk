@@ -2,6 +2,7 @@
 (() => {
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R, FPS = R.limits.fps;
   const P = { on: false, t: 0, len: 0, rate: 1, loop: true, sound: true };
+  const tab = () => (A.ui.tab3 === "score" && !A.film.ladder ? "cmp" : A.ui.tab3 || "cmp");
   const vids = () => [...document.querySelectorAll(".takes video")];
   const ready = (s, c) => SD.takesOf(A.takes, s, c).filter((t) => t.state === "done");
   const src = (t) => t.url || (SD.home && SD.home.on() ? SD.home.media(t.id) : "");
@@ -23,7 +24,7 @@
   const stop = () => { P.on = false; cancelAnimationFrame(raf); for (const x of vids()) x.pause(); SD.draw(); };
   const seek = (t) => { P.t = Math.max(0, Math.min(P.len || 99, t)); for (const x of vids()) x.currentTime = P.t; paint(); };
   const nudge = (n) => { if (P.on) stop(); seek((Math.round(P.t * FPS) + n + 0.02) / FPS); };
-  const toggle = () => { if (A.ui.join) return J.on ? J.stop() : J.play(); return P.on ? stop() : play(); };
+  const toggle = () => { if (tab() === "join") return J.on ? J.stop() : J.play(); return P.on ? stop() : play(); };
 
   /* ---------- 接起來看：兩個播放器輪流，下一段先載好，接點才不會卡 ---------- */
   const J = {
@@ -45,7 +46,8 @@
   const pass = (t) => {
     A.ui.take = t.id;
     if (t.verdict === "pass") { SD.judge(t.id, null, [], t.note || ""); SD.draw(); return; }
-    const was = SD.judge(t.id, "pass", [], t.note || ""), more = todo().length;
+    const was = SD.judge(t.id, "pass", [], t.note || ""), more = todo().length, s = SD.scene(), c = s.cuts[SD.cutAt()], n = c.all && ready(s, c).find((x) => !x.verdict);
+    if (n) { A.ui.take = n.id; SD.draw(); return; }                    /* 驗證用的每一支都要判，判完自動跳下一支 */
     SD.say(`${SD.takeName(t.id)}通過，` + (more ? `還有 ${more} 個 cut 等你` : "都看完了"), back(was));
   };
   /* 標完留在這一支：才看得到怎麼修，也能再勾第二個原因 */
@@ -60,7 +62,7 @@
 
   const QA = { ok: ["pass", "good"], warn: ["review", "warn"], bad: ["fail", "bad"], none: ["short", "dim3"] };
   const odd = (t) => ((t && t.qa) || []).filter((q) => q.level === "warn" || q.level === "bad");
-  const jump = (q) => { if (P.on) stop(); if (A.ui.join) { J.stop(); A.ui.join = false; SD.draw(); } requestAnimationFrame(() => { seek((Math.round(q.at * FPS) + 0.02) / FPS); const v = SD.small() && document.querySelector(".takebox"); if (v) v.scrollIntoView({ block: "start" }); }); };
+  const jump = (q) => { if (P.on) stop(); if (tab() === "join") { J.stop(); A.ui.tab3 = "cmp"; SD.draw(); } requestAnimationFrame(() => { seek((Math.round(q.at * FPS) + 0.02) / FPS); const v = SD.small() && document.querySelector(".takebox"); if (v) v.scrollIntoView({ block: "start" }); }); };
   const big = (id) => { const src = SD.url(id); if (src) SD.ask(() => [h("img", { src, alt: "臉和手的放大圖", style: "width:100%;display:block;border-radius:2px" }), h("div", { class: "acts" }, SD.btn("關閉", SD.shut))]); };
   const check = (q, i) => {
     const [icon, tone] = QA[q.level] || QA.none, src = q.pic && SD.url(q.pic);
@@ -81,7 +83,7 @@
     if (!t) return h("div", { class: "insp" });
     const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [];
     return h("div", { class: "insp", key: t.id }, h("div", { class: "row" }, h("h2", null, SD.takeName(t.id)), t.verdict ? SD.st(t.verdict) : SD.st("review", "還沒看"), h("span", { class: "end dim" }, (t.frames / FPS).toFixed(1) + " 秒")),
-      SD.btn(t.verdict === "pass" ? "已通過，按一下收回" : "就用這支", () => pass(t), { pri: t.verdict !== "pass", icon: "check" }),
+      SD.btn(t.verdict === "pass" ? "已通過，按一下收回" : (SD.cutOf(t) || {}).all ? "能用" : "就用這支", () => pass(t), { pri: t.verdict !== "pass", icon: "check" }),
       h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
       SD.field("備註", SD.text(t.note, (v) => { t.note = v; SD.draw(); }, { area: 2, place: "例：第 40 格開始右手糊掉", more: { onchange: () => SD.judge(t.id, t.verdict, t.why, t.note) } })),
@@ -109,15 +111,27 @@
     ];
   };
 
-  const view = () => {
-    const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i], list = c ? ready(s, c) : [], t = sel(list), wait = todo().length, any = A.film.scenes.some((x) => x.cuts.some((y) => ready(x, y).length));
-    if (!any) return h("div", { class: "empty" }, h("h2", null, "還沒有 take 可以挑"), h("p", { class: "dim" }, "晚上跑完之後，隔天早上會在這裡。先把 cut 的料備齊。"), SD.btn("去佇列看今晚跑什麼", () => SD.go({ board: "queue" }), { pri: true }));
-    const head = h("div", { class: "head", key: "head" }, SD.btn("", () => go(-1), { icon: "prev", bare: true, title: "上一個 cut（K）" }), h("h2", { class: "nw" }, s.id + " " + (c ? c.id : "")), SD.btn("", () => go(1), { icon: "next", bare: true, title: "下一個 cut（J）" }), !SD.slim() && c && h("span", { class: "dim cut1", style: "min-width:0" }, c.act), h("span", { class: "end row" }, wait > 0 && !SD.slim() && h("span", { class: "nw" }, SD.st("review", wait + " 個等你看")), SD.seg(A.ui.join ? "join" : "cmp", [{ key: "cmp", label: "並排比" }, { key: "join", label: "接起來看" }], (v) => { stop(); J.on = false; SD.go({ join: v === "join" }); })));
-    if (!list.length && !A.ui.join) return [head, h("div", { class: "empty", key: "none" }, h("h2", null, c ? `${c.id} 還沒有 take` : "沒有 cut"), c && h("p", { class: "dim" }, SD.STATE[SD.stateOf(s, i).key].label + "。" + SD.whyOf(SD.stateOf(s, i), c)), wait > 0 && SD.btn("去下一個要看的", () => { const n = todo()[0]; SD.go({ scene: n.s.id, cut: n.c.id, take: "" }); }, { pri: true }))];
-    const main = A.ui.join ? joined(s) : compare(s, c, list, t);
-    return SD.small() ? [head, h("div", { class: "body", key: "b" }, h("div", { style: "display:flex;flex-direction:column;height:min(58dvh,460px)" }, main), !A.ui.join && panel(t))] : [head, main];
+  /* ---------- 輸出：家裡的電腦照順序接成一支，還沒通過的 cut 用靜圖頂著 ---------- */
+  const filmName = (m) => `${A.film.title || A.film.id}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""} ${m.id.split("_").pop()}`;
+  const flaws = (m) => [m.hole && m.hole.length > 0 && `${m.hole.length} 個 cut 還沒通過，先用靜圖頂著：${m.hole.slice(0, 6).join("、")}${m.hole.length > 6 ? "…" : ""}`, m.nc > 0 && `有 ${m.nc} 句用了「只准非商用」的聲音，要拿去賺錢的話先換掉`].filter(Boolean);
+  const watch = (m) => SD.ask(() => { const src = SD.home.on() ? SD.home.media(m.id) : ""; return [h("h2", null, filmName(m)), src ? h("video", { src, controls: true, playsinline: true, style: "max-width:100%;max-height:66dvh;margin:0 auto;background:#000" }) : h("p", { class: "dim" }, "片子放在家裡的電腦，連上才看得到。"), flaws(m).map((t) => h("p", { key: t, class: "sm warn" }, t)), h("p", { class: "sm dim" }, "放上網的時候要標明是 AI 生成的。"), h("div", { class: "acts" }, src && h("a", { class: "btn", href: src + "&save=" + encodeURIComponent(filmName(m) + ".mp4") }, "存到這台裝置"), SD.btn("關掉", SD.shut, { pri: true }))]; });
+  const output = (s) => {
+    const done = SD.mediaOf(A.film.id, "film").reverse(), jobs = A.jobs.filter((j) => j.kind === "join" && (j.state === "queued" || j.state === "running")), ask = (scene) => { SD.addJob("join", scene ? { scene } : {}); SD.say(SD.home && SD.home.on() ? "開始接了，好了會出現在這裡" : "記下來了，電腦接上後會接"); };
+    return h("div", { class: "out", key: "out" }, h("div", { class: "row wrap" }, h("h3", { class: "grow" }, "輸出"), jobs.length > 0 && h("span", { class: "dim" }, jobs.some((j) => j.state === "running") ? "正在接" : "排進去了"), SD.btn("接這一場", () => ask(s.id), { off: A.film.demo || jobs.some((j) => j.scene === s.id) }), SD.btn("接整支片", () => ask(""), { off: A.film.demo || jobs.some((j) => !j.scene) })),
+      A.film.demo ? h("p", { class: "sm dim" }, "示範片不能輸出，換成自己的片就可以。") : done.length > 0 && h("table", null, h("tbody", null, done.slice(0, 8).map((m) => h("tr", { key: m.id, class: "pickable", onclick: () => watch(m) }, h("td", { class: "nw" }, filmName(m)), h("td", { class: "sm dim", style: "width:100%" }, flaws(m)[0] || ""), h("td", { class: "r nw dim" }, SD.tc(m.dur || 0)), h("td", { class: "r nw dim" }, new Date(m.made).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })))))));
   };
-  const side = () => { const s = SD.scene(), c = s.cuts[SD.cutAt()]; return panel(c && sel(ready(s, c))); };
+
+  const view = () => {
+    const s = SD.scene(), i = SD.cutAt(), c = s && s.cuts[i], list = c ? ready(s, c) : [], t = sel(list), wait = todo().length, any = A.film.scenes.some((x) => x.cuts.some((y) => ready(x, y).length)), at = tab(), slim = SD.slim();
+    if (!any && !A.film.ladder) return h("div", { class: "empty" }, h("h2", null, "還沒有 take 可以挑"), h("p", { class: "dim" }, "晚上跑完之後，隔天早上會在這裡。先把 cut 的料備齊。"), SD.btn("去佇列看今晚跑什麼", () => SD.go({ board: "queue" }), { pri: true }));
+    const tabs = SD.seg(at, [{ key: "cmp", label: "並排比" }, { key: "join", label: slim ? "接起來" : "接起來看" }, ...(A.film.ladder ? [{ key: "score", label: "成績" }] : [])], (v) => { stop(); J.on = false; SD.go({ tab3: v }); });
+    const head = h("div", { class: "head", key: "head" }, at === "score" ? h("h2", null, "驗證成績") : [SD.btn("", () => go(-1), { icon: "prev", bare: true, title: "上一個 cut（K）" }), h("h2", { class: "nw" }, s.id + " " + (c ? c.id : "")), SD.btn("", () => go(1), { icon: "next", bare: true, title: "下一個 cut（J）" }), !slim && c && h("span", { class: "dim cut1", style: "min-width:0" }, c.act)], h("span", { class: "end row" }, wait > 0 && !slim && h("span", { class: "nw" }, SD.st("review", wait + " 個等你看")), tabs));
+    if (at === "score") return [head, SD.ladder.view()];
+    if (!list.length && at !== "join") return [head, h("div", { class: "empty", key: "none" }, h("h2", null, c ? `${c.id} 還沒有 take` : "沒有 cut"), c && h("p", { class: "dim" }, SD.STATE[SD.stateOf(s, i).key].label + "。" + SD.whyOf(SD.stateOf(s, i), c)), wait > 0 && SD.btn("去下一個要看的", () => { const n = todo()[0]; SD.go({ scene: n.s.id, cut: n.c.id, take: "" }); }, { pri: true }))];
+    const main = at === "join" ? joined(s) : compare(s, c, list, t), more = at === "join" ? output(s) : null;
+    return SD.small() ? [head, h("div", { class: "body", key: "b" }, h("div", { style: "display:flex;flex-direction:column;height:min(58dvh,460px)" }, main), more || panel(t))] : [head, main, more];
+  };
+  const side = () => { const s = SD.scene(), c = s && s.cuts[SD.cutAt()]; return tab() === "score" ? null : panel(c && sel(ready(s, c))); };
 
   const keys = (e) => {
     const s = SD.scene(), c = s.cuts[SD.cutAt()], list = c ? ready(s, c) : [], t = sel(list), k = e.key.toLowerCase();

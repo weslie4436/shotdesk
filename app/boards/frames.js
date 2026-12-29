@@ -32,12 +32,15 @@
 
   const setPic = (s, i, which, id) => {
     const c = s.cuts[i];
-    edit(which === "first" ? "選首幀" : "選尾幀", (sc, x) => { if (which === "first") { x.first = id; if (id && x.link !== "none") x.link = "none"; } else x.last = id; });
+    let same = 0;
+    edit(which === "first" ? "選首幀" : "選尾幀", (sc, x) => { if (which === "first") { x.first = id; if (id && x.link !== "none") x.link = "none"; } else x.last = id; same = SD.ladder.samePic(A.film, sc, x, which); });
+    if (same) return SD.say(`驗證片裡同站位的 ${same} 個地方也一起換了，這樣比才公平`);
     if (which === "last" && s.cuts[i + 1] && s.cuts[i + 1].link === "still") SD.say(`${s.cuts[i + 1].id} 的首幀接著這張，也一起換了`);
     void c;
   };
   const upload = (s, i, which) => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = await SD.addPicture(owner(s, s.cuts[i]), f, { which }).catch((e) => { SD.say(e.message); return ""; }); one = one || id; } if (one) setPic(s, i, which, one); });
-  const order = (s, c, which) => { SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4 }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
+  /* 站位的灰模圖一起附上，出圖的模型照它擺人 */
+  const order = async (s, c, which) => { const layout = await SD.grayPicture(owner(s, c), { ...SD.block(A.film, s, s.cuts.indexOf(c), which), cam: c.cam || "A" }); SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4, layout }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
 
   const under = (s, i, which) => {
     const c = s.cuts[i], f = SD.firstOf(s, i), id = which === "last" ? c.last : f.id, m = id && A.media.get(id), prev = s.cuts[i - 1];
@@ -51,19 +54,13 @@
   };
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
-  const guess = (s, c, key) => {
-    const p = SD.who(c.who[0]), pl = A.lib.places.find((x) => x.id === s.place) || A.lib.places[0];
-    if (key === "plate") return (pl && pl.img && pl.img[(c.cam || "A") + "_" + (s.light || "L1")]) || null;
-    if (!p) return null;
-    return { face: p.img.face_front || p.img.anchor_face, body: p.img.view_front, expr: p.img.expr_1 }[key] || null;
-  };
   const choices = (s, c, key) => {
     if (key === "plate") return A.lib.places.flatMap((pl) => Object.entries(pl.img || {}).map(([k, id]) => ({ id, label: pl.name + " " + k.replace("_", " ") })));
     const g = { face: ["錨點", "臉部"], body: ["三視圖"], expr: ["表情"] }[key];
     return c.who.flatMap((w) => { const p = SD.who(w); return p ? [...R.views.filter((v) => g.includes(v.group) && p.img[v.key]).map((v) => ({ id: p.img[v.key], label: p.name + " " + v.label })), ...(key === "body" ? (p.outfits || []).map((o) => ({ id: o.id, label: p.name + " " + o.name })) : [])] : []; });
   };
   const choose = (s, c, r) => { const list = choices(s, c, r.key); SD.ask(() => [h("h2", null, "選" + r.label + "參考"), list.length ? h("div", { class: "views" }, list.map((x) => h("button", { type: "button", key: x.id, style: "height:auto;padding:4px;display:grid;gap:4px", "aria-pressed": String(c.refs[r.key] === x.id), onclick: () => { edit("選" + r.label + "參考", (sc, y) => { y.refs[r.key] = x.id; }); SD.shut(); } }, SD.pic(SD.url(x.id, 400), { style: "width:100%;aspect-ratio:3/4" }), h("span", { class: "sm cut1" }, x.label)))) : h("p", { class: "dim" }, r.key === "plate" ? "還沒有空景圖。到選角板的「場景」放進來，或等攝影棚建好。" : "這個 cut 裡的人還沒有種子圖。種子庫匯入之後這裡就有得選。"), h("div", { class: "acts" }, c.refs[r.key] && SD.btn("拿掉", () => { edit("拿掉參考", (sc, y) => { y.refs[r.key] = null; }); SD.shut(); }), SD.btn("關掉", SD.shut))]); };
-  const refs = (s, c) => h("div", { class: "col" }, h("div", { class: "row" }, h("h3", { class: "grow" }, "參考圖"), SD.btn("自動帶入", () => { let n = 0; edit("帶入參考圖", (sc, x) => { for (const r of R.refs) { const g = guess(sc, x, r.key); if (g) { x.refs[r.key] = g; n++; } } }); SD.say(n ? `帶入了 ${n} 張` : "選角板還沒有圖可以帶。先匯入種子庫。"); })),
+  const refs = (s, c) => h("div", { class: "col" }, h("div", { class: "row" }, h("h3", { class: "grow" }, "參考圖"), SD.btn("自動帶入", () => { let n = 0; const fill = (sc, x) => { for (const r of R.refs) { const g = SD.ladder.guess(sc, x, r.key, A.lib); if (g) { x.refs[r.key] = g; n++; } } }; edit("帶入參考圖", (sc, x) => { if (A.film.ladder) for (const q of A.film.scenes) for (const y of q.cuts) fill(q, y); else fill(sc, x); }); SD.say(n ? `帶入了 ${n} 張${A.film.ladder ? "，整支驗證片都帶了" : ""}` : "選角板還沒有圖可以帶。先匯入種子庫。"); })),
     h("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:8px" }, R.refs.map((r) => { const id = c.refs[r.key]; return h("button", { type: "button", key: r.key, class: "slot", onclick: () => choose(s, c, r) }, SD.pic(id ? SD.url(id, 300) : null, { none: "選" }), h("span", { class: "sm" }, r.label)); })),
     h("p", { class: "sm dim" }, c.route === "fl" ? "這個 cut 用「首尾幀」拍法，影片模型只看首尾幀。這四張是給機器出靜圖用的。" : "這個 cut 的影片模型會直接看這四張。"));
 

@@ -3,7 +3,8 @@
 
 路徑規則只有一條：相對路徑都從「上一層」算起。
   base   從專案資料夾算
-  paths  從 base 算
+  paths  從 base 算（寫完整路徑也可以，例如把模型放到別顆硬碟）
+  backup 也從 base 算，平常寫另一顆硬碟的完整路徑
 所以整套要搬到別的硬碟，只要改 base 一個地方。
 """
 import json
@@ -31,7 +32,7 @@ def _read(path):
 class Config(dict):
     def path(self, name, *more):
         base = os.path.normpath(os.path.join(core.ROOT, os.path.expandvars(self["base"])))
-        return os.path.normpath(os.path.join(base, self["paths"][name], *more))
+        return os.path.normpath(os.path.join(base, os.path.expandvars(self["backup"] if name == "backup" else self["paths"][name]), *more))
 
 
 def load(local=None):

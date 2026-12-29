@@ -141,7 +141,7 @@ def fingerprint(film, scene, i):
         return str(rnd(t * FPS))
     refs = c.get("refs") or {}
     bag = [film.get("ratio") or "", (film.get("look") or {}).get("note") or "", c.get("route", "fl"),
-           "free" if c.get("lock") is False else "lock", c.get("cam") or "", c.get("move") or "", c.get("act") or "",
+           "free" if c.get("lock") is False else "hear" if c.get("hear") else "lock", c.get("cam") or "", c.get("move") or "", c.get("act") or "",
            c.get("note") or "", c.get("link") or "", f["id"] or "", c.get("last") or ""]
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
     bag += [fr(c["out"] - c["in"]), scene.get("light") or "L1", _block_text(c)]
@@ -152,8 +152,8 @@ def fingerprint(film, scene, i):
 
 
 def limit(cut):
-    """同樣的設定最多跑幾次。平常 3 次；驗證用的 cut 自己寫要拍 6 支，就給它 6 支。"""
-    return max(L["max_tries"], cut.get("takes") or 0)
+    """同樣的設定最多跑幾次，平常 3 次。驗證用的 cut（all）要每一支都判才算得出比例，所以寫幾支就剛好拍幾支。"""
+    return cut.get("takes") or L["takes"] if cut.get("all") else max(L["max_tries"], cut.get("takes") or 0)
 
 
 def tries_left(takes, scene, cut, fp):
@@ -167,15 +167,15 @@ def state(film, scene, i, takes):
     c, fp = scene["cuts"][i], fingerprint(film, scene, i)
     done = [t for t in takes_of(takes, scene, c) if t.get("state") == "done"]
     same = [t for t in done if t.get("fp") == fp]
-    if passed(takes, scene, c):
+    if passed(takes, scene, c) and not c.get("all"):
         return "pass"
     if any(not t.get("verdict") for t in done):
         return "review"
     if missing(scene, i, takes):
         return "short"
     if same and len(same) >= limit(c):
-        return "stuck"
-    return "fail" if same else "ready"
+        return "pass" if c.get("all") and any(t.get("verdict") == "pass" for t in same) else "stuck"
+    return "fail" if same and not c.get("all") else "ready"
 
 
 def tonight(film, takes):
@@ -183,7 +183,7 @@ def tonight(film, takes):
     out, model = [], {r["key"]: r["model"] for r in R["routes"]}
     for sc in film.get("scenes", []):
         for i, c in enumerate(sc.get("cuts", [])):
-            if c.get("on") is False or state(film, sc, i, takes) not in ("ready", "fail"):
+            if c.get("on") is False or (missing(sc, i, takes) if c.get("all") else state(film, sc, i, takes) not in ("ready", "fail")):
                 continue
             fp = fingerprint(film, sc, i)
             n = min(tries_left(takes, sc, c, fp), c.get("takes") or L["takes"])

@@ -27,6 +27,10 @@ SMALL = ("write", "voice", "still", "join")
 WHAT = {"write": "寫劇本", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
 
 
+class Broken(eng.Refused):
+    """素材本身有問題，重試也沒用，要你換。"""
+
+
 class NotReady(Exception):
     """還少東西（多半是手機的圖還沒傳完），等一下再試。need 是缺哪一個檔。"""
 
@@ -152,7 +156,7 @@ class Night:
         """做一件事。有做事回 True。"""
         s = self.settings()
         self.wake_up(s)
-        small = [j for j in self.store.jobs("queued") if j["kind"] in SMALL and j.get("after", 0) <= now()]
+        small = [j for j in self.store.jobs("queued") if j["kind"] in SMALL and (j.get("after", 0) <= now() or (j.get("need") and self.store.media_path(j["need"])))]
         small.sort(key=lambda j: (SMALL.index(j["kind"]), j["made"]))
         quiet = None
         for j in small:
@@ -218,7 +222,7 @@ class Night:
                 self.store.patch_job(j["id"], state="done", result=done, done=now())
         except NotReady as e:
             n = j.get("waits", 0) + 1
-            self.store.patch_job(j["id"], state="queued" if n < 40 else "failed", waits=n, after=now() + 15000, say=str(e))
+            self.store.patch_job(j["id"], state="queued" if n < 40 else "failed", waits=n, after=now() + 15000, say=str(e), need=e.need)
         except Exception as e:
             again = isinstance(e, proc.Dead) and not j.get("again")
             if not isinstance(e, (proc.Dead, eng.Refused, RuntimeError, KeyError)):
@@ -313,10 +317,14 @@ class Night:
         if not src:
             raise NotReady("圖還沒從手機傳回來（%s）" % mid, mid)
         to = os.path.join(self.engine.work, "input", name)
-        if size:
-            media.fit(src, to, size)
-        else:
-            media.small(src, to, 1536)
+        try:
+            if size:
+                media.fit(src, to, size)
+            else:
+                media.small(src, to, 1536)
+        except (OSError, SyntaxError, ValueError) as e:      # 傳到一半壞掉，或不是真的圖片
+            print("圖打不開", src, e)
+            raise Broken("這張圖打不開，重傳一次或換一張（%s）" % mid) from None
         return name
 
     # ------------------------------------------------------------ 影片：什麼時候拍、拍哪支
@@ -491,7 +499,7 @@ class Night:
                 files = self.engine.run(graph.video(self.files, shot), on=on)
                 break
             except eng.Refused as e:
-                return self.broke(j, t, "引擎不收：" + str(e), fp)
+                return self.broke(j, t, ("" if isinstance(e, Broken) else "引擎不收：") + str(e), fp)
             except proc.Dead as e:
                 self.engine.stop()
                 if go == 2 or self.over.is_set():
@@ -549,7 +557,7 @@ class Night:
         if prev and c.get("link") == "motion" and route != "ref":
             move = (self.store.media_path(prev["id"]) or "").replace(".mp4", ".move.mp4")
             if not os.path.isfile(move):
-                raise eng.Refused("前一支的動作檔不見了，把前一個 cut 重拍一支就會有")
+                raise Broken("前一支的動作檔不見了，把前一個 cut 重拍一支就會有")
             motion = self.engine.put(move, "motion.mp4")
         clip = graph.clip(sc, i, first)
         s = prompt.Script(film, sc, i, lib, clip, say=self.quick)
@@ -566,7 +574,7 @@ class Night:
             a = c["in"] - clip["head"] / core.FPS
             lines = [l for l in sc.get("lines") or [] if l["at"] < c["out"] - 0.05]      # 切點之後才開始的話不放
             self.audio_ready(lines, a, a + clip["length"] / core.FPS)
-            x = media.mix(lines, a, a + clip["length"] / core.FPS, self.store.media_path, dry=True)
+            x = media.mix(lines, a, a + clip["length"] / core.FPS, self.store.media_path, dry=True, hear=bool(c.get("hear")))
             path = os.path.join(self.engine.work, "input", "voice.wav")
             media.save(path + ".tmp", x)
             media.ff("-f", "wav", "-i", path + ".tmp", "-ar", 32000, "-ac", 2, path)
