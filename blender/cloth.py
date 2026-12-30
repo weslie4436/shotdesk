@@ -329,137 +329,15 @@ class Top:
         so.thickness, so.offset = thick, 0
         return ob
 
-    def strip(self, name, side, y0, y1, v0, v1, mat, lift=0.002, thick=0.002, n=20, m=3):
-        """一條或一塊直的（門襟、口袋蓋）"""
-        return self.patch(name, side, [[(y0 + (y1 - y0) * j / m, v0 + (v1 - v0) * i / n) for j in range(m + 1)] for i in range(n + 1)], mat, lift, thick)
 
-    def button(self, name, side, y, v, r, mat, lift=0.004):
-        P, n = self.at(side, y, v)
-        ob = kit.lathe(name, [(0, 0), (r, 0), (r, r * 0.25), (r * 0.8, r * 0.42), (r * 0.6, r * 0.3), (0, r * 0.3)], (0, 0, 0), mat, 20)
-        ob.rotation_euler = Vector(n).to_track_quat("Z", "Y").to_euler()
-        ob.location = P + n * lift
-        return ob
-
-    def cuffs(self, name, mat, up=0.05, lift=0.0025, buttons=None):
-        """袖口多一層，加釦子"""
-        out = []
-        for sgn, R in self.sleeve.items():
-            P = self.V[R[-max(3, round(up / 0.0165)) - 1:]]
-            c = P.mean(1, keepdims=True)
-            d = P - c
-            d[..., 2] = 0
-            P = P + d / (np.linalg.norm(d, axis=2, keepdims=True) + 1e-9) * lift
-            n = P.shape[1]
-            V = P.reshape(-1, 3)
-            F = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(P) - 1) for j in range(n)]
-            ob = kit.new(name, V, F, mat, True, uv=np.array([(j * 0.008, -i * 0.0165) for i in range(len(P)) for j in range(n)]), sharp=180)
-            sub = ob.modifiers.new("s", "SUBSURF")
-            sub.levels = sub.render_levels = 1
-            so = ob.modifiers.new("t", "SOLIDIFY")
-            so.thickness = 0.002
-            out.append(ob)
-            if buttons:
-                j = n // 2 + n // 5                                # 靠後側
-                for i in range(3):
-                    p, q = P[-2 - i, j], (P[-2 - i, j] - P[-2 - i].mean(0))
-                    q = q / np.linalg.norm(q)
-                    b = kit.lathe(name, [(0, 0), (0.007, 0), (0.007, 0.002), (0, 0.0025)], tuple(p + q * 0.002), buttons, 14)
-                    b.rotation_euler = Vector(q).to_track_quat("Z", "Y").to_euler()
-                    out.append(b)
-        return out
-
-
-def hang(key, wide, L, legs=1, cols=20, thick=0.018, **sim):
-    """夾著腰頭掛的褲子（legs=2）或裙子（legs=1）。wide(v) 是往下 v 公尺那裡的半寬"""
-    step = 0.018
-    R = round(L / step) + 1
-    v = np.linspace(0, L, R)
-    V, F, pin, uvs = [], [], [], []
-    n = cols * 2
-    split = 0.24 if legs == 2 else L + 1
-    q = 2 * np.pi * np.arange(n) / n
-    prev = None
-    for r in range(R):
-        h = wide(v[r])
-        base = len(V)
-        fat = 0.004 + (thick - 0.004) * float(smooth(v[r] / 0.16))    # 腰頭被夾扁，往下才慢慢鼓起來
-        if v[r] < split:
-            ring = [(-fat * np.sign(np.sin(a)) * abs(np.sin(a)) ** 0.6, h * np.cos(a), -v[r]) for a in q]
-            V += ring
-            uvs += [(0.36 * j / n, -v[r]) for j in range(n)]
-            now = [list(range(base, base + n))]
-            if r == 0:
-                pin += now[0]
-        else:                                                   # 兩條褲管
-            now, m = [], n // 2 + 2
-            for s in (-1, 1):
-                w = h / 2 - 0.004
-                qq = 2 * np.pi * np.arange(m) / m
-                b2 = len(V)
-                V += [(-fat * 0.8 * np.sin(a), s * (h / 2 + 0.002) + w * np.cos(a), -v[r]) for a in qq]
-                uvs += [(0.6 * s + 0.2 * j / m, -v[r]) for j in range(m)]
-                now.append(list(range(b2, b2 + m)))
-        if prev:
-            if len(prev) == len(now):
-                for a, b in zip(prev, now):
-                    k = len(a)
-                    F += [(a[j], a[(j + 1) % k], b[(j + 1) % k], b[j]) for j in range(k)]
-            else:                                               # 從腰接到兩條褲管：各自往上貼到最近的點
-                A = np.array([V[i] for i in prev[0]])
-                for b in now:
-                    k = len(b)
-                    near = [prev[0][int(np.argmin(((A - np.array(V[i])) ** 2 * np.array([4, 1, 0])).sum(1)))] for i in b]
-                    for j in range(k):
-                        f = [near[j], near[(j + 1) % k], b[(j + 1) % k], b[j]]
-                        f = list(dict.fromkeys(f))
-                        if len(f) > 2:
-                            F.append(tuple(f))
-        prev = now
-    V = np.array(V, dtype=np.float64)
-    return drape("hang" + key, V, F, pin, **sim), F, np.array(uvs)
-
-
-def waist(name, V, mat, tall=0.032, n=40):
-    """腰頭：最上面那圈外面再包一層"""
-    top = np.array([V[j] for j in range(n)])
-    out = top - top.mean(0)
-    out = np.stack([np.sign(out[:, 0]) * 0.0022 * np.minimum(1, np.abs(out[:, 0]) / 0.002), np.sign(out[:, 1]) * 0.0015 * (np.abs(out[:, 1]) > np.abs(out[:, 1]).max() * 0.97), np.zeros(n)], 1)
-    ob = kit.loft(name, [[tuple(p + o + np.array((0, 0, dz))) for p, o in zip(top, out)] for dz in (0.0015, -tall * 0.5, -tall)], mat, cap=(False, False), sharp=180)
-    so = ob.modifiers.new("t", "SOLIDIFY")
-    so.thickness, so.offset = 0.0016, 1
-    return ob
-
-
-def cloth(name, V, F, uv, mat, thick=0.002):
-    ob = kit.new(name, V, F, mat, True, uv=uv, sharp=180)
-    sub = ob.modifiers.new("s", "SUBSURF")
-    sub.levels = sub.render_levels = 1
-    so = ob.modifiers.new("t", "SOLIDIFY")
-    so.thickness, so.offset = thick, -1
-    return ob
-
-
-def hanger(name, mat, wire, top=0.055, w=0.166, drop=0.036, fat=0.009, clips=None):
-    """衣架。原點在衣服領口的高度，勾子往上勾住衣桿。clips：夾褲子裙子的那種，夾在多寬的地方"""
-    out = []
-    P = []
+def hanger(name, mat, wire, top=0.055, w=0.166, drop=0.036, fat=0.009):
+    """衣架。原點在衣服領口的高度，勾子往上勾住衣桿"""
+    rings = []
     for i in range(23):
         t = i / 22 * 2 - 1
-        P.append((0, t * w, -0.012 - drop * abs(t) ** 1.2))
-    if clips is None:
-        rings = []
-        for k, p in enumerate(P):
-            t = abs(k / 22 * 2 - 1)
-            a, b = fat * (0.75 + 0.45 * t), fat * (1.0 - 0.25 * t)
-            rings.append([(p[0] + a * math.cos(q), p[1], p[2] - 0.006 + b * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 12, endpoint=False)])
-        out.append(kit.loft(name, rings, mat))
-        out.append(kit.rod(name, (0, -w * 0.88, -0.018 - drop * 0.9), (0, w * 0.88, -0.018 - drop * 0.9), 0.0035, mat))
-    else:
-        out.append(kit.rod(name, (0, -clips - 0.022, 0.024), (0, clips + 0.022, 0.024), 0.003, wire))
-        for s in (-1, 1):                                       # 夾子：前後兩片夾住腰頭，上面收在橫桿上
-            for x in (-1, 1):
-                out.append(kit.box(name, (x * 0.0088, s * clips, -0.001), (0.0032, 0.02, 0.05), mat, tilt=(0, -x * 6)))
+        k, y, z = abs(t), t * w, -0.012 - drop * abs(t) ** 1.2
+        a, b = fat * (0.75 + 0.45 * k), fat * (1.0 - 0.25 * k)
+        rings.append([(a * math.cos(q), y, z - 0.006 + b * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 12, endpoint=False)])
     r = 0.0195
-    hook = [(0, 0, -0.012 if clips is None else 0.02), (0, 0, top - r - 0.004), (0, 0.004, top - r * 0.7)] + [(0, r * math.sin(q), top + r * 0.55 - r * math.cos(q)) for q in np.linspace(math.radians(40), math.radians(300), 14)]
-    out.append(kit.tube(name, hook, 0.0016, wire))
-    return out
+    hook = [(0, 0, -0.012), (0, 0, top - r - 0.004), (0, 0.004, top - r * 0.7)] + [(0, r * math.sin(q), top + r * 0.55 - r * math.cos(q)) for q in np.linspace(math.radians(40), math.radians(300), 14)]
+    return [kit.loft(name, rings, mat), kit.rod(name, (0, -w * 0.88, -0.018 - drop * 0.9), (0, w * 0.88, -0.018 - drop * 0.9), 0.0035, mat), kit.tube(name, hook, 0.0016, wire)]
