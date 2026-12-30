@@ -34,7 +34,7 @@ class Fake:
         self.cv, self.limit, self.card = cv2, {**heads.LIMIT, **(limit or {})}, {}
 
     def draw(self, path, *faces, size=(400, 500), over=None):
-        """faces：{box: (x, y, 寬, 高), mark: 甲或乙, turn: 轉幾度, grin: 嘴角翹多少, seem: 沒有黑點時看起來像誰}"""
+        """faces：{box: (x, y, 寬, 高), mark: 甲或乙, turn: 轉幾度, grin: 嘴角翹多少, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
         k, im = len(self.card) + 1, np.full((size[1], size[0], 3), (128, 122, 118), np.uint8)
         for f in faces:
             x, y, w, h = f["box"]
@@ -42,8 +42,12 @@ class Fake:
             cv2.ellipse(im, (mid[0], int(y + h * 0.42)), (int(w * 0.72), int(h * 0.68)), 0, 0, 360, (34, 30, 28), -1)
             cv2.ellipse(im, mid, (w // 2, h // 2), 0, 0, 360, f.get("skin", (165, 190, 225)), -1)
             for s in (-1, 1):
-                cv2.ellipse(im, (int(mid[0] + s * w * 0.2), int(y + h * 0.42)), (int(w * 0.09), int(h * 0.035)), 0, 0, 360, (40, 40, 45), -1)
+                at = (int(mid[0] + s * w * 0.2), int(y + h * 0.42))
+                cv2.ellipse(im, at, (int(w * 0.09), int(h * 0.035)), 0, 0, 360, f.get("white", (40, 40, 45)), -1)
+                cv2.circle(im, at, int(h * 0.03), (40, 40, 45), -1)
             cv2.ellipse(im, (mid[0], int(y + h * 0.76)), (int(w * 0.17), int(h * 0.04)), 0, 0, 360, (110, 110, 200), -1)
+            if f.get("shine"):
+                cv2.circle(im, (int(mid[0] + w * 0.25), int(y + h * 0.62)), int(w * 0.08), f["shine"], -1)
             if f.get("mark"):
                 cv2.circle(im, (int(mid[0] + (-1 if f["mark"] == "甲" else 1) * w * 0.25), int(y + h * 0.62)), int(w * 0.07), (30, 30, 34), -1)
         if over:
@@ -128,6 +132,20 @@ class Back(unittest.TestCase):
         new = heads.read(self.at("好.png")).astype(int)
         for y, x in ((178, 200), (240, 200), (200, 235)):          # 鼻子上面、下巴、右臉頰
             self.assertLess(np.abs(new[y - 3:y + 3, x - 3:x + 3].mean((0, 1)) - (70, 92, 120)).max(), 10, "棚裡很暗，臉不能是亮的")
+
+    def test_white_stays_white(self):
+        """暖光拍的照片貼進白光的棚裡：皮膚變成棚裡的膚色，反光和眼白還是白的，不能發藍。反過來，棚裡是黃光，那張圖的眼白是黃的，反光就要跟著黃。"""
+        clean, yellow = (225, 227, 229), (170, 212, 232)
+        for name, shot, skin, white, low, high in (("白光的棚", (105, 160, 225), (178, 186, 204), clean, -14, 8), ("黃光的棚", (178, 186, 204), (105, 160, 215), yellow, -90, -30)):
+            with self.subTest(name):
+                a = self.person("甲", face_front={"skin": shot, "white": clean, "shine": clean})
+                pic = self.eye.draw(self.at(name + ".png"), {"box": (150, 120, 100, 124), "skin": skin, "white": white})
+                self.assertTrue(heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"])
+                new = heads.read(self.at("好.png")).astype(int)
+                at = lambda y, x: new[y - 2:y + 3, x - 2:x + 3].mean((0, 1))
+                self.assertLess(np.abs(at(184, 200) - skin).max(), 14, "皮膚跟著機器那張")
+                blue = at(197, 225)[0] - at(197, 225)[2]
+                self.assertTrue(low < blue < high, "藍減紅 %d" % blue)
 
     def test_leaves_it_alone(self):
         front = {"face_front": {}}

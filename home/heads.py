@@ -296,6 +296,13 @@ def soft(cv, x, m, r):
     return cv.GaussianBlur(x * m[..., None], (0, 0), r) / w[..., None]
 
 
+def white(cv, x, p):
+    """眼白是什麼顏色：兩隻眼睛裡最亮的那三成。"""
+    eyes = (area(cv, x.shape, p[EYES[:16]]) > 0) | (area(cv, x.shape, p[EYES[16:]]) > 0)
+    got = x[eyes]
+    return np.median(got[got[:, 0] >= np.percentile(got[:, 0], 70)], 0)[1:]
+
+
 def grain(cv, x, y, mx, my, h):
     """皮膚的細紋和雜訊：核准的照片磨得比較滑，補到跟機器那張一樣細碎，看起來才不像開了美肌。x 是貼上去的亮度，y 是機器那張的，mx、my 是各自的皮膚。只補不減。"""
     fine = lambda z: z - cv.GaussianBlur(z, (0, 0), max(0.7, h * 0.006))
@@ -334,11 +341,18 @@ def graft(eye, im, f, person):
         return "臉前面有東西擋住"
 
     # 膚色和明暗跟著機器那張，只拿皮膚算，頭髮不算：整張先調到一樣亮、一樣色，再一塊一塊慢慢靠過去
+    # 眼白、牙齒、反光本來是白的，不能跟皮膚動一樣多，不然暖光拍的照片貼進白光的棚裡，眼白會發藍。動多少看機器那張的眼白：棚裡真的是暖光，眼白也會黃
     skin, far = lit(a[..., 0], la), h * 0.16
     a[..., 0] *= lb / la
-    a[..., 1:] += tone[1:] - np.median(a[fa > 0], 0)[1:]
+    ta, (wa, wb) = np.median(a[fa > 0], 0), (white(cv, x, y) for x, y in ((a, q), (b, p)))
+    move, far_from = tone[1:] - ta[1:], ta[1:] - wa
+    least = float(np.clip((wb - wa) @ move / max(1.0, float(move @ move)), 0, 1))
+    much = np.clip((a[..., 1:] - wa) @ far_from / (far_from @ far_from), least, 1) if far_from @ far_from > 40 else np.ones(a.shape[:2], np.float32)
+    much = cv.GaussianBlur(much, (0, 0), max(0.6, h * 0.006))[..., None]
+    a[..., 1:] += move * much
     la = lb
     shift = (soft(cv, b, fb * lit(b[..., 0], lb), far) - soft(cv, a, fa * skin, far)) * np.array([0.75, 0.9, 0.9], np.float32)
+    shift[..., 1:] *= much
     skin = cv.GaussianBlur(skin, (0, 0), max(0.6, h * 0.0045))[..., None]
     hair, ha, hb = a.copy(), (fresh > 0) & (a[..., 0] < la * 0.4), (cv.dilate(stale, disk(cv, h * 0.09)) > 0) & (b[..., 0] < lb * 0.4)
     if ha.sum() > 60 and hb.sum() > 60:                    # 頭髮：深淺跟著機器那張，顏色淡一點就好，不要染色
