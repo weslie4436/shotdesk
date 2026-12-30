@@ -904,7 +904,7 @@ def cakeplate(p, at, turn, k):
 @part("長桌上的筆記本")
 def notebook(p, at, turn, k):
     w, d, h = p["size"]
-    return stamp("筆記本", lambda: [group("筆記本", desk.book(w, d, h, "#2f3437", 4, True) + [put(o, (0.02, -0.02, h + 0.004), 30) for o in desk.pen("#7a3d30")])], (at[0], at[1], at[2] - h / 2 + 0.0004), turn)
+    return stamp("筆記本", lambda: [group("筆記本", desk.book(w, d, h, "#2f3437", 4, True) + [put(group("筆", desk.pen("#7a3d30")), (0.02, -0.02, h + 0.0006), 30)])], (at[0], at[1], at[2] - h / 2 + 0.0004), turn)
 
 
 @part("靠牆皮長椅")
