@@ -4,7 +4,8 @@
 
     python loose.py --stuff 材質資料夾 SET01 SET21      不寫場景就全部查。SET01 是攝影棚，大約半分鐘
 
-浮著的：碰得到的東西一件一件連起來，最後沒有連到房子的，就是浮著的。差 2.5 公釐以內算有碰到。
+浮著的：碰得到的東西一件一件連起來，最後沒有連到房子的，就是浮著的。差 2.5 公釐以內算有碰到。同樣的寫成一行，離得最遠的排最前面。
+貼在牆上、天花板上的差一公分以內多半看不出來；放在桌上、架上、地上的，差五公釐就看得出來。窗外的房子離鏡頭遠，不查。
 斷掉的線：每一條用 tube()、cable() 做的線看頭尾兩端，旁邊沒有東西可以接的就列出來，後面寫哪些機位看得到（960×1728 的位置）。
 衣架的鉤子、鞋帶本來就有一頭是空的，看一眼知道就好。沒有機位看得到的不列，要看加 --all。
 """
@@ -20,7 +21,13 @@ NEAR = 0.0025
 HOUSE = ("地板", "地磚", "牆", "天花板", "踢腳板")
 
 
-def solids():
+def around(S):
+    """房間外圍再加一公尺半，超過的不查。攝影棚沒有窗外，全部查"""
+    R = S.get("rooms")
+    return R and (np.array([min(r[k][0] for r in R) - 1.5 for k in "xy"]), np.array([max(r[k][1] for r in R) + 1.5 for k in "xy"]))
+
+
+def solids(box=None):
     """場景裡每一件東西：名字、最上層那一件的名字、點、面、只在哪些時段出現"""
     import bpy
     dg, out = bpy.context.evaluated_depsgraph_get(), []
@@ -36,7 +43,11 @@ def solids():
             M, r = np.array(o.matrix_world), o
             while r.parent:
                 r = r.parent
-            out.append((o.name.split(".")[0], r.name.split(".")[0], co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3], [tuple(p.vertices) for p in m.polygons], ed.reshape(-1, 2), o.get("only") or ""))
+            V = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+            if box and ((V[:, :2].max(0) < box[0]) | (V[:, :2].min(0) > box[1])).any():
+                e.to_mesh_clear()
+                continue
+            out.append((o.name.split(".")[0], r.name.split(".")[0], V, [tuple(p.vertices) for p in m.polygons], ed.reshape(-1, 2), o.get("only") or ""))
         e.to_mesh_clear()
     return out
 
@@ -82,7 +93,7 @@ def floating(L):
         if g is house:
             continue
         near = [(d, L[j][1]) for i in g for j in range(len(L)) if j not in g and ((lo[i] < hi[j] + 0.06) & (lo[j] < hi[i] + 0.06)).all() for x, y in ((i, j), (j, i)) for d in [gap(x, y, 0.06)] if d is not None]
-        out.append(("、".join(sorted({L[i][1] for i in g})), (lo[g].min(0) + hi[g].max(0)) / 2, hi[g].max(0) - lo[g].min(0), min(near) if near else None, L[g[0]][5]))
+        out.append(("、".join(sorted({L[i][1] for i in g})), (lo[g].min(0) + hi[g].max(0)) / 2, min(near) if near else None, L[g[0]][5]))
     return out
 
 
@@ -184,12 +195,16 @@ def main():
         else:
             sets.build(S, B, A.stuff)
             state = lambda cam, l, S=S: sets.state(S, cam, l)
-        L = solids()
+        L = solids(around(S))
         up = floating(L)
         bad += len(up)
         print(f"{S['id']} {S['name']}：" + (f"有 {len(up)} 樣浮著" if up else "沒有東西浮在半空中"), flush=True)
-        for n, at, size, near, only in up:
-            print(f"   {n}  在 {say(at)}，大小 {say(size)}  " + (f"離最近的{near[1]}大約 {near[0] * 1000:.1f} 公釐" if near else "6 公分內沒有東西") + (f"，只在 {only}" if only else ""), flush=True)
+        same = {}
+        for n, at, near, only in up:                               # 同樣的寫一行，離最遠的那個當例子
+            same.setdefault((n, near[1] if near else "", only), []).append((near[0] if near else 9, at))
+        for (n, m, only), l in sorted(same.items(), key=lambda x: -max(q[0] for q in x[1])):
+            d, at = max(l, key=lambda q: q[0])
+            print(f"   {n}  {len(l)} 個，" + (f"離{m}大約 {d * 1000:.0f} 公釐" if m else "6 公分內沒有東西") + f"  在 {say(at)}" + (f"，只在 {only}" if only else ""), flush=True)
         rows = ends(L)
         who = seen(S, rows, state)
         rows = [(i, r) for i, r in enumerate(rows) if A.all or i in who]
