@@ -80,6 +80,11 @@ class Script:
         self.t1 = self.t0 + clip["length"] / core.FPS
         self.end = self.cut["out"]
         self.ids = {}
+        self.here = None                                          # 出靜圖的時候，只有那張圖裡的人要分得出誰是誰
+
+    def cast(self):
+        """要分得出誰是誰的那幾個人：靜圖看圖裡有誰，影片看整個 cut 有誰。"""
+        return self.cut.get("who") or [] if self.here is None else self.here
 
     def en(self, text):
         """中文 → 英文。角色的名字先換成代號再翻，翻完換回「誰」，名字才不會被音譯，也不會變成畫面上的字。"""
@@ -100,18 +105,68 @@ class Script:
         on = self.cut.get("who") or []
         if self.route != "fl" and pid in on:
             return "<Subject %d>" % (on.index(pid) + 1)
-        return "the " + person(self.people.get(pid))
+        return self.full(pid)
+
+    def apart(self, pid):
+        """同一個 cut 裡有別人的性別和髮型跟他一樣，就多一個分得出來的字，不然兩個都寫「長頭髮的女生」，不知道哪張臉是誰。差 3 公分以上講高矮，不然照出場順序。"""
+        def look(w):
+            p = self.people.get(w) or {}
+            return p.get("sex") == "M", p.get("hair") or ""
+        twins = [w for w in self.cast() if look(w) == look(pid)]
+        if len(twins) < 2 or pid not in twins:
+            return ""
+        tall = [(self.people.get(w) or {}).get("height") or 0 for w in twins]
+        if len(twins) == 2 and all(tall) and abs(tall[0] - tall[1]) >= 3:
+            return "taller " if tall[twins.index(pid)] == max(tall) else "shorter "
+        return ("first ", "second ", "third ", "other ")[min(twins.index(pid), 3)]
+
+    def full(self, pid):
+        """第一次提到一個人：歲數和頭髮都講。"""
+        return "the " + self.apart(pid) + person(self.people.get(pid))
+
+    def on(self, which):
+        """這一刻（first 開頭、last 結尾）畫面裡有誰。排過站位就照站位，空的就是沒人；沒排過就是這個 cut 的人都在。
+        開頭接著前一個 cut 的話，看前一個 cut 結尾有誰，因為那張圖就是他的尾幀。"""
+        who, at, f = self.cut.get("who") or [], (self.cut.get("block") or {}).get(which), core.first_of(self.scene, self.i)
+        if which == "first" and f["prev"]:
+            at = (f["prev"].get("block") or {}).get("last", at)
+        return [w for w in who if at is None or any(b.get("who") == w for b in at)]
+
+    def moment(self, which):
+        """這一刻在做什麼。首幀只寫到還沒進來的人出現之前，尾幀不寫已經走掉的人，不然圖裡會多畫一個人。"""
+        act, here = self.cut.get("act") or "", self.on(which)
+        away = [n for n in ((self.people.get(w) or {}).get("name") for w in self.cut.get("who") or [] if w not in here) if n]
+        out = []
+        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", act):
+            if any(n in x or (len(n) > 2 and n[-2:] in x) for n in away):           # 「林主播」在劇本裡常常只寫「主播」
+                if which == "first":
+                    break
+                continue
+            out.append(x)
+        return "".join(out).strip()
+
+    def comings(self):
+        """誰是中途才進來的、誰會走掉。"""
+        a, b, out = self.on("first"), self.on("last"), []
+        for w in self.cut.get("who") or []:
+            if w not in a:
+                out.append("%s is not in view yet and %s." % (cap(self.who(w)), "comes into the frame during the shot" if w in b else "only passes through the frame during the shot"))
+            elif w not in b:
+                out.append("%s leaves the frame before the shot ends." % cap(self.who(w)))
+        return out
 
     def short(self, pid):
         """第二次以後提到同一個人：畫面裡只有一個女的就說 the woman，不用每次重講一遍長相。"""
         if self.route != "fl" and pid in (self.cut.get("who") or []):
             return self.who(pid)
         p = self.people.get(pid) or {}
-        same = [w for w in self.cut.get("who") or [] if (self.people.get(w) or {}).get("sex") == p.get("sex")]
+        same = [w for w in self.cast() if (self.people.get(w) or {}).get("sex") == p.get("sex")]
         noun = "man" if p.get("sex") == "M" else "woman"
+        if pid not in self.cast():                            # 不在畫面裡的人，不要跟畫面裡的混在一起
+            return ("another " if same else "a ") + noun
         if len(same) < 2:
             return "the " + noun
-        return "the %s with %s" % (noun, R["hair"].get(p.get("hair") or "", "short hair"))
+        return "the %s%s with %s" % (self.apart(pid), noun, R["hair"].get(p.get("hair") or "", "short hair"))
 
     def speaker(self, line):
         """第一次開口時要把人講清楚，之後用同一個編號。"""
@@ -173,12 +228,14 @@ class Script:
     def first_last(self):
         c = self.clip
         when = (c["head"] + c["keep"]) / core.FPS
-        people = " and ".join("the " + person(self.people.get(w)) for w in self.cut.get("who") or []) or "the scene"
-        land = "%s settles into the pose, position and framing established by Picture 2%s" % (cap(" and ".join(self.short(w) for w in self.cut.get("who") or []) or "the scene"), " and holds it until the video ends." if c["hold"] else ".")
+        empty, on, off = "nobody in view" if self.cut.get("who") else "the scene", self.on("first"), self.on("last")
+        people = join([self.full(w) for w in on]) or empty
+        still = "the scene, with nobody in view," if self.cut.get("who") else "the scene"
+        land = "%s settle%s into the pose, position and framing established by Picture 2%s" % (cap(join([self.short(w) for w in off]) or still), "" if len(off) > 1 else "s", " and %s it until the video ends." % ("hold" if len(off) > 1 else "holds") if c["hold"] else ".")
         return "\n\n".join([
             "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; "
             "Picture 2 (from Shot 1) aligns with the %.2f-second mark of the target video." % when,
-            "integrated_multimodal_description: [Shot 1] %s The shot begins in the framing established by Picture 1 with %s. %s %s" % (self.style(), people, " ".join(self.body()), land),
+            "integrated_multimodal_description: [Shot 1] %s The shot begins in the framing established by Picture 1 with %s. %s %s" % (self.style(), people, " ".join(self.comings() + self.body()), land),
             "overall_soundscape: " + self.sound(),
             "non_diegetic_music: N/A"])
 
@@ -211,7 +268,9 @@ class Script:
             keep.append("<Audio 1>: fully_copy - <Audio 1> is reused 1:1 as the target video's complete final audio track.")
         where = " in " + room if room else ""
         body = self.body()
-        cast = join(["<Subject %d>" % (j + 1) for j in range(n)]) or "the scene"
+        cast, on = join(["<Subject %d>" % (j + 1) for j in range(n)]) or "the scene", self.on("first")
+        seen = "%s %s visible%s. " % (join([self.who(w) for w in on]) or "Nobody", "are" if len(on) > 1 else "is", where) if n else ""
+        seen += "".join(x + " " for x in self.comings())
         marks = " ".join(filter(None, [self.places()]))
         start = "The shot begins from %s. " % at["first"] if "first" in at else ""
         stop = " The shot ends on %s%s." % (at["last"], ", holding that pose" if self.clip["hold"] else "") if "last" in at else ""
@@ -220,7 +279,7 @@ class Script:
             "subject_definitions:\n" + "\n".join(define),
             "summary:\n[%s] The target video is one continuous shot of %s%s." % (" + ".join(kind), cast, where),
             "retention_analysis:\n" + "\n".join(keep),
-            "detailed_description:\n%s\n[Shot 1] %s%s%s%s%s%s" % (self.style(), start, "%s %s visible%s. " % (cast, "are" if n > 1 else "is", where) if n else "", marks + " " if marks else "", " ".join(body), lips, stop),
+            "detailed_description:\n%s\n[Shot 1] %s%s%s%s%s%s" % (self.style(), start, seen, marks + " " if marks else "", " ".join(body), lips, stop),
             "overall_soundscape: " + (self.sound() if not self.lock else "The copied ambience layer from <Audio 1> continues throughout the target video."),
             "non_diegetic_music: N/A"])
 
@@ -228,20 +287,21 @@ class Script:
     def still(self, which, layout=None, before=None, real=False, most=6):
         """靜圖的提示詞和要給它看的圖。回傳 (提示詞, [圖的編號])。most 是那顆模型一次看得懂幾張，多的從最不要緊的開始拿掉，改用寫的。
         layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。"""
-        c, who = self.cut, (self.cut.get("who") or [])[:2]
+        c, lead = self.cut, (self.cut.get("who") or [None])[0]
+        who = self.here = self.on(which)[:3]
         refs, some = c.get("refs") or {}, []
 
         def add(rank, mid, words):
             some.append((rank, mid, words))
-        name = {w: "the " + person(self.people.get(w)) for w in who}
+        name = {w: self.full(w) for w in who}
         add(0, before, "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
         add(0, layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
                     "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if self.photo or real else
             "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
         about, bodies = [], {}
-        for j, w in enumerate(who):
-            p = self.people.get(w) or {}
-            face, body, own = (refs.get("face") if j == 0 else None) or face_of(p), (refs.get("body") if j == 0 else None) or self.own_body(p), outfit_of(self.lib, p) or {}
+        for w in who:
+            p = self.people.get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
+            face, body, own = (refs.get("face") if w == lead else None) or face_of(p), (refs.get("body") if w == lead else None) or self.own_body(p), outfit_of(self.lib, p) or {}
             add(1, face, "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
             if not before and body:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
@@ -258,20 +318,34 @@ class Script:
                 about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) else []
                 wear = p.get("wear") or ("" if own.get("img") in pics else own.get("text"))
                 about += ["%s wears %s." % (cap(self.short(w)), self.en(wear).rstrip("。."))] if wear else []
-        pose = ["%s %s." % (cap(self.short(b["who"])), stance(b, self.hall)) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b, self.hall)]
+        pose = self.posed(which, self.short, who)
         tall = [(self.people.get(w) or {}).get("height") for w in who]
-        if len(who) == 2 and all(tall) and abs(tall[0] - tall[1]) >= 4:
-            pose.append("%s is %d cm tall and %s is %d cm tall; the height difference is clearly visible." % (cap(self.short(who[0])), tall[0], self.short(who[1]), tall[1]))
-        act = self.en(c.get("act"))
+        if len(who) > 1 and all(tall) and max(tall) - min(tall) >= 4:
+            pose.append(cap(join(["%s is %d cm tall" % (self.short(w), t) for w, t in zip(who, tall)])) + "; the height difference is clearly visible.")
+        act = self.en(self.moment(which))
         if act:
             pose.append(("The moment this begins: %s." if which == "first" else "The moment right after this has happened: %s.") % act)
-        face = [FACE.get(l.get("face") or "cam", FACE["cam"])["en"] for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"])
-                if l["kind"] == "say" and l.get("who") in who and not (l.get("face") or "cam").startswith("off")]
-        if face and who:
-            pose.append("%s %s." % (cap(self.short(who[0])), face[0 if which == "first" else -1]))
+        said = [l for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"]) if l["kind"] == "say" and l.get("who") in who and not (l.get("face") or "cam").startswith("off")]
+        if said:                                       # 開頭看第一句是誰、臉朝哪，結尾看最後一句
+            l = said[0 if which == "first" else -1]
+            pose.append("%s %s." % (cap(self.short(l["who"])), FACE.get(l.get("face") or "cam", FACE["cam"])["en"]))
+        if self.en(c.get("note")):
+            pose.append("Framing: %s." % self.en(c.get("note")))
+        nobody = "Nobody %sis in the picture." % ("else " if who else "") if len(who) < len(c.get("who") or []) and len(self.on(which)) == len(who) else ""
         note = self.en((self.film.get("look") or {}).get("note"))
-        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + about + pose
+        self.here = None
+        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + join(list(name.values())) + "."] if name else []) + ([nobody] if nobody else []) + about + pose
                         + [x for x in (open_desk(c, not self.hall),) if x] + ["Screens, papers and signs are blank."]), pics
+
+    def posed(self, which, name, who):
+        """站位板上每個人的姿勢，一人一句。兩個人派在同一個位置，站著的那個是在另一個旁邊半步（灰模也是這樣畫，見 app/previz.js 的 PV.aside）。"""
+        l = [b for b in (self.cut.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b, self.hall)]
+        at, by = {}, {}
+        for b in sorted(l, key=lambda b: not (b.get("pose") or "").startswith("sit")):
+            if b.get("mark") and "x" not in b:
+                by[b["who"]] = at.get(b["mark"])
+                at.setdefault(b["mark"], b["who"])
+        return ["%s %s%s." % (cap(name(b["who"])), stance(b, self.hall), ", right next to " + name(by[b["who"]]) if by.get(b["who"]) else "") for b in l]
 
     def own_body(self, p):
         """身材定案的人才有全身照可以照抄。還沒定案的那張是雲端的，每個人身材都一樣，不能拿來拍。"""
@@ -287,11 +361,7 @@ class Script:
 
     def places(self):
         """看參考圖的拍法沒有首幀可以照，站位要寫進去。"""
-        out = []
-        block = (self.cut.get("block") or {}).get("first") or []
-        for b in block:
-            if b.get("who") in (self.cut.get("who") or []) and stance(b, self.hall):
-                out.append("%s %s." % (self.who(b["who"]), stance(b, self.hall)))
+        out = self.posed("first", self.who, self.cut.get("who") or [])
         if out and open_desk(self.cut, not self.hall):
             out.append(open_desk(self.cut, not self.hall))
         return " ".join(out) if "first" not in dict(self.pictures()) else ""

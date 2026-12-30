@@ -1,6 +1,6 @@
 # 角色、身材、服裝庫
 
-2026-12-30。拿他真正的 21 位匯入過一次才知道的。規則在 `app/rules.js`（`views`、`build`、`bodies`），匯入在 `home/seeds.py`，提示詞在 `home/prompt.py`。
+2026-12-30。拿他真正的角色匯入過才知道的（先 21 位，後來補到 25 位）。規則在 `app/rules.js`（`views`、`build`、`bodies`），匯入在 `home/seeds.py`，提示詞在 `home/prompt.py`。
 
 ## 身份和身體分開
 - **雲端的全身照，每個人都長成同一個身材** → 生圖模型會往平均的模板靠 → 臉只認頭部錨點，身體用字和灰模講。沒定案的人（`local` 是 false），他的全身照只給人看，`Script.own_body` 不會給。`local` 的意思是「身材定案」，不是「在不在本地」。

@@ -31,6 +31,13 @@ def kind_of(path):
     return KIND.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
 
 
+def script_ok(j):
+    """請副導寫劇本的單子：想法和劇本不能長到它讀不完，每個機位拍得到哪些位置只收代號。"""
+    def table(t):
+        return isinstance(t, dict) and len(t) <= 60 and all(isinstance(v, list) and len(v) <= 80 and all(re.match(r"^\w{1,16}$", str(x)) for x in [k, *v]) for k, v in t.items())
+    return len(str(j.get("idea") or "")) <= 2000 and len(str(j.get("text") or "")) <= 4000 and table(j.get("sees") or {}) and table(j.get("half") or {})
+
+
 class Say(Exception):
     """要講給人聽的錯。"""
 
@@ -127,10 +134,10 @@ class App:
                 good = re.match(r"^ACT\d{2,3}$", str(j["person"])) and (j.get("kind") == "voice" or j.get("kind") == "still" and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400 and re.match(r"^(W\d{2,3})?$", str(j.get("wear") or "")))
             else:
                 film = str(j.get("film"))
-                good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film)
+                good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film) and (j["kind"] != "write" or script_ok(j))
             if not good or not re.match(r"^[A-Za-z0-9]{3,40}$", str(j.get("id"))):
                 raise Say("這件事主機不會做")
-            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "real", "like", "person", "view", "text", "wear") if k in j}
+            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "real", "like", "person", "view", "text", "wear", "sees", "half") if k in j}
             s.add_job(film, j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
             self.drop_doc(str(b.get("film")), b)

@@ -25,6 +25,7 @@ import models
 import parts as kit
 import proc
 import prompt
+import writer
 from store import now
 
 SMALL = ("write", "voice", "still", "join")
@@ -317,7 +318,11 @@ class Night:
         sc = next((s for s in film["scenes"] if s["id"] == j.get("scene")), {})
         self.able("writer")
         self.only("writer")
-        return self.writer.script(j.get("idea") or "", lib.get("people", []), sc.get("title") or "")
+        pl = next((p for p in lib.get("places") or [] if p.get("id") == (sc.get("place") or "SET01")), None) or {}
+        spec = None if pl.get("cams") is not None else core.set_of(pl.get("id") or "SET01")
+        light = next((x for x in (spec or {}).get("states") or (spec or {}).get("lights") or [] if x.get("id") == (sc.get("light") or "L1")), {})
+        where = writer.Place(pl, spec, j.get("sees"), "，".join(filter(None, [light.get("name"), (light.get("desc") or "").rstrip("。")])), j.get("half"))
+        return self.writer.script(j.get("idea") or "", lib.get("people") or [], sc.get("title") or "", place=where, taste=lib.get("taste").splitlines() if isinstance(lib.get("taste"), str) else None, now=j.get("text") or "")
 
     def do_voice(self, j):
         if j.get("person"):                                  # 選角：編幾個聲音給他挑，不屬於哪支片

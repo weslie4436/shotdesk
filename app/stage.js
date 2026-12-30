@@ -1,0 +1,180 @@
+/* 走位：劇本的動作裡寫了「小安從門口衝到桌子右邊」，就照著把每個 cut 開始和結束的站位擺好。
+   只認得這個場景站位表上的名字；沒寫位置的人留在原地。鏡頭拍不到的人不擺進去，所以從外面進來的人，首幀沒有他、尾幀才有；
+   他在鏡頭外面講的話，方向改成畫面外。
+   這裡只算，不碰畫面。擺得不對，到「分鏡」的站位改，改過就以你的為準。 */
+(() => {
+  const SD = window.SD;
+  SD.SPREAD = [[0.42], [0.3, 0.7], [0.2, 0.5, 0.8]];         /* 自己拍的照片：一個人、兩個人、三個人各站在畫面的哪裡 */
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  /* 做什麼動作就擺什麼姿勢，前面的先算。後面那串是姿勢的代號，這個位置做得出來的第一個才用；都做不出來就不改 */
+  const DOES = [
+    [/補妝|口紅|粉撲|撲粉/, ["sit_makeup"]], [/穿鞋|鞋帶|換鞋|套.{0,3}鞋/, ["sit_shoes"]], [/(拿|取|掛|挑).{0,6}(衣架|外套|衣服|襯衫)|衣桿/, ["stand_rail"]], [/脫.{0,4}外套/, ["jacket_a"]], [/捲.{0,3}袖/, ["sit_roll", "roll"]],
+    [/(拆|拿掉|解開|夾|扯).{0,4}麥克風/, ["sit_collar"]], [/(講|打|接|聽).{0,3}電話|電話.{0,5}(耳|講)/, ["sit_call", "phone_ear"]], [/喝|抿.{0,2}口|(杯子|水瓶|水杯).{0,6}嘴/, ["sit_sip"]], [/吃|咬|扒.{0,2}飯|塞進嘴/, ["sit_eat"]],
+    [/(看|滑|低頭).{0,5}手機|手機.{0,6}(看|滑)/, ["sit_phone", "stand_phone"]], [/(搬|抱).{0,6}(箱|盒|資料|文件|紙)/, ["hold_box", "carry"]], [/(提|拎)(?![包袋箱]).{0,6}(便當|袋|箱|包)/, ["carry"]], [/招手|揮手|比.{0,6}手勢/, ["wave"]],
+    [/(抱|叉).{0,2}胸|叉著手/, ["arms"]], [/鞠躬|(彎腰|低頭).{0,2}道歉/, ["bow"]], [/舉.{0,2}雙手|雙手舉|投降/, ["hands_up"]], [/寫黑板|黑板上寫/, ["write_board"]], [/(洗|沖).{0,3}(手|臉)/, ["wash"]], [/按.{0,6}(鍵|鈕|密碼|機器)/, ["press"]],
+    [/趴.{0,4}(桌|睡)|睡著/, ["sit_nap"]], [/托.{0,3}(下巴|腮)/, ["sit_chin"]], [/打字|敲鍵盤|用電腦/, ["sit_type"]], [/(寫|抄|簽|改).{0,6}(字|考卷|名|筆記|作業|單)/, ["sit_write"]], [/背.{0,2}靠.{0,4}欄杆/, ["back_rail"]], [/靠.{0,4}欄杆/, ["lean_rail"]],
+    [/手.{0,5}(撐|按|拍|壓|放).{0,4}(桌|櫃檯)/, ["stand_desk", "counter", "sit_hands"]], [/收.{0,4}稿|整理.{0,4}稿/, ["sit_down", "stand_paper"]], [/靠.{0,4}椅背|往後(靠|仰)/, ["sit_back"]], [/(轉|回)頭.{0,4}後/, ["sit_turn"]], [/低頭|看稿|對稿|翻.{0,4}稿|盯著稿/, ["sit_down"]],
+    [/(轉|看|瞄|望|瞪|撇).{0,6}左/, ["sit_left"]], [/(轉|看|瞄|望|瞪|撇).{0,6}右/, ["sit_right"]]
+  ];
+  /* 人真的有移動。「把稿子翻過來」「拿走」「走音」是東西在動，不是人；「走道」「走廊」是地方 */
+  const GO = /衝|闖|鑽|溜進|溜到|進來|踏進|繞|退(到|回|後|開)|湊(過|近|到)|[經路]過|跑(?!馬)|(?<![吹拿抽撕搶收帶拔撥搬端])走(?!神|音|調|樣|道|廊)|(?<![翻轉拿遞伸看望推挪丟撥抬傳搬端])過[來去]/, RISE = /站起來|站了起來|起身|跳起來/, SIT = /坐下|坐回|坐到|坐進|坐了下/, SAT = /坐(?!下來?過)|蹲|癱|窩在/, OUT = /(離開|走出|跑出|退出|衝出|閃出|走掉|跑掉|縮回).{0,4}(畫面|鏡頭|去)?|出鏡|(退|走|跑|閃|躲|縮|移|溜|繞|站)[^，,從由]{0,3}[到去往向回]了?(畫面|鏡頭)外/;
+  /* 做完就會回到平常樣子的小動作。撐著桌子、抱胸、滑手機這種會一直維持 */
+  const BRIEF = new Set(["sit_down", "sit_left", "sit_right", "sit_sip", "sit_eat", "sit_collar", "sit_shoes", "sit_turn", "wave", "bow", "stand_paper"]), TURN = { left: "sit_left", right: "sit_right", down: "sit_down" };
+  const HUMAN = /(員|客人|訪客|警衛|另一位|的人)$/;                    /* 「二號窗口的行員」是位置的名字，也像在講人：前面有「到、在、從」才算位置 */
+  const FROM = /(從|由|離開)\s*$/, TO = /(到|在|回|往|向|進|坐|站|停|靠|近|過|來|上)[了著]?\s*$/, LOOK = /(看|望|瞄|瞪|盯|指|轉|朝|對)(?![^，,]{0,2}(走|跑|衝|退|閃|躲))[^，,]{0,3}\s*$/, THEN = /^[^，,]{0,2}(走|跑|衝|過去|靠)/, BESIDE = /^的?(身邊|旁邊|身旁|面前|身後|前面|後面|對面|[左右](邊|側|手邊))/;
+  /* 「小安在畫面外左邊揮手」：人不在畫面裡，不要擺進去。「在畫面外喊了一聲，衝進來」後來有進來，不算 */
+  const AWAY = /在(畫面|鏡頭)外|^\s*(畫面|鏡頭)外/, COMES = /進(來|畫面|鏡頭)|[衝跑走][進到過]|過來/, EYES = /(看|望|瞄|瞪|盯|指|轉|朝|對)[^，,]{0,5}$/;
+  /* 講到哪一邊：左就是畫面的左邊。「看左邊」不算 */
+  const sideOf = (part) => { for (const m of part.matchAll(/([左右])(?:邊|側|方|手邊)/g)) if (!EYES.test(part.slice(0, m.index))) return m[1] === "左" ? "l" : "r"; return ""; };
+
+  /* 一段動作拆成一句一句：誰、從哪、到哪、擺什麼姿勢。last 是上一個被提到的人，「她」「他」就是這個人 */
+  const read = (text, names, spots, sexOf, last) => {
+    const spotted = spots.length ? new RegExp(spots.map((x) => esc(x.name)).join("|"), "g") : /$^/g;
+    const find = new RegExp([...names, ...spots].map((x) => esc(x.name)).sort((a, b) => b.length - a.length).concat("[她他]").join("|"), "g"), out = [];
+    const isName = (x) => names.some((n) => n.name === x) && !spots.some((n) => n.name === x), all = names.map((x) => esc(x.name)).sort((a, b) => b.length - a.length).concat("[她他]").join("|");
+    /* 逗號後面換了一個人，就是另一件事：「林主播坐著，小安站在她旁邊」是小安站著，不是林主播 */
+    const clauses = (t) => { const l = []; let from = 0; for (const m of t.matchAll(/[，,]\s*/g)) { const next = m.index + m[0].length, hit = [...t.slice(next).matchAll(find)][0]; if (hit && !hit.index && isName(hit[0])) { l.push(t.slice(from, m.index)); from = next; } } return [...l, t.slice(from)]; };
+    for (const line of String(text || "").split(/[。；;！!]/)) for (let part of clauses(line)) {
+      let who = null, a = "", b = "", near = "", by = "", gap = null;
+      /* 「畫面外有人敲門，林主播抬頭」：畫面外那個不是演員，跳過那半句 */
+      if (/^\s*(畫面|鏡頭)外/.test(part) && !new RegExp("^\\s*(畫面|鏡頭)外[面頭]?的?([左右][邊側方]?)?[的，,、：:（(\\s]{0,2}(" + all + ")").test(part)) { part = part.replace(/^[^，,]*[，,]?/, ""); if (!new RegExp("^\\s*(" + all + ")").test(part)) continue; }
+      const was = last, far = AWAY.exec(part), tail = far ? part.slice(far.index + far[0].length) : "";
+      for (const m of part.matchAll(find)) {
+        const before = part.slice(0, m.index), after = part.slice(m.index + m[0].length), n = names.find((x) => x.name === m[0]), place = FROM.test(before) || TO.test(before), s = (place || !(n || HUMAN.test(m[0]))) && spots.find((x) => x.name === m[0]);
+        if (!s && !n && !/^[她他]$/.test(m[0])) continue;
+        if (!s) {
+          /* 在畫面外的是誰：「在畫面外的小安」是後面那個，不然就是前面最近的那個。「畫面外，小安在敲門」是第一個提到的 */
+          if (far && n && (m.index < far.index || !gap || /(畫面|鏡頭)外[^，,]{0,4}的$/.test(before))) gap = n.id;
+          /* 一句話的第一個人是做動作的人，後面提到的是他看的、碰的 */
+          if (n) { who = who || n.id; if (who === n.id) last = n.id; else { by = by || n.id; if (TO.test(before) && BESIDE.test(after)) near = n.id; } } else if (who && was && was !== who && TO.test(before) && BESIDE.test(after)) near = by = was; else if (!who && last && (sexOf(last) || (m[0] === "她" ? "F" : "M")) === (m[0] === "她" ? "F" : "M")) who = last;
+          continue;
+        }
+        if (FROM.test(before)) a = s.id; else if (LOOK.test(before) ? THEN.test(after) : TO.test(before) || THEN.test(after)) b = s.id;
+      }
+      who = who || last;
+      if (!who || !part.trim()) continue;
+      const side = a ? "" : sideOf(part.replace(spotted, "")), away = far && !COMES.test(tail) ? gap || who : "";
+      if (away) out.push({ who: away, away: true, side: { 左: "l", 右: "r" }[(/^[面頭的]*([左右])(?!手|腳|眼)/.exec(tail) || [])[1]] || "" });
+      if (away === who) continue;
+      by = by || (names.find((x) => x.id !== who && line.includes(x.name)) || {}).id || "";
+      out.push({ who, from: a, to: b, near, by, side: away ? "" : side, go: GO.test(part) || !!(a && b), rise: RISE.test(part) && !SIT.test(part.split(RISE).pop()), sit: SIT.test(part), sat: SAT.test(part), stand: /站(在|著|到|定|住)/.test(part) && !SIT.test(part) && !SAT.test(part), gone: OUT.test(part) && !b, does: (DOES.find(([w]) => w.test(part)) || [])[1] });
+    }
+    return { moves: out, last };
+  };
+
+  /* 整場走一遍，把每個 cut 的站位（block）和畫面裡有誰（who）填好。回傳要提醒的事：走到這個機位拍不到的地方。
+     K 是場景（SD.kit）。自己拍的照片沒有站位表，只算誰一開始就在、誰走進來，位置平均排開。alias 是劇本裡的叫法 → 角色編號（「主播」就是「林主播」） */
+  SD.stage = (scene, acts, people, K, alias = {}) => {
+    const notes = [], cams = K ? K.S.cams : [], marks = K ? K.S.marks : [], room = (id) => (cams.find((c) => c.id === id) || {}).room || "", mark = (id) => marks.find((m) => m.id === id), short = (m) => m.name.split(/[，,]/)[0];
+    const names = [...people.filter((p) => p.name).map((p) => ({ id: p.id, name: p.name })), ...Object.entries(alias).filter(([n, id]) => n && id && !people.some((p) => p.name === n)).map(([name, id]) => ({ id, name }))];
+    const spots = marks.filter((m, i) => marks.findIndex((x) => short(x) === short(m)) === i).map((m) => ({ id: m.id, name: short(m) })), sexOf = (id) => (people.find((p) => p.id === id) || {}).sex, tall = (id) => (people.find((p) => p.id === id) || {}).height || 165;
+    const poses = (m) => K.poses(m).map((p) => p.key), now = new Map(), far = (a, b) => Math.hypot(mark(a).at[0] - mark(b).at[0], mark(a).at[1] - mark(b).at[1]);
+    /* 這個人在這個 cut 裡最後一句在鏡頭前講的話 */
+    const says = (c, id) => SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.kind === "say" && l.who === id && !l.face.startsWith("off")).pop();
+    /* 沒有特別動作的時候：坐的位置坐著，站的位置站著，有講話就是站著講話，講話轉頭的就轉頭 */
+    const rest = (m, talk, up) => { const ok = poses(m), l = m.sit && !up ? [talk && TURN[talk.face], "sit_read", "sit_hands", "sit"] : [talk ? "stand_talk" : "stand", "stand"]; return l.find((k) => ok.includes(k)) || ok[0]; };
+    /* 坐著的人只挑坐著做得到的，擺不出來就照平常坐著。脫外套、鞠躬才會站起來 */
+    const act = (m, does, up) => { const l = (does || []).filter((k) => poses(m).includes(k)), sat = (k) => /^sit/.test(k); return !m.sit ? l[0] : up ? l.find((k) => !sat(k)) : l.find(sat) || l.find((k) => /^(jacket|bow)/.test(k)); };
+    let last = null;
+    /* 先把每個 cut 裡誰動了、誰講話讀出來，再照順序走 */
+    const beats = scene.cuts.map((c) => {
+      const talk = SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.who && l.kind !== "room" && !l.face.startsWith("off")).map((l) => l.who);
+      const moves = acts.filter((x) => { const m = x.at + x.dur / 2; return m >= c.in && m < c.out; }).flatMap((x) => { const r = read(x.text, names, spots, sexOf, last); last = r.last; return r.moves.map((m) => ({ ...m, at: x.at + x.dur / 2 })); });
+      return { talk, moves, seen: [...new Set([...moves.map((m) => m.who), ...talk])] };
+    });
+    /* 從門口、電梯出來的，還有衝進來的，一開始不在畫面裡。從桌子右邊走過來的，是本來就站在那裡 */
+    const comes = (m) => !!m && (m.from ? /門|電梯/.test(short(mark(m.from))) : m.go && !m.rise);
+    /* 同一個機位從這個 cut 開始，連著拍到哪個 cut 為止 */
+    const until = (n) => { let k = n; while (scene.cuts[k + 1] && scene.cuts[k + 1].cam === scene.cuts[n].cam) k++; return k; }, starts = (n) => !n || scene.cuts[n - 1].cam !== scene.cuts[n].cam;
+    /* 自己拍的照片：誰在、坐著還是站著。同一個人從頭到尾都在同一個地方，不會多一個人進來就跳位 */
+    const hides = (id, n) => { const l = beats.slice(0, until(n) + 1).flatMap((b) => b.moves).filter((m) => m.who === id); return l.length > 0 && l.every((m) => m.away); };      /* 到這裡為止都在畫面外 */
+    const snap = new Map(), onPhoto = (n, c) => {
+      const { talk, moves } = beats[n], able = (does, sat) => (does || []).find((k) => SD.PV.ANY.includes(k) && (sat ? /^sit/ : /^(?!sit)/).test(k)), still = (id, sat) => (sat ? "sit" : says(c, id) ? "stand_talk" : "stand");
+      if (starts(n)) {
+        snap.clear();
+        for (let k = n; k <= until(n); k++) for (const id of beats[k].seen) if (!snap.has(id) && snap.size < 3 && !hides(id, n)) { const m = beats[k].moves.find((x) => x.who === id), sat = !!m && m.sat && !m.sit; snap.set(id, { in: !comes(m) && !(m && m.away), sat, side: comes(m) ? m.side : "", pose: (k === n && m && able(m.does, sat)) || "" }); }
+        const row = { l: -1, r: 1 };
+        [...snap.values()].sort((a, b) => (row[a.side] || 0) - (row[b.side] || 0)).forEach((p, k) => { p.x = SD.SPREAD[snap.size - 1][k]; });
+      }
+      const shot = () => [...snap].filter(([, p]) => p.in).map(([who, p]) => ({ who, pose: p.pose || still(who, p.sat), x: p.x })), first = shot();
+      for (const m of moves) { const p = snap.get(m.who); if (!p) continue; const sat = m.rise ? false : m.sat || (p.sat && !m.go), does = able(m.does, sat); snap.set(m.who, { ...p, in: !m.gone && !m.away, sat, pose: does && !(BRIEF.has(does) && says(c, m.who)) ? does : "" }); }
+      const last = shot(), all = [...new Set([...talk, ...first.map((p) => p.who), ...last.map((p) => p.who)])].filter((id) => snap.has(id));
+      c.block = { first, last }; c.who = all;
+      for (const l of SD.linesIn(scene.lines, c.in, c.out)) if (l.kind === "say" && !l.face.startsWith("off") && hides(l.who, n)) l.face = (moves.concat(beats.flatMap((b) => b.moves)).find((m) => m.who === l.who && m.side) || {}).side === "r" ? "offr" : "offl";
+    };
+    for (const [n, c] of scene.cuts.entries()) {
+      const cam = c.cam || (cams[0] || {}).id, off = new Set(), { talk, moves, seen } = beats[n];
+      if (!K) { onPhoto(n, c); continue; }
+      const sees = (id) => K.sees(cam, id), at = (p) => !p.out && p.mark && sees(p.mark), on = (id, not) => [...now].find(([who, p]) => who !== not && !p.out && p.mark && far(p.mark, id) < 0.4);      /* 誰站在那裡。兩個位置離不到 40 公分算同一個 */
+      const spare = () => { const l = K.spare(cam); return l.find(([id]) => !on(id) && sees(id)) || l.find(([id]) => !on(id)) || l[0]; };
+      /* 位子上已經坐了人，後來的站在旁邊 */
+      const taken = (q, id) => { const by = q.sit && on(q.id, id); return !!by && !by[1].up; };
+      /* 從畫面左邊來的，站在別人旁邊也站左邊。記的是棚裡的方向（幾度），換機位才不會跳到另一邊 */
+      const wayOf = (side) => { const c = cams.find((x) => x.id === cam); if (!side || !c) return undefined; const r = SD.PV.basis(c).r; return (Math.round((Math.atan2(r[1], r[0]) / Math.PI) * 180) + (side === "l" ? 540 : 360)) % 360; };
+      const seat = (id) => { const [m, pose] = spare(), up = taken(mark(m), id); now.set(id, { mark: m, up, pose: (!up && pose) || rest(mark(m), says(c, id), up), guess: true }); };
+      /* 走進來了，沒說停在哪個位置，或說「走到主播旁邊」。先挑站著、空著、看得到臉的位置，離他要找的人最近（說了「旁邊」就要一步以內）；
+         沒有就站到那個人旁邊，畫的時候會讓開半步。回傳 [位置, 是不是擠在別人旁邊] */
+      const enter = (m) => {
+        const all = K.marks(cam).filter((x) => sees(x.id)), free = all.filter((x) => !on(x.id, m.who)), who = now.get(m.near || m.by), w = who && !who.out && sees(who.mark) ? who.mark : "", to = w || m.from;
+        const mid = to ? K.side(cam, to) : 0, wrong = (x) => (m.side && (K.side(cam, x.id) < mid) !== (m.side === "l") ? 1 : 0), close = (x, y) => wrong(x) - wrong(y) || (to ? far(x.id, to) - far(y.id, to) : 0), good = free.filter((x) => !x.sit && K.head(cam, x.id) && !(m.near && w && far(x.id, w) > 1.2)).sort(close)[0];
+        if (good) return [good.id, false];
+        const full = w || (all.find((x) => on(x.id, m.who)) || {}).id;
+        return full ? [full, true] : [(free.sort((x, y) => !!x.sit - !!y.sit || close(x, y))[0] || {}).id || (spare() || [])[0], false];
+      };
+      /* 要去的地方已經有人：那個人的位置是猜的就讓開（站到剛空出來的地方）。不是猜的，一步以內有空位就站那裡，沒有就跟他擠同一個位置，畫的時候會讓開半步。
+         不要派到遠的空位去，不然插隊的客人會跑去坐在行員的椅子上 */
+      const room2 = (to, id, left) => {
+        const by = on(to, id);
+        if (!by) return to;
+        if (by[1].guess) { const free = left && left !== to && !on(left, id) ? left : (K.marks(cam).filter((m) => far(m.id, to) >= 0.4 && !on(m.id, id)).sort((a, b) => far(a.id, to) - far(b.id, to))[0] || {}).id; if (free) { const up = !!mark(free).sit && !/^sit/.test(by[1].pose); now.set(by[0], { ...by[1], mark: free, up, pose: rest(mark(free), says(c, by[0]), up) }); return to; } }
+        return (K.marks(cam).filter((m) => sees(m.id) && !m.sit && !on(m.id, id) && far(m.id, to) < 1.2).sort((a, b) => far(a.id, to) - far(b.id, to))[0] || { id: to }).id;
+      };
+      /* 這個人本來在哪裡。b 是他出現的那一段，還沒輪到（later）就先站好、不做動作 */
+      const settle = (id, b, later) => {
+        const m = b.moves.find((x) => x.who === id), p = now.get(id);
+        if (!p) {
+          if (m && m.away) { if (!later) now.set(id, { mark: "", pose: "", out: true, side: m.side }); return; }
+          if (comes(m)) { if (!later) now.set(id, { mark: m.from || m.to || "", pose: "", out: true, side: m.side }); return; }
+          const to = m && (m.from || (!m.rise && m.to));
+          if (!to && m && m.near) { const [k, by] = enter(m), q = mark(k), up = q.sit && (by || taken(q, id)); now.set(id, { mark: k, up, way: by ? wayOf(m.side) : undefined, pose: (!later && act(q, m.does, up)) || rest(q, !later && says(c, id), up) }); return; }      /* 「在主播旁邊翻稿子」 */
+          if (!to) return seat(id);                                                                   /* 沒說在哪裡：本來就在位子上 */
+          const q = mark(sees(to) ? room2(to, id, "") : to), line = !later && !m.from && says(c, id), up = !!q.sit && (taken(q, id) || !!m.stand);
+          now.set(id, { mark: q.id, up, pose: (!later && !m.from && act(q, m.does, up)) || rest(q, line, up) });
+        } else if (!p.out && !at(p) && (m ? !m.from && !m.to && !m.gone : room(cam) !== ((mark(p.mark) || {}).room || ""))) seat(id);      /* 有做動作卻拍不到，或換到隔壁那間了：移到這個機位拍得到的地方 */
+      };
+      /* 剛換機位：這個機位連著拍的幾個 cut 會用到誰，沒說是走進來的，就是一開始就在，不會到第二個 cut 才憑空冒出來。有講位置的先站，沒講的再補空位 */
+      const run = new Map(seen.map((id) => [id, [beats[n], false]]));
+      if (starts(n)) for (let k = n + 1; k <= until(n); k++) for (const id of beats[k].seen) if (!run.has(id)) run.set(id, [beats[k], true]);
+      const told = ([id, [b]]) => { const m = b.moves.find((x) => x.who === id); return !!(m && (m.from || m.to)); };
+      for (const [id, [b, later]] of [...run].sort((x, y) => told(y) - told(x))) settle(id, b, later);
+      const shot = () => [...now].filter(([, p]) => at(p)).map(([who, p]) => ({ who, mark: p.mark, pose: p.pose, ...(p.way === undefined ? {} : { way: p.way }) }));
+      const first = shot(), log = [];                                                 /* log：誰在這個 cut 的什麼時候進來、出去 */
+      for (const m of moves) {
+        const p = now.get(m.who);
+        log.push([m.who, m.at, !!p.out, p]);
+        if (m.gone || m.away) { now.set(m.who, { ...p, out: true, side: m.side || (m.away ? p.side : "") }); continue; }
+        let to = m.to || p.mark, by = false;
+        if (!m.to && m.go && (m.near || p.out || !p.mark || (m.from && p.mark === m.from))) { const [k, side] = enter(m); if (k) { to = k; by = side; } }
+        if (!mark(to)) continue;
+        if (!by && (to !== p.mark || p.out)) to = room2(to, m.who, p.out ? "" : p.mark);
+        const q = mark(to), up = q.sit ? (by || m.rise || m.stand || taken(q, m.who) ? true : m.sit || to !== p.mark ? false : !!p.up) : false, does = act(q, m.does, up), line = says(c, m.who);
+        /* 動作做完才開口：最後的樣子是在講話 */
+        const done = does && BRIEF.has(does) && line && line.at >= m.at - 0.1;
+        now.set(m.who, { mark: to, up, way: by ? wayOf(m.side) : to === p.mark ? p.way : undefined, does: does && !done ? does : "", guess: !m.to && (p.guess || p.out), pose: (!done && does) || (m.rise && poses(q).includes("stand_desk") ? "stand_desk" : rest(q, line, up)) });
+        if (m.to && !sees(m.to) && !(m.go && at(p))) notes.push({ cut: c.id, who: m.who, mark: m.to, cam });      /* 本來在畫面裡、走到拍不到的地方，就是走出畫面，不用提醒 */
+      }
+      /* 上一個 cut 的小動作做完了，這個 cut 只有在講話：回到平常的樣子 */
+      for (const id of talk) { const p = now.get(id); if (p && p.mark && (BRIEF.has(p.does) || !p.does) && !moves.some((m) => m.who === id)) now.set(id, { ...p, does: "", pose: rest(mark(p.mark), says(c, id), p.up) }); }
+      const end = shot(), all = [...new Set([...talk, ...first.map((p) => p.who), ...end.map((p) => p.who)])].filter((id) => first.concat(end).some((p) => p.who === id)), some = (l) => l.filter((p) => all.indexOf(p.who) < 3);
+      for (const id of new Set(talk)) if (now.has(id) && !all.includes(id)) off.add(id);
+      if (all.length) { c.block = { first: some(first), last: some(end) }; c.who = all.slice(0, 3); }
+      /* 拍得到身體、頭在畫面外的人在講話：講一聲，同一個位置只講一次。整個機位都只拍手的（桌面特寫）本來就是要這樣，不用講 */
+      if (K.marks(cam).some((m) => K.head(cam, m.id))) for (const id of new Set(talk)) { const p = end.find((q) => q.who === id); if (p && all.includes(id) && !K.head(cam, p.mark, /^sit/.test(p.pose) ? 0 : tall(id)) && !notes.some((x) => x.half && x.who === id && x.mark === p.mark && x.cam === cam)) notes.push({ cut: c.id, who: id, mark: p.mark, cam, half: true }); }
+      /* 鏡頭拍不到的人在講話：那句改成畫面外，方向照他站的地方 */
+      /* 還沒走進來就先出聲、走出去之後才講的，也是畫面外 */
+      for (const l of scene.lines) if (now.has(l.who) && l.kind === "say" && !l.face.startsWith("off") && l.at + l.dur / 2 >= c.in && l.at + l.dur / 2 < c.out) { const next = log.find((x) => x[0] === l.who && x[1] > l.at), p = next ? next[3] : now.get(l.who); if (!off.has(l.who) && !p.out) continue; l.face = (p.side || (p.mark && K.side(cam, p.mark) > 0 ? "r" : "l")) === "r" ? "offr" : "offl"; }
+    }
+    return notes;
+  };
+})();

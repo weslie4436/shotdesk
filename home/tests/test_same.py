@@ -33,7 +33,8 @@ def film(rng):
                      "link": pick(["none", "still", "take", "motion"]), "first": pick([None, "F001_SC01_C010_S01"]), "last": pick([None, "F001_SC01_C010_U0a9z"]),
                      "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), **pick([{}, {}, {"takes": 1}, {"takes": 5}]), "auto": pick([False, True]), "all": pick([False, False, True]), "hear": pick([False, True]),
                      "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]},
-                                    {"first": [{"who": "ACT02", "pose": "sit", "turn": "back", "x": 0.4, "y": 0.9, "m": 0.4}]}])})
+                                    {"first": [{"who": "ACT02", "pose": "sit", "turn": "back", "x": 0.4, "y": 0.9, "m": 0.4}]},
+                                    {"last": [{"who": "ACT01", "mark": "seat", "pose": "sit"}, {"who": "ACT02", "mark": "seat", "pose": "stand", "way": pick([0, 4, 184])}]}])})
         t += d
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
@@ -177,13 +178,27 @@ const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60
         pairs, got = json.loads(out.stdout)
         self.assertTrue(all(a == b for a, b in pairs), pairs)
         self.assertEqual(got, ["threat", "whisper", "polite", "jolt", "ache", "stray", "forced", "tired"])
-        import writer
         for h in core.R["how"]:
             self.assertTrue(h["act"]["say"].isascii() and h["en"].isascii(), h["key"])
             self.assertEqual(bool(re.search(r"\b(she|her)\b", h["act"]["say"])), bool(re.search(r"\b(he|his)\b", h["act"].get("him", ""))), h["key"])       # 寫到「她」的，男生要有自己的一句
             self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
             self.assertTrue(h.get("scene") or h["read"], h["key"])
-        self.assertEqual(writer.SCRIPT.count("%s"), 2)
+
+    def test_cameras_by_name(self):
+        """劇本寫的機位名字，副導挑錯的時候和網頁排分鏡的時候要認成同一個。位置的簡稱也要一樣，不然寫了排不出來。"""
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js"]) require(process.argv[1] + "/" + f);
+const sets = [SD_STUDIO, ...SD.ST.all()], say = JSON.parse(process.argv[2]);
+console.log(JSON.stringify(sets.map((s) => [s.id, say.concat(s.cams.flatMap((c) => [c.name, c.id + " 機位", c.id.toLowerCase(), c.name + "那邊", c.name.slice(0, -1)])).map((t) => [t, SD.parseScript("鏡頭：" + t + "，不動。", [], s.cams)[0].cam])])));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(["空拍機", "主鏡", "全景", "門口", "特寫", "Z", "正面", "看得到手"])], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        import writer
+        n = 0
+        for sid, pairs in json.loads(out.stdout):
+            place = writer.Place({"id": sid}, core.set_of(sid))
+            for text, want in pairs:
+                self.assertEqual((place.cam(text + "，不動。") or {}).get("id", ""), want, (sid, text))
+                n += bool(want)
+        self.assertGreater(n, 100)
 
     def test_room_photos(self):
         """空景圖的名字，網頁和主機要認同一套。兩個人同框、沒特別擺位置的話，第二個人坐副位：那張椅子不在空景圖裡，也要講。"""

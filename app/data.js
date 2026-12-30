@@ -101,6 +101,8 @@
     return out;
   };
   SD.editLib = (label, fn, key) => SD.edit(label, fn, key, "lib");
+  /* 副導每一場都要照做的規則，一行一條。沒改過就是規則表上那幾條，清空就是不給 */
+  SD.taste = (lib) => (typeof (lib || {}).taste === "string" ? lib.taste : R.taste.join("\n"));
   const swap = (from, to) => {
     const s = from.pop();
     if (!s) return;
@@ -266,6 +268,7 @@
      render 整張灰模；over 只有人，貼到空景圖上用，機位跟灰模是同一組數字，桌子、螢幕擋到的地方自己會擋 */
   const studio = () => window.SD_STUDIO, hall = {
     get S() { return studio(); }, get states() { return studio().states; }, pose: (k) => SD.PV.POSE[k], poses: (m) => SD.PV.posesAt(m), marks: (cam) => SD.PV.marksOf(studio(), cam), fits: (people) => SD.PV.fitsPlate(studio(), people),
+    sees: (cam, id) => SD.PV.sees(studio(), cam, id, A.film && A.film.ratio), head: (cam, id, tall) => SD.PV.head(studio(), cam, id, A.film && A.film.ratio, tall), side: (cam, id) => SD.PV.side(studio(), cam, id),
     spare: (cam) => (SD.PV.marksOf(studio(), cam)[0].room ? ["vanity", "rail", "shoes"] : ["seat", "seat2", "deskR"]).map((m) => [m]),
     scene: (cast, cam, light) => SD.PV.scene(studio(), cast, cam, light),
     render: (cast, cam, light, w, h, ss) => SD.PV.render(SD.PV.scene(studio(), cast, cam, light), cam, w, h, { ss, light }),
@@ -274,6 +277,15 @@
   SD.kit = (pl) => (SD.ST && pl && SD.ST.kit(pl.studio)) || hall;
   SD.placeOf = (scene) => A.lib.places.find((p) => p.id === (scene || {}).place) || A.lib.places[0] || {};
   SD.camsOf = (scene) => SD.placeOf(scene).cams || SD.kit(SD.placeOf(scene)).S.cams;
+  /* 照劇本排分鏡的時候用：這個場景有哪些機位，還有照劇本把人擺好的方法 */
+  SD.hallOf = (scene) => { const pl = SD.placeOf(scene); return { cams: SD.camsOf(scene), stage: (sc, acts, alias) => SD.stage(sc, acts, A.lib.people, pl.cams ? null : SD.kit(pl), alias) }; };
+  /* 每個機位拍得到哪些位置 { 機位: [位置的代號] }。副導要看這張表，才不會把人派到拍不到的地方。
+     half 是裡面看不到臉的：只拍得到身體或手，頭在畫面外 */
+  SD.seesOf = (scene) => {
+    const pl = SD.placeOf(scene), K = !pl.cams && SD.kit(pl); if (!K) return { sees: {} };
+    const list = (ok) => K.S.cams.map((c) => [c.id, K.marks(c.id).filter((m) => K.sees(c.id, m.id) && ok(c, m)).map((m) => m.id)]);
+    return { sees: Object.fromEntries(list(() => true)), half: Object.fromEntries(list((c, m) => !K.head(c.id, m.id)).filter(([, l]) => l.length)) };
+  };
   /* 換到另一間、另一個場景的機位，原本的人跟著換位置，不會兩個人站同一個地方。cam 是機位編號 */
   SD.fitPeople = (cam, people, pl) => {
     const K = SD.kit(pl), all = K.marks(cam), here = (p) => all.some((m) => m.id === p.mark), used = people.filter(here).map((p) => p.mark), spare = K.spare(cam);
@@ -302,8 +314,7 @@
   const lost = new Map();                                    /* 這台現在拿不到的空景圖：先看灰模，過一陣子再試 */
   const yawOf = (p) => (R.turns.find((t) => t.key === p.turn) || R.turns[0]).yaw;
   /* 還沒擺過的先給個位置，一個人也不放正中間 */
-  const spread = [[0.42], [0.3, 0.7], [0.2, 0.5, 0.8]];
-  const onPhoto = (p, k, n) => ({ who: p.who, pose: SD.PV.ANY.includes(p.pose) ? p.pose : "stand", turn: p.turn || "front", x: p.x === undefined ? (spread[n - 1] || [])[k] || 0.5 : p.x, y: p.y === undefined ? 0.94 : p.y, m: p.m || 0.4 });
+  const onPhoto = (p, k, n) => ({ who: p.who, pose: SD.PV.ANY.includes(p.pose) ? p.pose : "stand", turn: p.turn || "front", x: p.x === undefined ? (SD.SPREAD[n - 1] || [])[k] || 0.5 : p.x, y: p.y === undefined ? 0.94 : p.y, m: p.m || 0.4 });
   /* 照片縮小留最後三張，手機才不會吃光記憶體 */
   const plates = new Map(), plate = (id) => {
     const p = plates.get(id) || (async () => {

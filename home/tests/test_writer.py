@@ -7,8 +7,21 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
+import core
 import writer
 from store import Store
+
+SPEC = core.studio()
+SEES = {"A": ["seat", "front"], "A3": ["seat"], "C": ["seat", "seat2", "deskL", "deskR", "behind", "dress"]}
+CAST = [{"name": "女主播", "sex": "F", "age": 30, "height": 163}, {"name": "小安", "sex": "F", "age": 26, "height": 158}]
+RUSH = """鏡頭：正面主鏡，不動。桌子左邊有一疊稿紙擋到一角。
+△ 女主播在主播位，右手轉著筆，低頭對稿子。
+女主播（播報）：目前針對這項政策，相關單位已經……
+△ 小安從更衣室門口衝到桌子前面，撞到桌角。
+小安（急，打斷）：稿子反了！
+（停 1 秒）
+女主播（尷尬客套）：啊，不好意思，那……
+導播（畫面外左邊）：繼續、繼續。"""
 
 GOOD = "△ 女主播把稿子對齊，抬頭看鏡頭。\n女主播（播報）：各位觀眾晚安。\n導播（畫面外左邊，急）：稿子反了。"
 
@@ -18,8 +31,9 @@ class Fake(writer.Writer):
         super().__init__(config.load(), Store(root))
         self.answers, self.asked = list(answers), 0
 
-    def ask(self, system, user, warm=0.3, wait=600, images=None):
+    def ask(self, system, user, warm=0.3, wait=600, images=None, most=1600):
         self.asked += 1
+        self.system, self.user = system, user
         return self.answers.pop(0)
 
 
@@ -50,6 +64,115 @@ class Check(unittest.TestCase):
     def test_normal_words_are_fine(self):
         self.assertEqual(writer.odd("△ 她用 iPhone 傳 LINE，比 OK。\n導播：NG！垃圾ㄌㄜˋㄙㄜˋ拿去丟，便當囉，唉唷，汙漬還在。", "她用 iphone 傳訊息"), [])
         self.assertEqual(writer.odd("這段視頻很長", "他說這段視頻很長"), [])          # 導演自己講的就照寫
+
+    def place(self):
+        return writer.Place({"id": "SET01", "name": "小新聞棚"}, SPEC, SEES, "播出中")
+
+    def test_told_where_and_how_he_likes_it(self):
+        """它拿得到：這個場景有哪些機位、各拍得到哪裡、你的規則、有哪些演員。例子用的也是這個場景的名字，才不會抄到別的地方。"""
+        w = self.go(RUSH)
+        self.assertEqual((w.script("稿子反了", CAST, place=self.place()), w.asked), (RUSH, 1))
+        for x in ("固定鏡位", "突然衝進來", "擋到鏡頭一角", "不放在正中間", "太乾淨", "小新聞棚", "現在是播出中", "- 正面主鏡：", "拍得到的位置：主播位、桌子前面。", "鏡頭：正面主鏡，手持。", "不動、手持、慢慢靠近、跟著人"):
+            self.assertIn(x, w.system)
+        self.assertNotIn("{", w.system)
+        self.assertIn("最前面先寫一行「演員：誰演誰」", w.system)
+        self.assertEqual(self.go("演員：女主播演主播，小安演助理。\n" + RUSH).script("稿子反了", CAST, place=self.place()), RUSH, "誰演誰是給它自己想的，不進劇本")
+        four = [{"name": n, "sex": "F", "age": 30, "height": 160} for n in ("女主播", "小安", "阿德", "蒙面男")]
+        crowd = RUSH + "\n△ 阿德坐在主播位，蒙面男站在旁邊。"
+        w = self.go(crowd, RUSH)
+        self.assertEqual((w.script("稿子反了", four, place=self.place()), w.asked), (RUSH, 2))
+        self.assertIn("人太多，畫面裡一次放不下，留 3 個以內", w.user)
+        w = self.go(crowd)
+        self.assertEqual(w.script("女主播、小安、阿德、蒙面男一起對稿", four, place=self.place()), crowd, "導演自己點名的不算多")
+        w = self.go(RUSH)
+        w.script("稿子反了", CAST, place=self.place())
+        for x in ("稿子反了", "女主播（女，30 歲，163 公分）", "小安（女，26 歲，158 公分）"):
+            self.assertIn(x, w.user)
+        w = self.go(RUSH, RUSH)
+        w.script("稿子反了", CAST, place=self.place(), taste=["一直跟著人走", "  "])
+        self.assertTrue("- 一直跟著人走\n" in w.system and "固定鏡位" not in w.system)
+        w.script("稿子反了", CAST, place=self.place(), taste=[])
+        self.assertIn("- 沒有特別的。", w.system)
+
+    def test_catches_what_the_camera_cannot_see(self):
+        """機位名字亂編、把人派到拍不到的地方、忘了寫鏡頭、演員不在名單上：講給它聽，請它重寫。"""
+        for wrong, why in ((RUSH.replace("正面主鏡", "空拍機"), "「空拍機」不是這裡的機位"), (RUSH.replace("衝到桌子前面", "衝到桌子右邊"), "「正面主鏡」拍不到「桌子右邊」"),
+                           (RUSH.split("\n", 1)[1], "第一行要是「鏡頭"), (RUSH.replace("小安（急", "老闆（急"), "「老闆」不在演員名單上"),
+                           (RUSH.replace("導播（畫面外左邊）", "畫面外左邊（導播）（急）"), "括號只有一個"), (RUSH + "\n△ 畫面外左邊的導播敲桌子。", "畫面外的人拍不到"),
+                           (RUSH + "\n△ 小安站在畫面外左邊，手在揮動。", "畫面外的人拍不到")):
+            w = self.go(wrong, RUSH)
+            self.assertEqual((w.script("稿子反了", CAST, place=self.place()), w.asked), (RUSH, 2), why)
+            self.assertIn(why, w.user)
+            self.assertIn(wrong.split("\n")[0], w.user)                     # 上一次寫的也給它看，才知道要改哪裡
+        for fine in ("△ 小安在畫面外左邊喊了一聲，衝進來。", "△ 小安從畫面外左邊伸手遞來一張紙。", "△ 小安在畫面外，只伸手把紙推到桌上。", "△ 女主播看著在畫面外的小安。", "△ 小安退到畫面外。"):
+            self.assertEqual(self.go(RUSH + "\n" + fine).script("稿子反了", CAST, place=self.place()), RUSH + "\n" + fine, "看得到東西的不算錯")
+        leave = RUSH + "\n△ 小安轉身走回門口。"
+        self.assertEqual(self.go(leave).script("稿子反了", CAST, place=self.place()), leave, "本來在畫面裡的人走到拍不到的地方，是走出畫面，沒有錯")
+        w = self.go(RUSH.replace("衝到桌子前面", "衝到桌子右邊"))
+        self.assertEqual(w.script("稿子反了", CAST, place=writer.Place({"name": "小新聞棚"}, SPEC, {})), RUSH.replace("衝到桌子前面", "衝到桌子右邊"))      # 不知道拍得到哪裡，就不挑這個
+
+    def test_fills_in_but_keeps_his_words(self):
+        """補齊：導演寫好的台詞一個字都不能動。動到了就請它重寫，還是不行就留少動的那份，網頁會標出來。"""
+        mine = "女主播：今天北部下大雨。\n小安：稿子反了啦！"
+        full = "鏡頭：正面主鏡，不動。\n△ 女主播在主播位，低頭對稿子。\n女主播（播報）：今天北部下大雨。\n△ 小安從門口衝到桌子前面。\n小安（急）：稿子反了啦！"
+        w = self.go(full.replace("今天北部下大雨", "北部今天有大雨"), full)
+        self.assertEqual((w.script("", CAST, place=self.place(), now=mine), w.asked), (full, 2))
+        self.assertIn("要照抄：「今天北部下大雨。」", w.user)
+        for wrong, why in ((full.replace("稿子反了啦", "稿子……稿子反了啦"), "要照抄：「稿子反了啦！」"), (full.replace("女主播（播報）：", "小安（播報）："), "「今天北部下大雨。」是女主播講的，不能換人講。"), ("\n".join(full.split("\n")[:2] + full.split("\n")[3:] + ["女主播：今天北部下大雨。"]), "「稿子反了啦！」的先後被調過")):
+            w = self.go(wrong, full)
+            self.assertEqual((w.script("", CAST, place=self.place(), now=mine), w.asked), (full, 2), why)
+            self.assertIn(why, w.user)
+        one, two = full.replace("下大雨", "下雨"), full.replace("下大雨", "下雨").replace("反了啦", "錯了")
+        self.assertEqual(self.go(two, one, two).script("", CAST, place=self.place(), now=mine), one)
+
+    def test_place_that_reads_like_a_person(self):
+        """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""
+        bank = core.set_of("SET21")
+        p = writer.Place({"id": "SET21", "name": "小型銀行"}, bank, {"A": ["teller", "cust"]})
+        self.assertIn("在二號窗口的行員的位子", p.example())
+        self.assertIn("拍得到的位置：二號窗口的行員的位子、二號窗口的客人的位子。", p.say())
+        self.assertEqual(writer.faults("鏡頭：櫃檯正面，不動。\n△ 女主播坐在二號窗口的行員的位子，低頭數鈔票。\n女主播：您好。", "", p, CAST), [])
+        # 只拍得到身體的位置要講明，示範的人也不能派到那裡去
+        p = writer.Place({"name": "小新聞棚"}, SPEC, {**SEES, "A": ["seat", "front"], "A2": ["seat", "seat2", "deskL", "front"]}, "", {"A": ["front"]})
+        self.assertIn("拍得到的位置：主播位、桌子前面（看不到臉）。", p.say())
+        self.assertIn("只拍得到他的身體或手", p.say())
+        self.assertNotIn("看不到臉", writer.Place({"name": "小新聞棚"}, SPEC, SEES).say())
+        self.assertIn("鏡頭：正面全景，手持。", p.example())
+        self.assertIn("衝到桌子左邊，", p.example())
+        photo = writer.Place({"id": "SET02", "name": "我的房間", "cams": [{"id": "P1", "name": "窗邊", "pic": "x"}]})
+        self.assertIn("- 窗邊", photo.say())
+        self.assertNotIn("人只能待在", photo.say())
+        self.assertEqual(writer.Place().say(), "")
+
+    def test_office_people_do_not_talk_like_anchors(self):
+        """「播報」「播報但分神」是唸稿的語氣，辦公室的人用了會像主播。那裡沒人在播報就不給它選；想法有講到主播、記者才給。"""
+        office = writer.Place({"id": "SET31", "name": "小型辦公室"}, core.set_of("SET31"), {"A": ["recep", "visitor"]})
+        good = "鏡頭：櫃檯，不動。\n△ 小安在櫃檯人員的位子，低頭吃泡麵。\n小安（尷尬客套）：哈哈，經理你還沒走喔。"
+        cam = office.cams[0]["name"]
+        good = good.replace("櫃檯，不動", cam + "，不動")
+        w = self.go(good.replace("尷尬客套", "播報但分神"), good)
+        self.assertEqual((w.script("加班吃泡麵被看到", CAST, place=office), w.asked), (good, 2))
+        self.assertIn("「播報但分神」是主播唸稿的語氣", w.user)
+        self.assertNotIn("播報", w.system)
+        self.assertIn("尷尬客套", w.system)
+        w = self.go(good)
+        w.script("記者來辦公室連線", CAST, place=office)
+        self.assertIn("播報但分神", w.system)
+        w = self.go(RUSH)
+        w.script("稿子反了", CAST, place=self.place())
+        self.assertIn("「播報」只有主播對著鏡頭唸稿才用。", w.system)
+
+    def test_code_names_stay_out_of_the_lines(self):
+        """選角用的名字（短髮圓框眼鏡、老清潔工）不是人名，台詞裡不會有人這樣叫人。你自己這樣寫就照你的。"""
+        cast = CAST + [{"name": "短髮圓框眼鏡", "sex": "F", "age": 22, "height": 160}]
+        good = RUSH + "\n短髮圓框眼鏡（畫面外左邊）：欸，還有三十秒。"
+        w = self.go(good + "\n小安：短髮圓框眼鏡，你先不要講話。", good)
+        self.assertEqual((w.script("稿子反了", cast, place=self.place()), w.asked), (good, 2))
+        self.assertIn("台詞裡不要叫「短髮圓框眼鏡」", w.user)
+        mine = "小安：短髮圓框眼鏡，你先不要講話。"
+        w = self.go(good + "\n" + mine)
+        w.script("稿子反了", cast, place=self.place(), now=mine)
+        self.assertEqual(w.asked, 1)
 
     def test_nothing_at_all(self):
         with self.assertRaises(RuntimeError):

@@ -45,11 +45,13 @@
     const c = s.cuts[i], f = SD.firstOf(s, i), id = which === "last" ? c.last : f.id, m = id && A.media.get(id), prev = s.cuts[i - 1];
     const odd = m && m.w && Math.abs(m.w / m.h - (wide() ? 1.8 : 0.5556)) > 0.03;
     const linked = which === "first" && f.prev;
+    /* 站位排好了、這一刻還沒有人走進來：不用請機器畫，空景圖就是這一格 */
+    const now = !m && !linked && SD.block(A.film, s, i, which), nobody = now && !now.people.length, plate = nobody && (now.photo ? now.pic : SD.realOf(now));
     const small = SD.slim(), off = !linked && id && SD.btn("", () => setPic(s, i, which, null), { icon: "x", bare: true, title: "拿掉這張" });
     return h("div", { class: "col g4" }, small && h("div", { class: "row" }, h("b", null, which === "first" ? "首幀" : "尾幀"), h("span", { class: "end" }, off)), h("div", { class: "row wrap g4" }, !small && h("b", { style: "margin-right:4px" }, which === "first" ? "首幀" : "尾幀"),
       which === "first" && prev && (linked ? SD.btn(`已接 ${prev.id} 的尾幀`, () => edit("首幀自己選", (sc, x) => { x.first = x.first || f.id; x.link = "none"; }), { icon: "link", on: true, title: "按一下改成自己選" }) : SD.btn(`接 ${prev.id} 的尾幀`, () => { edit("接前一個尾幀", (sc, x) => { x.link = "still"; }); if (!prev.last) SD.say(`${prev.id} 還沒有尾幀，選好之後這裡會自己跟上`); }, { icon: "link" })),
       !linked && SD.btn("", () => upload(s, i, which), { icon: "upload", title: "傳一張圖" }), !linked && SD.btn(small ? "出 4 張" : "請機器出 4 張", () => SD.guard(order(s, c, which)), { off: A.jobs.some((j) => j.kind === "still" && j.cut === c.id && j.scene === s.id && j.which === which && j.state === "queued") }), !small && off),
-      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : "還沒選"));
+      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : nobody ? ["這一刻還沒有人。", plate && SD.btn("直接用空景圖", () => setPic(s, i, which, plate), { txt: true, title: "不用請機器出圖，拿這個機位的空景圖當這一格" })] : "還沒選"));
   };
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */

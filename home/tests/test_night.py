@@ -478,6 +478,30 @@ class NightTest(unittest.TestCase):
         self.assertEqual({j["id"]: (j["state"], j["say"][:20]) for j in self.s.jobs()}, {"w1": ("failed", "本地副導選的是 Gemma 4 12B，"[:20]), "s1": ("failed", "靜圖選的是 FLUX.2 klein 4B，"[:20])})
         self.assertFalse(self.e.up or self.w.up)
 
+    def test_script_gets_the_place_and_his_taste(self):
+        """請副導寫的時候，它要拿得到：在哪個場景、現在什麼燈、每個機位拍得到哪裡、你改過的規則、要補齊的那份劇本。"""
+        self.film(self.cut(1, first=None, last=None, takes=1))
+        self.see.at = datetime.datetime(2026, 12, 30, 15, 0)
+
+        def write(place, light, **more):
+            rev, d = self.s.film("F001")[:2]
+            d["scenes"][0].update(place=place, light=light, title="打斷")
+            self.s.save_film(d, rev)
+            self.s.add_job("F001", "write", "w%d" % len(self.s.jobs()), scene="SC01", **more)
+            self.go()
+            return self.w.wrote
+        self.s.save_library({"v": 1, "people": [], "places": [{"id": "SET01", "name": "小新聞棚", "studio": "SET01", "img": {}}, {"id": "SET02", "name": "我的房間", "cams": [{"id": "P1", "name": "窗邊", "pic": "x"}]}, {"id": "SET21", "name": "小型銀行", "studio": "SET21"}],
+                             "taste": "固定鏡位\n\n一直有人路過"}, self.s.library()[0])
+        got = write("SET21", "L3", idea="有人插隊", sees={"A": ["teller", "cust"]}, text="行員：下一位。")
+        self.assertEqual((got["idea"], got["title"], got["now"], [x for x in got["taste"] if x]), ("有人插隊", "打斷", "行員：下一位。", ["固定鏡位", "一直有人路過"]))
+        self.assertEqual((got["place"].name, got["place"].sees["A"], got["place"].cam("櫃檯正面，不動")["id"]), ("小型銀行", ["二號窗口的行員", "二號窗口的客人"], "A"))
+        self.assertTrue(got["place"].light.startswith("半夜"), got["place"].light)
+        got = write("SET02", "L1", idea="停電了")
+        self.assertEqual((got["place"].photo, [c["name"] for c in got["place"].cams], got["place"].sees, got["place"].light), (True, ["窗邊"], {}, ""))
+        self.s.save_library({k: v for k, v in self.s.library()[1].items() if k != "taste"}, self.s.library()[0])
+        got = write("SET01", "L2", idea="補妝", sees={"F": ["vanity"], "A": ["seat", "front"]}, half={"A": ["front"]})
+        self.assertEqual((got["taste"], got["place"].name, got["place"].sees["F"], got["place"].half["A"]), (None, "小新聞棚", ["化妝台前"], ["桌子前面"]))      # 沒改過規則就用規則表那份
+
     # ------------------------------------------------------------ 白天的小工作
     def test_small_jobs(self):
         self.film(self.cut(1, first=None, last=None, takes=1))

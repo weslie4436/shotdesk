@@ -373,7 +373,13 @@ def face(v):
     for w in range(len(who)):
         if not known[w]:
             continue
-        t = max(range(len(tracks)), key=lambda t: np.mean([x for _, x in like[t][w]]) if like[t][w] else -1)
+        mean = [[float(np.mean([x for _, x in s])) if s else -1.0 for s in t] for t in like]
+        t = max(range(len(tracks)), key=lambda t: mean[t][w])
+        # 那張臉明明是別人：這個人的臉沒拍到（背對、太小、中途才進來），不是長得不像，不要拿別人的臉來說他走樣
+        if any(k != w and mean[t][k] >= v.limit["face"] and mean[t][k] > mean[t][w] for k in range(len(who))) and mean[t][w] < v.limit["face"]:
+            late = None in who[w]["spot"] and who[w]["spot"] != [None, None]
+            out.append(row("face", "none" if late else "warn", "%s的臉沒拍清楚%s，像不像要自己看" % (who[w]["name"], "，中途才進來或先走掉" if late else "（背對、太小，或被擋住）")))
+            continue
         s = like[t][w]
         val = np.array([x for _, x in s])
         share, low, n = float((val >= v.limit["face"]).mean()), s[int(val.argmin())], len(val) // 3

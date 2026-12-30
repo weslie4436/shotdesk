@@ -100,6 +100,27 @@ class Check(unittest.TestCase):
         self.assertEqual([g["level"] for g in got], ["ok", "warn"], got)
         self.assertIn("設定是差 22", got[1]["text"])
 
+    def test_two_people_one_face(self):
+        """兩個人、只看得到一張臉：另一個人是背對或還沒進來，不能說他「不像同一個人」就拿去重拍。真的不像才算壞。"""
+        import types
+        import numpy as np
+        import qa
+        red, blue, green = (40, 40, 200), (200, 40, 40), (40, 200, 40)          # 用顏色當臉，像不像就是顏色近不近
+        net = types.SimpleNamespace(alignCrop=lambda im, f: im, feature=lambda im: im.reshape(-1, 3).mean(0), match=lambda a, b, how: 1 - float(np.abs(a - b).max()) / 100)
+        cv = types.SimpleNamespace(**{k: getattr(cv2, k) for k in ("imdecode", "resize", "getRectSubPix", "IMREAD_COLOR", "INTER_CUBIC", "FaceRecognizerSF_FR_COSINE")}, FaceRecognizerSF=types.SimpleNamespace(create=lambda *a: net))
+        box, faces = np.array([10, 10, 40, 40] + [0] * 11, np.float32), {}
+        for name, color in (("a", red), ("b", blue)):
+            faces[name] = os.path.join(self.dir, name + ".png")
+            cv2.imwrite(faces[name], np.full((640, 640, 3), color, np.uint8))
+
+        def look(color, spot):
+            who = [{"name": "甲", "faces": [faces["a"]], "spot": [{"y": 1}, {"y": 1}]}, {"name": "乙", "faces": [faces["b"]], "spot": spot}]
+            v = types.SimpleNamespace(cv=cv, job={"who": who}, x=[np.full((640, 640, 3), color, np.uint8)] * 9, limit=qa.LIMIT, model=str, faces=lambda im, n: [box], tracks=lambda: [{k: box for k in range(9)}], pair=lambda r, *a: r)
+            return [(r["level"], r["text"][:9]) for r in qa.face(v)]
+        self.assertEqual(look(red, [None, {"y": 1}]), [("ok", "甲從頭到尾是同一個"), ("none", "乙的臉沒拍清楚，中")])
+        self.assertEqual(look(red, [{"y": 1}, {"y": 1}]), [("ok", "甲從頭到尾是同一個"), ("warn", "乙的臉沒拍清楚（背")])
+        self.assertEqual([x[0] for x in look(green, [{"y": 1}, {"y": 1}])], ["bad", "bad"])
+
     def test_broken_take_runs_again(self):
         tid, asked = "F000_SC02_C020_T02", []
         self.store.patch_take(tid, frames=self.store.take(tid)["frames"] + 20)

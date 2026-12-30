@@ -75,6 +75,94 @@ class PromptTest(unittest.TestCase):
         self.assertIn("the same clothes except for the change described below", text)
         self.assertEqual(prompt.cast(a, "view_front", wear=CLOTHES[1])[1], ["ACT01_anchor_head"], "沒有圖就只用寫的")
 
+    def rush(self, route="fl", **more):
+        """演員1 坐在主播位對稿子，演員2 中途從門口衝進來，前面有東西擋著。"""
+        a, b = who(1), who(2)
+        s = self.cut([a, b], route, {"face": "ACT01_anchor_head"} if route != "fl" else {"face": "ACT01_mine"})
+        s.cut.update({"act": "演員1低頭對稿子。演員2從門口衝到桌子前面，手上抓著一疊紙。", "note": "左邊被一疊紙箱擋掉一點",
+                      "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_down"}], "last": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "front", "pose": "stand_talk"}]}, **more})
+        return s
+
+    def test_who_walks_in_is_not_in_the_first_picture(self):
+        """中途衝進來的人：首幀沒有他，也不能提到他衝進來，不然圖裡會多畫一個人；尾幀才有。"""
+        s = self.rush()
+        text, pics = s.still("first")
+        self.assertEqual(pics, ["ACT01_mine"], "你指定的臉是第一個人的")
+        self.assertIn("Nobody else is in the picture.", text)
+        self.assertIn("In the picture: the 27-year-old Taiwanese woman with long hair. Nobody else", text)
+        self.assertIn("The woman sits at the desk", text)
+        self.assertRegex(text, "The moment this begins: <.*低頭對稿子")
+        self.assertNotIn("衝到", text)
+        self.assertIn("Framing: <左邊被一疊紙箱擋掉一點>.", text)
+        text, pics = s.still("last")
+        self.assertEqual(pics, ["ACT01_mine", "ACT02_anchor_head"])
+        self.assertIn("衝到", text)
+        self.assertNotIn("Nobody", text)
+        text = self.rush().text()
+        self.assertIn("established by Picture 1 with the first 27-year-old Taiwanese woman with", text)
+        self.assertEqual(text.count("is not in view yet and comes into the frame during the shot."), 1)
+        self.assertRegex(text, "The first woman with .* and the second woman with .* settle into the pose")
+        # 反過來：走掉的人，尾幀沒有他，也不提他做的事
+        s = self.rush(act="演員1低頭對稿子。演員2跑出畫面。")
+        s.cut["block"] = {"first": s.cut["block"]["last"], "last": s.cut["block"]["first"]}
+        self.assertNotIn("跑出畫面", s.still("last")[0])
+        self.assertIn("leaves the frame before the shot ends.", s.text())
+
+    def test_two_people_at_one_spot(self):
+        """衝到主播旁邊：兩個人派在同一個位置。站著的那個寫成在她旁邊，跟灰模畫的一樣，誰先寫都一樣。"""
+        sat, up = {"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "seat", "pose": "stand_talk"}
+        for l in ([sat, up], [up, sat]):
+            text = self.rush(block={"first": [sat], "last": l}).still("last")[0]
+            self.assertRegex(text, r"The second woman with long hair stands and talks with one hand slightly raised, right next to the first woman with long hair\.")
+            self.assertRegex(text, r"hands resting on the script\.")
+        self.assertNotIn("right next to", self.rush().still("last")[0])
+        self.assertIn("<Subject 2> stands and talks with one hand slightly raised, right next to <Subject 1>.", self.rush("ref", block={"first": [sat, up], "last": [sat, up]}).text())
+        spot = [{"who": w, "mark": "seat", "pose": "stand", "x": x, "y": 1} for w, x in (("ACT01", -1), ("ACT02", 1))]
+        self.assertNotIn("right next to", self.rush(block={"first": spot, "last": spot}).still("last")[0], "自己拍的場景，位置是拖的")
+
+    def test_two_people_who_look_the_same_in_words(self):
+        """兩個都是長頭髮、差不多歲數：每一句都要分得出是誰，臉才不會裝到別人身上。畫面外的人也不能跟畫面裡的混在一起。"""
+        def names(a, b, hair=("long", "long"), **more):
+            s = self.cut([who(1, height=a, hair=hair[0]), who(2, height=b, hair=hair[1])], **more)
+            return s, s.still("first")[0], s.text()
+        s, pic, film = names(168, 158)
+        self.assertIn("Image 1 shows the face of the taller 27-year-old Taiwanese woman with long hair.", pic)
+        self.assertIn("Image 2 shows the face of the shorter 27-year-old Taiwanese woman with long hair.", pic)
+        self.assertIn("The shorter woman with long hair: 158 cm tall.", pic)
+        self.assertIn("the taller 27-year-old Taiwanese woman with long hair and the shorter 27-year-old", film)
+        self.assertEqual((names(158, 168)[0].short("ACT01"), names(160, 161)[0].short("ACT01"), names(160, 161)[0].short("ACT02")),
+                         ("the shorter woman with long hair", "the first woman with long hair", "the second woman with long hair"))
+        self.assertNotRegex(names(168, 158, ("long", "bob"))[1], "taller|shorter|first 27|second 27")
+        s = self.cut([who(1)])
+        s.people["ACT02"], s.people["ACT03"] = who(2), who(3, sex="M")
+        self.assertEqual((s.short("ACT01"), s.short("ACT02"), s.short("ACT03")), ("the woman", "another woman", "a man"))
+
+    def test_nobody_in_the_picture_yet(self):
+        """空的門口：站位排過、是空的，就是沒人，不能當成沒排過把人放回去。沒排過的照舊，人都在。"""
+        s = self.rush(who=["ACT02"], act="演員2推門走進來。", block={"first": [], "last": [{"who": "ACT02", "mark": "front", "pose": "stand"}]})
+        text, pics = s.still("first")
+        self.assertEqual(pics, [])
+        self.assertIn("Nobody is in the picture.", text)
+        self.assertNotIn("推門", text)
+        self.assertIn("established by Picture 1 with nobody in view.", s.text())
+        self.assertEqual(self.rush(block={}).still("first")[1], ["ACT01_mine", "ACT02_anchor_head"])
+        self.assertNotIn("not in view", self.rush(block={}).text())
+
+    def test_reference_route_says_who_comes_in(self):
+        text = self.rush("ref").text()
+        self.assertIn("<Subject 1> is visible", text)
+        self.assertIn("<Subject 2> is not in view yet and comes into the frame during the shot.", text)
+        self.assertIn("<Subject 1> and <Subject 2> are visible", self.rush("ref", block={}).text())
+
+    def test_first_picture_follows_the_cut_before(self):
+        """接著前一個 cut 拍：開頭有誰看前一個 cut 的結尾，因為首幀就是他的尾幀。"""
+        s = self.rush(link="still")
+        before = {**s.cut, "id": "C005", "in": -4, "out": 0, "link": "none", "last": "X", "block": {"first": [], "last": s.cut["block"]["last"]}}
+        s.scene["cuts"].insert(0, before)
+        s.i = 1
+        self.assertEqual((s.on("first"), s.on("last")), (["ACT01", "ACT02"], ["ACT01", "ACT02"]))
+        self.assertNotIn("not in view", s.text())
+
     def test_sliders_only_women_have(self):
         self.assertEqual([b["key"] for b in core.build_of({"sex": "M"})], [b["key"] for b in core.R["build"] if not b["key"].startswith("bust")])
         self.assertIn("a slightly low, soft, natural bust line", prompt.shape(who(1, build={"bust_shape": -0.6})))

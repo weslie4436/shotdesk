@@ -215,7 +215,7 @@
     return [
       h("div", { class: "head" }, SD.seg(tab, [{ key: "people", label: "角色" + many(list) }, { key: "wear", label: "服裝庫" + many(ward()) }, { key: "places", label: "場景" }], (v) => SD.go({ tab: v })), tab === "people" && h("span", { class: "end row" }, h("label", { class: "tick" }, !SD.small() && h("span", { class: "dim" }, "排序"), SD.pickOne(A.ui.sort || "height", SORT, (v) => SD.go({ sort: v }), { label: "排序" })), SD.btn(SD.small() ? "" : "加角色", add, { icon: "plus", title: "加角色" }), SD.small() && p && SD.btn("", () => SD.go({ sheet: true }), { icon: "edit", title: "改這個人的設定" }))),
       tab === "people" && same(), tab === "people" && bulk(),
-      tab === "places" ? places() : tab === "wear" ? closet() : list.length ? [lineup(list), h("div", { class: "body", key: "detail" }, p && detail(p))] : h("div", { class: "empty" }, h("h2", null, "還沒有角色"), h("p", { class: "dim" }, "21 位種子角色放在你電腦裡，等主機接上後一次匯入。現在也可以先手動加幾位，把身高和體型填好。"), SD.btn("加角色", add, { pri: true }))
+      tab === "places" ? places() : tab === "wear" ? closet() : list.length ? [lineup(list), h("div", { class: "body", key: "detail" }, p && detail(p))] : h("div", { class: "empty" }, h("h2", null, "還沒有角色"), h("p", { class: "dim" }, "你的種子角色放在你電腦裡，等主機接上後一次匯入。現在也可以先手動加幾位，把身高和體型填好。"), SD.btn("加角色", add, { pri: true }))
     ];
   };
   const side = () => {

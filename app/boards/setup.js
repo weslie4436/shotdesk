@@ -29,6 +29,15 @@
     ];
   };
 
+  /* ---------- 副導的規則：你的品味寫一次，每一場都照這些補。存在選角庫裡，手機和電腦看到的是同一份 ---------- */
+  const rules = () => {
+    const now = SD.taste(A.lib), was = R.taste.join("\n"), list = now.split("\n").filter((x) => x.trim()), same = list.join("\n") === was;
+    const put = (v, key) => SD.editLib("改副導的規則", (l) => { if (v === null) delete l.taste; else l.taste = v; }, key);
+    return [title("副導的規則", !same && SD.btn("恢復原本的", () => { put(null); SD.say("規則恢復原本的了", { label: "復原", run: SD.undo }); }, { txt: true })),
+      row({ key: "taste", name: "每一場都照這些補", say: list.length ? h("ul", { class: "rules" }, list.map((x, i) => h("li", { key: i }, x))) : "沒有規則，副導自己決定",
+        edit: SD.text(now, (v) => put(v, "taste"), { area: Math.max(7, list.length + 1), label: "副導的規則，一行一條", place: "一行一條。空白就是不給規則，副導自己決定。" }), hint: "一行一條，手機和電腦看到的是同一份。你在想法裡另外講的優先。" })];
+  };
+
   /* ---------- 模型：連得到家裡就問家裡，連不到只看得到清單 ---------- */
   let asking = "", tick = 0, typed = {};
   const load = async () => {
@@ -89,7 +98,7 @@
 
   const view = () => [
     h("div", { class: "head" }, h("h2", null, "進階設定"), h("span", { class: "end" }, SD.btn(open() ? "鎖起來" : "解鎖來改", () => { typed = {}; SD.go({ adv: !open() }); }, { icon: open() ? "lock" : "unlock" }))),
-    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), shoot(), models()))
+    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), shoot(), rules(), models()))
   ];
   SD.boards.push({ key: "setup", label: "進階設定", icon: "gear", view, count: () => 0 });
 })();

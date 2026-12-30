@@ -148,6 +148,18 @@
   PV.posesAt = (m) => Object.values(POSE).filter((p) => (m.sit || !p.sit) && (!p.at || p.at.includes(m.id)));
   /* 同一間的位置。在更衣室拍的機位，人只能在更衣室 */
   PV.marksOf = (set, cam) => { const r = ((typeof cam === "string" ? set.cams.find((c) => c.id === cam) : cam) || {}).room || ""; return set.marks.filter((m) => (m.room || "") === r); };
+  /* 這個機位拍不拍得到站在那裡的人：頭、胸口有一個在畫面裡就算；坐著的，桌上的手也算。
+     head 只問頭：拍得到身體、頭在畫面外的，表情和嘴巴看不到，要跟副導講。tall 是站著的人多高，坐的位置有人站起來才要給 */
+  PV.sees = (set, cam, id, ratio, only, tall) => {
+    const c = typeof cam === "string" ? set.cams.find((x) => x.id === cam) : cam, m = set.marks.find((x) => x.id === id);
+    if (!c || !m || (c.room || "") !== (m.room || "")) return false;
+    const [w, h] = ratio === "16:9" ? [864, 480] : [480, 864], a = (m.yaw * Math.PI) / 180, on = (z, out = 0) => { const p = PV.project(c, w, h, [m.at[0] - Math.sin(a) * out, m.at[1] + Math.cos(a) * out, z]); return p.z > 0.35 && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h; };
+    if (only === "head") return on(tall ? tall * 0.0092 : m.sit ? 1.22 : 1.52);
+    return m.sit ? on(1.22) || on(0.95) || on(0.78, 0.36) : on(1.52) || on(1.2);
+  };
+  PV.head = (set, cam, id, ratio, tall) => PV.sees(set, cam, id, ratio, "head", tall);
+  /* 站在那裡的人在畫面的哪一邊：負的左邊，正的右邊。在鏡頭後面的也算得出來 */
+  PV.side = (set, cam, id) => { const c = set.cams.find((x) => x.id === cam) || set.cams[0], m = set.marks.find((x) => x.id === id), b = PV.basis(c); return m ? (m.at[0] - c.pos[0]) * b.r[0] + (m.at[1] - c.pos[1]) * b.r[1] : 0; };
   PV.blend = (a, b, t) => {
     const o = {}, k = t * t * (3 - 2 * t);
     for (const n in P0) o[n] = Array.isArray(P0[n]) ? mix3(a[n], b[n], k) : mix(a[n], b[n], k);
@@ -293,9 +305,37 @@
     }
   };
 
-  /* 空景圖裡主播那張椅子是固定的：照 165 公分調的高度，轉開一點。站起來的時候椅子要往後滑，空景圖裡的不會滑，那種只能看灰模 */
+  /* 空景圖裡主播那張椅子是固定的：照 165 公分調的高度，轉開一點。站起來的時候椅子要往後滑，空景圖裡的不會滑，那種只能看灰模。
+     有人坐著、另一個站在他旁邊，椅子沒動，空景圖還是能用 */
   const EMPTY = { height: 165, turn: -24 };
-  PV.fitsPlate = (set, people) => people.every((q) => { const m = set.marks.find((x) => x.id === q.mark) || set.marks[0], p = POSE[q.pose] || POSE.stand; return m.id !== "seat" || p.sit > 0.5; });
+  PV.fitsPlate = (set, people) => { const l = people.filter((q) => (set.marks.find((x) => x.id === q.mark) || set.marks[0]).id === "seat"); return !l.length || l.some((q) => (POSE[q.pose] || POSE.stand).sit > 0.5); };
+  /* 坐著的先擺：同一個位置還有人站著的話，讓開的是站著的那個，椅子也算坐著的那個的 */
+  PV.order = (people, sits) => people.map((q, i) => i).sort((a, b) => sits(people[b]) - sits(people[a]) || a - b);
+  /* 兩個站著的人派到同一個位置會疊成一團：後面那個讓開半步。撞到東西的不要；在這個機位不擋到別人最重要，再來是整個人都在畫面裡。
+     一樣好的看其他機位哪一邊好拍，換機位才不會跳到另一邊。way 是劇本有說從哪一邊來（棚裡的方向，幾度），看得到臉就站那一邊。done 是已經站好的人，cams 是這個場景全部的機位，parts 是家具和牆，inside(x, y) 是還在不在房間裡 */
+  PV.aside = (at, yaw, done, cam, cams, parts, inside, floor = 0, way) => {
+    const gap = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (!done.some((q) => gap(at, q) < 0.4)) return at;
+    const hit = (x, y) => parts.some((b) => {
+      const a = -(b.turn || 0) * D, dx = x - b.at[0], dy = y - b.at[1], c = Math.cos(a), s = Math.sin(a);
+      return b.at[2] - b.size[2] / 2 < floor + 1.5 && b.at[2] + b.size[2] / 2 > floor + 0.25 && Math.max(Math.abs(dx * c - dy * s) - b.size[0] / 2, Math.abs(dx * s + dy * c) - b.size[1] / 2) < 0.17;
+    });
+    /* 在一個機位看起來好不好：跟最近的人在畫面上隔幾公尺、離畫面邊幾公尺 */
+    const rate = (c, p) => {
+      const on = (q) => PV.project(c, 480, 864, [q[0], q[1], floor + 1.3]), s = on(p), m = PV.scale(c, 480, 864) / s.z;
+      if (s.z < 0.3) return 0;
+      const apart = Math.min(0.3, ...done.map((q) => Math.abs(on(q).x - s.x) / m)), edge = Math.min(s.x, 480 - s.x) / m;
+      return (apart === 0.3 ? 20 : apart * 10) + 10 * Math.min(1, Math.max(0, (edge + 0.12) / 0.32));
+    }, others = cams.filter((c) => { const s = PV.project(c, 480, 864, [at[0], at[1], floor + 1.3]); return s.z > 0.35 && s.x > 0 && s.x < 480 && s.y > 0 && s.y < 864; });
+    let best = at, most = -1;
+    for (const d of [0.55, 0.75]) for (const a of [0, 180, -45, 225, 45, 135, -90, 90]) {
+      const p = [at[0] + Math.cos((yaw + a) * D) * d, at[1] + Math.sin((yaw + a) * D) * d];
+      if (!inside(p[0], p[1]) || hit(p[0], p[1]) || done.some((q) => gap(p, q) < 0.4)) continue;
+      const score = (cam ? rate(cam, p) * 1000 : 0) + others.reduce((n, c) => n + rate(c, p), 0) + (way === undefined || way === null ? 0 : 4000 * Math.cos(Math.atan2(p[1] - at[1], p[0] - at[0]) - way * D));
+      if (score > most) { most = score; best = p; }
+    }
+    return best;
+  };
   /* 場景：棚、旁邊的更衣室、人。people: [{who, mark, pose, yaw, at}]。light 是哪一種燈光，更衣室的門開不開、哪盞燈亮跟著它。
      real：人要貼到空景圖上，主播的椅子照圖裡那張擺，只拿來擋人 */
   PV.scene = (set, people = [], cam = null, light = "L1", real = false) => {
@@ -332,16 +372,19 @@
     M.z = 0;
     if (main && real) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
     M.o = 1;
-    for (const q of people) {
-      const m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0];
-      const pose = typeof q.pose === "string" ? POSE[q.pose] || POSE.stand : q.pose || POSE.stand;
+    const done = [], roomy = (x, y) => [set.room, set.side].some((r) => r && x > r.x[0] + 0.2 && x < r.x[1] - 0.2 && y > r.y[0] + 0.2 && y < r.y[1] - 0.2);
+    const poseOf = (q) => (typeof q.pose === "string" ? POSE[q.pose] : q.pose) || POSE.stand;
+    for (const i of PV.order(people, (q) => !q.at && poseOf(q).sit > 0.5)) {
+      const q = people[i], m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = poseOf(q);
       const yaw = q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw;
       /* 更衣室是固定高度的圓凳和化妝台，不是會升降的辦公椅和主播桌 */
       const here = m.seat ? { ...set, seat: { min: m.seat, max: m.seat }, desk: { ...set.desk, top: m.top || set.desk.top } } : set;
       M.z = m.room || (hole && m.at[0] < set.side.x[1]) ? 1 : 0;
       const up = m.sit ? 1 - pose.sit : 0, k = up * 0.42, to = m.up || [m.at[0], m.at[1] + 0.1];      // 站起來的時候人往後讓一點，椅子往後滑
-      if (m.sit && !m.seat && !(real && m.id === "seat")) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
-      M.spots.push(PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], yaw, here));
+      if (m.sit && !m.seat && !seated.has(m.id)) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
+      const spot = [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], p = q.at || pose.sit > 0.5 ? spot : PV.aside(spot, m.yaw, done, cam, set.cams.filter((c) => (c.room || "") === (m.room || "")), set.parts.filter((x) => !x.extra), roomy, 0, q.way);
+      done.push(p);
+      M.spots[i] = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, p, yaw, here);
     }
     M.z = 0; M.o = 0;
     if (main && !seated.has("seat")) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);

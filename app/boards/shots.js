@@ -60,10 +60,13 @@
 
   /* ---------- 場景和機位：整場一個場景，每個 cut 選機位 ---------- */
   /* 換場景、機位、燈光，空場景參考圖跟著換。你自己另外選的那張不動 */
-  const follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (!x.refs.plate && (SD.placeOf(sc).cams || Object.keys(SD.placeOf(sc).img || {}).length))) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
+  const follow = SD.follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (!x.refs.plate && (SD.placeOf(sc).cams || Object.keys(SD.placeOf(sc).img || {}).length))) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
   const move = (sc, x) => { if (x.block && !SD.placeOf(sc).cams) for (const k of ["first", "last"]) if (x.block[k]) x.block[k] = SD.fitPeople(x.cam || "A", x.block[k], SD.placeOf(sc)); };
-  const setPlace = (id) => edit("換場景", (sc) => { sc.place = id; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; move(sc, x); follow(sc, x); } });
-  SD.placePick = (s) => h("div", { class: "pair" }, SD.field("場景（整場）", SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace)), !SD.placeOf(s).cams && SD.field("燈光（整場）", SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => edit("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }))));
+  const setPlace = (id) => SD.editScene("換場景", (sc) => { sc.place = id; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; move(sc, x); follow(sc, x); } });
+  SD.setPlace = setPlace;
+  SD.placeSel = (s) => SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace, { label: "場景（整場）" });
+  SD.lightSel = (s) => !SD.placeOf(s).cams && SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.editScene("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }), { label: "燈光（整場）" });
+  SD.placePick = (s) => h("div", { class: "pair" }, SD.field("場景（整場）", SD.placeSel(s)), SD.lightSel(s) && SD.field("燈光（整場）", SD.lightSel(s)));
   SD.camPick = (s, c) => SD.field("機位", SD.pickOne(c.cam, cams(s).map((x) => ({ key: x.id, label: camLabel(x) })), (v) => edit("換機位", (sc, x) => { x.cam = v; move(sc, x); follow(sc, x); }), { none: "還沒選" }), !cams(s).length && "這個場景還沒有空景照片，到選角板的「場景」放");
 
   /* 自己拍的場景：把灰模拖到照片上。拖的時候只有這裡在動，放開才存 */

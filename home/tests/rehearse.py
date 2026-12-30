@@ -33,6 +33,13 @@ SCRIPT = """△ 女主播把稿子對齊，抬頭看鏡頭。
 女主播（播報）：今天下午，市場旁邊的老水管又破了，附近兩百多戶從三點開始沒有水。"""
 
 
+# 有鏡頭、有人走進來的那種，看機位和站位有沒有跟著排好
+RUSH = """△ 女主播在主播位，低頭對稿子。
+女主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。
+△ 助理從門口衝到桌子前面，手上抓著一疊紙。
+助理（急，打斷）：主播，稿子反了！"""
+
+
 def told(folder):
     try:
         with open(os.path.join(folder, "say.json"), encoding="utf-8") as f:
@@ -106,10 +113,12 @@ class Voices(fakes.Voices):
 
 
 class Writer(fakes.Writer):
-    def script(self, idea, people, title):
+    def script(self, idea, people=(), title="", place=None, taste=None, now=""):
         self.up = True
         time.sleep(0.5)
-        return SCRIPT
+        if now:                                             # 補齊：台詞照抄，前面加鏡頭
+            return "鏡頭：%s，手持。\n%s" % (place.cams[0]["name"], now)
+        return "鏡頭：%s，手持。%s\n%s" % (place.cams[0]["name"], (taste or [""])[-1], RUSH) if "衝進來" in idea else SCRIPT
 
 
 def main(folder):

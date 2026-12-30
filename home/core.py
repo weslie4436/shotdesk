@@ -177,7 +177,7 @@ def _block_text(c):
     if c.get("route", "fl") == "fl":
         return ""
     b = c.get("block") or {}
-    return "|".join(";".join(",".join([p.get(k) or "" for k in ("who", "mark", "pose", "top")] + ([p["turn"]] if p.get("turn") else [])) for p in b.get(w) or [])
+    return "|".join(";".join(",".join([p.get(k) or "" for k in ("who", "mark", "pose", "top")] + ([p["turn"]] if p.get("turn") else []) + (["w%d" % p["way"]] if p.get("way") is not None else [])) for p in b.get(w) or [])
                     for w in ("first", "last"))
 
 

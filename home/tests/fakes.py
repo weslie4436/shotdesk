@@ -159,9 +159,10 @@ class Writer:
         self.memo[text] = "EN(%s)" % text.replace("動作", "act")
         return self.memo[text]
 
-    def script(self, idea, people, title):
+    def script(self, idea, people=(), title="", **more):
         self.up = True
-        return "△ " + idea
+        self.wrote = {"idea": idea, "title": title, **more}
+        return "△ " + (idea or more.get("now") or "")
 
 
 class Check:

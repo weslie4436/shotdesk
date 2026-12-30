@@ -128,13 +128,16 @@
       else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
     }
     M.o = 1;                                                 // 人。貼到空景圖上的時候只留他們
-    for (const q of people) {
-      const m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand;
-      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, up = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, from = M.v.length;
+    const done = [], roomy = (x, y) => set.rooms.some((r) => x > r.x[0] + 0.15 && x < r.x[1] - 0.15 && y > r.y[0] + 0.15 && y < r.y[1] - 0.15);
+    const pick = (q) => (typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand);
+    for (const i of PV.order(people, (q) => !q.at && pick(q).sit > 0.5)) {
+      const q = people[i], m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = pick(q);
+      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, ST.open(set).filter((b) => !b.only), roomy, m.z || 0, q.way), from = M.v.length;
+      done.push(up);
       const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, up, q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw, here);
       lift(M, from, m.z);
       if (m.z) { s.top += m.z; s.head = [s.head[0], s.head[1], s.head[2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
-      M.spots.push({ ...s, foot: [up[0], up[1], m.z || 0], mark: m.id });
+      M.spots[i] = { ...s, foot: [up[0], up[1], m.z || 0], mark: m.id };
     }
     M.o = 0;
     return M;
@@ -201,6 +204,7 @@
     const set = window.SD_SETS && ST.find(id); if (!set) return null;
     if (!kits.has(id)) kits.set(id, {
       S: set, states: set.lights, pose: ST.poseOf, poses: ST.posesAt, marks: (cam) => ST.marksOf(set, cam), fits: () => true,
+      sees: (cam, id) => ST.marksOf(set, cam).some((m) => m.id === id && !m.out), head: (cam, id, tall) => { const c = set.cams.find((x) => x.id === cam), m = set.marks.find((x) => x.id === id); return !!c && !!m && ST.look(set, c, "L1", { who: tall ? { ...MID, height: tall } : MID, mark: id, pose: m.sit && !tall ? "sit" : "stand" }).in; }, side: (cam, id) => PV.side(set, cam, id),
       spare: (cam) => { const c = set.cams.find((x) => x.id === cam) || set.cams[0], show = c.show || []; return [...show.map((q) => [q[1], q[2]]), ...ST.marksOf(set, cam).filter((m) => !show.some((q) => q[1] === m.id)).map((m) => [m.id])]; },
       scene: (cast, cam, light) => ST.scene(set, cast, cam, light),
       render: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss }),

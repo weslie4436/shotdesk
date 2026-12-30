@@ -1,0 +1,172 @@
+/* 檢查「照劇本排機位和站位」（app/core.js 讀劇本、切 cut，app/stage.js 擺人）。
+   node tests/stage.js        有不對的才列出來
+   node tests/stage.js -v     把每一場排出來的樣子印出來 */
+const assert = require("assert").strict, path = require("path"), R = path.join(__dirname, ".."), loud = process.argv.includes("-v");
+global.window = global;
+for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js", "app/stage.js"]) require(path.join(R, f));
+const { PV, ST } = SD, S = SD_STUDIO;
+
+/* 跟 app/data.js 的攝影棚同一套用法，這裡沒有網頁可以借，自己包一份 */
+const hall = { S, pose: (k) => PV.POSE[k], poses: (m) => PV.posesAt(m), marks: (c) => PV.marksOf(S, c), sees: (c, id) => PV.sees(S, c, id), head: (c, id, tall) => PV.head(S, c, id, "", tall), side: (c, id) => PV.side(S, c, id), spare: (c) => (PV.marksOf(S, c)[0].room ? ["vanity", "rail", "shoes"] : ["seat", "seat2", "deskR"]).map((m) => [m]) };
+const P = [{ id: "ACT01", name: "林主播", sex: "F" }, { id: "ACT02", name: "小安", sex: "F" }, { id: "ACT03", name: "阿德", sex: "M" }, { id: "ACT04", name: "蒙面男", sex: "M" }];
+const name = (id) => (P.find((p) => p.id === id) || {}).name || id;
+
+/* 排一場。set 是場景編號，沒給就是攝影棚；photo 是自己拍的空景（只有機位，沒有位置） */
+const run = (text, set, photo) => {
+  const K = photo ? null : set ? ST.kit(set) : hall, cams = photo || K.S.cams, own = { cams, stage: (s, acts, alias) => SD.stage(s, acts, P, K, alias) };
+  const sc = SD.buildScene({ script: text, cuts: [], gone: [] }, P, [], own), spot = (id) => K.S.marks.find((m) => m.id === id).name, put = (l) => (l || []).map((p) => `${name(p.who)}@${spot(p.mark)}:${K.pose(p.pose).label}`);
+  sc.odd = own.odd; sc.cam = (c) => (cams.find((x) => x.id === c.cam) || {}).name || "";
+  sc.at = (i, which) => put((sc.cuts[i].block || {})[which]);
+  if (loud) for (const [i, c] of sc.cuts.entries()) console.log(`${c.id} ${c.in}-${c.out} [${sc.cam(c)}／${c.move}／${c.link}] ${c.note}\n   ${c.act}\n   開始 ${K && c.block ? sc.at(i, "first").join("、") || "（沒人）" : "沒擺"}\n   結束 ${K && c.block ? sc.at(i, "last").join("、") || "（沒人）" : "沒擺"}\n   ${SD.linesIn(sc.lines, c.in, c.out).map((l) => `${name(l.who) || l.name}（${l.how}，${l.face}）${l.text}`).join("\n   ")}`);
+  /* 不管哪一場都要對的：站位真的在這個機位拍得到、姿勢那個位置做得出來、同一格兩個人不會疊在一起 */
+  if (K) for (const c of sc.cuts) for (const k of ["first", "last"]) { const l = (c.block || {})[k] || [];
+    for (const p of l) { const m = K.S.marks.find((x) => x.id === p.mark); assert(K.sees(c.cam || cams[0].id, p.mark), `${c.id} ${sc.cam(c)} 拍不到 ${m.name}`); assert(K.poses(m).some((x) => x.key === p.pose), `${m.name} 擺不出 ${p.pose}`); assert(c.who.includes(p.who)); }
+    const cam = K.S.cams.find((x) => x.id === (c.cam || cams[0].id)), h = l.length > 1 ? (K === hall ? PV : ST).scene(K.S, l.map((p) => ({ ...p, who: { height: 165, sex: "F" } })), cam, "L1").spots.map((x) => x.head) : [];
+    h.forEach((a, i) => h.slice(0, i).forEach((b) => assert(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.3, `${c.id} 有兩個人疊在一起`))); }
+  return sc;
+};
+const tests = {
+  "衝進來的人，首幀沒有他、尾幀才有": () => {
+    const s = run("鏡頭：正面主鏡，固定。林主播偏左邊，右下角被螢幕擋到一點。\n△ 林主播坐在主播位，低頭對稿子，右手轉著筆。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n林主播（播報）：今天北部……\n△ 小安從門口衝到桌子前面，手上抓著一疊紙。\n小安（急，打斷）：主播，稿子反了！");
+    const k = s.cuts.findIndex((c) => c.act.includes("衝到"));
+    assert.deepEqual([s.cuts[0].cam, s.cuts[0].move, s.cuts[0].note], ["A", "still", "林主播偏左邊，右下角被螢幕擋到一點"]);
+    assert.deepEqual([s.at(k, "first").map((x) => x.split(":")[0]), s.at(k, "last").map((x) => x.split(":")[0]).sort()], [["林主播@主播位"], ["小安@桌子前面", "林主播@主播位"].sort()]);
+    assert(s.cuts[k].who.includes("ACT02") && s.cuts[k].who.includes("ACT01"));
+    assert.deepEqual(s.odd.map((x) => [x.who, x.mark, x.cam, x.half]), [["ACT02", "front", "A", true]], "正面主鏡只拍得到桌子前面那個人的身體，她在講話，要講一聲");
+    assert(s.cuts.slice(0, k).every((c) => !c.who.includes("ACT02")), "還沒進來，前面的 cut 不該有她");
+  },
+  "換機位剪在句子中間的空檔，機位跟著劇本": () => {
+    const s = run("鏡頭：正面主鏡，固定。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n林主播（播報）：今天北部有短暫陣雨。\n鏡頭：C 側面，手持。從旁邊的人後面拍過去。\n△ 林主播低頭看了一眼稿子，嘴角僵住。\n林主播（強裝鎮定）：呃，我們先來看今天的天氣。");
+    const k = s.cuts.findIndex((c) => c.cam === "C"), cut = s.cuts[k];
+    assert(k > 0 && s.cuts.slice(k).every((c) => c.cam === "C") && s.cuts.slice(0, k).every((c) => c.cam === "A"));
+    assert.deepEqual([cut.move, cut.note, cut.link], ["hand", "從旁邊的人後面拍過去", "none"]);
+    assert(!s.lines.some((l) => l.at < cut.in - 0.01 && l.at + l.dur > cut.in + 0.01), "切在話中間了");
+    assert(s.cuts.slice(1, k).every((c) => c.link === "still"), "同一個機位接著拍，首幀要接前一個尾幀");
+  },
+  "東西在動，不是人在動": () => {
+    const s = run("鏡頭：正面全景，固定。\n△ 林主播在主播位，把稿子翻過來。\n△ 小安在桌子右邊，把水杯拿走。\n林主播：剛剛那則先跳過。");
+    assert.deepEqual(s.at(0, "first").map((x) => x.split(":")[0]).sort(), ["小安@桌子右邊", "林主播@主播位"].sort());
+  },
+  "同一個機位接著拍，人不會憑空冒出來": () => {
+    const s = run("鏡頭：正面全景，手持。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n林主播（播報）：今天北部有短暫陣雨，請您出門記得帶傘。\n△ 小安在桌子右邊，把水杯放下。\n小安：主播，那是昨天的稿子。\n△ 阿德從門口走到桌子左邊。\n阿德：你們在吵什麼？");
+    const who = (l) => (l || []).map((p) => p.who + "@" + p.mark).sort().join();
+    for (let i = 1; i < s.cuts.length; i++) { assert.equal(s.cuts[i].link, "still"); assert.equal(who(s.cuts[i].block.first), who(s.cuts[i - 1].block.last), `${s.cuts[i].id} 開頭跟前一個結尾不是同一批人`); }
+    assert.equal(who(s.cuts[0].block.first), "ACT01@seat,ACT02@deskR"); assert(!s.cuts.slice(0, -1).some((c) => c.act.includes("阿德") ? false : who(c.block.last).includes("ACT03")), "阿德還沒進來");
+  },
+  "兩個人被派到同一個位置，後面那個站旁邊": () => {
+    const s = run("鏡頭：大廳全景，固定。\n△ 小安站在三號窗口的客人的位子，低頭看手機。\n△ 阿德也站在三號窗口的客人的位子，抱著胸。\n阿德：小姐，後面有人在排隊。", "SET21"), l = s.cuts[s.cuts.length - 1].block.last;
+    assert.equal(l.length, 2); assert.equal(l.find((p) => p.who === "ACT02").mark, "cust2");
+  },
+  "這個機位只拍得到一個空位：插隊的人站在他旁邊，不會疊成一團": () => {
+    const s = run("鏡頭：櫃檯正面，固定。\n△ 小安坐在二號窗口的行員的位子。\n△ 阿德站在二號窗口的客人的位子，把一個大提包放在桌上。\n阿德：我要換存摺。\n△ 蒙面男從大門口走到二號窗口的客人的位子，擋在阿德旁邊。\n小安（尷尬客套）：不好意思，請先排隊。", "SET21"), l = s.cuts[s.cuts.length - 1].block.last;
+    assert.deepEqual(l.map((p) => name(p.who) + "@" + p.mark).sort(), ["小安@teller", "蒙面男@cust", "阿德@cust"].sort()); assert(!s.cuts.some((c) => c.block.last.some((p) => p.pose === "carry")), "大提包是東西，不是提著");
+    /* 位子上有人坐：後來的站在旁邊，不會坐到他腿上 */
+    const t = run("鏡頭：正面主鏡，固定。\n△ 林主播坐在主播位，低頭看稿。\n△ 小安從門口衝到主播位。\n林主播：怎麼了？"), z = t.cuts[t.cuts.length - 1].block.last.filter((p) => p.mark === "seat");
+    assert.deepEqual(z.map((p) => /^sit/.test(p.pose)).sort(), [false, true]);
+  },
+  "有人站在坐著的人旁邊：誰先寫都一樣，椅子只有一張，空景圖照用": () => {
+    const seat = { who: { height: 168, sex: "F" }, mark: "seat", pose: "sit_read" }, by = { who: { height: 158, sex: "F" }, mark: "seat", pose: "stand_talk" }, cam = S.cams[0];
+    const a = PV.scene(S, [seat, by], cam, "L1"), b = PV.scene(S, [by, seat], cam, "L1"), one = PV.scene(S, [seat], cam, "L1"), alone = PV.scene(S, [{ ...by, at: [2, 2] }], cam, "L1"), none = PV.scene(S, [], cam, "L1");
+    assert.deepEqual([b.spots[1].head, b.spots[0].head], [a.spots[0].head, a.spots[1].head]); assert.equal(a.v.length, b.v.length); assert.equal(a.v.length - one.v.length, alone.v.length - none.v.length, "多了一張椅子");
+    assert.deepEqual([PV.fitsPlate(S, [seat, by]), PV.fitsPlate(S, [by]), PV.fitsPlate(S, [seat]), PV.fitsPlate(S, [])], [true, false, true, true]);
+  },
+  "衝到某個人旁邊：一步以內有空位就站那裡，沒有就站在他旁邊半步，看得到臉": () => {
+    for (const [cam, spot] of [["正面主鏡", "seat"], ["正面半身", "seat"], ["側面", "deskR"]]) {
+      const s = run(`鏡頭：${cam}，固定。\n△ 林主播在主播位，雙手平放在桌面上。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n△ 小安從門口衝到林主播旁邊，手上抓著稿子。\n小安（急）：稿子反了！`), l = s.cuts[s.cuts.length - 1].block.last;
+      assert.deepEqual(l.map((p) => `${name(p.who)}@${p.mark}:${/^sit/.test(p.pose) ? "坐" : "站"}`), ["林主播@seat:坐", `小安@${spot}:站`], cam); assert.deepEqual(s.cuts[0].block.first.map((p) => name(p.who)), ["林主播"]); assert.deepEqual(s.odd, []);
+    }
+    const t = run("鏡頭：正面主鏡，固定。\n△ 林主播站在主播位，手撐著桌子。\n△ 小安在林主播旁邊翻稿子。\n林主播：等一下。").cuts[0].block.first; assert.deepEqual([t[0].pose, t.map((p) => p.mark)], ["stand_desk", ["seat", "seat"]]);
+  },
+  "寫了「在畫面外」就不擺進去；還沒進來、已經走掉的人講話，是畫面外的聲音": () => {
+    const all = (s) => new Set(s.cuts.flatMap((c) => c.who)), face = (s, text) => s.lines.find((l) => l.text.includes(text)).face, open = "鏡頭：正面主鏡，固定。\n△ 林主播在主播位，低頭看稿。\n";
+    for (const [x, side] of [["小安在畫面外左邊，手在揮動。", "offl"], ["畫面外右邊，小安在敲門。", "offr"], ["林主播看著在畫面外右邊的小安。", "offr"], ["小安站在鏡頭外面喊人。", "offl"]]) {
+      const s = run(open + "△ " + x + "\n小安（急）：快讀這段。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。");
+      assert.deepEqual([[...all(s)], face(s, "快讀")], [["ACT01"], side], x);
+    }
+    const desk = run("鏡頭：座位，不動。\n△ 林主播在靠走道的座位，低頭吃泡麵。\n△ 小安在畫面外左邊，正在用手機滑動。\n小安（疲累）：這案子真的要把人搞死。", "SET31");
+    assert.deepEqual([[...all(desk)], face(desk, "案子")], [["ACT01"], "offl"]);
+    const s = run(open + "小安（急）：等一下！\n△ 小安從畫面外左邊衝進來，手拿著一份紙。\n小安（急）：稿子反了！\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n△ 小安退到畫面外，林主播低頭看稿。\n小安（氣音）：第二頁，第二頁。");
+    assert.deepEqual(["等一下", "反了", "第二頁"].map((x) => face(s, x)), ["offl", "cam", "offl"]);
+    assert.deepEqual(s.at(s.cuts.length - 1, "last").map((x) => x.split("@")[0]), ["林主播"]);
+    /* 「看向畫面外」「聽到」的人自己還在畫面裡 */
+    assert.deepEqual([...all(run(open + "△ 林主播看向畫面外左邊的小安。\n林主播：你剛剛說什麼？\n△ 林主播聽到小安在畫面外喊了一聲。"))], ["ACT01"]);
+    const photo = run("鏡頭：正面，不動。\n△ 林主播坐在沙發上滑手機。\n△ 小安在畫面外右邊敲門。\n小安：有人在嗎？\n林主播：來了。", "", [{ id: "A", name: "正面" }]);
+    assert.deepEqual([[...all(photo)], face(photo, "有人"), photo.cuts[0].block.first[0].x], [["ACT01"], "offr", 0.42]);
+  },
+  "一句話裡換了一個人：各做各的，不會把別人的動作算到前面那個人身上": () => {
+    const s = run("鏡頭：側面，手持。\n△ 林主播在主播位，身體往左邊傾，小安站在她旁邊，臉湊得很近。\n小安（急）：第二頁，第二頁，快點換過來。\n△ 小安退到畫面外，林主播低頭看稿。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。");
+    const on = (l) => Object.fromEntries(l.map((p) => [name(p.who), p.pose])), z = s.cuts.length - 1;
+    assert(/^sit/.test(on(s.cuts[0].block.first)["林主播"]) && /^stand/.test(on(s.cuts[0].block.first)["小安"]), JSON.stringify(s.cuts[0].block.first));
+    assert.deepEqual(Object.keys(on(s.cuts[z].block.last)), ["林主播"]);
+    /* 畫面外那個不是演員：不要把他做的事算到後面提到的人身上 */
+    const b = run("鏡頭：正面主鏡，固定。\n△ 林主播在主播位，低頭看稿。\n△ 畫面外左邊的導播拍著桌子，眼睛看著林主播。\n林主播（播報）：各位觀眾晚安。\n△ 畫面外有人敲門，林主播抬頭。\n林主播：誰啊？");
+    assert(b.cuts.every((c) => c.block.first.length === 1 && c.block.last.length === 1 && /^sit/.test(c.block.last[0].pose)), "主播一直在位子上");
+  },
+  "從畫面哪一邊來，就站在別人的哪一邊，換了機位也還是同一個地方": () => {
+    const T = (x) => `鏡頭：正面半身，固定。\n△ 林主播坐在主播位，低頭看稿。\n△ 小安從${x}衝到林主播旁邊。\n小安（急）：稿子反了！\n林主播：什麼？\n鏡頭：側面，手持。\n△ 小安指著稿子。\n小安（急）：第二頁。`;
+    const at = (s, c) => { const cam = S.cams.find((x) => x.id === c.cam), l = c.block.last, h = PV.scene(S, l.map((p) => ({ ...p, who: { height: 165, sex: "F" } })), cam, "L1").spots.map((q) => q.head), k = l.findIndex((p) => p.who === "ACT02"); return [PV.project(cam, 480, 864, h[k]).x - PV.project(cam, 480, 864, h[1 - k]).x, h[k]]; };
+    const [l, r] = ["畫面外左邊", "畫面右邊"].map((x) => { const s = run(T(x)), on = s.cuts.filter((c) => c.block.last.length > 1); return { x: at(s, on[0])[0], first: at(s, on[0])[1], next: at(s, on.find((c) => c.cam === "C"))[1] }; });
+    assert(l.x < -20 && r.x > 20, `左 ${l.x}、右 ${r.x}`);
+    for (const q of [l, r]) assert(Math.hypot(q.first[0] - q.next[0], q.first[1] - q.next[1]) < 0.45, "換到側面，人不能換邊");
+    assert(!run(T("門口")).cuts.some((c) => c.block.last.some((p) => p.way !== undefined)), "沒說哪一邊的，照原本那樣挑");
+  },
+  "走到拍不到的地方，就是走出畫面；從外面走到拍不到的地方，才要提醒": () => {
+    const s = run("鏡頭：正面主鏡，固定。\n△ 小安站在桌子前面，拿著稿子。\n小安：我先出去。\n△ 小安轉身走回門口。\n林主播：好。"), k = s.cuts.length - 1;
+    assert.deepEqual(s.odd.filter((x) => !x.half), []); assert(s.at(0, "first").some((x) => x.startsWith("小安"))); assert(!s.at(k, "last").some((x) => x.startsWith("小安")));
+  },
+  "沒有這個機位、機位拍不到：講出來，不自己換": () => {
+    const s = run("鏡頭：空拍機，固定。\n林主播：各位觀眾晚安，歡迎收看晚間新聞。\n鏡頭：正面主鏡，固定。\n△ 小安從門口衝到桌子右邊。\n小安：稿子反了！");
+    assert.deepEqual(s.odd.map((x) => x.bad || [name(x.who), x.mark, x.cam]), ["空拍機", ["小安", "deskR", "A"]]);
+    assert.equal(s.cuts[0].cam, ""); assert.equal(s.cuts[0].note, "");
+    const k = s.cuts.findIndex((c) => c.act.includes("衝到")); assert(!s.at(k, "last").some((x) => x.startsWith("小安")));
+    assert(/^off/.test(s.lines.find((l) => l.who === "ACT02").face), "拍不到的人講話，是畫面外的聲音");
+  },
+  "走出畫面的人，尾幀就沒有他": () => {
+    const s = run("鏡頭：正面全景，固定。\n△ 小安站在桌子右邊，抱著胸。\n林主播：妳先下去吧，這邊我來處理就好。\n△ 小安嘆了一口氣，跑出畫面。"), k = s.cuts.length - 1;
+    assert(s.at(0, "first").some((x) => x.startsWith("小安@桌子右邊"))); assert(!s.at(k, "last").some((x) => x.startsWith("小安")));
+  },
+  "「二號窗口的行員」是位置也像在講人": () => {
+    const s = run("鏡頭：櫃檯正面，手持。前面客人的肩膀擋一角。\n△ 林主播坐在二號窗口的行員的位子，低頭數鈔票。\n△ 阿德站在二號窗口的客人的位子，手撐著櫃檯。\n阿德：我要領錢。\n△ 警衛走過來看了一眼。\n林主播（強裝鎮定）：先生，請您先抽號碼牌。", "SET21");
+    for (const c of s.cuts.keys()) for (const x of [...s.at(c, "first"), ...s.at(c, "last")]) assert(/林主播@二號窗口的行員|阿德@二號窗口的客人/.test(x), x);
+    assert.deepEqual(s.odd.map((x) => [x.who, x.half]), [["ACT03", true]], "櫃檯正面只拍得到客人的肩膀，他講話要講一聲；講兩次也只提醒一次");
+  },
+  "空的門口：開始沒人，結束有人": () => {
+    const s = run("鏡頭：大門口，固定。\n△ 蒙面男推開門走到大門口，站著不動。\n（停 2 秒）\n蒙面男（輕聲威脅）：我等很久了。", "SET21");
+    assert.deepEqual([s.cuts[0].block.first, s.at(0, "last").map((x) => x.split(":")[0])], [[], ["蒙面男@大門口"]]);
+  },
+  "更衣室和攝影棚是兩間，人不會留在隔壁": () => {
+    const s = run("鏡頭：更衣室化妝台，手持。\n△ 林主播坐在化妝台前補妝，手機夾在肩膀上。\n林主播（低頭）：我知道，我等一下就上去了。\n鏡頭：正面主鏡，固定。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。"), k = s.cuts.findIndex((c) => c.cam === "A");
+    assert.deepEqual([s.at(0, "first"), s.at(k, "first").map((x) => x.split(":")[0])], [["林主播@化妝台前:對著鏡子補妝"], ["林主播@主播位"]]);
+  },
+  "自己拍的空景：沒有位置表，也知道誰一開始就在、誰走進來、誰走掉": () => {
+    const cams = [{ id: "P1", name: "從門口看進去" }, { id: "P2", name: "窗邊" }];
+    const s = run("鏡頭：窗邊，手持。前面被椅背擋一角。\n△ 小安坐在地上吃泡麵。\n小安：又沒電了喔，這個月第三次了，我真的受不了。\n△ 阿德推門走進來。\n阿德：我去看一下總開關，妳先不要亂動那個插座。\n△ 阿德跑出畫面。\n小安：你手電筒沒有拿啦，等一下摔倒怎麼辦啊。\n鏡頭：從門口看進去，不動。\n△ 小安站起來走到門口。\n小安：喂？", null, cams);
+    assert.deepEqual([s.cuts[0].cam, s.cuts[0].move, s.cuts[0].note], ["P2", "hand", "前面被椅背擋一角"]); const at = (l) => l.map((p) => `${name(p.who)}:${p.pose}:${p.x}`), k = s.cuts.findIndex((c) => c.act.includes("推門")), out = s.cuts.findIndex((c) => c.act.includes("跑出")), z = s.cuts.findIndex((c) => c.cam === "P1");
+    assert.deepEqual([at(s.cuts[0].block.first), k > 0 && at(s.cuts[k].block.first).length], [["小安:sit_eat:0.3"], 1]); assert.deepEqual(s.cuts[k].block.last.map((p) => name(p.who)).sort(), ["小安", "阿德"].sort());
+    assert.deepEqual([at(s.cuts[out].block.last), at(s.cuts[z].block.first), at(s.cuts[z].block.last)], [["小安:sit:0.3"], ["小安:stand:0.42"], ["小安:stand_talk:0.42"]].map((l, i) => (i === 1 ? at(s.cuts[z].block.first) : l)));
+    for (let i = 1; i < z; i++) assert.deepEqual(s.cuts[i].block.first.map((p) => [p.who, p.x]), s.cuts[i - 1].block.last.map((p) => [p.who, p.x]), "同一張照片接著拍，人不會跳位");
+  },
+  "站起來走過去的人，本來就在畫面裡": () => {
+    const s = run("鏡頭：正面全景，固定。\n△ 小安站起來走到桌子右邊。\n小安：我去看一下。"); assert(s.at(0, "first").some((x) => x.startsWith("小安")) && !s.at(0, "first").includes("小安@桌子右邊"), s.at(0, "first").join()); assert(s.at(s.cuts.length - 1, "last").some((x) => x.startsWith("小安@桌子右邊")));
+  },
+  "沒寫鏡頭的劇本，跟以前一樣排": () => {
+    const s = run("△ 林主播把稿子對齊。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n導播（畫面外左邊，急）：稿子反了。");
+    assert(s.cuts.every((c) => !c.cam && !c.block)); assert.deepEqual(s.odd, []);
+  },
+  "每個場景：每個機位、每個位置都走一次": () => {
+    let n = 0;
+    for (const set of [null, ...ST.all().map((x) => x.id)]) {
+      const K = set ? ST.kit(set) : hall, short = (m) => m.name.split(/[，,]/)[0];
+      for (const c of K.S.cams) for (const m of K.marks(c.id)) { const s = run(`鏡頭：${c.name}，不動。\n△ 阿德衝到${short(m)}，停住。\n阿德：你怎麼在這裡？我找你找很久了。`, set), k = s.cuts.length - 1; n++;
+        assert.equal(s.cuts[0].cam, c.id, c.name);
+        const same = K.S.marks.find((x) => short(x) === short(m));                 /* 兩個位置前面的名字一樣，就是前一個 */
+        if (K.sees(c.id, same.id)) assert.deepEqual(run(`鏡頭：${c.name}，不動。\n△ 阿德${same.sit ? "坐" : "站"}在${short(m)}，低頭滑手機。\n阿德：你怎麼在這裡？`, set).cuts[0].block.first.map((p) => p.mark), [same.id], `${c.name} ${m.name}：本來就在那裡的人，一開始就要在`);
+        const half = !K.head(c.id, same.id) && K.marks(c.id).some((x) => K.head(c.id, x.id));      /* 他在那裡講話，看不到臉要講一聲。整個機位只拍手的不用 */
+        if (K.sees(c.id, same.id)) { assert.deepEqual([s.odd.map((x) => !!x.half), s.cuts[k].block.last.map((p) => p.mark)], [half ? [true] : [], [same.id]], `${c.name} ${m.name}`); assert.deepEqual(s.cuts[0].block.first, [], `${c.name} ${m.name}`); } else assert.equal(s.odd.length, 1, `${c.name} ${m.name}`); }
+    }
+    if (loud) console.log(n + " 種都走過");
+  }
+};
+let bad = 0;
+for (const [t, f] of Object.entries(tests)) { if (loud) console.log("\n== " + t); try { f(); if (!loud) console.log("✓ " + t); } catch (e) { bad++; console.log("✗ " + t + "\n  " + String(e.message).split("\n").slice(0, 14).join("\n  ") + "\n  " + (e.stack || "").split("\n").find((x) => x.includes("stage.js:"))); } }
+console.log(bad ? `${bad} 項沒過` : "全部通過"); process.exit(bad ? 1 : 0);

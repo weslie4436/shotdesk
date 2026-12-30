@@ -1,4 +1,4 @@
-/* 示範片：就是驗證階梯的五關。裡面的人是示範資料，身高和體型是編的，不是你的 21 位種子角色。
+/* 示範片：就是驗證階梯的五關。裡面的人是示範資料，身高和體型是編的，不是你的種子角色。
    匯入自己的種子庫後，這整份可以從「示範」選單拿掉。 */
 (() => {
   const P = (id, name, sex, age, height, hair, build = {}, marks = "") => ({ id, name, sex, age, height, hair, build, marks, note: "", img: {}, outfits: [], voice: {}, local: false });

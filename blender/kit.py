@@ -8,6 +8,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+if bpy.app.version < (4, 1, 0):
+    raise SystemExit("要 Blender 4.1 以上，這台是 %s。" % bpy.app.version_string)
+
 STUFF = ""          # 材質和零件放哪裡，build.py 會填
 RNG = random.Random(7)          # 固定的亂數：重算出來每次都一樣
 MATS = {}

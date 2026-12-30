@@ -112,12 +112,15 @@ dialog .in { padding: 16px 20px; display: grid; gap: 12px; outline: none; } dial
 .pen { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; } .idea { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex: none; }
 .pen > textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: 12px 14px; font-size: var(--f2); line-height: 1.8; background: var(--bg); } .pen > textarea:focus-visible { outline-offset: -2px; }
 .seen { overflow: auto; padding: 12px 14px 24px; min-height: 0; } .seen .empty { padding: 28px 0; } .plan { display: grid; gap: 4px; margin: 8px -8px 0; } .plan li { padding: 6px 8px; border-radius: var(--r); } .plan li.go:hover { background: var(--hover); }
+.plan .pics { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; } .plan .two { display: flex; gap: 2px; } .plan .two .pic { width: 48px; height: 85px; } .plan.wide .two { flex-direction: column; } .plan.wide .two .pic { width: 72px; height: 40px; }
+.idea select { width: auto; max-width: 100%; } .tools { padding: 12px 14px 0; flex: none; } .tools select { width: 8em; } .odd { display: grid; gap: 4px; margin: 8px 0 0; }
+.plan li .row { flex-wrap: wrap; row-gap: 0; } .plan li .row > * { white-space: nowrap; }
 .foot { padding: 8px 14px; border-top: 1px solid var(--line); flex: none; }
 
 /* ---------- 進階設定 ---------- */
 .opts { padding: 14px 14px 32px; max-width: 860px; } .opts > .sec { margin: 24px 0 4px; min-height: var(--row); }
 .opt { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 2px 16px; padding: 4px 0; } .opt > .k { color: var(--ink2); line-height: var(--row); } .opt > .v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--row); min-width: 0; } .opt > :not(.k, .v) { grid-column: 2; } .opt.open { padding: 8px 0; }
-.opt select { width: auto; max-width: 100%; } .opt .mine { padding: 4px 0; } .opt .mine .row { max-width: 560px; } .opts > .last { margin-top: 16px; }
+.opt select { width: auto; max-width: 100%; } .opt .v > textarea { width: 100%; max-width: 640px; line-height: 1.7; } .opt .v > span:has(> .rules) { padding: 3px 0; } .rules { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; line-height: 1.6; } .opt .mine { padding: 4px 0; } .opt .mine .row { max-width: 560px; } .opts > .last { margin-top: 16px; }
 .menu button { width: 100%; height: auto; justify-content: flex-start; gap: 14px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; } .menu b { display: block; } .menu small { display: block; font-size: var(--f1); color: var(--ink2); white-space: normal; }
 
 /* ---------- 聽聲音 ---------- */
@@ -223,7 +226,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
   .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 76dvh; border: 0; border-top: 1px solid var(--line2); box-shadow: var(--shade); z-index: 40; border-radius: 8px 8px 0 0; padding-bottom: env(safe-area-inset-bottom); display: none; } .side.open { display: block; } .veil { position: fixed; inset: 0; background: rgba(0,0,0,.28); z-index: 39; }
   .head { padding: 4px 12px; gap: 8px; min-height: 48px; } .pad { padding: 16px 12px; } .insp { padding: 12px 12px 24px; } .hero { padding: 16px 12px 12px; } .reel { padding: 0 12px 16px; } .lot.free { flex-basis: 100%; } .under { padding: 0 12px 4px; }
   .sound { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); } .sound .tl { grid-row: 1; border-top: 0; border-bottom: 1px solid var(--line); --lab: 44px; } .tl-row > i { padding-left: 6px; }
-  .write { display: block; overflow: auto; } .pen { border: 0; } .idea { padding: 12px; } .pen > textarea { flex: none; min-height: 46dvh; field-sizing: content; padding: 12px; border-bottom: 1px solid var(--line); font-size: 16px; } .seen { padding: 16px 12px 24px; } .foot { padding: 8px 12px; } .draft { max-height: none; }
+  .write { display: block; overflow: auto; } .pen { border: 0; } .idea { padding: 12px; } .pen > textarea { flex: none; min-height: 46dvh; field-sizing: content; padding: 12px; border-bottom: 1px solid var(--line); font-size: 16px; } .seen { padding: 16px 12px 24px; } .foot { padding: 8px 12px; } .draft { max-height: none; padding: 12px; } .tools { padding: 12px 12px 0; }
   .opts { padding: 12px 12px 32px; } .opt { grid-template-columns: minmax(0, 1fr); padding: 8px 0; } .opt > .k { line-height: 1.5; } .opt > .v { min-height: 0; } .opt > :not(.k, .v) { grid-column: 1; } .opt .seg { display: flex; flex: 1 1 100%; } .opt .seg button { flex: 1 1 auto; padding: 0 6px; }
   .knife { width: 34px; margin-left: -17px; } .knife::after { left: 16px; } .knife:hover::after { width: 2px; left: 16px; }
   td, th { padding-left: 6px; padding-right: 6px; } th:first-child, td:first-child { padding-left: 12px; } th:last-child, td:last-child { padding-right: 12px; }
@@ -234,7 +237,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
   .out { padding: 8px 12px; } .out table { margin: 0 -12px; width: calc(100% + 24px); }
   .marks button { padding: 12px 0; margin: -10px 0; }
   .takebox { margin: 8px 12px; } .takes { gap: 8px; } label.tick { min-height: var(--row); } .why label.tick { height: 42px; }
-  td button.txt, figcaption button.txt, li button.txt, p button.txt { padding: 10px 8px; margin: -10px -8px; }
+  td button.txt, figcaption button.txt, li button.txt, p button.txt, .sm > button.txt { padding: 10px 8px; margin: -10px -8px; }
   .toast { bottom: calc(64px + env(safe-area-inset-bottom)); width: max-content; }
   .main:has(> .lineup) { display: block; overflow: hidden auto; } .main > .lineup + .body { overflow: visible; } .main:has(> .lineup) > .head { position: sticky; top: 0; z-index: 2; background: var(--bg); }
   .voices:not(.short) li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; padding: 8px 0 7px; } .voices:not(.short) li > b { width: auto; } .voices:not(.short) li > div { grid-row: 2; grid-column: 1 / -1; }
