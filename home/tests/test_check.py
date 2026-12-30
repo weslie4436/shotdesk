@@ -9,6 +9,7 @@ import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+RED, BLUE, GREEN = (40, 40, 200), (200, 40, 40), (40, 200, 40)
 sys.path.insert(0, os.path.dirname(HERE))
 import config  # noqa: E402
 import core  # noqa: E402
@@ -147,23 +148,44 @@ class Check(unittest.TestCase):
         self.assertEqual([g["level"] for g in got], ["ok", "warn"], got)
         self.assertIn("設定是差 22", got[1]["text"])
 
-    def test_two_people_one_face(self):
-        """兩個人、只看得到一張臉：另一個人是背對或還沒進來，不能說他「不像同一個人」就拿去重拍。真的不像才算壞。"""
-        red, blue, green = (40, 40, 200), (200, 40, 40), (40, 200, 40)          # 用顏色當臉，像不像就是顏色近不近
+    def faces(self, colors, people=1, spot=None, turned=()):
+        """假的認臉：用顏色當臉，像不像就是顏色近不近。colors 是每一格那張臉的顏色，turned 是哪幾格頭轉開。甲是紅的，乙是藍的。"""
         net = types.SimpleNamespace(alignCrop=lambda im, f: im, feature=lambda im: im.reshape(-1, 3).mean(0), match=lambda a, b, how: 1 - float(np.abs(a - b).max()) / 100)
         cv = types.SimpleNamespace(**{k: getattr(cv2, k) for k in ("imdecode", "resize", "getRectSubPix", "IMREAD_COLOR", "INTER_CUBIC", "FaceRecognizerSF_FR_COSINE")}, FaceRecognizerSF=types.SimpleNamespace(create=lambda *a: net))
-        box, faces = np.array([10, 10, 40, 40] + [0] * 11, np.float32), {}
-        for name, color in (("a", red), ("b", blue)):
-            faces[name] = os.path.join(self.dir, name + ".png")
-            cv2.imwrite(faces[name], np.full((640, 640, 3), color, np.uint8))
+        front = np.array([10, 10, 40, 40, 22, 28, 38, 28, 30, 35, 24, 41, 36, 41, 1], np.float32)
+        side, who = front.copy(), []
+        side[8] = 37                                                          # 鼻子跑到旁邊
+        for name, color in (("甲", RED), ("乙", BLUE))[:people]:
+            pic = os.path.join(self.dir, name + ".png")
+            with open(pic, "wb") as f:
+                f.write(cv2.imencode(".png", np.full((640, 640, 3), color, np.uint8))[1].tobytes())
+            who.append({"name": name, "faces": [pic], "spot": [{"y": 1}, {"y": 1}] if name == "甲" else spot or [{"y": 1}, {"y": 1}]})
+        v = types.SimpleNamespace(cv=cv, job={"who": who}, x=[np.full((640, 640, 3), c, np.uint8) for c in colors], limit=qa.LIMIT, model=str, faces=lambda im, n: [front],
+                                  tracks=lambda: [{k: side if k in turned else front for k in range(len(colors))}], pair=lambda r, *a: r)
+        return [(r["level"], r["text"]) for r in qa.face(v)]
 
-        def look(color, spot):
-            who = [{"name": "甲", "faces": [faces["a"]], "spot": [{"y": 1}, {"y": 1}]}, {"name": "乙", "faces": [faces["b"]], "spot": spot}]
-            v = types.SimpleNamespace(cv=cv, job={"who": who}, x=[np.full((640, 640, 3), color, np.uint8)] * 9, limit=qa.LIMIT, model=str, faces=lambda im, n: [box], tracks=lambda: [{k: box for k in range(9)}], pair=lambda r, *a: r)
-            return [(r["level"], r["text"][:9]) for r in qa.face(v)]
-        self.assertEqual(look(red, [None, {"y": 1}]), [("ok", "甲從頭到尾是同一個"), ("none", "乙的臉沒拍清楚，中")])
-        self.assertEqual(look(red, [{"y": 1}, {"y": 1}]), [("ok", "甲從頭到尾是同一個"), ("warn", "乙的臉沒拍清楚（背")])
-        self.assertEqual([x[0] for x in look(green, [{"y": 1}, {"y": 1}])], ["bad", "bad"])
+    def test_two_people_one_face(self):
+        """兩個人、只看得到一張臉：另一個人是背對或還沒進來，不能說他「不像同一個人」就拿去重拍。真的不像才算壞。"""
+        cut = lambda rows: [(a, b[:9]) for a, b in rows]
+        self.assertEqual(cut(self.faces([RED] * 9, 2, [None, {"y": 1}])), [("ok", "甲從頭到尾是同一個"), ("none", "乙的臉沒拍清楚，中")])
+        self.assertEqual(cut(self.faces([RED] * 9, 2)), [("ok", "甲從頭到尾是同一個"), ("warn", "乙的臉沒拍清楚（背")])
+        self.assertEqual([x[0] for x in self.faces([GREEN] * 9, 2)], ["bad", "bad"])
+
+    def test_not_quite_the_same_face(self):
+        """認臉模型官方說 0.36 就算同一個人，可是不同人最像的一對有 0.66：一半像的要叫他看，不能說沒問題。中途換成別人也抓得到。"""
+        half = (40, 40, 250)                                                  # 跟甲差一半
+        self.assertEqual([x[0] for x in self.faces([half] * 12)], ["warn"])
+        self.assertIn("有點不像，你看一下（平均 0.50", self.faces([half] * 12)[0][1])
+        level, text = self.faces([RED] * 6 + [GREEN] * 6)[0]
+        self.assertEqual((level, "臉有 5 成的時間不像同一個人" in text), ("bad", True), text)
+        self.assertEqual(self.faces([RED] * 11 + [GREEN])[0][0], "ok")        # 只有一格，多半是手晃過去
+        self.assertEqual(self.faces([RED] * 10 + [GREEN] * 2)[0][0], "warn")
+
+    def test_turned_away(self):
+        """頭轉開的時候，本人也只剩 0.2 到 0.5。那幾格不拿來判，整支都轉開就說沒辦法判，不要說成換了人、拿去重拍。"""
+        level, text = self.faces([RED] * 4 + [GREEN] * 8, turned=range(4, 12))[0]
+        self.assertEqual((level, "頭轉開的時候沒有比" in text), ("ok", True), text)
+        self.assertEqual(self.faces([GREEN] * 12, turned=range(12)), [("none", "臉整支都沒有正對鏡頭，像不像要自己看")])
 
     def test_broken_take_runs_again(self):
         tid, asked = "F000_SC02_C020_T02", []

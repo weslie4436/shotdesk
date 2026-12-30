@@ -22,8 +22,11 @@ import numpy as np                # noqa: E402
 import core                       # noqa: E402
 
 FPS = core.FPS
-# 起始值。face 是認臉模型官方的門檻；其他是拿灰人偶片段、真人講話片段、H3 官方範例量出來的，等你判過第一、二層的片再校準
-LIMIT = {"see": 0.45, "face": 0.363, "face_share": 0.9, "face_drop": 0.12, "lag": 3, "lips": 2.0, "small": 0.09, "cloth": 0.3, "jump": 14, "skip": 2.4, "freeze": 8, "flicker": 1.2, "scene": 0.55, "body": 5, "seam": 8, "tall": 0.1, "shift": 0.05}
+# 起始值，等你判過第一、二層的片再校準。
+# face、alike：臉要幾分。拿 32 位角色自己的照片，縮到影片裡臉的大小、壓縮過再比：正面的，本人最低 0.48、中間 0.8；別人有 97% 不到 0.45。模型官方說 0.363 就算同一人，在這裡太鬆
+# turn、nod：頭轉開多少就不比。轉開之後連本人也只剩 0.2 到 0.5，拿來判會冤枉人
+# 其他是拿灰人偶片段、真人講話片段、H3 官方範例量出來的
+LIMIT = {"see": 0.45, "face": 0.45, "alike": 0.6, "face_share": 0.9, "face_drop": 0.12, "turn": 0.2, "nod": (0.42, 0.7), "lag": 3, "lips": 2.0, "small": 0.09, "cloth": 0.3, "jump": 14, "skip": 2.4, "freeze": 8, "flicker": 1.2, "scene": 0.55, "body": 5, "seam": 8, "tall": 0.1, "shift": 0.05}
 
 
 def job(store, film, sc, i, lib, t):
@@ -354,6 +357,17 @@ def align(cv, a, b, mask, last=None):
 
 
 # ---------------------------------------------------------------- 臉
+def aside(f):
+    """頭轉開多少。往旁邊轉：鼻子離兩眼正中間多遠，算成兩眼距離的幾成；低頭抬頭：鼻子在眼睛到嘴巴之間的哪裡。正對鏡頭大約是 (0, 0.55)。"""
+    a, b, nose, mouth = f[4:6], f[6:8], f[8:10], (f[10:12] + f[12:14]) / 2
+    d, mid = float(np.hypot(*(b - a))), (a + b) / 2
+    if d < 1:
+        return 9.0, 9.0
+    x = (b - a) / d
+    y = np.array([-x[1], x[0]])
+    return abs(float((nose - mid) @ x)) / d, float((nose - mid) @ y) / max(1e-3, float((mouth - mid) @ y))
+
+
 def face(v):
     cv, who = v.cv, [w for w in v.job["who"] if w["faces"]]
     if not v.job["who"]:
@@ -389,37 +403,53 @@ def face(v):
     tracks = v.tracks()
     if not tracks:
         return [row("face", "none", "整支都沒拍到看得清楚的臉")]
-    like = []                                                           # 每條軌跡 × 每個人的相似度
+    like, front = [], []                                                # 每條軌跡 × 每個人的相似度；哪幾格是正對鏡頭的
     for t in tracks:
         ks = [k for k in sorted(t)][::max(1, len(t) // 20)]
+        front.append({k for k in ks for x, y in [aside(t[k])] if x < v.limit["turn"] and v.limit["nod"][0] < y < v.limit["nod"][1]})
         codes = {k: code(v.x[k], t[k]) for k in ks}
         like.append([[(k, max(net.match(c, o, cv.FaceRecognizerSF_FR_COSINE) for o in codes_)) for k, c in codes.items()] if codes_ else [] for codes_ in known])
     out = []
+
+    def fair(t, w):
+        """只拿正對鏡頭的那幾格來比。幾乎沒有的話，才整支一起看。"""
+        return [s for s in like[t][w] if s[0] in front[t]] if len(front[t]) >= 3 else like[t][w]
+    mean = [[float(np.mean([x for _, x in fair(t, w)])) if like[t][w] else -1.0 for w in range(len(who))] for t in range(len(tracks))]
     for w in range(len(who)):
         if not known[w]:
             continue
-        mean = [[float(np.mean([x for _, x in s])) if s else -1.0 for s in t] for t in like]
         t = max(range(len(tracks)), key=lambda t: mean[t][w])
         # 那張臉明明是別人：這個人的臉沒拍到（背對、太小、中途才進來），不是長得不像，不要拿別人的臉來說他走樣
         if any(k != w and mean[t][k] >= v.limit["face"] and mean[t][k] > mean[t][w] for k in range(len(who))) and mean[t][w] < v.limit["face"]:
             late = None in who[w]["spot"] and who[w]["spot"] != [None, None]
             out.append(row("face", "none" if late else "warn", "%s的臉沒拍清楚%s，像不像要自己看" % (who[w]["name"], "，中途才進來或先走掉" if late else "（背對、太小，或被擋住）")))
             continue
-        s = like[t][w]
-        val = np.array([x for _, x in s])
-        share, low, n = float((val >= v.limit["face"]).mean()), s[int(val.argmin())], len(val) // 3
-        drop = float(val[:n].mean() - val[-n:].mean()) if n >= 2 else 0.0
         name = who[w]["name"] if len(who) > 1 else "臉"
+
         def beside(r, k):
             return v.pair(r, mine[w], close(v.x[k], tracks[t][k]), ("你核准的臉", sec(k)))
-        if share < 0.3:
-            out.append(beside(row("face", "bad", "%s不像同一個人（平均 %.2f，要 %.2f 以上）" % (name, val.mean(), v.limit["face"]), at=round(low[0] / FPS, 2), v=round(float(val.mean()), 3)), low[0]))
+        if len(front[t]) < 3:
+            k = min(like[t][w], key=lambda x: aside(tracks[t][x[0]])[0])[0]
+            out.append(beside(row("face", "none", "%s整支都沒有正對鏡頭，像不像要自己看" % name, at=round(k / FPS, 2)), k))
+            continue
+        s = fair(t, w)
+        val = np.array([x for _, x in s])
+        avg, share, low, n = float(val.mean()), float((val >= v.limit["face"]).mean()), s[int(val.argmin())], len(val) // 3
+        drop, usual = float(np.median(val[:n]) - np.median(val[-n:])) if n >= 2 else 0.0, "本人通常有 %.1f 以上" % v.limit["alike"]
+        at = {"at": round(low[0] / FPS, 2), "v": round(avg, 3)}
+        if 0.3 < share < 0.7:
+            out.append(beside(row("face", "bad", "%s有 %d 成的時間不像同一個人（最低 %.2f，%s）" % (name, round((1 - share) * 10), low[1], usual), **at), low[0]))
+        elif avg < v.limit["face"] or share < 0.7:
+            out.append(beside(row("face", "bad", "%s不像同一個人（平均 %.2f，%s）" % (name, avg, usual), **at), low[0]))
+        elif avg < v.limit["alike"]:
+            out.append(beside(row("face", "warn", "%s有點不像，你看一下（平均 %.2f，%s）" % (name, avg, usual), **at), low[0]))
         elif share < v.limit["face_share"]:
-            out.append(beside(row("face", "warn", "%s附近，%s最不像（%.2f）" % (sec(low[0]), name, low[1]), at=round(low[0] / FPS, 2), v=round(share, 2)), low[0]))
+            out.append(beside(row("face", "warn", "%s附近，%s最不像（%.2f）" % (sec(low[0]), name, low[1]), **at), low[0]))
         elif drop > v.limit["face_drop"]:
-            out.append(beside(row("face", "warn", "%s越到後面越不像" % name, at=round(s[-1][0] / FPS, 2), v=round(drop, 2)), s[-1][0]))
+            out.append(beside(row("face", "warn", "%s越到後面越不像" % name, at=round(s[-1][0] / FPS, 2), v=round(avg, 3)), s[-1][0]))
         else:
-            out.append(row("face", "ok", "%s從頭到尾是同一個人（最低 %.2f）" % (name, low[1]), v=round(float(low[1]), 3)))
+            some = "" if len(s) > 0.6 * len(like[t][w]) else "，頭轉開的時候沒有比"
+            out.append(row("face", "ok", "%s從頭到尾是同一個人（最低 %.2f%s）" % (name, low[1], some), v=round(avg, 3)))
     return out
 
 
