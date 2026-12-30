@@ -24,8 +24,8 @@ import phone
 # 每個場景在三種時段的手機曝光。欄位的意思在 phone.py。tint 是現場的光偏什麼顏色（色溫），green 是日光燈偏綠多少，hdr 是太亮的大片壓掉幾成；cams 裡是個別機位的微調
 LOOK = {
     "SET11": {
-        "L1": dict(ev=2.6, auto=0.45, awb=0.86, noise=0.009, lift=0.24, tint=5600, green=0.015, hdr=0.45, cams={"G": dict(hdr=0.62)}),
-        "L2": dict(ev=4.6, auto=0.45, awb=0.70, noise=0.011, lift=0.26, tint=5600, hdr=0.35),
+        "L1": dict(ev=2.6, auto=0.45, awb=0.86, noise=0.009, lift=0.24, tint=5600, green=0.015, hdr=0.45, cams={"G": dict(hdr=0.62), "C2": dict(hdr=0.68)}),
+        "L2": dict(ev=4.6, auto=0.45, awb=0.70, noise=0.011, lift=0.26, tint=5600, hdr=0.35, cams={"C2": dict(hdr=0.55)}),
         "L3": dict(ev=4.0, auto=0.40, awb=0.80, noise=0.012, lift=0.22, tint=5000, green=0.03),
     },
     "SET12": {

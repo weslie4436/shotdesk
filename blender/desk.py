@@ -390,7 +390,7 @@ def snack(color="#a3472f", w=0.15, h=0.2, seed=1):
             e = min(1, 4.5 * min(u, 1 - u)) ** 0.7 * min(1, 3.6 * v) ** 0.8
             z = (0.026 if s else 0.004) * e * (1 + 0.35 * a(u * 1.5 + v)) + 0.003 * b(u * 3 + v * 2) * e
             return (u - 0.5) * w * (1 - 0.06 * math.sin(math.pi * v)), (v - 0.5) * h, 0.0012 + (z if s else z * 0.3)
-        out.append(sheet("零食袋", f, 24, 26, m if s else foil, 0.0003, inner=foil))
+        out.append(sheet("零食袋", f, 84, 90, m if s else foil, 0.0003, inner=foil))
     out.append(box("零食袋封邊", (0, -h / 2, 0.0016), (w * 0.98, 0.012, 0.0012), m, r=0.0004))
     return out
 

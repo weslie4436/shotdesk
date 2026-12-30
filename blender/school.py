@@ -4,6 +4,7 @@ import random
 
 import numpy as np
 
+import across
 import common
 import desk
 import furniture as fu
@@ -29,44 +30,6 @@ def part(sid, *names):
 
 
 # ---------- 對面那棟樓、樹、我們這邊的走廊：廁所和教室都看得到 ----------
-def building(axis, line, away, lo, hi, floors, wall, band, dark=(0.35, 0.33, 0.3), bay=4.5, lamps=("L3",), seed=1):
-    """對面的教室大樓：每層有矮牆、走廊、柱子、教室的門窗。axis：沿著 x 還是 y 長；line：正面在哪；away：往哪邊是樓的裡面（±1）"""
-    P = (lambda u, n, z: (u, line + away * n, z)) if axis == "x" else (lambda u, n, z: (line + away * n, u, z))
-    B = lambda name, u0, u1, n0, n1, z0, z1, m: box(name, P((u0 + u1) / 2, (n0 + n1) / 2, (z0 + z1) / 2), (u1 - u0, n1 - n0, z1 - z0) if axis == "x" else (n1 - n0, u1 - u0, z1 - z0), m, r=0)
-    g = random.Random(seed)
-    slabm = surface("對面樓板", "#a9a498", rough=(0.7, 0.9), dirt=0.3)
-    back = surface("對面教室牆", "#8d8a7e", rough=(0.6, 0.8), dirt=0.25)
-    door, win = surface("對面的門", "#54736b", rough=(0.4, 0.6), dirt=0.2), surface("對面的窗", "#20282b", rough=(0.06, 0.12))
-    fr = surface("對面窗框", "#9da09c", rough=(0.4, 0.6))
-    room = lit("對面教室的燈", kelvin(4900), {"L3": 7.0, "L2": 2.2})
-    hallm = lit("對面走廊的燈", kelvin(5200), {"L3": 16.0})
-    out = []
-    zs = sorted(floors)
-    for z in zs:
-        out.append(B("對面樓板", lo, hi, -0.05, 2.4, z - 0.45, z, slabm))
-        out.append(B("對面矮牆", lo, hi, 0, 0.14, z, z + 1.1, band))
-        out.append(B("對面教室牆", lo, hi, 2.4, 2.5, z, z + 3.05, back))
-        u = lo + 0.6
-        while u + 9 < hi:                                       # 一間教室：前門、兩排窗、後門
-            on = g.random() < 0.3
-            for a, b, z0, z1, m in ((0.5, 1.45, 0, 2.1, door), (7.5, 8.45, 0, 2.1, door), (1.9, 4.2, 1.1, 2.6, room if on else win), (4.8, 7.1, 1.1, 2.6, room if on else win)):
-                out.append(B("對面門窗", u + a, u + b, 2.36, 2.4, z + z0, z + z1, m))
-                if m is not door:
-                    out += [B("對面窗框", u + a + (b - a) * k / 3 - 0.02, u + a + (b - a) * k / 3 + 0.02, 2.33, 2.36, z + z0, z + z1, fr) for k in range(4)]
-            if g.random() < 0.6:
-                out.append(B("對面走廊的燈", u + 4.2, u + 5.4, 1.1, 1.2, z + 2.98, z + 3.02, hallm))
-            u += 9
-    top = zs[-1] + 3.05
-    out.append(B("對面屋頂", lo, hi, -0.3, 2.6, top, top + 0.5, wall))
-    out.append(B("對面屋頂", lo, hi, 0, 0.14, top + 0.5, top + 1.6, wall))
-    u = lo
-    while u <= hi:
-        out.append(B("對面柱子", u - 0.24, u + 0.24, -0.12, 0.3, zs[0] - 4, top, wall))
-        u += bay
-    out.append(B("對面底下", lo, hi, 0.1, 2.5, zs[0] - 4, zs[0] - 0.45, surface("對面底下", "#5b5750", rough=(0.8, 0.95))))
-    return [group("對面大樓", out)]
-
-
 # ==================== 男生廁所 ====================
 WET = [(-1.02, 1.05, 0.42), (-0.62, 1.55, 0.2), (1.02, 5.72, 0.42), (0.62, 5.35, 0.18), (1.33, 3.35, 0.2), (0.95, 0.75, 0.22), (-0.25, 2.55, 0.15)]
 
@@ -148,7 +111,7 @@ def toilet_out(S):
     pillar = surface("走廊柱子", "#c2bdae", "painted_plaster_wall", 1.9, detail=0.4, rough=(0.5, 0.7), dirt=0.25, low=0.4)
     out += [box("走廊的柱子", (-1.6 + 4.5 * k, -2.66, 1.6), (0.42, 0.36, 3.2), pillar, r=0.012) for k in range(-3, 4)]
     out += [box("走廊的樑", (0, -2.66, 3.02), (28, 0.3, 0.36), pillar, r=0.008)]
-    out += building("x", -16.8, -1, -30, 30, (-3.75, -0.25, 3.25), rooms.paint("對面外牆", "#8f8573", dirt=0.45, scuff=0, drip=0.7), rooms.paint("對面矮牆漆", "#857868", dirt=0.45, scuff=0, drip=0.7))
+    out += across.school((30, -16.8), 180, (-7.25, -3.75, -0.25, 3.25))
     ground = surface("操場", "#6d6a52", rough=(0.9, 1.0), dirt=0.4)
     out.append(new("地面", [(-60, -60, -7.5), (60, -60, -7.5), (60, 0, -7.5), (-60, 0, -7.5)], [(0, 1, 2, 3)], ground))
     for i, (x, y, z, w) in enumerate(((-3.2, -8.6, -0.2, 5.0), (2.6, -9.4, 0.4, 5.4), (8.5, -8.8, -0.5, 5.0))):
@@ -409,8 +372,7 @@ DO["SET11"]["不用做"] = ("對面大樓", "對面大樓的走廊", "對面大�
 @part("SET11", "外面")
 def class_out(S):
     """窗外的樹、對面大樓、操場、遠處的房子"""
-    wall, band = rooms.paint("對面外牆", "#8f8573", dirt=0.45, scuff=0, drip=0.7), rooms.paint("對面矮牆漆", "#857868", dirt=0.45, scuff=0, drip=0.7)
-    out = building("y", 19.7, 1, -26, 33, (-7.0, -3.5, 0.0, 3.5), wall, band, seed=4)
+    out = across.school((19.7, 33), -90, (-7.0, -3.5, 0.0, 3.5), seed=4)
     ground = surface("中庭地", "#77736a", "Asphalt031", 3.0, detail=0.6, rough=(0.8, 0.95), dirt=0.4)
     grass = surface("草地", "#5f6b3f", rough=(0.9, 1.0), dirt=0.5, grain=3.0)
     out.append(new("中庭", [(5.9, -50, -7.45), (30, -50, -7.45), (30, 60, -7.45), (5.9, 60, -7.45)], [(0, 1, 2, 3)], ground))

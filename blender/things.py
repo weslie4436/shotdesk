@@ -433,24 +433,84 @@ def pump(color="#c98b6a", h=0.17, blank=True):
 
 
 # ---------- 垃圾、紙 ----------
+def paperball(name, r, mat, seed=1, squash=0.8):
+    """揉成一團的紙：一片一片的小平面，中間夾著往裡凹的摺痕。crumple 是遠看用的，近看會像石頭"""
+    import bmesh
+    g = np.random.default_rng(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=5, radius=1.0)
+    P = np.array([v.co[:] for v in bm.verts])
+    q = g.standard_normal((46, 3))                               # 每一個小平面的中心；離第一近和第二近差不多遠的地方就是摺痕
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    q *= g.uniform(0.9, 1.1, (46, 1))
+    d = np.sort(np.linalg.norm(P[:, None] - q[None], axis=2), axis=1)
+    near = np.argmin(np.linalg.norm(P[:, None] - q[None], axis=2), axis=1)
+    push = g.uniform(-0.17, 0.12, 46)[near] * np.clip((d[:, 1] - d[:, 0]) / 0.16, 0, 1)
+    crease = -0.10 * np.exp(-((d[:, 1] - d[:, 0]) / 0.045) ** 2) * g.uniform(0.3, 1.0, 46)[near]
+    big = sum(0.09 * np.sin(P @ g.uniform(-3, 3, 3) + g.uniform(0, 6)) for _ in range(4))
+    P = P * (0.95 + push + crease + big)[:, None] + g.normal(0, 0.004, P.shape)
+    for v, c in zip(bm.verts, P):
+        v.co = (c[0] * r, c[1] * r, (c[2] * squash + squash * 0.86) * r)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(mat)
+    kit.fix(ob, True, 24)
+    return ob
+
+
+def binbag(w, h, mat, seed=5, tuck=0.16):
+    """套在桶子裡的袋子：裡面貼著桶壁往下，皺摺只往中間鼓；翻出來的那一截只往外鼓，不會穿出桶子"""
+    r, g = w / 2, random.Random(seed)
+    n, fold = 150, [(g.randrange(9, 15), g.uniform(0, TAU), 1.0), (g.randrange(19, 27), g.uniform(0, TAU), 0.55), (g.randrange(37, 50), g.uniform(0, TAU), 0.28)]
+    inner = lambda z: r * (0.76 + (0.965 - 0.76) * max(0.0, z) / h)
+    outer = lambda z: r * (0.78 + (1.0 - 0.78) * max(0.0, z) / h)
+
+    def crease(a, z):
+        """0 到 1，摺子是尖的。越往下越亂"""
+        s = sum(k * (1 - abs(math.sin(a * f / 2 + p + (h - z) * 3.0 * math.sin(p)))) ** 2.2 for f, p, k in fold)
+        return s / 1.83
+    rows = []
+    for k in range(9):                                           # 裡面，從底下往上
+        z = h - tuck * (1 - k / 8)
+        am = 0.004 + 0.02 * (1 - k / 8)
+        rows.append([((inner(z) - 0.0035 - am * crease(TAU * i / n, z)), TAU * i / n, z) for i in range(n)])
+    rows.append([(r * 0.972, TAU * i / n, h + 0.0022 + 0.0008 * crease(TAU * i / n, h)) for i in range(n)])
+    rows.append([(r * 0.994, TAU * i / n, h + 0.0030 + 0.0008 * crease(TAU * i / n, h)) for i in range(n)])
+    rows.append([(r + 0.0026, TAU * i / n, h + 0.0012) for i in range(n)])                     # 繞過桶口外面那個角
+    rows.append([(r + 0.0034, TAU * i / n, h - 0.006) for i in range(n)])
+    hem = [0.056 + 0.012 * math.sin(3 * TAU * i / n + g.random() * 0.2) + 0.008 * math.sin(7 * TAU * i / n + 1.3) for i in range(n)]
+    for k in range(2, 8):                                        # 翻到外面
+        rows.append([(outer(h - hem[i] * k / 7) + 0.002 + (0.001 + 0.0085 * k / 7) * crease(TAU * i / n, h - hem[i] * k / 7), TAU * i / n, h - hem[i] * k / 7) for i in range(n)])
+    return loft("垃圾桶的袋子", [[(q * math.cos(a), q * math.sin(a), z) for q, a, z in row] for row in rows], mat, cap=(False, False), sharp=180)
+
+
 def bin_(color="#3f4b4e", w=0.36, h=0.58, bag="垃圾袋", full=0.8, seed=5, trash="紙"):
-    """有套袋子的垃圾桶，裡面真的有垃圾"""
-    import hall
-    g = random.Random(seed)
-    out = hall.bin_("垃圾桶", 0, 0, w, h, plastic(color, dirt=0.35, low=0.3), M(bag), seed)
-    r = w / 2 * 0.86
-    mats = [M("衛生紙"), M("紙"), surface("牛皮紙袋", "#a98a5f", "Paper001", 0.2, rough=(0.7, 0.9), bump=0.0006), surface("零食袋", "#a3472f", rough=(0.18, 0.35), soft=0.006), surface("飲料盒", "#5b8a5a", rough=(0.3, 0.5))]
-    for i in range(16 if trash else 0):
-        a, q = g.uniform(0, TAU), r * math.sqrt(g.random()) * 0.82
-        o = crumple("垃圾", g.uniform(0.028, 0.055), mats[0 if g.random() < 0.6 else g.randrange(len(mats))], seed * 100 + i, g.uniform(0.6, 0.9), 2)
-        put(o, (q * math.cos(a), q * math.sin(a), h * full + g.uniform(-0.07, 0.01) - q * 0.12), g.uniform(0, 360), (g.uniform(-40, 40), g.uniform(-40, 40)))
-        out.append(o)
-    out.append(lathe("垃圾底", [(r * 0.94, 0), (0, 0)], (0, 0, h * full - 0.07), M("紙"), 30))
+    """有套袋子的垃圾桶，裡面真的有垃圾：紙團、壓扁的紙杯、零食袋"""
+    import desk
+    g, r = random.Random(seed), w / 2
+    m = plastic(color, dirt=0.35, low=0.3)
+    out = [lathe("垃圾桶", [(0, 0.004), (r * 0.76, 0), (r * 0.78, 0.004), (r * 0.97, h - 0.01), (r, h - 0.006), (r, h), (r * 0.965, h - 0.001), (r * 0.76, 0.01), (0, 0.01)], (0, 0, 0), m, 64), binbag(w, h, M(bag), seed)]
+    z0, R = h * full - 0.075, r * (0.76 + 0.205 * full) - 0.03
+    out.append(lathe("垃圾底", [(R, -0.012), (R * 0.6, 0.004), (0, 0.0)], (0, 0, z0), M("紙"), 30))
+    mats = [M("衛生紙"), M("衛生紙"), M("紙"), surface("牛皮紙袋", "#a98a5f", "Paper001", 0.2, rough=(0.7, 0.9), bump=0.0006)]
+    for i in range(13 if trash else 0):
+        k = g.uniform(0.026, 0.044) * min(1.0, w / 0.3)
+        a, q = i * 2.4 + g.uniform(-0.3, 0.3), (R - k) * math.sqrt((i + 0.5) / 13)
+        o = paperball("垃圾", k, mats[g.randrange(len(mats))], seed * 100 + i, g.uniform(0.65, 0.95))
+        out.append(put(o, (q * math.cos(a), q * math.sin(a), z0 + g.uniform(-0.012, 0.02) + 0.02 * (1 - q / R)), g.uniform(0, 360), (g.uniform(-40, 40), g.uniform(-40, 40))))
+    if trash and w > 0.3:
+        cup = group("丟掉的紙杯", [real(o) if o.modifiers else o for o in desk.papercup(0.0, seed)])
+        out.append(put(cup, (0.0, -0.01, z0 + 0.066), g.uniform(0, 360), (62, 0)))
+        bagp = group("零食袋", [real(o) if o.modifiers else o for o in desk.snack("#8f4a38", 0.10, 0.13, seed)])
+        out.append(put(bagp, (-0.03, 0.03, z0 + 0.052), g.uniform(0, 360), (16, -12)))
     return out
 
 
 def litter(n=1, r=0.03, seed=1, mat="衛生紙"):
-    return [crumple("揉掉的衛生紙", r, M(mat), seed, 0.7)]
+    return [paperball("揉掉的衛生紙", r, M(mat), seed, 0.7)]
 
 
 # ---------- 盆栽 ----------

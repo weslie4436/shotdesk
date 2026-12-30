@@ -197,6 +197,11 @@ class Flat(Nodes):
         self.v = self.lerp(nz, self.z, self.y)
         return self.u, self.v
 
+    def floors(self, storey):
+        """高的樓：z 每一層從 0 重新算起，水痕、牆腳的髒才會每層都有。storey 是 (哪個高度算 0, 一層多高)"""
+        if storey:
+            self.z = self.math("MULTIPLY", self.math("FRACT", self.math("DIVIDE", self.math("SUBTRACT", self.z, storey[0]), storey[1])), storey[1])
+
     def lerp(self, t, a, b):
         n = self.add("ShaderNodeMix", data_type="FLOAT")
         for i, v in ((0, t), (2, a), (3, b)):
@@ -275,13 +280,14 @@ def leak(N, img, z0, tall, wide=1.4, seed=0.0):
     return N.math("MULTIPLY", t.outputs["Color"], keep)
 
 
-def tiles(name, color, w, h, gap=0.003, grout="#8d897d", vary=0.10, rough=(0.08, 0.2), tilt=0.010, shift=0.0, odd=None, dirt=0.35, band=None, drip=0.0, damp=0.0, wet=None, u0=0.0, v0=0.0, bump=0.0009, stain="#6b5c42", face=None, upper=None):
+def tiles(name, color, w, h, gap=0.003, grout="#8d897d", vary=0.10, rough=(0.08, 0.2), tilt=0.010, shift=0.0, odd=None, dirt=0.35, band=None, drip=0.0, damp=0.0, wet=None, u0=0.0, v0=0.0, bump=0.0009, stain="#6b5c42", face=None, upper=None, storey=None, drips=(("Leaking003", 3.0, 1.15, 1.7, 0.2), ("Leaking001", 1.5, 0.9, 2.3, 0.6))):
     """貼磁磚的牆或地板。每一塊的深淺、亮度、角度都差一點點，反光才會一塊一塊碎掉，不像一整片塑膠。
     odd 後來補的那幾塊（顏色, 幾成）；band 腰線（從多高到多高, 顏色）；drip 上面滴下來的水痕、damp 牆腳返潮多明顯；wet 地上濕掉的地方 [(x, y, 半徑)]；face 磁磚表面的花紋 (圖, 幾公尺寬, 多明顯)；upper 磁磚只貼到多高、上面刷什麼顏色 (高度, 顏色)"""
     if name in kit.MATS:
         return kit.MATS[name]
     m, N = blank_mat(name)
     N.uv()
+    N.floors(storey)
     r, c3, d = N.grid(w, h, shift, gap, u0, v0)
     base = lin(color)
     mortar = N.ramp(d, gap / 2, gap / 2 + 0.0012, 1, 0)
@@ -312,7 +318,7 @@ def tiles(name, color, w, h, gap=0.003, grout="#8d897d", vary=0.10, rough=(0.08,
         q = N.math("MULTIPLY", leak(N, "Leaking007", 0.0, 0.75, 1.9), damp)
         c = N.mix(q, c, tuple(v * 0.55 for v in st))
     if drip:
-        for img, top, tall, wide, s in (("Leaking003", 3.0, 1.15, 1.7, 0.2), ("Leaking001", 1.5, 0.9, 2.3, 0.6)):
+        for img, top, tall, wide, s in drips:
             q = N.math("MULTIPLY", N.math("MULTIPLY", leak(N, img, top - tall, tall, wide, s), drip), N.ramp(N.noise(N.pos, 0.9, 2), 0.45, 0.62))
             c = N.mix(q, c, tuple(v * 0.8 for v in st))
     puddle = None
@@ -399,12 +405,13 @@ def terrazzo(name="磨石子", base="#8f8d80", chips=("#d9d5c8", "#5d5b52", "#a9
     return m
 
 
-def paint(name, color, low=None, split=1.2, rough=(0.55, 0.78), gloss=(0.22, 0.4), dirt=0.22, scuff=0.3, drip=0.0, damp=0.0, line=None, bump=0.0016, stain="#6d6455"):
+def paint(name, color, low=None, split=1.2, rough=(0.55, 0.78), gloss=(0.22, 0.4), dirt=0.22, scuff=0.3, drip=0.0, damp=0.0, line=None, bump=0.0016, stain="#6d6455", storey=None, drips=(("Leaking004", 3.3, 1.2, 1.9, 0.3),)):
     """油漆牆。low 是下半截另一個顏色的亮光漆（老學校那種），split 是分界多高；scuff 椅背、鞋子撞出來的痕跡"""
     if name in kit.MATS:
         return kit.MATS[name]
     m, N = blank_mat(name)
     N.uv()
+    N.floors(storey)
     im = kit.image("painted_plaster_wall", "Color", True)
     p = N.pic(N.pos, im, 1.9, 0.13)
     bw = N.add("ShaderNodeRGBToBW")
@@ -430,8 +437,9 @@ def paint(name, color, low=None, split=1.2, rough=(0.55, 0.78), gloss=(0.22, 0.4
     if damp:
         c = N.mix(N.math("MULTIPLY", leak(N, "Leaking008", 0.0, 0.8, 2.1), damp), c, tuple(v * 0.7 for v in st))
     if drip:
-        q = N.math("MULTIPLY", leak(N, "Leaking004", 2.1, 1.2, 1.9, 0.3), N.ramp(N.noise(N.pos, 0.7, 2), 0.5, 0.66))
-        c = N.mix(N.math("MULTIPLY", q, drip), c, tuple(v * 0.8 for v in st))
+        for img, top, tall, wide, s in drips:
+            q = N.math("MULTIPLY", leak(N, img, top - tall, tall, wide, s), N.ramp(N.noise(N.pos, 0.7, 2), 0.5, 0.66))
+            c = N.mix(N.math("MULTIPLY", q, drip), c, tuple(v * 0.8 for v in st))
     N.shade(c, ro, height=N.pic(N.pos, kit.image("painted_plaster_wall", "Displacement"), 1.9, 0.13), bump=bump)
     return m
 
