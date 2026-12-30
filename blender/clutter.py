@@ -187,7 +187,7 @@ def coffeemaker(cups=True):
         for x, y, c, t in ((0.3, 0.0, "#d2cbb8", 40), (0.4, 0.05, "#5f7f8a", 150)):
             out += [put(join("咖啡杯", [things.real(z) if z.type != "MESH" or z.modifiers else z for z in desk.mug(c, level=0.3, seed=int(t))]), (x, y, 0), t)]
         out += [put(o, (-0.24, 0.04, 0)) for o in [lathe("咖啡罐", [(0, 0), (0.05, 0), (0.052, 0.004), (0.052, 0.15), (0.049, 0.152), (0.0495, 0.168), (0.045, 0.172), (0, 0.172)], (0, 0, 0), surface("咖啡罐", "#5a3a2a", rough=(0.25, 0.4), metal=0.4, dirt=0.15), 44)]]
-        out += [put(o, (-0.35, 0.02, 0), 14) for o in [slab("糖包盒", (0, 0, 0.03), (0.09, 0.12, 0.06), M("木柄"), 0.006, 0.002)] + [box("糖包", (-0.03 + 0.012 * i, 0.0, 0.062), (0.005, 0.1, 0.05), surface("糖包紙", "#cfc8b6", "Paper001", 0.2, rough=(0.7, 0.85)), r=0.001, tilt=(0, 6 - 2 * i)) for i in range(6)]]
+        out += kit.move([slab("糖包盒", (0, 0, 0.03), (0.09, 0.12, 0.06), M("木柄"), 0.006, 0.002)] + [box("糖包", (-0.03 + 0.012 * i, 0.0, 0.062), (0.005, 0.1, 0.05), surface("糖包紙", "#cfc8b6", "Paper001", 0.2, rough=(0.7, 0.85)), r=0.001, tilt=(0, 6 - 2 * i)) for i in range(6)], (-0.35, 0.02, 0), 14)
     return [group("咖啡機和杯子", [things.real(o) if o.type != "MESH" else o for o in out])]
 
 

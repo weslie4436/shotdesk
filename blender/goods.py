@@ -191,12 +191,13 @@ def poster_art(kind, main="#c4572b", seed=1, w=480, h=680):
     return soften(a)
 
 
-def poster(w, h, kind="步驟", main="#c4572b", seed=1, tape=True):
-    """貼在牆上的海報（留白），背貼牆、朝 -y：護貝過，有點反光，四個角膠帶，其中一角翹起來"""
+def poster(w, h, kind="步驟", main="#c4572b", seed=1, tape=True, near=False):
+    """貼在牆上的海報（留白），背貼牆、朝 -y：護貝過，有點反光，四個角膠帶，其中一角翹起來。
+    near 是會拍特寫的：貼住的角壓平，不然紙角會從膠帶穿出來（遠遠看不到）"""
     pw, ph = (480, int(480 * h / w)) if h > w else (int(480 * w / h), 480)
     m = inked(f"海報 {kind}{main}{seed}{pw}x{ph}", lambda: poster_art(kind, main, seed, pw, ph), "#d6d3ca", (0.2, 0.36), 0.1, 0.15, 0.003)
     c = random.Random(seed)
-    k = [c.uniform(0.0, 0.35) for _ in range(4)]
+    k = [c.uniform(0.0, 0.35) * (0.1 if near else 1) for _ in range(4)]
     k[seed % 4] = 1.0
 
     def f(u, v):

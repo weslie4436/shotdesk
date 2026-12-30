@@ -151,6 +151,7 @@ def apron(p, at, turn, k):
 @part("SET12", "洗手盆")
 def sink(p, at, turn, k):
     out = stamp("洗手盆", things.basin, (at[0] + 0.03, at[1], 0.8302), turn)
+    out += stamp(("洗手盆的水", k), lambda: things.wetbasin(5 + k), (at[0] + 0.03, at[1], 0.8302), turn)
     out += stamp(("水龍頭", k % 2), lambda: things.tap("押" if k % 2 else "十字"), (at[0] - 0.215, at[1], 0.83), turn)
     return out
 
@@ -846,7 +847,7 @@ def signdesk(p, at, turn, k):
 
 @part("SET13", "簽到簿")
 def signbook(p, at, turn, k):
-    out = [put(o, (at[0], at[1], 0.7335), turn) for o in desk.open_book(3, 0.42, 0.29, "表格")]
+    out = kit.move(desk.open_book(3, 0.42, 0.29, "表格"), (at[0], at[1], 0.7335), turn)
     out += stamp(("筆", "#2f4f86"), lambda: [group("筆", desk.pen("#2f4f86"))], (at[0] + 0.05, at[1] - 0.03, 0.745), turn + 50)
     return out + stamp("印台", lambda: [slab("印台", (0, 0, 0.012), (0.11, 0.075, 0.022), M("黑塑膠"), 0.006, 0.003), box("印台墊", (0, 0, 0.0235), (0.09, 0.055, 0.002), surface("紅印泥", "#7d231f", "Fabric039", 0.08, rough=(0.6, 0.8)), r=0)], (at[0] + 0.3, at[1] + 0.02, 0.7335), 14)
 

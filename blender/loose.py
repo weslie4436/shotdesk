@@ -1,4 +1,4 @@
-"""蓋好之後查一遍：有沒有東西浮在半空中、有沒有東西快掉下去、有沒有線拉到一半就斷掉。
+"""蓋好之後查一遍：有沒有東西浮在半空中、有沒有東西快掉下去、有沒有線拉到一半就斷掉、有沒有好幾個疊在同一點。
 
 照片縮小看不出來，放大就很假：水瓶離桌面半公分、燈架的腳沒踩到地、延長線的插頭拉出一條線，二十公分後斷在地板上。
 
@@ -7,6 +7,7 @@
 浮著的：碰得到的東西一件一件連起來，最後沒有連到房子的，就是浮著的。差 2.5 公釐以內算有碰到。同樣的寫成一行，離得最遠的排最前面。
 貼在牆上、天花板上的差一公分以內多半看不出來；放在桌上、架上、地上的，差五公釐就看得出來。窗外的房子離鏡頭遠，不查。
 快掉下去的：站在桌上、架上，可是重心不在撐得住的地方。例如杯子有一半懸在桌子外面。斜斜靠著東西的不算。
+疊在同一點的：同一個名字、一樣大、位置也一樣。公佈欄的四根邊框全部跑到正中間變成十字，就是這樣（put() 會蓋掉零件自己原本的位置，一整組要搬用 stamp()）。
 斷掉的線：每一條用 tube()、cable() 做的線看頭尾兩端，旁邊沒有東西可以接的就列出來，後面寫哪些機位看得到（960×1728 的位置）。
 衣架的鉤子、鞋帶本來就有一頭是空的，看一眼知道就好。沒有機位看得到的不列，要看加 --all。
 """
@@ -51,6 +52,15 @@ def solids(box=None):
             out.append((o.name.split(".")[0], r.name.split(".")[0], V, [tuple(p.vertices) for p in m.polygons], ed.reshape(-1, 2), o.get("only") or "", o.get("part") or ""))
         e.to_mesh_clear()
     return out
+
+
+def stacked(L):
+    """完全疊在同一點的：名字一樣、點數一樣、每一個點都在同一個位置"""
+    seen = {}
+    for n, _, V, _, _, only, _ in L:
+        k = (n, len(V), only, *(int(round(float(v) * 2000)) for v in (*V.min(0), *V.max(0), *V[len(V) // 3])))
+        seen.setdefault(k, []).append(V.mean(0))
+    return [(k[0], v[0], len(v)) for k, v in seen.items() if len(v) > 1]
 
 
 def tree(V, F):
@@ -274,6 +284,12 @@ def main():
         for (n, m, only), l in sorted(same.items(), key=lambda x: -max(q[0] for q in x[1])):
             d, at = max(l, key=lambda q: q[0])
             print(f"   {n}  {len(l)} 個，" + (f"離{m}大約 {d * 1000:.0f} 公釐" if m else "6 公分內沒有東西") + f"  在 {say(at)}" + (f"，只在 {only}" if only else ""), flush=True)
+        pile = stacked(L)
+        bad += len(pile)
+        if pile:
+            print(f"   {len(pile)} 處同樣的東西疊在同一點：", flush=True)
+        for n, at, k in pile:
+            print(f"      {n}  {k} 個，在 {say(at)}", flush=True)
         tip = tipping(L, T)
         bad += len(tip)
         if tip:

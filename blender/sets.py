@@ -40,7 +40,7 @@ LOOK = {
     },
     "SET21": {
         "L1": dict(ev=2.4, auto=0.45, awb=0.92, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"E": dict(ev=2.9, hdr=0.74), "I": dict(ev=2.7, hdr=0.32), "D2": dict(hdr=0.6)}),
-        "L2": dict(ev=3.2, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.01, cams={"D": dict(ev=4.6), "J": dict(hdr=0.8)}),
+        "L2": dict(ev=3.2, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.01, cams={"D": dict(ev=4.6), "J": dict(ev=1.3, auto=0.0, hdr=0.9, lift=0.46)}),
         "L3": dict(ev=9.0, auto=0.45, awb=0.72, noise=0.013, lift=0.28, tint=4900, green=0.03,
                    cams={"A2": dict(ev=13), "C": dict(ev=18), "D": dict(ev=30), "D2": dict(ev=26), "I": dict(hdr=0.72)}),
     },

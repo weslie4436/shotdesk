@@ -13,7 +13,7 @@ import officeware as ow
 import rooms
 import things
 import traces
-from kit import box, group, kelvin, lathe, loft, new, put, rod, slab, surface, tube
+from kit import box, group, kelvin, lathe, loft, move, new, put, rod, slab, surface, tube
 from rooms import join, lit, place, stamp
 from school import stall_door
 from things import M, TAU, Wave, plastic
@@ -480,7 +480,7 @@ def notecounter(seed=1):
     out += [box("進鈔口", (s * 0.1, 0.045, 0.196), (0.012, 0.075, 0.045), b, r=0.004) for s in (-1, 1)] + [box("進鈔口", (0, 0.084, 0.192), (0.2, 0.006, 0.04), b, r=0.002)]
     out += [lathe("撥葉", [(0, -0.006), (0.034, -0.006), (0.034, 0.006), (0, 0.006)], (s * 0.05, -0.03, 0.062), b, 24, tilt=(0, 90)) for s in (-1, 1)]
     if seed % 3 != 2:
-        out += [put(o, (0, -0.078, 0.024), 0, (-14, 0)) for o in banknotes(26, seed)]
+        out += move(banknotes(26, seed), (0, -0.078, 0.024), 0, (-14, 0))
     return [group("點鈔機", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
 
 
@@ -513,7 +513,7 @@ def slips(p, at, turn, k):
     def f():
         a = desk.pile(26, (0.21, 0.1), [desk.paper("表格", "#c9d0c4", 3), desk.paper("表格", "#d2c6c1", 4)], k + 2, 1.4)
         b = desk.pile(14, (0.21, 0.148), [desk.paper("表格", "#d3cfc2", 5), desk.paper("表格", "#c8cdd0", 6)], k + 5, 1.6)
-        return [group("一疊單據", [put(o, (-0.02, 0.04, 0), 6) for o in b] + [put(o, (0.03, -0.09, 0), -4) for o in a])]
+        return [group("一疊單據", move(b, (-0.02, 0.04, 0), 6) + move(a, (0.03, -0.09, 0), -4))]
     return stamp(("單據", k % 4), f, (at[0], at[1], 0.7505), turn)
 
 
@@ -570,7 +570,7 @@ def coin(r, c, seed=1):
 def cash(p, at, turn, k):
     small = [(-0.004, 0.0, 0.0, 0.013, "#7f7d76", 0, 0), (0.025, 0.013, 0.0, 0.011, "#86847c", 0, 0), (0.014, 0.0045, 0.0021, 0.013, "#7f7d76", 5, 3), (-0.026, 0.017, 0.0, 0.010, "#7a5a34", 0, 0), (0.032, -0.014, 0.0, 0.010, "#7a5a34", 0, 0)]
     coins = [put(coin(r, c, i + 1), (x, y, z), 0, tilt=(a, b)) for i, (x, y, z, r, c, a, b) in enumerate(small)]
-    return [put(o, (at[0], at[1], 1.0905), turn) for o in banknotes(12, 3)] + [put(group("零錢", coins), (at[0] + 0.062, at[1] - 0.05, 1.0906), 0)]
+    return move(banknotes(12, 3), (at[0], at[1], 1.0905), turn) + [put(group("零錢", coins), (at[0] + 0.062, at[1] - 0.05, 1.0906), 0)]
 
 
 @part("存摺")
@@ -693,7 +693,7 @@ def writing(p, at, turn, k):
             x = -0.38 + 0.215 * j
             out += [box("單據格", (x, 0.155, 1.09), (0.2, 0.003, 0.11), ac, r=0.001), box("單據格", (x, 0.02, 1.062), (0.2, 0.003, 0.054), ac, r=0.001)] + [box("單據格", (x + s * 0.1, 0.088, 1.066), (0.003, 0.136, 0.062), ac, r=0.001) for s in (-1, 1)]
             c = ("#c4cfc6", "#d3c7c2", "#c6ccd4", "#d2cdb8")[j]
-            out += [put(o, (x, 0.088, 1.0365), 90) for o in desk.pile((30, 12, 44, 20)[j], (0.115, 0.185), [desk.paper("表格", c, 10 + j)], j + 1, 0.8)]
+            out += move(desk.pile((30, 12, 44, 20)[j], (0.115, 0.185), [desk.paper("表格", c, 10 + j)], j + 1, 0.8), (x, 0.088, 1.0365), 90)
         pn = group("筆", desk.pen("#22262e", 0.135))
         out += [put(pn, (0.3, -0.12, 1.0365), 32), lathe("筆座", [(0, 0), (0.026, 0), (0.027, 0.004), (0.012, 0.012), (0, 0.012)], (0.46, 0.02, 1.035), M("黑塑膠"), 28), tube("珠鏈", [(0.455, 0.0, 1.045), (0.44, -0.06, 1.0372), (0.4, -0.04, 1.0372), (0.37, -0.09, 1.0372), (0.345, -0.09, 1.0405)], 0.0011, M("鍍鉻"))]
         out += [put(desk.page("寫壞的單子", 0.21, 0.1, desk.paper("表格", "#c4cfc6", 10), 6, 0.009), (-0.12, -0.1, 1.0355), 12)]
@@ -784,7 +784,7 @@ def podium(p, at, turn, k):
 
 @part("簽到簿")
 def guardbook(p, at, turn, k):
-    out = [put(o, (at[0] - 0.05, at[1] + 0.02, 1.0145), turn) for o in desk.open_book(4, 0.3, 0.21, "表格")]
+    out = move(desk.open_book(4, 0.3, 0.21, "表格"), (at[0] - 0.05, at[1] + 0.02, 1.0145), turn)
     return out + stamp(("筆", "#2f4f86"), lambda: [group("筆", desk.pen("#2f4f86"))], (at[0] + 0.02, at[1] - 0.03, 1.027), turn + 50)
 
 

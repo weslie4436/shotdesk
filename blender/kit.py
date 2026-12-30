@@ -6,7 +6,7 @@ import random
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 if bpy.app.version < (4, 1, 0):
     raise SystemExit("要 Blender 4.1 以上，這台是 %s。" % bpy.app.version_string)
@@ -66,9 +66,18 @@ def flat(ob, n):
 
 
 def put(ob, at=(0, 0, 0), turn=0, tilt=(0, 0)):
+    """一個東西放到 at。它自己原本的位置會被蓋掉，所以一整組要搬用 move() 或 stamp()，不然全部疊到同一點"""
     ob.location = at
     ob.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(turn))
     return ob
+
+
+def move(obs, at=(0, 0, 0), turn=0, tilt=(0, 0)):
+    """一整組搬過去：每一個零件在這一組裡的位置和角度都留著（一疊紙的每一層、公佈欄的四根邊框）"""
+    M = Matrix.Translation(at) @ Euler((math.radians(tilt[0]), math.radians(tilt[1]), math.radians(turn))).to_matrix().to_4x4()
+    for o in obs:
+        o.matrix_basis = M @ o.matrix_basis
+    return obs
 
 
 def box(name, at, size, mat, turn=0, r=0.0025, seg=2, tilt=(0, 0)):

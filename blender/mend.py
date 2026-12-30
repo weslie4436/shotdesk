@@ -7,7 +7,7 @@
 舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]；離遠了看不出來的，加 "near": 2（兩公尺以內的機位才補）。
 改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。
 --keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
-補壞了就把那一份蓋回去。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
+補壞了就把那一份蓋回去。補到一半停掉（記憶體不夠被砍、停電），用同一個資料夾加 --resume 接著補。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
 最後會說哪幾張「對不起來」：補的那一塊，沒動到的邊緣也比舊照片亮或暗，表示舊照片是燈光改掉以前拍的，那一張要整張重拍。
 """
 import argparse
@@ -159,12 +159,13 @@ def main():
         a.add_argument("--" + k, required=True)
     a.add_argument("--samples", type=int, default=8, help="要跟原來拍的一樣，不然顆粒粗細會不同")
     a.add_argument("--look", action="store_true", help="只列出要補哪幾張，不拍")
+    a.add_argument("--resume", action="store_true", help="上次補到一半停掉了：用同一個備份資料夾接著補，補好的那幾張跳過")
     A = a.parse_args(sys.argv[1:])
     B = sets.book()
     S = next(s for s in B["sets"] if s["id"] == A.set)
     fixes = json.load(open(A.fix, encoding="utf-8"))[A.set]
-    if os.path.isdir(A.keep) and any(f.endswith(".light.npy") for f in os.listdir(A.keep)):
-        sys.exit("備份資料夾裡已經有東西了。每一輪要用全新的，不然上一輪補的會不見")
+    if not A.resume and os.path.isdir(A.keep) and any(f.endswith(".light.npy") for f in os.listdir(A.keep)):
+        sys.exit("備份資料夾裡已經有東西了。每一輪要用全新的，不然上一輪補的會不見。是上次補到一半的話，加 --resume")
     print(A.set, "蓋好", sets.build(S, B, A.stuff, None) or "", flush=True)
     shoot.setup(W, H, A.samples)
     c = bpy.context.scene.cycles
@@ -182,7 +183,11 @@ def main():
             if A.look or not now or not os.path.exists(f):
                 continue
             os.makedirs(A.keep, exist_ok=True)
-            shutil.copy2(f, A.keep)
+            b = os.path.join(A.keep, os.path.basename(f))
+            if A.resume and os.path.exists(b) and not np.array_equal(np.load(b), np.load(f), equal_nan=True):
+                print(f"  {q['id']} {l} 上次補好了，跳過", flush=True)
+                continue
+            shutil.copy2(f, b)
             full, t, far = np.load(f).astype(np.float32), time.time(), []
             for n, x0, x1, y0, y1 in now:
                 r.use_border = r.use_crop_to_border = True

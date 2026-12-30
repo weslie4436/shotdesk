@@ -505,8 +505,7 @@ def block(corner, turn, cols, w, z0, floors, color, seed=1, deep=9.0, lo=-7.0, l
             o.append(kit.tube("外牆的電線", [(u0 + (u1 - u0) * t / 8, -0.055 - 0.01 * j, z - 0.16 * math.sin(math.pi * t / 8) - 0.03 * (t % 2)) for t in range(9)], 0.008, q.dark))
         return fused("舊大樓", o)
     out += stamp(("舊大樓樓身", color, seed), rest, P(0, first), turn) + stamp(("舊大樓屋頂", color, seed), lambda: topdeck(q, L, deep, seed), P(0, top), turn)
-    under = kit.put(B("樓下", 0, L, 0, deep, 0, first - z0, q.wall), P(0, z0), turn)
-    return out + [under]
+    return out + kit.move([B("樓下", 0, L, 0, deep, 0, first - z0, q.wall)], P(0, z0), turn)
 
 
 def street(at, size, k, power):

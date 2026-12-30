@@ -318,15 +318,108 @@ def tap(style="押"):
     return out
 
 
+BASIN = lambda deep=0.14: ((1.0, 0.0), (1.004, 0.006), (0.99, 0.012), (0.95, 0.013), (0.9, 0.008), (0.86, -0.006), (0.8, -0.05), (0.66, -deep * 0.82), (0.42, -deep), (0.12, -deep * 1.03), (0.05, -deep * 1.04))
+
+
 def basin(w=0.42, d=0.4, deep=0.14):
     """嵌進檯面的橢圓洗手盆，上緣凸出來一圈。原點在檯面高度"""
     rows, n = [], 64
-    for kx, z in ((1.0, 0.0), (1.004, 0.006), (0.99, 0.012), (0.95, 0.013), (0.9, 0.008), (0.86, -0.006), (0.8, -0.05), (0.66, -deep * 0.82), (0.42, -deep), (0.12, -deep * 1.03), (0.05, -deep * 1.04)):
+    for kx, z in BASIN(deep):
         rows.append([(math.cos(q) * w / 2 * kx, math.sin(q) * d / 2 * kx, z) for q in np.linspace(0, TAU, n, endpoint=False)])
     out = [loft("洗手盆", rows, M("舊磁"), cap=(False, True), sharp=60)]
     out.append(lathe("排水孔", [(0, 0.001), (0.02, 0.001), (0.023, 0.003), (0.0235, 0), (0, -0.001)], (0, 0, -deep * 1.03), M("舊鍍鉻"), 32))
     out.append(lathe("溢水孔", [(0, 0), (0.009, 0), (0.0095, 0.002), (0.006, 0.0022), (0, 0.0005)], (0, d / 2 * 0.77, -0.055), M("舊鍍鉻"), 24, tilt=(68, 0)))
     return out
+
+
+def wetbasin(seed=1, front=-0.232, w=0.42, d=0.4):
+    """用過的洗手盆：檯面和盆裡的水珠、水龍頭旁邊一灘水、溢水孔往下的黃漬、排水孔一圈髒、盆邊發霉的矽利康。
+    座標跟 basin 一樣。乾乾淨淨、一滴水都沒有的洗手台，一放大就是電腦做的。front 檯面前緣在哪"""
+    g, R = random.Random(seed), BASIN()
+
+    def on(q, s):                                               # 盆面上的一點：q 哪個方向，s 從盆邊（0）到盆底（10）
+        i = min(int(s), len(R) - 2)
+        k, z = (R[i][j] + (R[i + 1][j] - R[i][j]) * (s - i) for j in (0, 1))
+        return Vector((math.cos(q) * w / 2 * k, math.sin(q) * d / 2 * k, z))
+
+    def up(q, s):                                               # 那一點朝哪裡（朝盆裡、朝上）
+        n = (on(q + 0.02, s) - on(q - 0.02, s)).cross(on(q, min(s + 0.02, 9.98)) - on(q, s - 0.02))
+        n.normalize()
+        return -n if n.z < 0 else n
+
+    def skin(q0, q1, s0, s1, nq, ns, mat, lift=0.0005):
+        P = [(q0 + (q1 - q0) * i / nq, s0 + (s1 - s0) * j / ns) for j in range(ns + 1) for i in range(nq + 1)]
+        F = [(j * (nq + 1) + i, j * (nq + 1) + i + 1, (j + 1) * (nq + 1) + i + 1, (j + 1) * (nq + 1) + i) for j in range(ns) for i in range(nq)]
+        return new("水垢", [on(*p) + up(*p) * lift for p in P], F, mat, True, [(i / nq, j / ns) for j in range(ns + 1) for i in range(nq + 1)], 180)
+
+    def uv(N):
+        q = N.add("ShaderNodeSeparateXYZ")
+        N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
+        return q.outputs[0], q.outputs[1]
+
+    def streak(N, v):                                           # 一條一條往下流
+        x, y = uv(N)
+        c = N.add("ShaderNodeCombineXYZ")
+        N.link(N.math("MULTIPLY", x, 7.0), c.inputs[0])
+        N.link(N.math("MULTIPLY", y, 0.9), c.inputs[1])
+        side = N.ramp(N.math("ABSOLUTE", N.math("SUBTRACT", N.math("MULTIPLY", x, 2.0), 1.0)), 0.15, 1.0, 1.0, 0.0)
+        return N.math("MULTIPLY", N.math("MULTIPLY", side, N.ramp(y, 0.0, 0.12)), N.ramp(N.noise(c.outputs[0], 1.0, 4, 0.6), 0.34, 0.7, 0.05, 0.55))
+
+    def scum(N, v):                                             # 越靠近排水孔越髒
+        x, y = uv(N)
+        return N.math("MULTIPLY", N.ramp(y, 0.0, 0.85), N.ramp(N.noise(v, 34.0, 4, 0.65), 0.34, 0.66, 0.08, 0.6))
+    mold = lambda N, v, c: N.mix(N.math("MULTIPLY", N.ramp(N.noise(v, 46.0, 4, 0.7), 0.5, 0.64), 0.8), c, (0.035, 0.034, 0.03))
+    ring = [[(math.cos(q) * (w / 2 + e), math.sin(q) * (d / 2 + e), z) for q in np.linspace(0, TAU, 64, endpoint=False)] for e, z in ((-0.001, 0.0034), (0.0014, 0.0028), (0.0038, 0.0012), (0.0048, -0.0002))]
+    out = [loft("矽利康", ring, surface("矽利康", "#948f82", rough=(0.32, 0.5), dirt=0.3, extra=mold), cap=(False, False), sharp=180)]
+    out += [skin(math.pi / 2 - 0.2, math.pi / 2 + 0.2, 6.25, 8.9, 14, 16, surface("黃水垢", "#7d6138", rough=(0.35, 0.6), alpha=streak)),
+            skin(0, TAU, 7.6, 9.0, 72, 8, surface("盆底水垢", "#6b5b40", rough=(0.4, 0.65), alpha=scum))]
+    # 水：檯面上靠近盆子的多、越遠越少；盆邊、盆裡也有；水龍頭旁邊積一灘
+    P = []
+    while len(P) < 74:
+        q, e = g.uniform(0, TAU), 1.05 + 0.75 * g.random() ** 2
+        x, y = math.cos(q) * w / 2 * e, math.sin(q) * d / 2 * e
+        if front + 0.012 < y < 0.285 and math.hypot(x, y - 0.245) > 0.042 and abs(x) < 0.325:
+            P.append(((x, y, -0.0002), (0, 0, 1), 0.0011 + 0.0036 * g.random() ** 2.4, 0))
+    for _ in range(34):
+        q, s = g.uniform(0, TAU), g.choice((g.uniform(2.2, 3.8), g.uniform(5.2, 8.6), g.uniform(6.0, 8.8)))
+        P.append((on(q, s), up(q, s), 0.0010 + 0.0024 * g.random() ** 2, g.uniform(0.2, 1.6) if s > 5 else 0))
+    out.append(beads(P, seed))
+    s = g.choice((-1, 1))
+    out += [film(x, y, -0.0002, r, seed * 7 + i) for i, (x, y, r) in enumerate(((0.075 * s, 0.258, 0.026), (-0.085 * s, 0.25, 0.013), (g.uniform(-0.2, 0.2), -0.217, 0.0085), (0.262 * s, g.uniform(-0.1, 0.12), 0.03), (0.292 * s, 0.17, 0.012), (-0.255 * s, g.uniform(-0.12, 0.1), 0.017)))]
+    return out
+
+
+def lobes(seed, ks=(1, 2, 3, 5)):
+    """繞一圈會接回來的高低起伏（Wave 繞一圈接不起來，會多一個缺口）"""
+    g = random.Random(seed)
+    a = [(k, g.uniform(0, TAU), g.uniform(0.5, 1) / k ** 0.6) for k in ks]
+    s = sum(h for _, _, h in a)
+    return lambda t: sum(h * math.cos(TAU * k * t + p) for k, p, h in a) / s
+
+
+def beads(P, seed=1, name="水珠"):
+    """一顆一顆的水。P 是 [(在哪, 那個面朝哪, 半徑, 往下拖多長)]。扁扁的，邊不是正圓"""
+    g, V, F, n = random.Random(seed), [], [], 14
+    for c, m, r, run in P:
+        m = Vector(m).normalized()
+        dn = Vector((0, 0, -1)) - m * m.dot(Vector((0, 0, -1)))
+        dn = dn.normalized() if dn.length > 0.05 else m.orthogonal().normalized()
+        side, w, b = m.cross(dn), lobes(g.random(), (2, 3)), len(V)
+        for k, h in ((1.0, 0.0), (0.94, 0.34), (0.76, 0.68), (0.44, 0.93), (0.02, 1.0)):
+            for i in range(n):
+                q = TAU * i / n
+                e = r * k * (1 + 0.16 * w(i / n))
+                a = math.sin(q)
+                V.append(Vector(c) + side * (math.cos(q) * e) + dn * (a * e * (1 + (run if a > 0 else 0))) + m * (h * max(0.0005, r * 0.36)))
+        F += [(b + j * n + i, b + j * n + (i + 1) % n, b + (j + 1) * n + (i + 1) % n, b + (j + 1) * n + i) for j in range(4) for i in range(n)] + [tuple(b + 4 * n + i for i in range(n))]
+    return new(name, V, F, drops(), True, None, 180)
+
+
+def film(x, y, z, r, seed=1):
+    """檯面上薄薄一灘水，邊歪歪的"""
+    w, n = lobes(seed), 72
+    rows = [[(x + math.cos(q) * r * k * (1 + 0.34 * w(q / TAU)) * 1.35, y + math.sin(q) * r * k * (1 + 0.34 * w(q / TAU)), z + h) for q in np.linspace(0, TAU, n, endpoint=False)] for k, h in ((1.0, 0.0), (0.985, 0.0004), (0.95, 0.0007), (0.8, 0.0009), (0.3, 0.0009))]
+    return loft("一灘水", rows, drops("濕掉的檯面", 0.77), cap=(False, True), sharp=180)
 
 
 def trap(color="#b9b6aa", h=0.62):
@@ -592,8 +685,8 @@ def real(o):
     return n
 
 
-def drops(name="水珠"):
-    """水珠、薄薄的水：看得穿、會反光，不算折射（折射在這麼小的東西上只會變成黑點）"""
+def drops(name="水珠", clear=0.86):
+    """水珠、薄薄的水：看得穿、會反光，不算折射（折射在這麼小的東西上只會變成黑點）。clear 底下看起來剩幾成亮：石頭、水泥濕了會變深"""
     if name in kit.MATS:
         return kit.MATS[name]
     m = bpy.data.materials.new(name)
@@ -603,7 +696,8 @@ def drops(name="水珠"):
     kit.MATS[name] = m
     N = kit.Nodes(t)
     o, a, g, x, f = N.add("ShaderNodeOutputMaterial"), N.add("ShaderNodeBsdfTransparent"), N.add("ShaderNodeBsdfGlossy"), N.add("ShaderNodeMixShader"), N.add("ShaderNodeFresnel", i_IOR=1.45)
-    a.inputs[0].default_value, g.inputs["Roughness"].default_value = (0.86, 0.87, 0.86, 1), 0.01
+    a.inputs[0].default_value, g.inputs["Roughness"].default_value = (clear, clear + 0.01, clear, 1), 0.01
+    N.link(N.ramp(N.add("ShaderNodeNewGeometry").outputs["Backfacing"], 0.0, 1.0, 1.45, 1 / 1.45), f.inputs["IOR"])      # 薄薄一層水沒有裡外之分：面剛好朝下的那幾顆會變成全反射，看起來像黑墨水
     N.link(N.math("MULTIPLY", f.outputs[0], 1.5, True), x.inputs[0])
     N.link(a.outputs[0], x.inputs[1])
     N.link(g.outputs[0], x.inputs[2])

@@ -817,6 +817,59 @@ def loose41(S):
     out += stamp("號碼紙掉地上", lambda: [desk.page("號碼紙", 0.057, 0.09, desk.paper(None, "#d0cdc2", 3), 7, 0.01)], (0.9, 1.72, 0.001), 35)
     # 小桌上的手機插著充電：線從桌子後緣垂下去，再貼著牆爬到插座上的充電頭
     out += [tube("充電線", kit.through([(0.0322, 8.2041, 0.716), (0.05, 8.206, 0.7148), (0.066, 8.236, 0.7142), (0.05, 8.29, 0.7142), (0.052, 8.345, 0.7145), (0.056, 8.3655, 0.7125), (0.0585, 8.3695, 0.7), (0.068, 8.3795, 0.65), (0.1, 8.3885, 0.6), (0.17, 8.3925, 0.565), (0.25, 8.3935, 0.6), (0.33, 8.3935, 0.72), (0.39, 8.3935, 0.87), (0.424, 8.39, 0.965), (0.431, 8.379, 0.998), (0.432, 8.374, 1.014)]), 0.0017, M("白線"), smooth=False), slab("充電頭", (0.432, 8.3735, 1.037), (0.034, 0.026, 0.046), M("白塑膠"), 0.006, 0.003, face="y")]
+    out += worntop()                                             # 背紙要用上面做好的分身，所以放最後
+    return out
+
+
+def worntop(z=0.9325):
+    """櫃檯的檯面用久了：貼著的護貝告示、以前那張撕掉剩的膠、美工刀劃的細線、手磨髒的一片、撕一半的標籤、背紙、橡皮筋、杯底的一圈。
+    全部是平的，手和包裹照樣放得上去。一大片乾淨的白檯面，近看就是電腦做的"""
+    g, flat = random.Random(41), lambda l, x, y, t: [put(o, (x, y, z), t, (-90, 0)) for o in l]
+
+    def fade(top, scale, lo=0.3, hi=0.68, strip=False):         # 中間深、邊緣慢慢沒有，裡面斑斑駁駁。strip：一條膠帶的形狀，邊緣咬得參差不齊
+        def f(N, v):
+            q = N.add("ShaderNodeSeparateXYZ")
+            N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
+            a, b = (N.math("ABSOLUTE", N.math("SUBTRACT", N.math("MULTIPLY", q.outputs[i], 2.0), 1.0)) for i in (0, 1))
+            if strip:
+                bite = N.math("MULTIPLY", N.noise(v, 260.0, 3, 0.6), 0.55)
+                e = N.math("MULTIPLY", N.ramp(N.math("ADD", a, bite), 1.0, 1.32, 1.0, 0.0), N.ramp(N.math("ADD", b, bite), 0.85, 1.3, 1.0, 0.0))
+            else:
+                e = N.ramp(N.math("SQRT", N.math("ADD", N.math("MULTIPLY", a, a), N.math("MULTIPLY", b, b))), 0.25, 1.0, 1.0, 0.0)
+            return N.math("MULTIPLY", e, N.ramp(N.noise(v, scale, 5, 0.65), lo, hi, 0.06 if strip else 0.0, top))
+        return f
+
+    def patch(name, x, y, w, d, t, mat, up=0.0001):
+        return put(new(name, [(-w / 2, -d / 2, 0), (w / 2, -d / 2, 0), (w / 2, d / 2, 0), (-w / 2, d / 2, 0)], [(0, 1, 2, 3)], mat, uv=goods.SQ), (x, y, z + up), t)
+    grime = surface("檯面手垢", "#5f5747", rough=(0.4, 0.6), alpha=fade(0.34, 15.0))
+    out = [patch("檯面手垢", x, y, w, d, t, grime, 0.0001) for x, y, w, d, t in ((-0.33, 2.87, 0.62, 0.24, 4), (-0.42, 3.2, 0.7, 0.26, -6), (0.24, 3.02, 0.6, 0.4, 20), (-1.0, 2.9, 0.6, 0.3, 0))]
+    glue = surface("檯面殘膠", "#75694f", rough=(0.7, 0.95), alpha=fade(0.46, 70.0, 0.34, 0.66, True))
+    for x, y, w, t in ((-0.402, 3.262, 0.06, 44), (-0.176, 3.243, 0.05, -40), (-0.417, 2.962, 0.055, -47), (-0.19, 2.95, 0.044, 3), (0.12, 2.86, 0.05, 86)):
+        out.append(patch("檯面殘膠", x, y, w, 0.017, t, glue, 0.0002))
+    out += [o for x, y, t, s, w in ((-0.398, 3.258, 40, 5, 0.03), (0.1, 3.1, 10, 9, 0.026)) for o in flat([traces.scrap(0, 0, 0, s, w)], x, y, t)]
+    # 美工刀劃過的：細細的、兩頭收尖、大多同一個方向
+    cut, V, F = surface("檯面刀痕", "#6f685a", rough=(0.5, 0.7), alpha=lambda N, v: N.ramp(N.noise(v, 70.0, 3), 0.34, 0.6, 0.12, 0.8)), [], []
+    for _ in range(38):
+        x, y, L, a, w, c = g.uniform(-0.62, 0.3), g.uniform(2.84, 3.28), 0.02 + 0.15 * g.random() ** 1.8, math.radians(g.gauss(12, 24)), g.uniform(0.0003, 0.0007), g.uniform(-0.03, 0.03)
+        b = len(V)
+        for i in range(7):
+            s = i / 6
+            u, k, h = (s - 0.5) * L, c * L * math.sin(math.pi * s), w / 2 * min(1.0, 5 * s + 0.12, 5 * (1 - s) + 0.12)
+            V += [(x + u * math.cos(a) - (k + e * h) * math.sin(a), y + u * math.sin(a) + (k + e * h) * math.cos(a), z + 0.0003) for e in (-1, 1)]
+        F += [(b + 2 * i, b + 2 * i + 1, b + 2 * i + 3, b + 2 * i + 2) for i in range(6)]
+    out.append(new("檯面刀痕", V, F, cut))
+    # 貼在檯面上給客人看的（留白），右下角翹起來
+    out += flat(goods.poster(0.148, 0.21, "注意", "#a8613c", 27, True, True), -0.286, 3.128, -5)
+    # 印壞的標籤：貼上去又撕，只撕掉一半
+    w, h, n = 0.075, 0.1125, 34
+    low = [0.42 + 0.075 * math.sin(i * 0.41) + 0.03 * math.sin(i * 1.3 + 1) + g.uniform(-0.016, 0.016) for i in range(n)]
+    rag = [(i / (n - 1), low[i]) for i in range(n)]
+    V = [((u - 0.5) * w, (v - 0.5) * h, 0.0004) for u, v in rag] + [((u - 0.5) * w, 0.5 * h, 0.0004 + 0.009 * max(0, u - 0.72) ** 2 * 12) for u, _ in rag]
+    out.append(put(new("撕一半的標籤", V, [(i, i + 1, n + i + 1, n + i) for i in range(n - 1)], goods.labelmat(3), uv=[*rag, *((u, 1.0) for u, _ in rag)]), (-0.135, 3.005, z), 21))
+    out += stamp(("標籤背紙", 1), lambda: [], (-0.455, 2.985, z), 64)
+    out += traces.cupring(-0.5, 3.262, z + 0.0002, 0.036, 6, "#3a2a1a", 0.5)
+    r = things.lobes(8, (2, 3))
+    out.append(tube("橡皮筋", [(-0.43 + 0.021 * (1 + 0.3 * r(i / 24)) * math.cos(TAU * i / 24), 3.135 + 0.014 * (1 + 0.3 * r(i / 24)) * math.sin(TAU * i / 24), z + 0.0009) for i in range(24)], 0.0009, surface("橡皮筋", "#a8824a", rough=(0.5, 0.65)), cyclic=True))
     return out
 
 

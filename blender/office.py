@@ -272,7 +272,7 @@ def reception(p, at, turn, k):
 
 @part("櫃檯上的訪客登記簿")
 def visitors(p, at, turn, k):
-    return [put(o, (at[0], at[1], 1.1125), turn) for o in desk.open_book(5, 0.4, 0.28, "表格")]
+    return kit.move(desk.open_book(5, 0.4, 0.28, "表格"), (at[0], at[1], 1.1125), turn)
 
 
 @part("櫃檯上的筆")
@@ -391,7 +391,7 @@ def board(p, at, turn, k):
     """員工佈告欄：軟木、釘了幾張空白的單子、值日表、便條、名片。先平躺著做好再轉過去貼牆，不然會像旗子一樣從牆上伸出來"""
     from school import corkboard
     d, w, h = p["size"]
-    out = [put(o, (-4.196, at[1], at[2]), -90) for o in corkboard((0, 0, 0), (w, d, h), "+y", "#8d7452", "公佈欄", cork=True)]
+    out = stamp("公司的公佈欄", lambda: corkboard((0, 0, 0), (w, d, h), "+y", "#8d7452", "公佈欄", cork=True), (-4.196, at[1], at[2]), -90)      # 不能用 put，四根邊框會全部疊到正中間
     for i, (a, b, pw, ph, c, kd) in enumerate(((-0.4, 0.13, 0.21, 0.297, "#d0ccbf", "表格"), (-0.13, 0.16, 0.297, 0.21, "#c6cfc6", "表格"), (0.17, 0.11, 0.21, 0.297, "#d3cab2", "橫線"), (0.42, 0.2, 0.148, 0.21, "#cbb59a", None),
                                                (-0.44, -0.23, 0.105, 0.148, "#d0ccbf", "橫線"), (-0.2, -0.17, 0.075, 0.075, "#c9b75c", None), (-0.09, -0.2, 0.075, 0.075, "#b98f94", None), (0.12, -0.27, 0.148, 0.105, "#d0ccbf", "橫線"), (0.38, -0.12, 0.09, 0.055, "#cfd0cb", None), (0.4, -0.27, 0.09, 0.055, "#a9b7bd", None))):
         out += [put(o, (-4.1838, at[1] + a, at[2] + b), 90, (0, (1, -1.5, 2, 4, -3, 5, -7, -1, 3, -4)[i])) for o in fu.pinned(pw, ph, kd, 90 + i, c, pins=True)]
