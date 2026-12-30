@@ -412,6 +412,11 @@ class SeedTest(unittest.TestCase):
             self.assertEqual([(w["id"], w["name"], w["group"]) for w in lib["wardrobe"]],
                              [("W01", "他改的名字", "工作服"), ("W02", "第二套", "工作服"), ("W03", "第三套", "工作服"), ("W04", "第四套", "外出服")])
             self.assertEqual(lib["words"], {"灰背心": "a grey vest", "紅背心": "a red vest", "黃背心": "a yellow vest"})
+        with open(os.path.join(d, "服裝_補2套.csv"), "a", encoding="utf-8") as f:
+            f.write("x-9,,,,,新的一類\nm-1,,,,,新的一類\n沒有這件,,,,,新的一類\n")
+        self.assertEqual(seeds.scan_clothes(self.dir)[1], [], "只改分類的那幾列，沒有圖也不用講")
+        self.assertEqual([(w["id"], w["name"], w["text"], w["group"]) for w in bring()[1]["wardrobe"][:3]],
+                         [("W01", "他改的名字", "灰背心", "新的一類"), ("W02", "第二套", "藍背心", "新的一類"), ("W03", "第三套", "紅背心", "工作服")], "補的表只寫分類，其他格照舊")
         s.db.close()
 
     def test_more_than_a_hundred_clothes(self):

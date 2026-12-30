@@ -249,20 +249,21 @@ def scan_clothes(folder):
     d = next((os.path.join(r, x) for r in roots(folder) for x in sorted(os.listdir(r)) if x.lower() in WARD and os.path.isdir(os.path.join(r, x))), None)
     if not d:
         return [], []
-    out, problems, rows = [], [], {}
+    out, problems, rows, bare = [], [], {}, lambda f: os.path.splitext(f)[0] if f.lower().endswith(PICS) else f
     for f in sorted(os.listdir(d)):
-        if f.lower().endswith(".csv"):
-            rows.update({(r.get("圖檔") or "").strip(): r for r in sheet(os.path.join(d, f))})
+        for r in sheet(os.path.join(d, f)) if f.lower().endswith(".csv") else []:
+            k = bare((r.get("圖檔") or "").strip())           # 表格有沒有寫 .png 都認得
+            rows[k] = {**rows.get(k, {}), **{c: v for c, v in r.items() if v}}       # 後來補的表，只寫要改的那幾格就好
     turn = {k: i for i, k in enumerate(rows)}                 # 照表格的順序排，表格沒寫的排最後
-    for f in sorted((x for x in os.listdir(d) if x.lower().endswith(PICS)), key=lambda x: (turn.get(x, len(turn)), x)):
-        r, full = rows.get(f) or {}, os.path.join(d, f)
+    for f in sorted((x for x in os.listdir(d) if x.lower().endswith(PICS)), key=lambda x: (turn.get(bare(x), len(turn)), x)):
+        r, full = rows.get(bare(f)) or {}, os.path.join(d, f)
         w, h = picture_size(full)
         if not w:
             problems.append(("擋", "服裝庫的「%s」打不開或不是圖片。" % f))
             continue
-        out.append({"seed": os.path.splitext(f)[0], "file": full, "name": (r.get("名稱") or os.path.splitext(f)[0]).strip(), "text": (r.get("說明") or "").strip(),
+        out.append({"seed": bare(f), "file": full, "name": (r.get("名稱") or bare(f)).strip(), "text": (r.get("說明") or "").strip(),
                     "sex": {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), ""), "from": (r.get("原本誰穿") or "").strip(), "group": (r.get("分類") or "").strip()})
-    lost = [k for k in rows if k and k not in {os.path.basename(c["file"]) for c in out}]
+    lost = [r["圖檔"].strip() for k, r in rows.items() if k and r.get("名稱") and k not in {bare(os.path.basename(c["file"])) for c in out}]
     if lost:
         problems.append(("提醒", "服裝庫的表格寫了、但是沒有圖：%s。" % "、".join(lost)))
     return out, problems
