@@ -255,6 +255,18 @@ class PromptTest(unittest.TestCase):
         spot = [{"who": w, "mark": "seat", "pose": "stand", "x": x, "y": 1} for w, x in (("ACT01", -1), ("ACT02", 1))]
         self.assertNotIn("right next to", self.rush(block={"first": spot, "last": spot}).still("last")[0], "自己拍的場景，位置是拖的")
 
+    def test_whose_face_shows(self):
+        """出好圖要比臉：這張圖看得到誰、從左到右怎麼排。"""
+        def seen(which, first=None, last=None):
+            people, row = self.rush(block={"first": first, "last": last} if first is not None else {}).faces(which)
+            return [p["id"] for p in people], row
+        a, b = {"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "front"}
+        self.assertEqual(seen("first"), (["ACT01", "ACT02"], None), "沒排站位就是這個 cut 的人都在")
+        self.assertEqual((seen("first", [a], [a, b]), seen("last", [a], [a, b])), ((["ACT01"], None), (["ACT01", "ACT02"], None)), "還沒走進來的不算")
+        self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2}]), (["ACT01", "ACT02"], ["ACT02", "ACT01"]))
+        self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2, "turn": "back"}]), (["ACT01"], ["ACT01"]), "背對鏡頭的看不到臉")
+        self.assertEqual(seen("first", [], []), ([], None))
+
     def test_two_people_who_look_the_same_in_words(self):
         """兩個都是長頭髮、差不多歲數：每一句都要分得出是誰，臉才不會裝到別人身上。畫面外的人也不能跟畫面裡的混在一起。"""
         def names(a, b, hair=("long", "long"), **more):

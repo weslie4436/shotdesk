@@ -149,10 +149,12 @@ class Script:
     def on(self, which):
         """這一刻（first 開頭、last 結尾）畫面裡有誰。排過站位就照站位，空的就是沒人；沒排過就是這個 cut 的人都在。
         開頭接著前一個 cut 的話，看前一個 cut 結尾有誰，因為那張圖就是他的尾幀。"""
-        who, at, f = self.cut.get("who") or [], (self.cut.get("block") or {}).get(which), core.first_of(self.scene, self.i)
-        if which == "first" and f["prev"]:
-            at = (f["prev"].get("block") or {}).get("last", at)
-        return [w for w in who if at is None or any(b.get("who") == w for b in at)]
+        at = self.spots(which)
+        return [w for w in self.cut.get("who") or [] if at is None or any(b.get("who") == w for b in at)]
+
+    def spots(self, which):
+        at, f = (self.cut.get("block") or {}).get(which), core.first_of(self.scene, self.i)
+        return (f["prev"].get("block") or {}).get("last", at) if which == "first" and f["prev"] else at
 
     def moment(self, which):
         """這一刻在做什麼。首幀只寫到還沒進來的人出現之前，尾幀不寫已經走掉的人，不然圖裡會多畫一個人。"""
@@ -361,6 +363,13 @@ class Script:
         self.here = None
         return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + join(list(name.values())) + "."] if name else []) + ([nobody] if nobody else []) + about + pose
                         + [x for x in (open_desk(c, not self.hall),) if x] + ["Screens, papers and signs are blank."]), pics
+
+    def faces(self, which):
+        """這張圖看得到誰的臉：[人]，還有他們從左到右怎麼排（沒寫站在哪裡就是 None）。背對鏡頭的不算。出好圖要比臉、把臉換回本人的時候用，見 heads.py。"""
+        at = {b.get("who"): b for b in self.spots(which) or []}
+        who = [w for w in self.on(which)[:3] if w in self.people and at.get(w, {}).get("turn") != "back"]
+        row = who and all(isinstance(at.get(w, {}).get("x"), (int, float)) for w in who)
+        return [self.people[w] for w in who], sorted(who, key=lambda w: at[w]["x"]) if row else None
 
     def posed(self, which, name, who):
         """站位板上每個人的姿勢，一人一句。兩個人派在同一個位置，站著的那個是在另一個旁邊半步（灰模也是這樣畫，見 app/previz.js 的 PV.aside）。"""

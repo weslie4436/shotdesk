@@ -241,7 +241,7 @@ class Host(unittest.TestCase):
             return answer
         if answer is not None:
             self.heads.ask = ask
-        return self.heads.after(made, self.people, lambda: next(self.next), ["ACT01"])
+        return self.heads.after(made, self.people, ["ACT01"], lambda: next(self.next))
 
     def test_who_has_photos(self):
         self.assertEqual(self.heads.known(self.people), [{"id": "ACT01", "img": {"face_front": self.media_path("f1"), "expr_2": self.media_path("e1")}}], "全身照不拿來比；只有表情照的不比")

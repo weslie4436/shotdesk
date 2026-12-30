@@ -49,9 +49,9 @@ class Heads:
                 out.append({"id": p["id"], "img": img})
         return out
 
-    def after(self, made, people, new, order=None):
+    def after(self, made, people, order, new):
         """剛出好的靜圖 made：[(編號, 路徑, 要記的事)]。先比臉，分數記進去；不像的貼好另外存一張。回傳多出來的那幾張，寫法跟 made 一樣。
-        people 是這張圖裡看得到的人，order 是他們從左到右怎麼站（不知道就不給）；new() 要給下一個編號。這裡出什麼問題都不能讓圖出不來。"""
+        people 是這張圖裡看得到的人，order 是他們從左到右怎麼站（不知道就是 None）；new() 要給下一個編號。這裡出什麼問題都不能讓圖出不來。"""
         who, more = self.known(people), []
         if not made or not who or self.lost():
             return more
@@ -276,6 +276,14 @@ def soft(cv, x, m, r):
     return cv.GaussianBlur(x * m[..., None], (0, 0), r) / w[..., None]
 
 
+def grain(cv, x, y, mx, my, h):
+    """皮膚的細紋和雜訊：核准的照片磨得比較滑，補到跟機器那張一樣細碎，看起來才不像開了美肌。x 是貼上去的亮度，y 是機器那張的，mx、my 是各自的皮膚。只補不減。"""
+    fine = lambda z: z - cv.GaussianBlur(z, (0, 0), max(0.7, h * 0.006))
+    has, want = (1.48 * float(np.median(np.abs(fine(z)[m]))) for z, m in ((x, mx), (y, my)))
+    n = fine(cv.GaussianBlur(np.random.default_rng(1).standard_normal(x.shape).astype(np.float32), (0, 0), 0.6))
+    return x + n / n.std() * np.sqrt(max(0.0, min(want, 4.0) ** 2 - has ** 2))
+
+
 def graft(eye, im, f, person):
     """把核准的臉貼到 im 上 f 這張臉的位置。回傳 (貼好的圖, 用了哪張)；貼不了就回一句為什麼。"""
     cv, p = eye.cv, eye.mesh(im, f)
@@ -316,7 +324,11 @@ def graft(eye, im, f, person):
     if ha.sum() > 60 and hb.sum() > 60:                    # 頭髮：深淺跟著機器那張，顏色淡一點就好，不要染色
         hair[..., 0] += np.clip(np.median(b[..., 0][hb]) - np.median(a[..., 0][ha]), -12, 12)
         hair[..., 1:] = (a[..., 1:] - 128) * 0.3 + np.median(b[hb], 0)[1:]
-    new = cv.cvtColor(np.clip((a + shift) * skin + hair * (1 - skin), 0, 255).astype(np.uint8), cv.COLOR_LAB2BGR).astype(np.float32)
+    a += shift
+    mx, my = (cv.erode((m * lit(x[..., 0], lb) > 0.95).astype(np.uint8), disk(cv, h * 0.02)) > 0 for m, x in ((fa, a), (fb, b)))
+    if mx.sum() > 200 and my.sum() > 200:
+        a[..., 0] = grain(cv, a[..., 0], b[..., 0], mx, my, h)
+    new = cv.cvtColor(np.clip(a * skin + hair * (1 - skin), 0, 255).astype(np.uint8), cv.COLOR_LAB2BGR).astype(np.float32)
 
     # 舊臉的外圈先推到新臉的外圈，再把新臉蓋上去，只剩一圈細細的接縫要淡掉
     r = max(1.2, h * 0.02)
