@@ -38,7 +38,7 @@
     })))));
   };
 
-  /* ---------- 在本地重新出：頭部錨點＋灰模的體型，出 4 張給你挑 ---------- */
+  /* ---------- 在本地重新出：他的臉＋灰模的體型，出 4 張給你挑 ---------- */
   const viewOf = (k) => R.views.find((v) => v.key === k) || { key: k, label: "衣服狀態" };
   const waiting = (p, view) => A.jobs.some((j) => j.kind === "still" && j.person === p.id && j.view === view && (j.state === "queued" || j.state === "running"));
   const cands = (p, view) => SD.mediaOf(p.id, "still").filter((m) => /_S\d+$/.test(m.id) && (!view || m.view === view));
@@ -59,13 +59,15 @@
     SD.say(m.view === "outfit" ? "加進衣服狀態了" : m.view === "view_front" ? "換好了。接著出側面和背面，身材和衣服會照這張" : viewOf(m.view).label + "換好了");
   };
   const used = (p, m) => p.img[m.view] === m.id || (p.outfits || []).some((o) => o.id === m.id);
-  /* 放大跟頭部錨點、體型灰模並排看：是不是同一個人、身材有沒有跑掉 */
+  /* 拿來比對的臉要同一個角度才看得出像不像：頭部錨點常常是側著的。沒有那個角度、或候選就是那張，才用頭部錨點 */
+  const facing = (p, m) => { const k = { view_side: "face_side", face_side: "face_side", face_3q: "face_3q" }[m.view] || "face_front", id = p.img[k]; return id && id !== m.id ? [id, viewOf(k).label] : [headOf(p), "頭部錨點"]; };
+  /* 放大跟他的臉、體型灰模並排看：是不是同一個人、身材有沒有跑掉 */
   const compare = (who, id) => SD.ask(() => {
     const p = A.lib.people.find((x) => x.id === who), one = A.media.get(id), list = p && one ? cands(p, one.view) : [], k = list.findIndex((m) => m.id === id);
     if (k < 0) return [h("p", null, "這張圖不在了"), SD.btn("關掉", SD.shut)];
-    const m = list[k], suit = m.wear && ward().find((w) => w.id === m.wear), step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
+    const m = list[k], [face, said] = facing(p, m), suit = m.wear && ward().find((w) => w.id === m.wear), step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
     return [h("div", { class: "row" }, h("h2", { class: "grow" }, viewOf(m.view).label), h("span", { class: "dim" }, `${k + 1} / ${list.length}`)), m.label && h("p", { class: "dim" }, m.label),
-      h("div", { class: "beside" }, h("div", { class: "col g4" }, SD.pic(SD.url(headOf(p), 300), { alt: "頭部錨點" }), h("span", { class: "sm dim" }, "頭部錨點"), suit && suit.img ? SD.pic(SD.url(suit.img, 400), { alt: "要穿的那套" }) : full && h("div", { class: "pic body" }, h("img", { src: SD.mannequin(p, 440, 2.05, yaw), alt: "體型灰模" })), full && h("span", { class: "sm dim" }, suit && suit.img ? "要穿的那套" : "你設定的體型")), SD.pic(SD.url(m.id, 900), { alt: "候選", cls: "cand" })),
+      h("div", { class: "beside" }, h("div", { class: "col g4" }, SD.pic(SD.url(face, 400), { alt: said }), h("span", { class: "sm dim" }, said), suit && suit.img ? SD.pic(SD.url(suit.img, 400), { alt: "要穿的那套" }) : full && h("div", { class: "pic body" }, h("img", { src: SD.mannequin(p, 440, 2.05, yaw), alt: "體型灰模" })), full && h("span", { class: "sm dim" }, suit && suit.img ? "要穿的那套" : "你設定的體型")), SD.pic(SD.url(m.id, 900), { alt: "候選", cls: "cand" })),
       h("div", { class: "acts" }, used(p, m) ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn(m.view === "outfit" ? "加進衣服狀態" : "用這張", () => { use(p, m); SD.shut(); }, { pri: true }), SD.btn("上一張", () => step(-1), { off: list.length < 2 }), SD.btn("下一張", () => step(1), { off: list.length < 2 }), SD.btn("關掉", SD.shut))];
   });
   /* 剛匯入的時候一位一位按太慢：有臉、還沒重新選角、也還沒出過的，一次排進去 */

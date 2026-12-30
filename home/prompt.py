@@ -42,12 +42,20 @@ def person(p, name=False):
     return "%sTaiwanese %s%s" % ("%s-year-old " % p["age"] if p.get("age") else "", noun, " with " + hair if hair else "")
 
 
-FACES = ("anchor_head", "anchor_face", "face_front")          # 認臉先看哪張：頭部錨點沒有拍到身體和衣服，最乾淨。切好的單張太小，最後才用
+FACES = ("anchor_head", "anchor_face", "face_front")          # 認臉先看哪張：頭部錨點最大張，也沒拍到身體和衣服
+# 頭部錨點常常是側著的，或下巴被切掉，臉型看不出來，所以他做的正面和半側也要給。一個角度一張：拼成一張，模型會照著畫出兩個人
+SIDES = (("face_front", "@ shows the head of %s from the front."), ("face_3q", "@ shows the head of %s turned halfway. Use it only for the shape of the face, not for the direction."))
 
 
 def face_of(p, first=FACES):
     img = (p or {}).get("img") or {}
     return next((img[k] for k in first if img.get(k)), None)
+
+
+def sides(p, name, skip=None):
+    """這個人的正面和半側：[(圖的編號, 說明)]。skip 是正在出的那個角度，不能拿舊的那張去抄。"""
+    img = (p or {}).get("img") or {}
+    return [(img[k], words % name) for k, words in SIDES if img.get(k) and k != skip]
 
 
 def outfit_of(lib, p):
@@ -308,6 +316,8 @@ class Script:
             p = self.people.get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
             face, (body, own) = (refs.get("face") if w == lead else None) or face_of(p), self.dressed(w, refs.get("body") if w == lead else None)
             add(1, face, "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
+            for k, (mid, words) in enumerate(sides(p, name[w]) if w not in had else ()):      # 位子不夠就先拿掉這兩張。首幀上有的人照首幀，不再多給
+                add(5 + k, mid, words)
             if w not in had and body and not own:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
             elif w not in had:                       # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫。定案了、這場換一套的：全身照只看身材
@@ -472,6 +482,8 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
                     "Ignore the clothes of the mannequin. Do not make the body slimmer, taller or more model-like than it is.")
     for k, mid in enumerate([head, img.get("face_side") if view == "view_side" else None] if body or dress else [face, head]):
         add(3 if k else 1, mid, "@ shows the head of %s. Keep this exact face, age, skin and hair." % name)
+    for k, (mid, words) in enumerate(sides(p, name, view) if view != "view_back" else ()):
+        add(5 + k, mid, words)
     if wear and (dress or body and not own):
         add(2, wear.get("img"), GARMENT % "")
     pics, out = fewer(some, most)

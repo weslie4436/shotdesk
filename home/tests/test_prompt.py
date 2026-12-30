@@ -13,7 +13,7 @@ import prompt  # noqa: E402
 def who(i, **more):
     a = "ACT%02d" % i
     return {"id": a, "name": "演員%d" % i, "sex": "F", "age": 27, "height": 160 + i, "hair": "long", "build": {}, "marks": "", "keep": "", "wear": "", "dress": "", "local": False,
-            "img": {k: "%s_%s" % (a, k) for k in ("anchor_head", "anchor_face", "face_front", "view_front")}, **more}
+            "img": {k: "%s_%s" % (a, k) for k in ("anchor_head", "anchor_face", "view_front")}, **more}
 
 
 CLOTHES = [{"id": "W03", "name": "藍套裝", "text": "淺藍西裝外套和窄裙", "img": "W03_pic"}, {"id": "W04", "name": "沒有圖的", "text": "黑洋裝", "img": ""}, {"id": "W05", "name": "行員制服", "text": "", "img": "W05_pic"}]
@@ -46,8 +46,28 @@ class PromptTest(unittest.TestCase):
     def test_the_face_comes_from_the_head_picture(self):
         a = who(1)
         self.assertEqual(self.cut([a]).still("first")[1][0], "ACT01_anchor_head")
-        del a["img"]["anchor_head"], a["img"]["anchor_face"]
-        self.assertEqual(self.cut([a]).still("first")[1][0], "ACT01_face_front")
+        a["img"] = {"face_front": "ACT01_face_front"}
+        self.assertEqual(self.cut([a]).still("first")[1], ["ACT01_face_front"], "只有正面的，同一張不要給兩次")
+
+    def test_front_and_half_turned_pictures(self):
+        """頭部錨點常常是側著的，或下巴被切掉：他做的正面和半側也要給，一個角度一張。位子不夠就先拿掉這兩張，衣服和場景不能少。"""
+        def full(i, **more):
+            a = who(i, **more)
+            a["img"].update(face_front=a["id"] + "_face_front", face_3q=a["id"] + "_face_3q", face_side=a["id"] + "_face_side")
+            return a
+        a, b = full(1, dress="W03"), full(2, dress="W05")
+        plate = {"face": "ACT01_mine", "plate": "ROOM"}
+        text, pics = self.cut([a], refs=plate).still("first", layout="G1")
+        self.assertEqual(pics, ["G1", "ACT01_mine", "ACT01_face_front", "ACT01_face_3q", "W03_pic", "ROOM"], "一個人剛好六張")
+        self.assertRegex(text, r"Image 3 shows the head of [^.]+ from the front\. Image 4 shows the head of [^.]+ turned halfway\.")
+        self.assertIn("Image 5 is only for the clothes", text)
+        self.assertEqual(self.cut([a, b], refs=plate).still("first", layout="G1")[1], ["G1", "ACT01_mine", "W03_pic", "ACT02_anchor_head", "W05_pic", "ROOM"], "兩個人就沒有位子了")
+        self.assertEqual(self.cut([a], refs=plate).still("first", layout="G1", most=3)[1], ["G1", "ACT01_mine", "ROOM"], "一次只看得懂三張的模型")
+        self.assertEqual(self.cut([a]).still("last", before="FIRST")[1], ["FIRST", "ACT01_anchor_head"], "首幀上已經有的人照首幀")
+        suit = CLOTHES[0]
+        self.assertEqual(prompt.cast(a, "view_front", layout="G1", wear=suit)[1], ["G1", "ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W03_pic"])
+        self.assertEqual(prompt.cast(a, "face_front")[1], ["ACT01_anchor_face", "ACT01_anchor_head", "ACT01_face_3q"], "正在重出正面，不能拿舊的正面去抄")
+        self.assertNotIn("ACT01_face_front", prompt.cast({**a, "local": True}, "view_back", layout="G1")[1], "背面看不到臉")
 
     def test_traits_go_into_every_picture(self):
         a = who(1, marks="左臉頰小痣", keep="頭髮不可剪短")

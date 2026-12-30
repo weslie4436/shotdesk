@@ -480,7 +480,7 @@ class Night:
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01"}
 
     def casting(self, j):
-        """選角：照頭部錨點和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
+        """選角：照他的臉（頭部錨點、正面、半側）和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
         p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
         if not p:
             return None

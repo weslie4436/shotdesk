@@ -275,6 +275,8 @@ step("選角：一覽看得到每個人的臉；沒有臉不給出，先正面�
 step("選角：候選放大跟臉、體型並排，用這張才換上去，復原回得來", async (p) => {
   await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id; for (let k = 1; k < 4; k++) await SD.putMedia({ id: `${id}_S0${k}`, kind: "still", w: 88, h: 118, view: k < 3 ? "view_front" : "outfit", label: k < 3 ? "" : "外套脫一半" }, blob); SD.go({ board: "people", tab: "people", person: id, view: "view_front" }); }, makePng(88, 118).toString("base64"));
   await p.waitForSelector(".views .slot"); assert.equal(await p.locator(".views .slot").count(), 2); await p.locator(".views .slot").nth(1).click(); await p.waitForSelector("dialog .beside img"); assert.equal(await p.locator("dialog .beside img").count(), 3);
+  /* 比對的臉要同一個角度：他有做臉正面就拿正面，沒有才拿頭部錨點 */
+  const beside = () => p.locator("dialog .beside .sm").first().innerText(); assert.equal(await beside(), "頭部錨點"); await app(p, () => SD.editLib("放正面", (l) => { l.people[0].img.face_front = "ACT01_S03"; })); await waitDraw(p); assert.equal(await beside(), "臉正面");
   await p.click("dialog >> text=用這張"); const at = () => app(p, () => { const x = SD.app.lib.people[0]; return [x.img.view_front || null, !!x.local, (x.outfits || []).map((o) => o.name)]; }); assert.deepEqual(await at(), ["ACT01_S02", true, []]);
   await app(p, () => SD.undo()); assert.deepEqual(await at(), [null, false, []]); await app(p, () => SD.redo());
   await app(p, () => SD.go({ view: "outfit" })); await p.locator(".views .slot").first().click(); await p.click("dialog >> text=加進衣服狀態"); assert.deepEqual(await at(), ["ACT01_S02", true, ["外套脫一半"]]);
