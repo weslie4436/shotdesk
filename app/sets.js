@@ -38,9 +38,9 @@
   for (const k in ST.POSE) ST.POSE[k] = { ...P0, ...ST.POSE[k], key: k };
   ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
   /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
-  const FREE = ["stand", "stand_talk", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "wave", "carry"];
+  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "wave", "carry"];
   const SIT = ["sit", "sit_phone", "sit_back", "sit_turn"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_chin", "sit_call", "sit_nap"];
-  ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
+  ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand", "lean_in"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
 
   /* ---------- 把表展開 ---------- */
   /* 擺得歪一點：照號碼算，不是真的亂數，網頁和 Blender 才會歪得一樣 */
@@ -128,16 +128,17 @@
       else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
     }
     M.o = 1;                                                 // 人。貼到空景圖上的時候只留他們
-    const done = [], roomy = (x, y) => set.rooms.some((r) => x > r.x[0] + 0.15 && x < r.x[1] - 0.15 && y > r.y[0] + 0.15 && y < r.y[1] - 0.15);
+    const done = [], solid = ST.open(set).filter((b) => !b.only), roomy = (x, y) => set.rooms.some((r) => x > r.x[0] + 0.15 && x < r.x[1] - 0.15 && y > r.y[0] + 0.15 && y < r.y[1] - 0.15);
     const pick = (q) => (typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand);
-    for (const i of PV.order(people, (q) => !q.at && pick(q).sit > 0.5)) {
+    for (const i of PV.order(people, (q) => !q.at && pick(q).sit > 0.5, (q) => !!pick(q).near)) {
       const q = people[i], m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = pick(q);
-      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, ST.open(set).filter((b) => !b.only), roomy, m.z || 0, q.way), from = M.v.length;
-      done.push(up);
-      const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, up, q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw, here);
+      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, solid, roomy, m.z || 0, q.way), from = M.v.length;
+      const as = pose.near ? PV.toEar(q.who, pose, up, m.yaw, here, M.spots.filter(Boolean).map((s) => ({ yaw: s.yaw, head: [s.head[0], s.head[1], s.head[2] - (m.z || 0)] })), (x) => roomy(...x) && !PV.hits(solid, m.z || 0)(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: up, yaw: m.yaw };
+      done.push(as.at);
+      const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : q.yaw, here);
       lift(M, from, m.z);
       if (m.z) { s.top += m.z; s.head = [s.head[0], s.head[1], s.head[2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
-      M.spots[i] = { ...s, foot: [up[0], up[1], m.z || 0], mark: m.id };
+      M.spots[i] = { ...s, foot: [as.at[0], as.at[1], m.z || 0], mark: m.id };
     }
     M.o = 0;
     return M;

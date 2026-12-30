@@ -9,6 +9,7 @@
 
   /* 做什麼動作就擺什麼姿勢，前面的先算。後面那串是姿勢的代號，這個位置做得出來的第一個才用；都做不出來就不改 */
   const DOES = [
+    [/湊[^，,]{0,8}耳|湊(過|近|到)(?![^，,]{0,6}(鏡頭|螢幕|畫面))|咬耳朵|(貼|靠)[^，,]{0,6}耳|在[^，,]{0,6}耳[邊旁]|(彎腰|俯身|彎下腰|彎下身)[^，,]{0,8}(說|講|湊|耳)/, ["lean_in"]],
     [/補妝|口紅|粉撲|撲粉/, ["sit_makeup"]], [/穿鞋|鞋帶|換鞋|套.{0,3}鞋/, ["sit_shoes"]], [/(拿|取|掛|挑).{0,6}(衣架|外套|衣服|襯衫)|衣桿/, ["stand_rail"]], [/脫.{0,4}外套/, ["jacket_a"]], [/捲.{0,3}袖/, ["sit_roll", "roll"]],
     [/(拆|拿掉|解開|夾|扯).{0,4}麥克風/, ["sit_collar"]], [/(講|打|接|聽).{0,3}電話|電話.{0,5}(耳|講)/, ["sit_call", "phone_ear"]], [/喝|抿.{0,2}口|(杯子|水瓶|水杯).{0,6}嘴/, ["sit_sip"]], [/吃|咬|扒.{0,2}飯|塞進嘴/, ["sit_eat"]],
     [/(看|滑|低頭).{0,5}手機|手機.{0,6}(看|滑)/, ["sit_phone", "stand_phone"]], [/(搬|抱).{0,6}(箱|盒|資料|文件|紙)/, ["hold_box", "carry"]], [/(提|拎)(?![包袋箱]).{0,6}(便當|袋|箱|包)/, ["carry"]], [/招手|揮手|比.{0,6}手勢/, ["wave"]],
@@ -22,7 +23,7 @@
   /* 做完就會回到平常樣子的小動作。撐著桌子、抱胸、滑手機這種會一直維持 */
   const BRIEF = new Set(["sit_down", "sit_left", "sit_right", "sit_sip", "sit_eat", "sit_collar", "sit_shoes", "sit_turn", "wave", "bow", "stand_paper"]), TURN = { left: "sit_left", right: "sit_right", down: "sit_down" };
   const HUMAN = /(員|客人|訪客|警衛|另一位|的人)$/;                    /* 「二號窗口的行員」是位置的名字，也像在講人：前面有「到、在、從」才算位置 */
-  const FROM = /(從|由|離開)\s*$/, TO = /(到|在|回|往|向|進|坐|站|停|靠|近|過|來|上)[了著]?\s*$/, LOOK = /(看|望|瞄|瞪|盯|指|轉|朝|對)(?![^，,]{0,2}(走|跑|衝|退|閃|躲))[^，,]{0,3}\s*$/, THEN = /^[^，,]{0,2}(走|跑|衝|過去|靠)/, BESIDE = /^的?(身邊|旁邊|身旁|面前|身後|前面|後面|對面|[左右](邊|側|手邊))/;
+  const FROM = /(從|由|離開)\s*$/, TO = /(到|在|回|往|向|進|坐|站|停|靠|近|過|來|上)[了著]?\s*$/, LOOK = /(看|望|瞄|瞪|盯|指|轉|朝|對)(?![^，,]{0,2}(走|跑|衝|退|閃|躲))[^，,]{0,3}\s*$/, THEN = /^[^，,]{0,2}(走|跑|衝|過去|靠)/, BESIDE = /^的?(身邊|旁邊|身旁|面前|身後|前面|後面|對面|耳[邊旁朵]|[左右](邊|側|手邊))/;
   /* 「小安在畫面外左邊揮手」：人不在畫面裡，不要擺進去。「在畫面外喊了一聲，衝進來」後來有進來，不算 */
   const AWAY = /在(畫面|鏡頭)外|^\s*(畫面|鏡頭)外/, COMES = /進(來|畫面|鏡頭)|[衝跑走][進到過]|過來/, EYES = /(看|望|瞄|瞪|盯|指|轉|朝|對)[^，,]{0,5}$/;
   /* 講到哪一邊：左就是畫面的左邊。「看左邊」不算 */
@@ -58,7 +59,7 @@
       if (away) out.push({ who: away, away: true, side: { 左: "l", 右: "r" }[(/^[面頭的]*([左右])(?!手|腳|眼)/.exec(tail) || [])[1]] || "" });
       if (away === who) continue;
       by = by || (names.find((x) => x.id !== who && line.includes(x.name)) || {}).id || "";
-      out.push({ who, from: a, to: b, near, by, side: away ? "" : side, go: GO.test(part) || !!(a && b), rise: RISE.test(part) && !SIT.test(part.split(RISE).pop()), sit: SIT.test(part), sat: SAT.test(part), stand: /站(在|著|到|定|住)/.test(part) && !SIT.test(part) && !SAT.test(part), gone: OUT.test(part) && !b, does: (DOES.find(([w]) => w.test(part)) || [])[1] });
+      out.push({ who, from: a, to: b, near, by, side: away ? "" : side, go: GO.test(part) || !!(a && b), lean: DOES[0][0].test(part), rise: RISE.test(part) && !SIT.test(part.split(RISE).pop()), sit: SIT.test(part), sat: SAT.test(part), stand: /站(在|著|到|定|住)/.test(part) && !SIT.test(part) && !SAT.test(part), gone: OUT.test(part) && !b, does: (DOES.find(([w]) => w.test(part)) || [])[1] });
     }
     return { moves: out, last };
   };
@@ -118,6 +119,7 @@
       const enter = (m) => {
         const all = K.marks(cam).filter((x) => sees(x.id)), free = all.filter((x) => !on(x.id, m.who)), who = now.get(m.near || m.by), w = who && !who.out && sees(who.mark) ? who.mark : "", to = w || m.from;
         const mid = to ? K.side(cam, to) : 0, wrong = (x) => (m.side && (K.side(cam, x.id) < mid) !== (m.side === "l") ? 1 : 0), close = (x, y) => wrong(x) - wrong(y) || (to ? far(x.id, to) - far(y.id, to) : 0), good = free.filter((x) => !x.sit && K.head(cam, x.id) && !(m.near && w && far(x.id, w) > 1.2)).sort(close)[0];
+        if (m.lean && w) return [w, true];                                                            /* 湊到耳邊：就站在他旁邊 */
         if (good) return [good.id, false];
         const full = w || (all.find((x) => on(x.id, m.who)) || {}).id;
         return full ? [full, true] : [(free.sort((x, y) => !!x.sit - !!y.sit || close(x, y))[0] || {}).id || (spare() || [])[0], false];
@@ -155,7 +157,7 @@
         log.push([m.who, m.at, !!p.out, p]);
         if (m.gone || m.away) { now.set(m.who, { ...p, out: true, side: m.side || (m.away ? p.side : "") }); continue; }
         let to = m.to || p.mark, by = false;
-        if (!m.to && m.go && (m.near || p.out || !p.mark || (m.from && p.mark === m.from))) { const [k, side] = enter(m); if (k) { to = k; by = side; } }
+        if (!m.to && (m.go || (m.lean && m.near)) && (m.near || p.out || !p.mark || (m.from && p.mark === m.from))) { const [k, side] = enter(m); if (k) { to = k; by = side; } }
         if (!mark(to)) continue;
         if (!by && (to !== p.mark || p.out)) to = room2(to, m.who, p.out ? "" : p.mark);
         const q = mark(to), up = q.sit ? (by || m.rise || m.stand || taken(q, m.who) ? true : m.sit || to !== p.mark ? false : !!p.up) : false, does = act(q, m.does, up), line = says(c, m.who);
@@ -170,7 +172,7 @@
       for (const id of new Set(talk)) if (now.has(id) && !all.includes(id)) off.add(id);
       if (all.length) { c.block = { first: some(first), last: some(end) }; c.who = all.slice(0, 3); }
       /* 拍得到身體、頭在畫面外的人在講話：講一聲，同一個位置只講一次。整個機位都只拍手的（桌面特寫）本來就是要這樣，不用講 */
-      if (K.marks(cam).some((m) => K.head(cam, m.id))) for (const id of new Set(talk)) { const p = end.find((q) => q.who === id); if (p && all.includes(id) && !K.head(cam, p.mark, /^sit/.test(p.pose) ? 0 : tall(id)) && !notes.some((x) => x.half && x.who === id && x.mark === p.mark && x.cam === cam)) notes.push({ cut: c.id, who: id, mark: p.mark, cam, half: true }); }
+      if (K.marks(cam).some((m) => K.head(cam, m.id))) for (const id of new Set(talk)) { const p = end.find((q) => q.who === id); if (p && all.includes(id) && !K.head(cam, p.mark, /^(sit|lean_in)/.test(p.pose) ? 0 : tall(id)) && !notes.some((x) => x.half && x.who === id && x.mark === p.mark && x.cam === cam)) notes.push({ cut: c.id, who: id, mark: p.mark, cam, half: true }); }
       /* 鏡頭拍不到的人在講話：那句改成畫面外，方向照他站的地方 */
       /* 還沒走進來就先出聲、走出去之後才講的，也是畫面外 */
       for (const l of scene.lines) if (now.has(l.who) && l.kind === "say" && !l.face.startsWith("off") && l.at + l.dur / 2 >= c.in && l.at + l.dur / 2 < c.out) { const next = log.find((x) => x[0] === l.who && x[1] > l.at), p = next ? next[3] : now.get(l.who); if (!off.has(l.who) && !p.out) continue; l.face = (p.side || (p.mark && K.side(cam, p.mark) > 0 ? "r" : "l")) === "r" ? "offr" : "offl"; }

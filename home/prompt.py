@@ -509,6 +509,7 @@ def open_desk(cut, away):
 # 站位板的姿勢（app/previz.js 和 app/sets.js 的 POSE）換成英文。左右是畫面的左右
 POSE = {
     "sit": "sits with the hands resting on the thighs",
+    "lean_in": "bends down from the side until the mouth is next to the other person's ear",
     "sit_phone": "sits looking down at a phone held in both hands",
     "sit_eat": "sits eating, one hand raised to the mouth",
     "stand_phone": "stands looking down at a phone held in one hand",

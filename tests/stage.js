@@ -22,7 +22,7 @@ const run = (text, set, photo) => {
   if (K) for (const c of sc.cuts) for (const k of ["first", "last"]) { const l = (c.block || {})[k] || [];
     for (const p of l) { const m = K.S.marks.find((x) => x.id === p.mark); assert(K.sees(c.cam || cams[0].id, p.mark), `${c.id} ${sc.cam(c)} 拍不到 ${m.name}`); assert(K.poses(m).some((x) => x.key === p.pose), `${m.name} 擺不出 ${p.pose}`); assert(c.who.includes(p.who)); }
     const cam = K.S.cams.find((x) => x.id === (c.cam || cams[0].id)), h = l.length > 1 ? (K === hall ? PV : ST).scene(K.S, l.map((p) => ({ ...p, who: { height: 165, sex: "F" } })), cam, "L1").spots.map((x) => x.head) : [];
-    h.forEach((a, i) => h.slice(0, i).forEach((b) => assert(Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.3, `${c.id} 有兩個人疊在一起`))); }
+    h.forEach((a, i) => h.slice(0, i).forEach((b) => assert(Math.hypot(a[0] - b[0], a[1] - b[1]) > (l.some((p) => p.pose === "lean_in") ? 0.2 : 0.3), `${c.id} 有兩個人疊在一起`))); }
   return sc;
 };
 const tests = {
@@ -148,6 +148,20 @@ const tests = {
   },
   "站起來走過去的人，本來就在畫面裡": () => {
     const s = run("鏡頭：正面全景，固定。\n△ 小安站起來走到桌子右邊。\n小安：我去看一下。"); assert(s.at(0, "first").some((x) => x.startsWith("小安")) && !s.at(0, "first").includes("小安@桌子右邊"), s.at(0, "first").join()); assert(s.at(s.cuts.length - 1, "last").some((x) => x.startsWith("小安@桌子右邊")));
+  },
+  "湊到耳邊：高的人彎下腰，頭跟她一樣高、貼在旁邊，臉不會跑到畫面外": () => {
+    const was = P[3].height, dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    try {
+      for (const tall of [160, 170, 178, 185]) for (const act of ["蒙面男從門口走進來，湊到林主播耳邊。", "蒙面男走到林主播旁邊，彎腰在她耳邊說。", "蒙面男貼在林主播耳邊。"]) {
+        P[3].height = tall; const s = run(`鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位，看著鏡頭。\n林主播（播報）：各位觀眾晚安，歡迎收看。\n△ ${act}\n蒙面男（輕聲威脅）：繼續播。\n林主播（強裝鎮定）：接下來看天氣。`), end = s.cuts[s.cuts.length - 1].block.last, him = end.find((p) => p.who === "ACT04");
+        assert.deepEqual([s.odd, him && him.pose, him && him.mark], [[], "lean_in", "seat"], `${tall} ${act}`);
+        const cam = S.cams.find((c) => c.id === "A"), M = PV.scene(S, end.map((p) => ({ ...p, who: { height: p.who === "ACT04" ? tall : 168, sex: p.who === "ACT04" ? "M" : "F" } })), cam, "L1"), [a, b] = [him, end.find((p) => p.who === "ACT01")].map((p) => M.spots[end.indexOf(p)].head), on = PV.project(cam, 480, 864, a);
+        assert(dist(a, b) < 0.32 && a[2] - b[2] > -0.02 && a[2] - b[2] < 0.15, `${tall}：離 ${dist(a, b).toFixed(2)}，高低差 ${(a[2] - b[2]).toFixed(2)}`); assert(on.x > 40 && on.x < 440 && on.y > 60, `${tall}：頭在畫面 ${on.x.toFixed(0)}, ${on.y.toFixed(0)}`);
+      }
+    } finally { P[3].height = was; if (was === undefined) delete P[3].height; }
+    /* 湊近鏡頭不是湊到誰的耳邊；之後退開就站直 */
+    const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位，湊近鏡頭看。\n林主播：有在錄嗎？\n△ 蒙面男湊到林主播耳邊。\n蒙面男（氣音）：錄了。\n△ 蒙面男退到桌子右邊。\n林主播：好。"), last = s.cuts[s.cuts.length - 1].block.last;
+    assert(!s.at(0, "first").some((x) => /彎腰/.test(x))); assert.deepEqual(last.filter((p) => p.who === "ACT04").map((p) => [p.mark, /^stand/.test(p.pose)]), [["deskR", true]]);
   },
   "台詞中間寫的（停 1 秒）真的會停，括號裡的不會唸出來": () => {
     const s = run("林主播（播報）：主要是……（停 1 秒，吸一口氣）三萬戶。\n小安（急，打斷）：等一下！（停半秒）稿子反了。（停兩秒）\n林主播：好。"), l = s.lines.filter((x) => x.kind === "say"), gap = (i) => l[i].at - l[i - 1].at - l[i - 1].dur;
