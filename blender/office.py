@@ -12,6 +12,7 @@ import furniture as fu
 import kit
 import rooms
 import things
+import traces
 from bank import brushed
 from kit import box, group, kelvin, lathe, new, put, rod, slab, surface, tube
 from rooms import lit, stamp
@@ -443,6 +444,9 @@ def loose31(S):
     # 桌下和地上的線
     for i, (x, y) in enumerate(((-2.05, 7.7), (-1.9, 9.0), (-2.05, 10.4), (2.9, 7.6), (2.88, 9.0))):
         out.append(kit.cable("桌下的線", [(x - 0.1, y, 0.05), (x + 0.03, y + 0.2, 0.008), (x - 0.02, y + 0.7, 0.008), (x - 0.06, y + 1.1, 0.02)], 0.0032, M(("黑線", "灰線")[i % 2]), 0.008, 0.06, 6, 80 + i))
+    # 倉庫：牆上的明管、分線盒、插座，掛著的盤點表
+    out += traces.conduit([(-2.22, 2.822, 2.28), (-4.18, 2.822, 2.28)], (0, 1), [(-3.36, 2.822, 2.28), (-2.36, 2.822, 2.28)]) + traces.conduit([(-3.36, 2.822, 2.33), (-3.36, 2.822, 2.695)], (0, 1)) + traces.conduit([(-2.36, 2.822, 2.23), (-2.36, 2.822, 1.36)], (0, 1), [(-2.36, 2.822, 1.32)])
+    out += stamp("插座板", fu.outlet, (-2.36, 2.862, 1.32), 180) + stamp("掛著的板夾", lambda: traces.clipboard(seed=5), (-2.74, 2.8215, 1.6), 180, tilt=(0, 1.6))
     # 茶水區：零食籃、洗碗精、貼在牆上的值日表；冰箱上的磁鐵和紙
     out += stamp("零食籃", snackbasket, (-3.35, 13.16, 0.8), 6) + stamp("洗碗精", lambda: things.pump("#a9b06f", 0.18), (-0.93, 13.24, 0.8), 160)
     out += [put(o, (0.62, 13.396, 1.5), 0, (0, 1.5)) for o in fu.pinned(0.21, 0.297, "表格", 21, "#d2cdb9", pins=False, tape=True)]

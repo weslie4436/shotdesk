@@ -1,6 +1,6 @@
 """不用布也有人味的東西：用過的痕跡（擋太陽的紙、撕掉海報的印子、電線壓條）和硬的雜物（安全帽、籃球、鐵盒、紙袋、獎狀框、手機架）。
 
-布很難做得像真的，場景裡盡量不用（AGENTS.md「場景裡放什麼」）。原本會放布的地方，從這裡挑。
+布很難做得像真的，場景裡盡量不用（AGENTS.md「場景要像真的」）。原本會放布的地方，從這裡挑。
 東西的原點都在底部中間、背靠 +y；貼在牆上的背在 y=0、面朝 -y。"""
 import math
 import random
@@ -10,6 +10,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 import desk
+import furniture as fu
 import kit
 import rooms
 from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
@@ -151,6 +152,43 @@ def trunking(pts, face, size=(0.022, 0.012), color="#c3bca8"):
     for q in pts[1:-1]:
         bit(q, q, w * 0.65, t + 0.0016, "壓條接頭")
     return [group("壓條", out)]
+
+
+def conduit(pts, face, boxes=(), r=0.0105, color="#97958a"):
+    """牆上的明管：灰塑膠管、每隔一段一個鐵管夾、分線盒。pts、boxes 是牆面上的點，face 是牆朝房間的方向 (±1, 0) 或 (0, ±1)"""
+    m, st = surface("明管 " + color, color, rough=(0.42, 0.6), dirt=0.45, spots=0.3), M("舊鍍鉻")
+    n = np.array((face[0], face[1], 0.0))
+    P = [np.array(p, float) + n * (r + 0.003) for p in pts]
+    out = [desk.bent("明管", [tuple(p) for p in P], r, m, 0.05)]
+    for a, b in zip(P, P[1:]):
+        L = float(np.linalg.norm(b - a))
+        d = (b - a) / L
+        u = np.cross(d, n)
+        for i in range(max(1, int(L / 0.6))):
+            q = a + d * min(L - 0.07, 0.22 + 0.6 * i)
+            out.append(fu.ribbon("管夾", [tuple(q + (u * math.cos(t) + n * math.sin(t)) * (r + 0.0014)) for t in np.linspace(0, math.pi, 9)], [tuple(d)] * 9, 0.015, 0.0014, st))
+            for s in (-1, 1):
+                e = q + u * s * (r + 0.009) - n * (r + 0.0018)
+                out += [box("管夾", tuple(e), tuple(np.abs(d) * 0.015 + np.abs(u) * 0.018 + np.abs(n) * 0.0016), st, r=0.0005), box("管夾螺絲", tuple(e + n * 0.0014), tuple(np.abs(d) * 0.005 + np.abs(u) * 0.005 + np.abs(n) * 0.0016), st, r=0.0006)]
+    for p in boxes:
+        c = np.array(p, float) + n * 0.019
+        out += [box("分線盒", tuple(c), tuple(np.abs(n) * 0.038 + (1 - np.abs(n)) * 0.088), m, r=0.006), box("分線盒蓋", tuple(c + n * 0.0195), tuple(np.abs(n) * 0.003 + (1 - np.abs(n)) * 0.08), m, r=0.0014)]
+    return [group("明管", out)]
+
+
+def clipboard(w=0.232, h=0.322, seed=1):
+    """掛在釘子上的板夾，背貼牆、朝 -y，原點在板子中間：硬紙板、鐵夾、幾張表格（只有格線，沒有字），棉線綁一支筆"""
+    bd, st, wh = surface("板夾板", "#6b4b34", rough=(0.35, 0.55), dirt=0.4, grain=0.2, scratch=("Scratches002", 0.5, 0.25)), M("舊鍍鉻"), M("白線")
+    k = h / 2
+    out = [slab("板夾板", (0, -0.006, 0), (w, 0.0032, h), bd, 0.012, 0.001, face="y")]
+    for i, (c, a) in enumerate((("#c9c3ae", -0.9), ("#cfcab8", 0.7))):       # 下面壓著的是平的一疊，最上面那張才翹起來，不然紙會互相穿過去
+        out.append(put(box("板夾的紙", (0, 0, 0), (0.209, 0.0012, 0.291), desk.paper(None, c, seed + i), r=0), (0.001 - 0.002 * i, -0.0083 - 0.0012 * i, -0.013), 0, (0, a)))
+    out.append(put(fu.pinned(0.21, 0.292, "表格", seed, "#d4d0c2", pins=False)[0], (0.001, -0.0102, -0.011), 0, (0, -0.2)))
+    out += [slab("板夾鐵片", (0, -0.0118, k - 0.022), (0.112, 0.002, 0.04), st, 0.006, 0.0008, face="y"), rod("板夾彈簧", (-0.03, -0.0165, k - 0.02), (0.03, -0.0165, k - 0.02), 0.0042, st, 16), rod("板夾夾口", (-0.054, -0.0145, k - 0.043), (0.054, -0.0145, k - 0.043), 0.0032, st, 14)]
+    out.append(put(slab("板夾壓片", (0, 0, 0), (0.056, 0.0016, 0.032), st, 0.008, 0.0006, face="y"), (0, -0.0235, k - 0.008), 0, (34, 0)))
+    out += [rod("釘子", (0, 0, k + 0.012), (0, -0.026, k + 0.016), 0.0014, st, 10), lathe("釘子頭", [(0, 0), (0.0034, 0), (0.0034, 0.001), (0, 0.0014)], (0, -0.026, k + 0.016), st, 14, tilt=(90, 0)), tube("板夾掛繩", [(-0.012, -0.0125, k - 0.004), (-0.004, -0.0125, k + 0.012), (0.0, -0.0125, k + 0.0158), (0.004, -0.0125, k + 0.012), (0.012, -0.0125, k - 0.004)], 0.0011, wh)]
+    out += [tube("筆的線", [(0.052, -0.0165, k - 0.02), (0.09, -0.021, k - 0.014), (0.121, -0.016, k - 0.06), (0.1265, -0.0085, k - 0.18), (0.1275, -0.0065, k - 0.232)], 0.0009, wh), rod("綁著的筆", (0.1275, -0.0065, k - 0.228), (0.1295, -0.006, k - 0.352), 0.0042, plastic("#2f4f86"), 16), rod("綁著的筆", (0.1295, -0.006, k - 0.352), (0.1297, -0.006, k - 0.366), 0.0034, st, 14, r2=0.0012)]
+    return [group("掛著的板夾", out)]
 
 
 def award(w=0.42, h=0.31, seed=1, color="#6f5a34"):
