@@ -63,6 +63,10 @@ class PromptTest(unittest.TestCase):
         self.assertIn("Image 5 is only for the clothes", text)
         self.assertEqual(self.cut([a, b], refs=plate).still("first", layout="G1")[1], ["G1", "ACT01_mine", "W03_pic", "ACT02_anchor_head", "W05_pic", "ROOM"], "兩個人就沒有位子了")
         self.assertEqual(self.cut([a], refs=plate).still("first", layout="G1", most=3)[1], ["G1", "ACT01_mine", "ROOM"], "一次只看得懂三張的模型")
+        room = lambda who, most: self.cut(who, refs=plate).still("first", layout="G1", real=True, most=most)[1]
+        self.assertEqual(room([a], 6), pics, "位子夠就通通給")
+        self.assertEqual(room([a], 4), ["G1", "ACT01_mine", "ACT01_face_front", "W03_pic"], "站位圖上已經是真的房間，先拿掉的是空景圖")
+        self.assertEqual(room([a, b], 6), ["G1", "ACT01_mine", "ACT01_face_front", "W03_pic", "ACT02_anchor_head", "W05_pic"])
         self.assertEqual(self.cut([a]).still("last", before="FIRST")[1], ["FIRST", "ACT01_anchor_head"], "首幀上已經有的人照首幀")
         suit = CLOTHES[0]
         self.assertEqual(prompt.cast(a, "view_front", layout="G1", wear=suit)[1], ["G1", "ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W03_pic"])

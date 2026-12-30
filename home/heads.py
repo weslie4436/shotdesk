@@ -74,6 +74,11 @@ class Heads:
             traceback.print_exc()
         return more
 
+    def measure(self, pics, people, order=None):
+        """只量不貼，對照組打分數用（exam.py）：每張圖上每個人的臉比本人圓了百分之幾、頭轉了幾度、在哪裡。[{角色: {round, turn, box}}]，量不成就是 None。"""
+        who = self.known(people)
+        return None if not pics or not who or self.lost() else self.ask([{"pic": x} for x in pics], who, order)
+
     def ask(self, jobs, who, order=None):
         """叫另一頭做。它出了什麼問題都回 None，圖照樣給你挑，只是沒比過。"""
         cfg = self.cfg.get("check") or {}
@@ -171,6 +176,15 @@ def turned(p):
     return float(np.degrees(np.arctan2(-r[2], r[0]))), float(np.degrees(np.arctan2(u[2], u[1])))
 
 
+def chubby(p):
+    """臉有多圓：頭轉正之後，臉寬是眼睛到下巴的幾倍。出圖的模型最常把這個畫大。一張會晃 2～3%，要看好幾張的平均。"""
+    r, u = p[263] - p[33], p[152] - p[10]
+    r = r / np.linalg.norm(r)
+    u = u - r * (u @ r)
+    u = u / np.linalg.norm(u)
+    return float(np.ptp(p[RING] @ r) / ((p[152] - p[[33, 133, 263, 362]].mean(0)) @ u))
+
+
 def look(p):
     """眼睛睜多大、眼珠看左還是看右，都用眼睛寬度當尺。"""
     d = lambda a, b: float(np.linalg.norm(p[a, :2] - p[b, :2])) + 1e-6
@@ -182,15 +196,16 @@ class Person:
     """一個人核准的照片：認臉用的數字，還有每一張的五官位置。"""
 
     def __init__(self, eye, w):
-        self.id, self.codes, self.pics = w["id"], {}, []
+        self.id, self.codes, self.pics, self.round = w["id"], {}, [], []
         for k, path in w["img"].items():
             im = read(path)
             f = eye.faces(im)
             if not len(f):
                 continue
+            p = eye.mesh(im, f[0])
             if k in KNOWN:
                 self.codes[k] = eye.code(im, f[0])
-            p = eye.mesh(im, f[0])
+                self.round.append((turned(p)[0], chubby(p)))
             if (p[RING, :2] > 1).all() and (p[RING, :2] < (im.shape[1] - 2, im.shape[0] - 2)).all():        # 下巴或額頭被裁掉的，不能拿來貼
                 self.pics.append((k, im, p, turned(p), look(p)))
 
@@ -377,10 +392,21 @@ def one(eye, job, people, order=None):
     return {"like": {n: round(v, 3) for n, (_, v) in seen.items()}, "now": now, "why": why}
 
 
+def gauge(eye, job, people, order=None):
+    """一張靜圖只量不貼。"""
+    im, out = read(job["pic"]), {}
+    for n, (f, _) in match(eye, im, people, order).items():
+        p, own = eye.mesh(im, f), next(x.round for x in people if x.id == n)
+        turn = turned(p)[0]
+        near = min(abs(t - turn) for t, _ in own) + 6              # 頭側一點，量起來就窄一點，所以只跟角度最接近的那幾張核准照片比
+        out[n] = {"round": round(100 * (chubby(p) / float(np.mean([v for t, v in own if abs(t - turn) <= near])) - 1), 1), "turn": round(turn), "box": [round(float(v)) for v in f[:4]]}
+    return out
+
+
 def main(task):
     eye = Eye(task["models"], task.get("limit"))
     people = [Person(eye, w) for w in task["who"]]
-    return [one(eye, job, people, task.get("order")) for job in task["jobs"]]
+    return [(one if "to" in job else gauge)(eye, job, people, task.get("order")) for job in task["jobs"]]
 
 
 if __name__ == "__main__":

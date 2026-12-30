@@ -334,8 +334,8 @@ class Script:
                 add(4, body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])
                 add(3, (own or {}).get("img"), GARMENT % (" of " + name[w]))
             bodies[w] = (p, body, own)
-        if not before:                               # 站位灰模的背景如果已經是真的那個房間，空景圖就比較不要緊
-            add(4 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
+        if not before:                               # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
+            add(7 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
         pics, say = fewer(some, most)
         for w, (p, body, own) in bodies.items():
             mark = traits(p, self.en, w in had or body in pics or own or self.wears(w))

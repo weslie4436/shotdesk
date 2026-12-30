@@ -158,6 +158,16 @@ class Back(unittest.TestCase):
         f = {int(f[0]): self.eye.code(new, f) for f in self.eye.faces(new)}
         self.assertTrue(f[60][1] > 0.9 and f[250][0] > 0.9, "左邊的是乙，右邊的是甲")
 
+    def test_how_round(self):
+        """跟角度差不多的那張核准照片比：側的本來就量得窄，不能拿正面的來比。表情照嘴巴會動，不算。"""
+        a = self.person("甲", face_front={}, face_3q={"turn": 30, "box": (150, 170, 180, 280)}, expr_2={"box": (150, 170, 300, 280)})
+        for wide, turn, want in ((110, 0, 10), (100, 0, 0), (90, 0, -10), (82, 30, 0)):
+            with self.subTest(wide=wide, turn=turn):
+                pic = self.eye.draw(self.at("x.png"), {"box": (150, 120, wide, 127), "turn": turn})
+                got = heads.gauge(self.eye, {"pic": pic}, [a])["甲"]
+                self.assertEqual((got["turn"], got["box"]), (turn, [150, 120, wide, 127]))
+                self.assertAlmostEqual(got["round"], want, delta=1)
+
 
 class Look:
     """只會認人的眼睛：臉和像不像直接給。"""
@@ -262,6 +272,15 @@ class Host(unittest.TestCase):
         made = self.made(1)
         self.assertEqual(self.after(made, [{"like": {"ACT01": 0.5}, "now": {}, "why": {"ACT01": "沒有這個角度的核准照片"}}]), [])
         self.assertEqual(made[0][2], {"like": {"ACT01": 0.5}, "why": {"ACT01": "沒有這個角度的核准照片"}})
+
+    def test_only_measures(self):
+        """對照組打分數用：只給圖，不給要存去哪，另一頭就只量不貼。"""
+        self.assertIsNone(self.heads.measure(["a.png"], self.people), "小模型還沒下載")
+        self.stock()
+        self.heads.ask = lambda jobs, who, order: (jobs, [w["id"] for w in who], order)
+        self.assertEqual(self.heads.measure(["a.png", "b.png"], self.people, ["ACT01"]), ([{"pic": "a.png"}, {"pic": "b.png"}], ["ACT01"], ["ACT01"]))
+        self.assertIsNone(self.heads.measure([], self.people))
+        self.assertIsNone(self.heads.measure(["a.png"], self.people[1:]), "沒有核准的臉可以比")
 
     def test_never_loses_a_picture(self):
         made = self.made()
