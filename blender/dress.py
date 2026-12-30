@@ -242,7 +242,8 @@ def script(p, S, M):
     out = hall.sheets("稿子", (x, y, z - h / 2), (w, d - 0.003), 6, hall.paper_mat(kit.MATS), p.get("turn", 0), 17, curl=0.009, loose=3.0)
     a = math.radians(p.get("turn", 0))
     c = [tube("迴紋針", [(0.004, 0, 0), (0.004, 0.024, 0), (-0.002, 0.024, 0), (-0.002, 0.004, 0), (0.002, 0.004, 0), (0.002, 0.018, 0)], 0.0005, hall_m("鍍鉻"))]
-    put(c[0], (x + math.cos(a) * -0.07 - math.sin(a) * 0.13, y + math.sin(a) * -0.07 + math.cos(a) * 0.13, z - h / 2 + 0.0058), p.get("turn", 0) + 6)
+    top = hall.Stack((w, d - 0.003), 6, 17, 0.009, 3.0).z(-0.07, 0.13)
+    put(c[0], (x + math.cos(a) * -0.07 - math.sin(a) * 0.13, y + math.sin(a) * -0.07 + math.cos(a) * 0.13, z - h / 2 + top + 0.0006), p.get("turn", 0) + 6)
     return out + c
 
 

@@ -32,86 +32,131 @@ def bent(name, pts, r, mat, R=0.05, n=6):
 
 # ---------- 紙 ----------
 def print_image(name, kind="課本", w=420, h=594, seed=1, dark=0.3):
-    """印在紙上的東西：一條一條灰灰的線、幾個空格子。看得出是課本、考卷、表格，但是沒有字"""
+    """印在紙上的東西：一行一行像字、但不是字的筆劃，幾個空格子。看得出是課本、考卷、表格，可是一個真的字都沒有。
+    寫過的考卷多了藍筆，改過的再多了紅筆，改到一半的只有前面有紅筆、還沒打分數。位置都用一張 420×594 的紙在算，畫的時候放大 Z 倍"""
     key = f"印刷 {name}"
     if key in bpy.data.images:
         return bpy.data.images[key]
-    g = np.random.default_rng(seed)
-    a = np.ones((h, w))
-    m = int(w * 0.09)
+    Z = 3.4
+    g, q = np.random.default_rng(seed), random.Random(seed)
+    W, H, n = round(w * Z), round(h * Z), lambda v: max(0, round(v * Z))
+    a, ink, pen = np.ones((H, W), np.float32), np.zeros((H, W), np.float32), np.ones((H, W, 3), np.float32)
+    m = w * 0.09
 
-    def words(x0, x1, y, t, d):
-        x = x0
-        while x < x1 - 8:
-            L = int(g.integers(14, 60))
-            a[y:y + t, x:min(x + L, x1)] = 1 - d * g.uniform(0.7, 1.0)
-            x += L + int(g.integers(4, 9))
+    def bar(x0, x1, y0, y1, d):
+        a[n(y0):n(y1), n(x0):n(x1)] = 1 - d
+
+    def words(x0, x1, y, k=6.6, t=2):
+        x, left = x0, q.randint(4, 12)
+        while x < x1 - k:
+            if left:
+                kit.glyph(ink, n(x), n(y), n(k), t, q)
+            x, left = x + k * 1.07, left - 1 if left else q.randint(3, 11)      # 空一格的地方是標點
+
+    def stroke(P, color, t=3):
+        """一筆畫過去"""
+        for (x0, y0), (x1, y1) in zip(P[:-1], P[1:]):
+            c = np.linspace(0, 1, int(math.hypot(x1 - x0, y1 - y0) * Z * 1.5) + 2)
+            X, Y = ((x0 + (x1 - x0) * c) * Z).astype(int), ((y0 + (y1 - y0) * c) * Z).astype(int)
+            for i in range(t):
+                for j in range(t):
+                    pen[np.clip(Y + i, 0, H - 1), np.clip(X + j, 0, W - 1)] = color
+
+    def hand(x, y, L, k=8, color=(0.2, 0.25, 0.5)):
+        """手寫的字：大小不一、歪歪的，認不出寫什麼"""
+        end = x + L
+        while x < end:
+            for _ in range(q.randint(2, 4)):
+                x0, y0 = x + q.uniform(-0.05, 0.5) * k, y + q.uniform(0, 0.8) * k
+                stroke([(x0, y0), (x0 + q.uniform(-0.1, 0.55) * k, y0 + q.uniform(-0.1, 0.6) * k)] + ([(x0 + q.uniform(-0.3, 0.4) * k, y0 + q.uniform(0.2, 0.8) * k)] if q.random() < 0.4 else []), color, 2)
+            x += k * q.uniform(0.85, 1.15)
+
     if kind == "課本":
-        y = int(h * 0.1)
-        a[y:y + 9, m:int(w * g.uniform(0.4, 0.6))] = 1 - dark * 1.3
+        y = h * 0.1
+        words(m, w * g.uniform(0.4, 0.6), y - 2, 11, 4)
         y += 34
         while y < h * 0.9:
             if g.random() < 0.14 and y < h * 0.62:                 # 一張圖
-                hh = int(h * g.uniform(0.14, 0.22))
-                x = m if g.random() < 0.5 else int(w * 0.45)
-                a[y:y + hh, x:x + int(w * 0.44)] = 1 - dark * g.uniform(0.45, 0.8)
+                hh = h * g.uniform(0.14, 0.22)
+                x = m if g.random() < 0.5 else w * 0.45
+                bar(x, x + w * 0.44, y, y + hh, dark * g.uniform(0.45, 0.8))
                 y += hh + 18
                 continue
-            words(m, int(w * g.uniform(0.7, 0.92)), y, 4, dark)
+            words(m, w * g.uniform(0.7, 0.92), y - 1.5, 7.4)
             y += 13 if g.random() < 0.85 else 25
-    elif kind == "考卷":
-        a[int(h * 0.05):int(h * 0.05) + 8, int(w * 0.3):int(w * 0.7)] = 1 - dark * 1.3
-        y = int(h * 0.12)
+    elif "考卷" in kind:
+        words(w * 0.3, w * 0.7, h * 0.045, 11, 4)
+        y, red, blue = h * 0.12, (0.72, 0.13, 0.12), (0.2, 0.25, 0.5)
         while y < h * 0.93:
-            for x0, x1 in ((m, int(w * 0.48)), (int(w * 0.53), w - m)):
-                words(x0, x1, y, 4, dark)
+            for x0, x1 in ((m, w * 0.48), (w * 0.53, w - m)):
+                words(x0, x1 - 6, y - 1.5)
                 if g.random() < 0.7:
-                    words(x0 + 14, int(x0 + (x1 - x0) * g.uniform(0.5, 0.95)), y + 12, 4, dark)
+                    e = x0 + (x1 - x0) * g.uniform(0.35, 0.8)
+                    words(x0 + 14, e, y + 10.5)
+                    if kind != "考卷" and e < x1 - 40 and q.random() < 0.8:       # 填空的地方有寫
+                        bar(e + 4, x1 - 8, y + 19, y + 19.6, dark * 1.6)
+                        hand(e + 7, y + 9.5, q.uniform(0.35, 0.95) * (x1 - e - 26), color=blue)
+                if (kind == "改過的考卷" or kind == "改到一半的考卷" and x0 == m and y < h * 0.62) and q.random() < 0.92:
+                    c = q.uniform(0.85, 1.25)
+                    if q.random() < 0.8:                          # 打勾
+                        stroke([(x0 - 9, y + 3), (x0 - 5 * c, y + 9 * c), (x0 + 9 * c, y - 8 * c)], red)
+                    else:                                         # 錯的畫一撇，旁邊寫幾個字
+                        stroke([(x0 + 9, y - 6 * c), (x0 - 7, y + 10 * c)], red)
+                        hand(x0 + 0.45 * (x1 - x0), y - 7, q.uniform(18, 40), 7, red)
             y += int(g.integers(26, 44))
-        a[int(h * 0.1):int(h * 0.94), int(w * 0.505)] = 1 - dark
+        bar(w * 0.505, w * 0.505 + 0.8, h * 0.1, h * 0.94, dark * 1.6)
+        if kind != "考卷":                                        # 班級座號姓名那一欄
+            bar(w * 0.09, w * 0.27, h * 0.083, h * 0.083 + 0.8, dark * 1.6)
+            hand(w * 0.11, h * 0.063, w * 0.12, 9, blue)
+        if kind == "改過的考卷":                                  # 分數：圈起來，底下畫兩條
+            x, y = w * 0.8, h * 0.05
+            hand(x - 12, y - 9, 22, 17, red)
+            stroke([(x - 20, y + 14), (x + 24, y + 11)], red)
+            stroke([(x - 16, y + 18), (x + 20, y + 15.5)], red)
     elif kind == "表格":
-        ys = np.linspace(h * 0.14, h * 0.9, 13).astype(int)
+        ys = np.linspace(h * 0.14, h * 0.9, 13)
         for y in ys:
-            a[y:y + 2, m:w - m] = 1 - dark
-        for x in (m, int(w * 0.3), int(w * 0.62), w - m - 2):
-            a[ys[0]:ys[-1], x:x + 2] = 1 - dark
+            bar(m, w - m, y, y + 1, dark * 1.5)
+        for x in (m, w * 0.3, w * 0.62, w - m - 1):
+            bar(x, x + 1, ys[0], ys[-1], dark * 1.5)
         for y in ys[:-1]:
-            words(m + 8, int(w * 0.27), y + 14, 4, dark * 0.8)
-        a[int(h * 0.07):int(h * 0.07) + 8, int(w * 0.32):int(w * 0.68)] = 1 - dark * 1.2
+            words(m + 8, w * g.uniform(0.2, 0.28), y + 14, 8)
+        words(w * 0.32, w * 0.68, h * 0.065, 11, 4)
     elif kind == "報紙":
-        a[int(h * 0.03):int(h * 0.03) + 26, m // 2:int(w * 0.62)] = 1 - dark * 1.2
-        cols = np.linspace(m // 2, w - m // 2, 6).astype(int)
+        bar(m / 2, w * 0.62, h * 0.03, h * 0.03 + 26, dark * 1.2)
+        cols = np.linspace(m / 2, w - m / 2, 6)
         for x0, x1 in zip(cols[:-1], cols[1:]):
-            y = int(h * 0.1)
+            y = h * 0.1
             while y < h * 0.96:
                 if g.random() < 0.05:                             # 一塊照片
-                    hh = int(h * g.uniform(0.08, 0.16))
-                    a[y:y + hh, x0 + 3:x1 - 3] = 1 - dark * g.uniform(0.8, 1.3)
+                    hh = h * g.uniform(0.08, 0.16)
+                    bar(x0 + 3, x1 - 3, y, y + hh, dark * g.uniform(0.8, 1.3))
                     y += hh + 8
                 elif g.random() < 0.05:                           # 標題
-                    a[y:y + 9, x0 + 3:x1 - int(g.integers(5, 30))] = 1 - dark * 1.4
+                    words(x0 + 3, x1 - g.integers(5, 30), y, 10, 5)
                     y += 18
                 else:
-                    a[y:y + 3, x0 + 3:x1 - int(g.integers(3, 12))] = 1 - dark * g.uniform(0.6, 0.9)
+                    words(x0 + 3, x1 - g.integers(3, 8), y, 4.7, 1)
                     y += 7
-    elif kind == "橫線":
-        for y in range(int(h * 0.1), int(h * 0.95), 22):
-            a[y:y + 1, m // 2:w - m // 2] = 1 - dark * 0.7
-    k = np.array([1, 2, 1]) / 4
-    for _ in range(2):                                          # 糊一點，近看也不會像字
-        a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 1, mode="edge"), k, "valid"), 0, a)
-        a = np.apply_along_axis(lambda v: np.convolve(np.pad(v, 1, mode="edge"), k, "valid"), 1, a)
-    im = bpy.data.images.new(key, w, h)
+    elif kind in ("橫線", "筆記"):
+        for i, y in enumerate(range(int(h * 0.1), int(h * 0.95), 22)):
+            bar(m / 2, w - m / 2, y, y + 0.6, dark * 1.2)
+            if kind == "筆記" and 0 < i < 15 and i not in (1, 7):      # 抄到一半的筆記，有的行空著、有的行只寫一半
+                hand(m * (0.8 if i % 5 else 1.3), y - 15, w * q.choice((0.35, 0.6, 0.72, 0.78)), 12, (0.22, 0.23, 0.27))
+    a *= 1 - min(0.9, dark * 2.1) * ink
+    px = np.ones((H, W, 4), dtype=np.float32)
+    px[..., :3] = a[..., None] * pen
+    for ax in (0, 1):                                           # 墨水會暈開一點點
+        px = (np.roll(px, 1, ax) + px * 2 + np.roll(px, -1, ax)) / 4
+    im = bpy.data.images.new(key, W, H)
     im.colorspace_settings.name = "Non-Color"
-    px = np.ones((h, w, 4), dtype=np.float32)
-    px[..., :3] = a[::-1, :, None]
-    im.pixels.foreach_set(px.ravel())
+    im.pixels.foreach_set(px[::-1].ravel())
     im.pack()
     return im
 
 
 def paper(kind=None, color="#d9d6cd", seed=1, dark=0.3):
-    """紙。kind 是印了什麼（課本、考卷、表格、橫線），不寫就是白紙"""
+    """紙。kind 是印了什麼（課本、考卷、寫過的考卷、改到一半的考卷、改過的考卷、表格、橫線、筆記、報紙），不寫就是白紙"""
     name = f"紙 {color} {kind}{seed}"
     if name in kit.MATS:
         return kit.MATS[name]
@@ -533,9 +578,9 @@ def deskphone(color="深灰塑膠", seed=0):
 
 def calculator(color="#3a3c40"):
     m, key = surface("計算機" + color, color, rough=(0.4, 0.55), dirt=0.15), surface("計算機按鍵", "#a9a79e", rough=(0.4, 0.55), dirt=0.25)
-    t = (6, 0)
-    out = [slab("計算機", (0, 0, 0.011), (0.105, 0.155, 0.016), m, 0.008, 0.003, tilt=t), slab("計算機螢幕", (0, 0.053, 0.0252), (0.088, 0.026, 0.002), surface("計算機螢幕", "#7d8672", rough=(0.12, 0.2)), 0.002, 0.0005, tilt=(12, 0))]
-    out += [box("計算機按鍵", (-0.036 + c * 0.018, 0.022 - r * 0.0185, 0.0205 + (0.022 - r * 0.0185) * 0.105), (0.0145, 0.0135, 0.005), key if c < 4 else surface("計算機紅鍵", "#a5503f", rough=(0.4, 0.55)), r=0.0015, tilt=t) for r in range(5) for c in range(5)]
+    t, e = (6, 0), 0.0052                                       # 斜斜的一塊：前緣剛好碰到桌面，後面有兩隻腳墊起來
+    out = [slab("計算機", (0, 0, 0.011 + e), (0.105, 0.155, 0.016), m, 0.008, 0.003, tilt=t), box("計算機腳", (0, 0.06, 0.0074), (0.08, 0.008, 0.0148), m, r=0.001), slab("計算機螢幕", (0, 0.053, 0.0252 + e), (0.088, 0.026, 0.002), surface("計算機螢幕", "#7d8672", rough=(0.12, 0.2)), 0.002, 0.0005, tilt=(12, 0))]
+    out += [box("計算機按鍵", (-0.036 + c * 0.018, 0.022 - r * 0.0185, 0.0205 + e + (0.022 - r * 0.0185) * 0.105), (0.0145, 0.0135, 0.005), key if c < 4 else surface("計算機紅鍵", "#a5503f", rough=(0.4, 0.55)), r=0.0015, tilt=t) for r in range(5) for c in range(5)]
     return out
 
 
@@ -603,14 +648,14 @@ def calendar(seed=1):
 
 
 def sticky(n=3, seed=1, colors=("#d6c25a", "#d38f8f", "#9fc28a", "#8fb7cf")):
-    """便利貼：貼在螢幕邊、隔板上的，直立著，下緣翹起來。正面朝 -y，不寫字"""
+    """便利貼：貼在螢幕下緣，直立著，下緣翹起來。正面朝 -y，不寫字。原點是一整排的正中間，不是底，擺在桌上會插進桌子"""
     g = random.Random(seed)
     out = []
     for i in range(n):
         c = g.choice(colors)
         w = Wave(seed + i)
         o = sheet("便利貼", lambda u, v: ((u - 0.5) * 0.075, -0.0006 - 0.014 * (1 - v) ** 2.2 * (0.7 + 0.5 * w(u * 0.5)), (v - 0.5) * 0.075), 8, 8, surface("便利貼" + c, c, rough=(0.6, 0.8), dirt=0.06), 0.0002)
-        out.append(put(o, (i * 0.085 - (n - 1) * 0.0425 + g.uniform(-0.012, 0.012), 0, g.uniform(-0.03, 0.03)), 0, (0, g.uniform(-7, 7))))
+        out.append(put(o, (i * 0.085 - (n - 1) * 0.0425 + g.uniform(-0.012, 0.012), 0, g.uniform(-0.006, 0.006)), 0, (0, g.uniform(-6, 6))))
     return out
 
 

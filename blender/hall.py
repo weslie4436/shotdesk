@@ -25,7 +25,7 @@ def mats():
     M = {
         "漆牆": S("漆牆", "#b4b3ad", "painted_plaster_wall", 1.9, detail=0.55, rough=(0.62, 0.85), bump=0.0016, dirt=0.1, low=0.4),
         "天花板": S("天花板", "#1d1d1f", "painted_plaster_wall", 1.9, rough=(0.8, 0.95), bump=0.004),
-        "踢腳板": S("踢腳板", "#2c2c2d", rough=(0.4, 0.55), smudge=pw, spots=0.25),
+        "踢腳板": S("踢腳板", "#2c2c2d", rough=(0.4, 0.55), smudge=pw, dust=0.3),
         "藍灰板": S("藍灰板", "#6a7077", "Plastic004", 0.35, detail=0.5, rough=(0.42, 0.6), bump=0.00025, dirt=0.1, low=0.25, smudge=("Fingerprints006", 0.9, 0.22), scratch=("Scratches005", 1.3, 0.25)),
         "布面板": S("布面板", "#a1968a", "Fabric036", 0.5, detail=1.0, rough=(0.85, 0.95), bump=0.0011, dirt=0.1, low=0.2, sheen=0.15, spec=0.3),
         "板芯": S("板芯", "#a98c66", "plywood", 0.8, keep=0.5, rough=(0.7, 0.85)),
@@ -33,15 +33,15 @@ def mats():
         "橡木條": S("橡木條", "#b0854f", "oak_veneer_01", 0.8, keep=0.35, rough=(0.38, 0.55), smudge=("Fingerprints006", 0.7, 0.2)),
         "桌面": S("桌面", "#a98a66", "ash_veneer", 1.1, keep=0.3, rough=(0.3, 0.46), smudge=("Fingerprints003", 0.55, 0.42), scratch=("SurfaceImperfections005", 0.62, 0.35), extra=desk_marks, turn=(0, 0, math.pi / 2)),
         "封邊": S("封邊", "#957a59", "ash_veneer", 0.6, keep=0.2, rough=(0.4, 0.55), dirt=0.2),
-        "黑烤漆": S("黑烤漆", "#1f1f21", "Plastic012A", 0.12, detail=0.3, rough=(0.38, 0.55), bump=0.00012, smudge=("Fingerprints006", 0.5, 0.25), spots=0.25),
-        "黑塑膠": S("黑塑膠", "#1b1b1c", "Plastic012A", 0.1, detail=0.35, rough=(0.45, 0.62), bump=0.00022, smudge=("Fingerprints006", 0.4, 0.2), spots=0.35),
+        "黑烤漆": S("黑烤漆", "#1f1f21", "Plastic012A", 0.12, detail=0.3, rough=(0.38, 0.55), bump=0.00012, smudge=("Fingerprints006", 0.5, 0.25), dust=0.22),
+        "黑塑膠": S("黑塑膠", "#1b1b1c", "Plastic012A", 0.1, detail=0.35, rough=(0.45, 0.62), bump=0.00022, smudge=("Fingerprints006", 0.4, 0.2), dust=0.28),
         "亮黑": S("亮黑", "#0b0b0c", rough=(0.05, 0.1), smudge=("Fingerprints003", 0.3, 0.3), spec=0.5),
-        "深灰塑膠": S("深灰塑膠", "#3b3c3e", "Plastic012A", 0.1, detail=0.3, rough=(0.45, 0.6), bump=0.0002, spots=0.15),
+        "深灰塑膠": S("深灰塑膠", "#3b3c3e", "Plastic012A", 0.1, detail=0.3, rough=(0.45, 0.6), bump=0.0002, dust=0.18),
         "白塑膠": S("白塑膠", "#cfccc4", rough=(0.35, 0.5), dirt=0.12, smudge=("Fingerprints006", 0.35, 0.2)),
         "黃白塑膠": S("黃白塑膠", "#c9c2ae", rough=(0.4, 0.55), dirt=0.2),
         "鍍鉻": S("鍍鉻", "#b9babc", rough=(0.12, 0.28), metal=1, smudge=("Fingerprints006", 0.3, 0.3)),
         "鐵灰": S("鐵灰", "#6d6f71", rough=(0.35, 0.5), metal=1, scratch=("Scratches002", 0.5, 0.35)),
-        "黑線": S("黑線", "#151516", rough=(0.45, 0.6), spots=0.2),
+        "黑線": S("黑線", "#151516", rough=(0.45, 0.6), dust=0.2),
         "灰線": S("灰線", "#6a6a68", rough=(0.5, 0.65)),
         "橘線": S("橘線", "#a4522a", rough=(0.5, 0.65), dirt=0.2),
         "坐墊布": S("坐墊布", "#2e3033", "Fabric039", 0.35, rough=(0.85, 0.95), bump=0.0009, spots=0.3, sheen=0.25, spec=0.2),
@@ -106,26 +106,27 @@ def mesh_holes(N, vec):
     return g.outputs[0]
 
 
-def fake_print(name="背面透出來的字", w=420, h=594, strength=0.075, seed=5):
-    """稿子背面朝上：隱約透出一行一行的痕跡，不是字，模型才不會跟著亂寫"""
+def fake_print(name="背面透出來的字", w=1680, h=2376, strength=0.1, seed=5):
+    """稿子背面朝上，正面印的字淡淡透過來。一格一格都是亂畫的筆劃：近看像隔著一張紙看到的字，但不是真的字，模型沒有東西可以照抄"""
     if name in kit.bpy.data.images:
         return kit.bpy.data.images[name]
     g = random.Random(seed)
-    a = np.ones((h, w), dtype=np.float32)
-    y = 46
-    while y < h - 60:
-        x = 40
-        end = w - 40 if g.random() < 0.72 else w * g.uniform(0.35, 0.8)
-        while x < end:
-            n = g.randint(8, 13)
-            a[y:y + 9, x:x + n] -= strength * g.uniform(0.6, 1.0)
-            x += n + g.randint(2, 4)
-        y += 19 if g.random() < 0.85 else 34
-    for _ in range(3):                                          # 糊開：是透過來的，不是印在上面
-        a = (a + np.roll(a, 1, 0) + np.roll(a, -1, 0) + np.roll(a, 1, 1) + np.roll(a, -1, 1)) / 5
+    ink = np.zeros((h, w), dtype=np.float32)
+    k = 35                                                      # 一個字 4.4 公釐，筆劃不到半公釐。這張圖一公釐八個點
+    y = 208
+    while y < h - 260:
+        x, end = 192, (w - 192 if g.random() < 0.7 else w * g.uniform(0.3, 0.8))
+        while x < end - k:
+            if g.random() > 0.07:
+                kit.glyph(ink, x, y, k, 3, g)
+            x += k + 2                                          # 沒畫的那一格是標點
+        y += 72 if g.random() < 0.82 else 128
+    for _ in range(12):                                         # 隔著紙，邊邊是糊的
+        ink = (ink * 2 + np.roll(ink, 1, 0) + np.roll(ink, -1, 0) + np.roll(ink, 1, 1) + np.roll(ink, -1, 1)) / 6
+    a = 1 - strength * ink / np.percentile(ink[ink > 0.02], 97)
     im = kit.bpy.data.images.new(name, w, h, float_buffer=False)
     px = np.ones((h, w, 4), dtype=np.float32)
-    px[..., :3] = a[..., None]
+    px[..., :3] = np.clip(a, 0, 1)[..., None]
     im.pixels.foreach_set(px.ravel())
     im.pack()
     return im
@@ -143,27 +144,58 @@ def paper_mat(M):
     return kit.MATS["透字紙"]
 
 
+class Stack:
+    """一疊紙有多高：每張歪一點點、邊角翹起來。高低是一張一張往上加的，底下的紙不會從上面那張穿出來"""
+
+    def __init__(self, size, n, seed=3, curl=0.006, loose=2.2):
+        g = random.Random(seed)
+        self.size, self.n = size, n
+        self.up = [[curl * g.uniform(0.25, 1) / n for _ in range(3)] for _ in range(n)]
+        self.off = [(g.uniform(-1, 1) * 0.004 * loose, g.uniform(-1, 1) * 0.004 * loose, math.radians(g.uniform(-1, 1) * loose)) for _ in range(n)]
+
+    def z(self, x, y, k=None):
+        """這疊紙中間算起 (x, y) 的地方，第 k 張（不寫就是最上面）離桌面多高"""
+        u, v = x / self.size[0] + 0.5, y / self.size[1] + 0.5
+        q = (max(0, u + v - 1.35) ** 2 * 5, max(0, u - v - 0.35) ** 2 * 5, 0.125 * (1 + math.sin(math.pi * u) * math.sin(math.pi * v * 1.3)))
+        k = self.n - 1 if k is None else k
+        return 0.0004 + 0.0007 * k + sum(c * w for up in self.up[:k + 1] for c, w in zip(up, q))
+
+    def at(self, u, v, k):
+        """第 k 張紙上 (u, v) 那一點，在這疊紙裡的位置"""
+        x, y, (dx, dy, a) = (u - 0.5) * self.size[0], (v - 0.5) * self.size[1], self.off[k]
+        x, y = dx + x * math.cos(a) - y * math.sin(a), dy + x * math.sin(a) + y * math.cos(a)
+        return x, y, self.z(x, y, k)
+
+    def rest(self, x, y, turn, lo, hi, r):
+        """一支筆擱在上面：從 (x, y) 朝 turn 這個方向，前後 lo～hi 公尺長、半徑 r。回傳那一點的高度和前後翹幾度。
+        東西放在不平的地方是靠兩個點撐著，重心落在兩點中間"""
+        a, (w, d) = math.radians(turn), self.size
+        P = []
+        for i in range(61):
+            s = lo + (hi - lo) * i / 60
+            px, py = x - s * math.sin(a), y + s * math.cos(a)
+            P.append((s, self.z(px, py) if abs(px) < w / 2 and abs(py) < d / 2 else 0.0))
+        m, best = (lo + hi) / 2, None
+        for i, (s0, z0) in enumerate(P):
+            for s1, z1 in P[i + 1:]:
+                if s0 <= m <= s1:
+                    t = (z1 - z0) / (s1 - s0)
+                    if all(z0 + t * (s - s0) >= z - 1e-6 for s, z in P):
+                        q = (z0 + t * (m - s0), z0 - t * s0, t)
+                        best = q if best is None or q[0] < best[0] else best
+        return best[1] + r / math.cos(math.atan(best[2])), math.degrees(math.atan(best[2]))
+
+
 def sheets(name, at, size, n, mat, turn=0, seed=3, curl=0.006, loose=2.2):
-    """一疊紙：每張歪一點點，邊角翹起來"""
-    g = random.Random(seed)
-    out = []
-    W, D = size
+    """一疊紙，擺在 at"""
+    st, out, C, R = Stack(size, n, seed, curl, loose), [], 12, 16
     for k in range(n):
-        C, R = 9, 12
-        V, F, uv = [], [], []
-        c1, c2, c3 = (curl * g.uniform(0.2, 1) * (k + 1) / n for _ in range(3))
-        for i in range(R + 1):
-            for j in range(C + 1):
-                u, v = j / C, i / R
-                z = c1 * max(0, u + v - 1.35) ** 2 * 5 + c2 * max(0, u - v - 0.35) ** 2 * 5 + c3 * 0.25 * math.sin(math.pi * u) * math.sin(math.pi * v * 1.3)
-                V.append(((u - 0.5) * W, (v - 0.5) * D, z))
-                uv.append((1 - u, v))
+        uv = [(j / C, i / R) for i in range(R + 1) for j in range(C + 1)]
         F = [(i * (C + 1) + j, i * (C + 1) + j + 1, (i + 1) * (C + 1) + j + 1, (i + 1) * (C + 1) + j) for i in range(R) for j in range(C)]
-        ob = kit.new(name, V, F, mat, True, uv=np.array(uv), sharp=180)
+        ob = kit.new(name, [st.at(u, v, k) for u, v in uv], F, mat, True, uv=np.array([(1 - u, v) for u, v in uv]), sharp=180)
         so = ob.modifiers.new("t", "SOLIDIFY")
         so.thickness = 0.00012
-        put(ob, (at[0] + g.uniform(-1, 1) * 0.004 * loose, at[1] + g.uniform(-1, 1) * 0.004 * loose, at[2] + 0.0004 + k * 0.0007), turn + g.uniform(-1, 1) * loose)
-        out.append(ob)
+        out.append(put(ob, at, turn))
     return out
 
 
@@ -504,8 +536,9 @@ def script(p, S, M):
     out = sheets("稿紙", (x, y, lo), (w, d - 0.003), 7, paper_mat(M), p.get("turn", 0), 3)
     pen = [rod("原子筆", (0, 0, 0), (0, 0.118, 0), 0.0046, surface("筆身", "#24272c", rough=(0.25, 0.35)), 16), rod("原子筆", (0, 0.118, 0), (0, 0.13, 0), 0.0036, M["鍍鉻"], 16, 0.001), rod("原子筆", (0, -0.012, 0), (0, 0, 0), 0.003, M["鍍鉻"], 16), box("筆夾", (0, 0.018, 0.0056), (0.0028, 0.038, 0.0012), M["鍍鉻"], r=0.0004)]
     g = group("原子筆", pen)
-    a = math.radians(p.get("turn", 0))
-    put(g, (x + 0.075 * math.cos(a), y - 0.02, lo + 0.0125), p.get("turn", 0) - 21)
+    a, px, py = math.radians(p.get("turn", 0)), 0.0725, -0.0277
+    zz, up = Stack((w, d - 0.003), 7, 3).rest(px, py, -21, -0.012, 0.13, 0.0046)
+    put(g, (x + px * math.cos(a) - py * math.sin(a), y + px * math.sin(a) + py * math.cos(a), lo + zz), p.get("turn", 0) - 21, tilt=(up, 0))
     return out + [g]
 
 

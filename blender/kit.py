@@ -382,12 +382,35 @@ class Nodes:
         return n.outputs["Color"]
 
 
+def glyph(ink, x, y, k, t, g):
+    """在 ink 這張圖上畫一個像字、但不是字的東西，k 個點高、筆劃 t 個點粗。左右兩半或整個一塊，每一半幾橫、一直，有的加一撇一捺，跟真的字一樣密。
+    紙上不能有真的字（模型會跟著亂寫），可是用灰方塊、灰橫槓代替，一拍特寫就露餡"""
+    f = k / 35
+    r = lambda n: round(n * f)
+    for u0, u1 in (((0, 12), (15, 32)) if g.random() < 0.55 else ((1, 31),)):
+        m, lo, hi = g.randint(2, 4), g.randint(0, 5), g.randint(24, 30)
+        for i in range(m):                                      # 橫的大致分開，不會擠在一起變成一團
+            c = g.randint(0, (u1 - u0) // 3)
+            e = g.randint(0, c + 1)
+            n = y + r(max(0, min(30, lo + round((hi - lo) * i / (m - 1)) + g.randint(-2, 2))))
+            ink[n:n + t, x + r(u0 + c):x + r(u1 - e)] = 1
+        if g.random() < 0.8:
+            a, b, n = g.randint(0, 12), g.randint(20, 33), x + r(g.randint(u0 + (u1 - u0) // 4, u1 - (u1 - u0) // 4))
+            ink[y + r(a):y + r(b), n:n + t] = 1
+        if g.random() < 0.55:
+            c, L = (u0 + u1) // 2, r(min(20, round((u1 - u0) * 0.7)))
+            for m in ((-1, 1) if g.random() < 0.6 else (g.choice((-1, 1)),)):
+                for i in range(L):
+                    q = x + r(c) + round(m * i * 0.62)
+                    ink[y + r(32) - L + i, max(x, q):max(x, min(q + t, x + k))] = 1
+
+
 def surface(name, color="#808080", tex=None, size=1.0, keep=0.0, detail=1.0, rough=(0.4, 0.6), bump=0.0, metal=0.0, smudge=None, scratch=None, dirt=0.0,
-            spots=0.0, coat=0.0, sheen=0.0, spec=0.5, uv=False, turn=0.0, grain=0.0, low=0.0, extra=None, glass=0.0, ior=1.45, alpha=None, soft=0.0):
+            spots=0.0, coat=0.0, sheen=0.0, spec=0.5, uv=False, turn=0.0, grain=0.0, low=0.0, extra=None, glass=0.0, ior=1.45, alpha=None, soft=0.0, dust=0.0):
     """一種表面。
     color 主色；tex 用哪張照片當紋路，size 那張照片實際幾公尺寬，keep 保留照片原本的顏色多少（0 全部換成主色）。
     rough 最亮到最霧的範圍；bump 凹凸的深度（公尺）；smudge 指紋髒污 (圖, 幾公尺寬, 多明顯)；scratch 刮痕一樣。
-    dirt 大片不均勻的深淺；low 靠近地板的地方多髒；spots 小髒點；grain 沒有照片時自己加的細顆粒。"""
+    dirt 大片不均勻的深淺；low 靠近地板的地方多髒；spots 小髒點；dust 落下來的灰（黑色的東西用這個，spots 近看會像星空）；grain 沒有照片時自己加的細顆粒。"""
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -435,6 +458,13 @@ def surface(name, color="#808080", tex=None, size=1.0, keep=0.0, detail=1.0, rou
     if spots:
         n = N.math("MULTIPLY", N.ramp(N.noise(vec, 420, 2, 0.5), 0.66, 0.74), N.ramp(N.noise(vec, 9, 3), 0.42, 0.62))      # 細灰塵，一片一片的
         c = N.mix(N.math("MULTIPLY", n, spots), c, (0.5, 0.48, 0.45))
+    if dust:                                                    # 灰是落下來的：朝上的面積一層，直立的面只沾到一點。一顆不到半公釐，遠看是一片霧，不是白點
+        geo = N.add("ShaderNodeNewGeometry")
+        s = N.add("ShaderNodeSeparateXYZ")
+        N.link(geo.outputs["Normal"], s.inputs[0])
+        n = N.math("MULTIPLY", N.ramp(s.outputs[2], 0.1, 0.9, 0.2, 1.0), N.ramp(N.noise(vec, 7, 4, 0.6, 0.5), 0.34, 0.68, 0.25, 1.0))
+        n = N.math("MULTIPLY", n, N.ramp(N.noise(vec, 1500, 1), 0.52, 0.74, 0.3, 1.0))
+        c = N.mix(N.math("MULTIPLY", n, dust), c, (0.36, 0.345, 0.32))
     if low:
         geo = N.add("ShaderNodeNewGeometry")
         s = N.add("ShaderNodeSeparateXYZ")
