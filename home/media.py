@@ -154,11 +154,11 @@ def cut_off_side(src, size):
 
 
 # ---------------------------------------------------------------- 影片
-VIDEO = ("-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-         "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-movflags", "+faststart")
-
-
-EXACT = ("-c:v", "libx264rgb", "-preset", "veryfast", "-qp", "0", "-pix_fmt", "rgb24", "-movflags", "+faststart")
+TRUE = "bicubic+accurate_rnd+full_chroma_int"      # 圖和影片互轉，ffmpeg 平常用求快的算法，每轉一次整張暗掉一兩級。修過、接過、再輸出會越疊越暗，所以全部用準的
+SHADE = "out_color_matrix=bt709:out_range=tv:flags=" + TRUE
+TAGS = ("-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv")
+VIDEO = ("-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", *TAGS, "-vf", "scale=" + SHADE, "-movflags", "+faststart")
+EXACT = ("-c:v", "libx264rgb", "-preset", "veryfast", "-qp", "0", "-pix_fmt", "rgb24", "-sws_flags", TRUE, "-movflags", "+faststart")
 
 
 def encode(frames, sound, out, fps=core.FPS, exact=False):
@@ -187,8 +187,13 @@ def resound(video, x):
 
 def frame(video, k, out):
     """影片的第 k 格（從 0 算）存成圖。"""
-    ff("-i", video, "-vf", "select=eq(n\\,%d)" % k, "-frames:v", "1", out)
+    ff("-i", video, "-vf", "select=eq(n\\,%d)" % k, "-frames:v", "1", "-sws_flags", TRUE, out)
     return out
+
+
+def pixels(video, w, h):
+    """整支片的每一格（格數, 高, 寬, 藍綠紅）。"""
+    return np.frombuffer(ff("-i", video, "-an", "-f", "rawvideo", "-pix_fmt", "bgr24", "-sws_flags", TRUE, "-s", "%dx%d" % (w, h), "-"), np.uint8).reshape(-1, h, w, 3)
 
 
 def piece(video, a, b, out):
@@ -207,19 +212,20 @@ def count(video):
 def join(parts, sound, out, size):
     """parts：[(影片或圖的路徑, 幾格)]，照順序接起來，聲音整段鋪上去，切點不會有聲音斷掉。"""
     args, chain, note = [], [], out + ".txt"
+    even = ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"] if loud(load(sound, ch=2)) > -45 else []            # 整支沒人講話、只有很小的底噪，就不要拉，不然會變成很大聲的沙沙聲；全靜音的拉了還會存不起來
     for k, (p, n) in enumerate(parts):
         still = p.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
         args += (["-loop", "1", "-framerate", core.FPS] if still else ["-threads", 1]) + ["-i", p]       # 每支只用一條線解，幾百支一起開才不會吃光記憶體
-        chain.append("[%d:v]fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=%d,trim=end_frame=%d[v%d]"
-                     % (k, core.FPS, n, size[0], size[1], size[0], size[1], n, n, k))
+        chain.append("[%d:v]fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=increase:%s,crop=%d:%d,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=%d,trim=end_frame=%d[v%d]"
+                     % (k, core.FPS, n, size[0], size[1], SHADE, size[0], size[1], n, n, k))
     chain.append("".join("[v%d]" % k for k in range(len(parts))) + "concat=n=%d:v=1:a=0[v]" % len(parts))
     how = ["-filter_complex", ";".join(chain)]
     if len(how[1]) > 20000:                           # 一百多個 cut 的長片，剪接清單長到塞不進一行指令，改寫成檔案給它讀
         with open(note, "w", encoding="utf-8") as f:
             f.write(how[1])
         how = ["-/filter_complex", note]
-    ff(*args, "-i", sound, *how, "-map", "[v]", "-map", "%d:a" % len(parts), "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-r", core.FPS,
-       "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", SR, "-c:a", "aac", "-b:a", "192k", "-t", "%.4f" % (sum(n for _, n in parts) / core.FPS), "-movflags", "+faststart", out + ".part.mp4", wait=3600)
+    ff(*args, "-i", sound, *how, "-map", "[v]", "-map", "%d:a" % len(parts), "-c:v", "libx264", "-preset", "slow", "-crf", "16", *TAGS, "-r", core.FPS,
+       *even, "-ar", SR, "-c:a", "aac", "-b:a", "192k", "-t", "%.4f" % (sum(n for _, n in parts) / core.FPS), "-movflags", "+faststart", out + ".part.mp4", wait=3600)
     proc.swap(out + ".part.mp4", out)
     if how[1] == note:
         proc.wipe(note)

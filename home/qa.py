@@ -71,7 +71,7 @@ class Look:
         import media
         self.cv, self.job, self.media, self.at = cv2, job, media, job["models"]
         self.w, self.h = job["size"]
-        self.x = np.frombuffer(media.ff("-i", job["video"], "-an", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", "%dx%d" % (self.w, self.h), "-"), np.uint8).reshape(-1, self.h, self.w, 3)
+        self.x = media.pixels(job["video"], self.w, self.h)
         self.n = len(self.x)
         self.gray = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in self.x])
         self.zoom = max(1.0, 480 / min(self.w, self.h))         # 太小的片放大再找臉

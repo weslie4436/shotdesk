@@ -756,6 +756,42 @@ class NightTest(unittest.TestCase):
         self.assertEqual(self.go(), ["C010_1", "C010_2"])
         self.assertEqual(self.s.jobs()[0]["state"], "done")
 
+    def test_copies_keep_the_colour(self):
+        """片子修過、接過、再輸出，一共存好幾次。顏色不能一次比一次暗；輸出時，還沒拍的那格是圖，跟旁邊的片子也要同一個顏色。"""
+        p, size = lambda x: os.path.join(self.tmp.name, x), (96, 160)
+        paint = Image.new("RGB", size)
+        spots = [(228, 40, 44), (44, 196, 60), (44, 62, 220), (232, 208, 66), (200, 150, 122), (131, 131, 131), (62, 62, 62), (209, 209, 209)]
+        for i, c in enumerate(spots):
+            paint.paste(c, (i % 2 * 48, i // 2 * 40, i % 2 * 48 + 48, i // 2 * 40 + 40))
+        paint.save(p("0.png"))
+
+        def off(path):
+            with Image.open(path) as im:
+                x, y = np.asarray(im.convert("RGB"), np.float64), np.asarray(paint, np.float64)
+            return max(abs((x - y)[i // 2 * 40 + 10:i // 2 * 40 + 30, i % 2 * 48 + 12:i % 2 * 48 + 36].mean()) for i in range(8))
+        for k in range(4):
+            media.encode([p("%d.png" % k)] * 6, None, p("%d.mp4" % k))
+            media.frame(p("%d.mp4" % k), 5, p("%d.png" % (k + 1)))
+        self.assertLess(off(p("4.png")), 1.5)
+        self.assertLess(abs(float(media.pixels(p("0.mp4"), *size)[5].mean()) - np.asarray(paint).mean()), 0.8)
+        media.piece(p("0.mp4"), 2, 6, p("move.mp4"))
+        media.save(p("s.wav"), np.zeros(media.SR * 2, np.float32))
+        media.join([(p("move.mp4"), 4), (p("0.png"), 8)], p("s.wav"), p("film.mp4"), size)      # 完全沒聲音的也要存得起來
+        for k in (2, 8):
+            media.frame(p("film.mp4"), k, p("f.png"))
+            self.assertLess(off(p("f.png")), 1.5, k)
+
+    def test_quiet_film_stays_quiet(self):
+        """整支沒人講話、只有一點點底噪：不要拉大聲，不然是一片沙沙聲。有人講話的照樣拉到正常大小。"""
+        p = lambda x: os.path.join(self.tmp.name, x)
+        Image.new("RGB", (96, 160), (90, 90, 90)).save(p("0.png"))
+        r = np.random.default_rng(3).normal(0, 1, media.SR * 4).astype(np.float32)
+        for size, low, high in ((3e-4, 0, 0.01), (0.03, 0.2, 1)):
+            media.save(p("s.wav"), r * size)
+            media.join([(p("0.png"), 96)], p("s.wav"), p("film.mp4"), (96, 160))
+            top = float(np.abs(media.load(p("film.mp4"))).max())
+            self.assertTrue(low < top < high, (size, top))
+
     def test_join_uses_pictures_for_missing_cuts(self):
         self.film(self.cut(1, takes=1), self.cut(2, first=None, last=None))
         self.go()
