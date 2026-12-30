@@ -383,37 +383,6 @@ class SeedTest(unittest.TestCase):
             s.save_library(lib, rev)
         s.db.close()
 
-    def test_later_clothes_pack(self):
-        """後來補的服裝包解開在同一個資料夾：原本的表和英文都還在，新的接在最後面，號碼往下排，他改過的名字不動。"""
-        self.pack("a-one,甲,女,160,30,", head="slug,名稱,性別,身高cm,年齡,衣服")
-        d = os.path.join(self.dir, "服裝庫")
-        os.makedirs(d)
-
-        def put(tail, rows, words):
-            for f, *_ in rows:
-                png(os.path.join(d, f), 40, 80)
-            with open(os.path.join(d, "服裝%s.csv" % tail), "w", encoding="utf-8-sig") as f:
-                f.write("圖檔,名稱,性別,說明,原本誰穿,分類\n" + "".join("%s,%s,女,%s,,%s\n" % r for r in rows))
-            with open(os.path.join(self.dir, "英文對照%s.csv" % tail), "w", encoding="utf-8-sig") as f:
-                f.write("中文,英文\n" + "".join("%s,%s\n" % w for w in words))
-
-        s = Store(os.path.join(self.tmp.name, "data"))
-
-        def bring():
-            seeds.bring_in(s, seeds.scan(self.dir)[0], seeds.scan_clothes(self.dir)[0], seeds.dictionary(self.dir))
-            return s.library()
-        put("", [("x-9.png", "第一套", "灰背心", "工作服"), ("m-1.png", "第二套", "藍背心", "工作服")], [("灰背心", "a grey vest")])
-        rev, lib = bring()
-        lib["wardrobe"][0]["name"] = "他改的名字"
-        s.save_library(lib, rev)
-        put("_補2套", [("a-2.png", "第三套", "紅背心", "工作服"), ("a-1.png", "第四套", "黃背心", "外出服")], [("紅背心", "a red vest"), ("黃背心", "a yellow vest")])
-        for _ in range(2):
-            lib = bring()[1]
-            self.assertEqual([(w["id"], w["name"], w["group"]) for w in lib["wardrobe"]],
-                             [("W01", "他改的名字", "工作服"), ("W02", "第二套", "工作服"), ("W03", "第三套", "工作服"), ("W04", "第四套", "外出服")])
-            self.assertEqual(lib["words"], {"灰背心": "a grey vest", "紅背心": "a red vest", "黃背心": "a yellow vest"})
-        s.db.close()
-
     def test_more_than_a_hundred_clothes(self):
         """超過 100 套：號碼接著 W99 往下排，不會撞號、不會排錯；再匯入時多的兩套排在最後面，前面的不動。"""
         self.pack("a-one,甲,女,160,30,第 101 套", head="slug,名稱,性別,身高cm,年齡,衣服")

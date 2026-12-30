@@ -178,6 +178,15 @@ const tests = {
     const s = run("△ 林主播把稿子對齊。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n導播（畫面外左邊，急）：稿子反了。");
     assert(s.cuts.every((c) => !c.cam && !c.block)); assert.deepEqual(s.odd, []);
   },
+  "店裡才有的動作：刷條碼、拉花、捧著杯子、舉啞鈴、扛槓鈴": () => {
+    for (const [set, cam, mark, act, pose] of [
+      ["SET41", "取貨櫃檯", "櫃檯人員", "拿起包裹刷條碼", "scan"], ["SET41", "走道裡找包裹", "左邊走道，面向架子", "抱著一個紙箱", "hold_box"],
+      ["SET51", "咖啡機後的店員", "咖啡機後的店員", "低頭做一杯拿鐵拉花", "pour"], ["SET51", "靠牆的位子", "靠牆的皮長椅", "兩手捧著咖啡，沒有喝", "sit_cup"], ["SET51", "取餐區", "取餐區", "喝了一口咖啡", "drink"], ["SET51", "員工休息室", "休息室的圓凳", "扒了兩口飯", "sit_eat"],
+      ["SET61", "啞鈴椅", "啞鈴椅", "舉著啞鈴，臉很紅", "sit_curl"], ["SET61", "啞鈴椅", "啞鈴椅", "把啞鈴往上推，推啞鈴推到手抖", "sit_press"], ["SET61", "啞鈴架前", "啞鈴架前", "拿起一對啞鈴", "db_hang"], ["SET61", "深蹲架", "深蹲架前", "把槓鈴扛在肩上", "bar_back"], ["SET61", "深蹲架", "深蹲架前", "握著架上的槓", "bar_grip"], ["SET61", "坐在跳箱上休息", "跳箱上", "撐著膝蓋喘氣", "sit_rest"]]) {
+      const short = mark.split(/[，,]/)[0], s = run(`鏡頭：${cam}，不動。\n△ 小安在${short}，${act}。\n小安：你怎麼在這裡？`, set), l = s.cuts[0].block.first;
+      assert.deepEqual(l.map((p) => p.pose), [pose], `${set} ${mark}：${act}`);
+    }
+  },
   "每個場景：每個機位、每個位置都走一次": () => {
     let n = 0;
     for (const set of [null, ...ST.all().map((x) => x.id)]) {

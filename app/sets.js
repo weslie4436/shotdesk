@@ -27,19 +27,30 @@
     arms: { label: "雙手抱胸", lean: -1, lh: [-0.03, 0.14, 0.68], rh: [-0.03, 0.16, 0.7] },
     bow: { label: "低頭道歉", lean: 26, hp: 24, lh: [0.09, 0.14, 0.44], rh: [0.09, 0.14, 0.44] },
     hands_up: { label: "雙手舉高", lean: 0, lh: [0.19, 0.04, 1.02], rh: [0.19, 0.04, 1.02] },
+    scan: { label: "刷條碼", lean: 7, hp: 18, lh: [0.1, 0.21, 0.61], rh: [0.07, 0.2, 0.7] },
+    pour: { label: "倒牛奶、拉花", lean: 8, hp: 24, lh: [0.05, 0.2, 0.63], rh: [0.07, 0.19, 0.7] },
+    drink: { label: "站著喝東西", lean: -1, hp: -6, rh: [0.04, 0.11, 0.86] },
+    db_hang: { label: "兩手提著啞鈴", lh: [0.17, 0.03, 0.44], rh: [0.17, 0.03, 0.44] },
+    db_curl: { label: "舉啞鈴（彎手臂）", lean: 1, lh: [0.16, 0.03, 0.45], rh: [0.15, 0.15, 0.72] },
+    bar_back: { label: "把槓鈴扛在肩上", lean: 5, lh: [0.26, -0.03, 0.83], rh: [0.26, -0.03, 0.83] },
+    bar_grip: { label: "兩手握著架上的槓", lean: 9, hp: 12, lh: [0.21, 0.24, 0.79], rh: [0.21, 0.24, 0.79] },
     sit_write: { label: "低頭寫字", sit: 1, lean: 14, hp: 30, lh: [0.12, 0.35, 0], rh: [0.07, 0.38, 0], desk: 1 },
     sit_type: { label: "用電腦", sit: 1, lean: 4, hp: 6, lh: [0.08, 0.38, 0], rh: [0.08, 0.38, 0], desk: 1 },
     sit_hands: { label: "坐著，手放桌上", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
     sit_chin: { label: "托著下巴", sit: 1, lean: 12, hp: 4, hy: -10, lh: [0.1, 0.36, 0], rh: [0.03, 0.17, 0.6], desk: 0.5 },
     sit_nap: { label: "趴在桌上", sit: 1, lean: 46, hp: 30, lh: [0.1, 0.42, 0], rh: [0.1, 0.42, 0], desk: 1 },
     sit_call: { label: "坐著講電話", sit: 1, lean: 5, hp: 4, lh: [0.12, 0.36, 0], rh: [0.102, 0.0, 0.625], desk: 0.5 },
+    sit_cup: { label: "兩手捧著杯子", sit: 1, lean: 7, lh: [0.04, 0.3, 0.05], rh: [0.045, 0.3, 0.05], desk: 1 },
+    sit_press: { label: "坐著往上推啞鈴", sit: 1, lean: -3, lh: [0.21, 0.03, 0.8], rh: [0.21, 0.03, 0.8] },
+    sit_curl: { label: "坐著舉啞鈴（彎手臂）", sit: 1, lean: 8, hp: 8, lh: [0.16, 0.06, 0.24], rh: [0.13, 0.17, 0.5] },
+    sit_rest: { label: "坐著喘氣，手撐膝蓋", sit: 1, lean: 24, hp: 8, lh: [0.11, 0.21, 0.29], rh: [0.11, 0.21, 0.29] },
     sit_turn: { label: "坐著轉頭往後講話", sit: 1, lean: 4, twist: 26, hy: 40, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] }
   };
   for (const k in ST.POSE) ST.POSE[k] = { ...P0, ...ST.POSE[k], key: k };
   ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
   /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
-  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "wave", "carry"];
-  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_chin", "sit_call", "sit_nap"];
+  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry"];
+  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn", "sit_rest"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap"];
   ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand", "lean_in"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
 
   /* ---------- 把表展開 ---------- */
@@ -70,7 +81,7 @@
       if (f) { slab(u0, u0 + f, z0, z1, w.t + 0.02, tone, part); slab(u1 - f, u1, z0, z1, w.t + 0.02, tone, part); slab(u0, u1, z1 - f, z1, w.t + 0.02, tone, part); if (z0 > 0.02) slab(u0, u1, z0, z0 + f, w.t + 0.02, tone, part); }
       for (let i = 1; i < (h.panes || 1); i++) { const u = u0 + ((u1 - u0) * i) / h.panes; slab(u - 0.022, u + 0.022, z0, z1, 0.05, tone, part); }
       for (const z of h.bars || []) slab(u0, u1, z - 0.022, z + 0.022, 0.05, tone, part);
-      if (h.glass && !h.leaf) for (const z of [1.02, 1.12]) if (z > z0 && z < z1) slab(u0, u1, z - 0.012, z + 0.012, 0.014, 0.9, { ...part, name: "玻璃上的防撞條", see: true });
+      if (h.glass && !h.leaf && !h.clean) for (const z of [1.02, 1.12]) if (z > z0 && z < z1) slab(u0, u1, z - 0.012, z + 0.012, 0.014, 0.9, { ...part, name: "玻璃上的防撞條", see: true });
       if (h.fill !== undefined) for (const l of ST.LIGHTS) slab(u0, u1, z0, z1, 0.02, both(h.fill, l), { ...part, name: h.fillname || "霧面玻璃", light: true, only: [l] });
       for (const s of [h.leaf || []].flat()) for (const l of ST.LIGHTS) {
         const wide = (u1 - u0 - 2 * f) * (s.half ? 0.5 : 1) - 0.01, hi = s.hinge === "hi", open = (both(s.open, l) || 0) * D, dir = hi ? -1 : 1, u = hi ? u1 - f : u0 + f, sd = s.side || 1;

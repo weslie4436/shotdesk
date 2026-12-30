@@ -805,6 +805,17 @@ def on(lights, power, **other):
     return {**{l: power for l in lights}, **other}
 
 
+def beam(name, at, to, power, k=3000, cone=40, soft=0.6, r=0.03):
+    """投射燈打出來的一束光。power 是 {"L1": 幾瓦, …}，一顆 900 流明、36 度的投射燈大約 100"""
+    la = bpy.data.lights.new(name, "SPOT")
+    la.color, la.energy, la.spot_size, la.spot_blend, la.shadow_soft_size = kit.kelvin(k), 0, math.radians(cone), soft, r
+    o = bpy.data.objects.new(name, la)
+    bpy.context.scene.collection.objects.link(o)
+    o.location, o.rotation_euler = at, (Vector(to) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    o["lit"] = json.dumps({l: float(power.get(l, 0)) for l in LIGHTS})
+    return o
+
+
 def tube_lamp(at, turn, lights, k=5200, L=1.2, twin=True, name="日光燈", hood=True, power=30.0, dead=None, warm=None):
     """日光燈：白鐵皮燈座、反光片、兩管燈管、燈管兩頭的燈腳。dead 是壞掉不亮的那一管；warm 是後來換的、顏色不一樣的那一管"""
     wh = surface("燈座白鐵", "#c9c7bf", rough=(0.35, 0.55), dirt=0.25, spots=0.2)

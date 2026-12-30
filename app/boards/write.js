@@ -51,7 +51,7 @@
   };
 
   /* ---------- 在哪裡拍。想法講到別的地方就問一聲，不自己換 ---------- */
-  const HINT = { SET01: /攝影棚|主播|播報|播新聞|更衣室|導播/, SET11: /教室|黑板|講台|上課|走廊|班上/, SET12: /廁所|洗手台|小便斗/, SET13: /教職員|導師室|教務處|老師辦公室/, SET21: /銀行|提款機|存摺|匯款|號碼牌/, SET31: /公司|電梯|主管室|茶水|辦公室|加班/ };
+  const HINT = { SET01: /攝影棚|主播|播報|播新聞|更衣室|導播/, SET11: /教室|黑板|講台|上課|走廊|班上/, SET12: /廁所|洗手台|小便斗/, SET13: /教職員|導師室|教務處|老師辦公室/, SET21: /銀行|提款機|存摺|匯款|號碼牌/, SET31: /公司|電梯|主管室|茶水|辦公室|加班/, SET41: /店到店|取貨|包裹|寄件|超取/, SET51: /咖啡|拿鐵|拉花|吧台|員工休息室/, SET61: /健身|重訓|啞鈴|槓鈴|臥推|深蹲|教練/ };
   const where = (s) => {
     const pl = SD.placeOf(s), idea = s.idea || "", other = HINT[pl.id] && !HINT[pl.id].test(idea) && A.lib.places.find((x) => HINT[x.id] && HINT[x.id].test(idea));
     return h("div", { class: "row wrap", key: "where" }, h("span", { class: "dim" }, "場景"), SD.placeSel(s), SD.lightSel(s), other && h("span", { class: "sm warn" }, `想法講到的地方比較像「${other.name}」。`, SD.btn("換過去", () => { SD.setPlace(other.id); SD.say("場景換成" + other.name, { label: "復原", run: SD.undo }); }, { txt: true })));

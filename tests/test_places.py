@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""學校、銀行、辦公室：不用 Blender 也能查的部分。
+"""攝影棚以外的場景：不用 Blender 也能查的部分。
 
 蓋起來像不像真的，只能自己看照片。這裡查的是會漏掉的事：尺寸表寫了、卻沒有人教怎麼做的東西；
 材質清單的版本；鏡頭算法跟網頁對不對得上。
@@ -22,7 +22,7 @@ import table
 with open(os.path.join(ROOT, "specs", "sets.js"), encoding="utf-8") as f:
     t = f.read()
 BOOK = json.loads(re.sub(r";\s*$", "", t[t.index("=", t.index("window.SD_SETS")) + 1:].strip()))
-HOME = {"SET1": "school.py", "SET2": "bank.py", "SET3": "office.py"}
+HOME = {"SET1": "school.py", "SET2": "bank.py", "SET3": "office.py", "SET4": "parcel.py", "SET5": "cafe.py", "SET6": "gym.py"}
 
 
 def code(name):
@@ -76,7 +76,7 @@ class Cloth(unittest.TestCase):
     def test_only_the_bags(self):
         """場景裡盡量不放布（AGENTS.md「場景要像真的」）。會用到布料材質的，只剩他點名要的書包和背包。"""
         ok = {"satchel", "backpack"}
-        for f in ("bank", "clutter", "common", "desk", "furniture", "office", "officeware", "rooms", "school", "traces"):
+        for f in ("bank", "cafe", "clutter", "common", "desk", "furniture", "goods", "gym", "office", "officeware", "parcel", "rooms", "school", "traces"):
             for n in code(f + ".py").body:
                 hit = [c for c in ast.walk(n) if isinstance(c, ast.Call) and getattr(c.func, "attr", getattr(c.func, "id", "")) == "cloth_mat"]
                 self.assertTrue(not hit or getattr(n, "name", "") in ok, f"{f}.py 的 {getattr(n, 'name', '?')} 用了布")

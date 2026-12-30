@@ -324,7 +324,7 @@ def shophouse(x, w, floors, color, seed):
                 b = surface("對面鐵窗", "#a7a598", rough=(0.4, 0.6), metal=0.5, dirt=0.5)
                 out += [box("鐵窗", (x + u + q, y + 0.34, z + hh / 2 - 0.05), (0.02, 0.02, hh + 0.35), b, r=0) for q in np.linspace(-ww / 2 - 0.1, ww / 2 + 0.1, 9)] + [box("鐵窗", (x + u, y + 0.34, z + q), (ww + 0.24, 0.024, 0.024), b, r=0) for q in (-0.22, 0.3, 0.8, hh + 0.12)] + [box("鐵窗", (x + u, y + 0.18, z + hh + 0.13), (ww + 0.3, 0.36, 0.02), b, r=0)]
             elif g.random() < 0.6:
-                out.append(box("冷氣室外機", (x + u + 0.9, y + 0.2, z - 0.1), (0.75, 0.3, 0.55), surface("室外機", "#b5b2a6", rough=(0.45, 0.65), dirt=0.45), r=0.01))
+                out.append(box("冷氣室外機", (x + u + 0.9, y + 0.2035, z - 0.1), (0.75, 0.3, 0.55), surface("室外機", "#b5b2a6", rough=(0.45, 0.65), dirt=0.45), r=0.01))
     out += [rod("雨水管", (x - w / 2 + 0.12, y + 0.06, 0.2), (x - w / 2 + 0.12, y + 0.06, top), 0.045, surface("雨水管", "#8d8a80", rough=(0.5, 0.7), dirt=0.5), 12)]
     return out
 

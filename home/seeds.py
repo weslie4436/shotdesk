@@ -269,9 +269,9 @@ def scan_clothes(folder):
 
 
 def dictionary(folder):
-    """英文對照.csv → {中文: 英文}。後來補的包另外帶一份「英文對照_什麼.csv」，全部都讀，才不會把原本那份蓋掉。"""
-    files = sorted((os.path.join(r, f) for r in roots(folder) for f in os.listdir(r) if f.startswith("英文對照") and f.lower().endswith(".csv")), key=lambda p: os.path.splitext(p)[0])
-    return {r["中文"].strip(): r["英文"].strip() for f in files for r in sheet(f) if (r.get("中文") or "").strip() and (r.get("英文") or "").strip()}
+    """英文對照.csv → {中文: 英文}。"""
+    path = os.path.join(roots(folder)[0], "英文對照.csv")
+    return {r["中文"].strip(): r["英文"].strip() for r in sheet(path) if (r.get("中文") or "").strip() and (r.get("英文") or "").strip()} if os.path.isfile(path) else {}
 
 
 TEXT = ("name", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")

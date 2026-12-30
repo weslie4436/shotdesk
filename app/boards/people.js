@@ -220,7 +220,7 @@
     h("p", { class: "warn" }, "放上來之前先看一眼：不要有家人、路人，也不要有看得清楚的門牌、信件、車牌。"),
     h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, pl.cams.map((c, k) => h("figure", { key: c.id, class: "col g4" }, h("div", { onclick: () => SD.look(c.pic, c.name) }, SD.pic(SD.url(c.pic, 500), { alt: c.name, style: `width:100%;aspect-ratio:${A.film.ratio.replace(":", "/")}` })), h("figcaption", { class: "row g4" }, h("input", { type: "text", value: c.name, "aria-label": "機位名稱", class: "grow", style: "border-color:transparent;padding:0;background:none", oninput: (e) => putPlace("改機位名字", (x) => { x.cams[k].name = e.target.value; }, "cam" + c.id, pl.id) }), SD.btn("", () => putPlace("拿掉空景照片", (x) => x.cams.splice(k, 1), "", pl.id), { icon: "x", bare: true, title: "拿掉這張" })))),
       h("figure", { key: "add" }, h("button", { type: "button", class: "pic none", style: `width:100%;height:auto;aspect-ratio:${A.film.ratio.replace(":", "/")}`, onclick: () => addShots(pl) }, "加空景照片")))));
-  /* 整包空景一次放：檔名認得出是哪個機位、哪種燈光；前面有場景編號的（SET21_A_L1.jpg）自己放到那個場景，五個場景一起選也可以。認不出來的說一聲，不要亂放 */
+  /* 整包空景一次放：檔名認得出是哪個機位、哪種燈光；前面有場景編號的（SET21_A_L1.jpg）自己放到那個場景，好幾個場景一起選也可以。認不出來的說一聲，不要亂放 */
   const pack = (pl) => SD.file("image/*", true, (fs) => SD.guard((async () => {
     const best = new Map(), got = {};
     let odd = 0, n = 0;

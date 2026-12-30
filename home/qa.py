@@ -546,15 +546,23 @@ def head_top(v, mask, x, y, one):
     chest = part[int(np.clip(y + one * 0.35, 0, v.h - 1))]                  # 胸口那排找得到人，才確定是這個人
     if chest.sum() < one * 0.12:
         return None
-    mid = a + int(np.median(np.flatnonzero(chest)))
-    c, d = max(0, int(mid - one * 0.13)), min(v.w, int(mid + one * 0.13))
-    rows = np.flatnonzero(mask[:, c:d].sum(1) > one * 0.05)
-    # 從胸口往上走，走到沒有人為止，才不會抓到後面別的東西
-    row_ = int(np.clip(y + one * 0.35, 0, v.h - 1))
-    solid = set(rows.tolist())
-    while row_ in solid:
-        row_ -= 1
-    return (mid, row_ + 1) if row_ > 1 else None
+
+    def climb(y0):
+        """從 y0 那一排往上走，走到沒有人為止，才不會抓到後面別的東西"""
+        y0 = int(np.clip(y0, 0, v.h - 1))
+        if not part[y0].any():
+            return None
+        mid = a + int(np.median(np.flatnonzero(part[y0])))
+        c, d = max(0, int(mid - one * 0.13)), min(v.w, int(mid + one * 0.13))
+        solid = mask[:, c:d].sum(1) > one * 0.05
+        while y0 >= 0 and solid[y0]:
+            y0 -= 1
+        return mid, y0 + 1
+    top = climb(y + one * 0.35)
+    if top and top[1] > y + one * 0.18:                                     # 肩膀被咖啡機、螢幕擋掉一半，走到脖子就斷了。臉還露在外面的話，從臉往上量
+        face = climb(y + one * 0.12)
+        top = face if face and face[1] < y + one * 0.12 else top
+    return top if top and top[1] > 2 else None
 
 
 def project(cam, w, h, p):

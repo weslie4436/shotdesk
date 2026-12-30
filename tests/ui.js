@@ -349,7 +349,7 @@ step("攝影棚：整包空景一次放，檔名認得出機位和燈光；站�
 });
 step("學校、銀行、辦公室：選角板看得到，空景自己分到對的場景；分鏡換過去，機位、燈光、站位都跟著換；換回攝影棚也對", async (p) => {
   await app(p, () => { SD.edit("一個 cut", (f) => { const s = f.scenes[0]; s.place = "SET01"; s.light = "L1"; s.cuts = [SD.newCut("C010", 0, 4, { cam: "A", act: "站著", who: ["ACT01", "ACT02"], block: { first: [{ who: "ACT01", mark: "seat", pose: "sit_read" }, { who: "ACT02", mark: "seat2", pose: "sit" }], last: [{ who: "ACT01", mark: "seat", pose: "sit_read" }, { who: "ACT02", mark: "seat2", pose: "sit" }] } })]; }); SD.go({ board: "people", tab: "places" }); });
-  const box = p.locator('.pick select[aria-label="場景"]'); assert.deepEqual((await box.locator("option").allInnerTexts()).slice(0, 6), ["小新聞棚", "高中教室（含走廊）", "男生廁所", "教職員辦公室", "小型銀行", "小型辦公室"]); await box.selectOption({ label: "小型銀行" }); await waitDraw(p);
+  const box = p.locator('.pick select[aria-label="場景"]'); assert.deepEqual((await box.locator("option").allInnerTexts()).slice(0, 9), ["小新聞棚", "高中教室（含走廊）", "男生廁所", "教職員辦公室", "小型銀行", "小型辦公室", "店到店取貨小店", "連鎖咖啡店和員工休息室", "健身房自由重量區"]); await box.selectOption({ label: "小型銀行" }); await waitDraw(p);
   assert.equal(await p.locator(".body figure").count(), 14); assert.match(await p.innerText(".body"), /營業中[^]*三點半以後[^]*半夜[^]*空景圖還沒放進來[^]*櫃檯正面/); assert.match(await p.innerText(".insp"), /營業廳 9\.5 × 13\.3 公尺[^]*二號窗口的行員/);
   await p.waitForFunction(() => document.querySelectorAll('.body figure img[src^="blob:"]').length === 14, null, { timeout: 60000 });
   const all = await app(p, () => SD.plateList(SD.app.lib.places.find((x) => x.id === "SET21"))), one = (name) => ({ name, mimeType: "image/png", buffer: makePng(54, 96) }); assert.equal(all.length, 42);

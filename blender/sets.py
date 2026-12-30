@@ -50,6 +50,21 @@ LOOK = {
         "L3": dict(ev=12.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03,
                    cams={"A3": dict(ev=20, hdr=0.45), "B": dict(ev=5), "C": dict(ev=60, hdr=0.5), "D": dict(ev=62, hdr=0.5), "E": dict(ev=34, hdr=0.5), "E2": dict(ev=34, hdr=0.5), "F": dict(ev=36, hdr=0.5), "G": dict(ev=4), "H": dict(ev=32), "I": dict(ev=56), "J": dict(ev=40, hdr=0.5)}),
     },
+    "SET41": {
+        "L1": dict(ev=2.6, auto=0.45, awb=0.90, noise=0.009, lift=0.24, tint=5500, green=0.015, hdr=0.5),
+        "L2": dict(ev=3.0, auto=0.45, awb=0.84, noise=0.011, lift=0.25, tint=5400, green=0.02, hdr=0.3),
+        "L3": dict(ev=9.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03, cams={"B": dict(ev=9.8)}),
+    },
+    "SET51": {
+        "L1": dict(ev=2.4, auto=0.45, awb=0.80, noise=0.009, lift=0.22, tint=4300, green=0.0, hdr=0.55, cams={"B2": dict(ev=3.0), "G": dict(ev=3.0, tint=5200), "G2": dict(ev=2.8, tint=4800)}),
+        "L2": dict(ev=4.6, auto=0.45, awb=0.74, noise=0.011, lift=0.27, tint=3800, green=0.005, hdr=0.5, cams={"C": dict(ev=5.0), "C2": dict(ev=5.0), "G": dict(ev=3.0, tint=5900), "G2": dict(ev=3.4, tint=5200)}),
+        "L3": dict(ev=10.5, auto=0.5, awb=0.66, noise=0.013, lift=0.29, tint=4000, green=0.015, hdr=0.25, cams={"G": dict(ev=8.0, tint=5200), "G2": dict(ev=8.6, tint=4700)}),
+    },
+    "SET61": {
+        "L1": dict(ev=2.8, auto=0.45, awb=0.88, noise=0.009, lift=0.24, tint=5000, green=0.01, hdr=0.5),
+        "L2": dict(ev=3.2, auto=0.45, awb=0.82, noise=0.011, lift=0.25, tint=4600, green=0.01, hdr=0.3),
+        "L3": dict(ev=8.0, auto=0.5, awb=0.74, noise=0.013, lift=0.28, tint=4500, green=0.02),
+    },
 }
 
 
@@ -133,7 +148,7 @@ def grey(p, K, at, turn):
 
 def recipes(sid):
     import importlib
-    mod = importlib.import_module({"SET1": "school", "SET2": "bank", "SET3": "office"}[sid[:4]])
+    mod = importlib.import_module({"SET1": "school", "SET2": "bank", "SET3": "office", "SET4": "parcel", "SET5": "cafe", "SET6": "gym"}[sid[:4]])
     return mod
 
 
@@ -190,6 +205,10 @@ def state(S, cam, light):
 
     import rooms
     for o in bpy.data.objects:
+        if o.type == "LIGHT" and o.get("lit"):                     # 投射燈：每種時段幾瓦
+            o.data.energy = json.loads(o["lit"]).get(light, 0)
+            o.hide_render = not o.data.energy
+            continue
         if o.name in ("機位", "太陽") or o.type == "LIGHT":
             continue
         off = o.get("proto") or o.get("cutter") or (o.get("only") and light not in o["only"].split(",")) or (o.get("hide") and cam in o["hide"].split(","))

@@ -52,7 +52,7 @@
 <div>
 <h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
 <ul class="tree">
-<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。場景在旁邊：攝影棚是 <code>SET01\</code>，學校、銀行、辦公室是 <code>SET11\</code> 到 <code>SET31\</code>，你自己拍的從 <code>SET02\</code> 開始</span></li>
+<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。場景在旁邊：攝影棚是 <code>SET01\</code>，學校、銀行、辦公室、店面是 <code>SET11\</code> 到 <code>SET61\</code>，你自己拍的從 <code>SET02\</code> 開始</span></li>
 <li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
 <li><span class="mono">data\trash\</span><span>刪掉的片子先放這，在網頁按「放回來」就會回去</span></li>
@@ -157,16 +157,19 @@
 </table>
 <p>不齊也能匯入，會告訴你缺哪幾張。短邊小於 512 像素會提醒，因為當參考圖臉會糊。最要緊的是頭部錨點，那張一定要大張。真的只有小張的，到選角板那個人的「頭部錨點」請機器照它出 4 張大的，你挑像的那張用。</p>
 <h3>英文對照，要不要都可以</h3>
-<p>模型看的是英文，平常由家裡的副導翻。同一個資料夾放一張 <code>英文對照.csv</code>，欄位是中文、英文，上面有的句子就照你給的，不再翻一次。後來補的包，表格叫 <code>英文對照_什麼.csv</code> 和 <code>服裝_什麼.csv</code>，解開在同一個資料夾就好，原本的不會被蓋掉，新衣服接著往下編號。</p>
+<p>模型看的是英文，平常由家裡的副導翻。同一個資料夾放一張 <code>英文對照.csv</code>，欄位是中文、英文，上面有的句子就照你給的，不再翻一次。</p>
 
 <h2 id="set">放空景圖</h2>
-<p>一個場景一包。攝影棚和更衣室 29 張，另外五個場景：</p>
+<p>一個場景一包。攝影棚和更衣室 29 張，另外八個場景：</p>
 <table class="tight"><thead><tr><th>場景</th><th>檔名開頭</th><th>空景</th></tr></thead><tbody>
 <tr><td>高中教室（含走廊）</td><td><code>SET11</code></td><td>30 張</td></tr>
 <tr><td>男生廁所</td><td><code>SET12</code></td><td>21 張</td></tr>
 <tr><td>教職員辦公室</td><td><code>SET13</code></td><td>27 張</td></tr>
 <tr><td>小型銀行</td><td><code>SET21</code></td><td>42 張</td></tr>
 <tr><td>小型辦公室</td><td><code>SET31</code></td><td>39 張</td></tr>
+<tr><td>店到店取貨小店</td><td><code>SET41</code></td><td>33 張</td></tr>
+<tr><td>連鎖咖啡店（含員工休息室）</td><td><code>SET51</code></td><td>45 張</td></tr>
+<tr><td>健身房自由重量區</td><td><code>SET61</code></td><td>36 張</td></tr>
 </tbody></table>
 <p>兩種放法，選一種就好：</p>
 <ul>
