@@ -25,11 +25,17 @@
         SD.linesOf(sc, c).map((l) => { const who = l.kind === "say" && (l.name || SD.nameOf(l.who)); return h("p", { key: l.id }, who && h("span", { class: "dim" }, who + "："), l.at < c.in - 0.05 ? h("span", { class: "dim" }, "（接著把上一句講完）") : l.kind === "say" ? SD.saidText(l) : `（${l.text || "呼吸"}）`); })));
   }));
   const oddly = (s, odd) => odd.length > 0 && h("ul", { class: "odd sm" }, odd.map((x, i) => h("li", { key: i, class: "warn" }, `${x.cut}：` + (x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.half ? `${SD.nameOf(x.who)}講話的時候看不到臉，「${camName(s, x.cam)}」拍${spot(kit(s).S.marks.find((m) => m.id === x.mark))}只拍得到身體。` : `${SD.nameOf(x.who)}要走到${spot(kit(s).S.marks.find((m) => m.id === x.mark))}，「${camName(s, x.cam)}」拍不到那裡，畫面裡看不到人。`))));
+  /* 劇本寫到制服、女僕裝，或在有專用制服的地方拍，可是還沒有人穿那一類：講一聲，直接從這裡挑 */
+  const wearHint = (s, sc, text) => {
+    const own = SD.groupAt(SD.placeOf(s)), said = SD.groupIn(text) || {}, all = [...new Set(sc.cuts.flatMap((c) => c.who))].map(SD.who).filter(Boolean);
+    const fit = (g) => all.filter((p) => (A.lib.wardrobe || []).some((w) => w.group === g && (!w.sex || w.sex === p.sex))), g = [said.n > 3 && said.g, own, said.g].find((x) => x && fit(x).length && !all.some((p) => (SD.suit(SD.wornBy(s, p.id)) || {}).group === x));
+    return g ? h("div", { class: "row wrap sm dim wearhint", key: "wear" }, h("span", null, g === said.g ? `劇本寫到${said.word}，還沒挑是哪一套。` : `這個場景有「${g}」可以挑。`), fit(g).slice(0, 3).map((p) => SD.btn("幫" + p.name + "挑", () => SD.dressIn(p, g), { txt: true, key: p.id }))) : null;
+  };
   const seen = (s) => {
     const j = draft(s), ready = j && j.state === "done", now = stage(s), real = !ready && (now === "same" || (now === "none" && s.cuts.length > 0)), text = ready ? j.result : s.script;
     if (!text.trim() && !real) return h("div", { class: "seen", key: "seen" }, h("div", { class: "empty" }, h("h2", null, "這裡會先看到拍成怎樣"), h("p", { class: "dim" }, "左邊一有劇本，這裡就照語速估每句多長，切成 3 到 5 秒一個 cut，照劇本寫的機位和位置把人擺好。還沒按「照劇本排時間」之前都只是先看看。")));
     const t = real ? { out: s, odd: [] } : tryOut(s, text), sc = t.out, len = SD.sceneEnd(sc);
-    return h("div", { class: "seen", key: "seen" }, h("div", { class: "row wrap" }, h("h3", null, ready ? "副導這份會拍成" : real ? "排好了" : "會拍成"), h("span", { class: "dim" }, `${sc.cuts.length} 個 cut，${real ? "" : "約 "}${len.toFixed(1)} 秒`)), oddly(s, t.odd), plan(sc, real && ((c) => SD.go({ board: "sound", cut: c.id, line: "" }))));
+    return h("div", { class: "seen", key: "seen" }, h("div", { class: "row wrap" }, h("h3", null, ready ? "副導這份會拍成" : real ? "排好了" : "會拍成"), h("span", { class: "dim" }, `${sc.cuts.length} 個 cut，${real ? "" : "約 "}${len.toFixed(1)} 秒`)), oddly(s, t.odd), wearHint(s, sc, text), plan(sc, real && ((c) => SD.go({ board: "sound", cut: c.id, line: "" }))));
   };
 
   /* ---------- 照劇本排時間 ---------- */

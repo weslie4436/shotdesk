@@ -39,7 +39,7 @@ def film(rng):
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
                       "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}])})
-    f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
+    f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts, **pick([{}, {}, {"wear": {}}, {"wear": {"ACT01": "W46"}}, {"wear": {"ACT01": "W46", "ACT02": "W07"}}, {"wear": {"ACT02": None, "ACT09": "W01"}}])}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
     return {"film": f, "takes": takes, "tune": pick([core.TUNE, core.TUNE, {**core.TUNE, "takes": 4, "tries": 4}, {**core.TUNE, "takes": 1, "tries": 1}, {**core.TUNE, "takes": 3, "tries": 6}])}
 
@@ -60,6 +60,20 @@ class Same(unittest.TestCase):
                      "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c), "state": core.state(q["film"], sc, i, q["takes"], q["tune"]), "tail": core.tail_id({"id": "T", "frames": 100, "tail": "end"}, c)} for i, c in enumerate(sc["cuts"])]
             self.assertEqual(home, web["cuts"][0])
             self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"], q["tune"])], web["tonight"])
+
+    def test_a_new_suit_is_a_new_round_only_when_it_is_written(self):
+        """這場換一套衣服：看參考圖拍的 cut，衣服寫在提示詞裡，就是新的一輪；首尾幀拍法看的是圖，圖沒換就不算。沒挑過衣服的舊片，指紋不能變。"""
+        for route in ("fl", "ref", "both"):
+            c = {"id": "C010", "in": 0, "out": 4, "act": "", "cam": "A", "move": "still", "who": ["ACT01"], "link": "none", "first": None, "last": None, "refs": {}, "route": route, "note": "", "block": None}
+            sc = {"id": "SC01", "place": "SET01", "light": "L1", "lines": [], "cuts": [c]}
+            f = {"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}
+            was = core.fingerprint(f, sc, 0)
+            sc["wear"] = {}
+            self.assertEqual(core.fingerprint(f, sc, 0), was)
+            sc["wear"] = {"ACT02": "W46"}
+            self.assertEqual(core.fingerprint(f, sc, 0), was, "換的是不在這個 cut 的人")
+            sc["wear"] = {"ACT01": "W46"}
+            self.assertEqual(core.fingerprint(f, sc, 0) == was, route == "fl")
 
     def test_sigh_is_told_to_the_picture_too(self):
         """嘆氣跟台詞連著：畫面的指令要寫到嘆氣，而且台詞開口的時間要往後讓。"""

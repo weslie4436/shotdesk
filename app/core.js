@@ -382,10 +382,12 @@
   /* 只看首尾幀的拍法，站位已經在圖裡了；看參考圖的拍法才會把站位寫進提示詞 */
   const blockText = (c) => (c.route === "fl" ? "" : ["first", "last"].map((w) => ((c.block || {})[w] || []).map((p) => [p.who || "", p.mark || "", p.pose || "", p.top || "", ...(p.turn ? [p.turn] : []), ...(p.way === undefined || p.way === null ? [] : ["w" + p.way])].join(",")).join(";")).join("|"));
   const where = (s) => (s.place && s.place !== "SET01" ? s.place + " " : "") + (s.light || "L1");
+  /* 看參考圖的拍法，衣服寫在提示詞裡，這場換了一套就是新的一輪。首尾幀拍法只看圖，圖換了才算 */
+  const suits = (s, c) => (c.route === "fl" ? "" : c.who.filter((w) => (s.wear || {})[w]).map((w) => ` ${w}=${s.wear[w]}`).join(""));
   SD.print = (film, scene, i) => {
     const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
     const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : c.hear ? "hear" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
-      ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), where(scene), blockText(c)];
+      ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), where(scene) + suits(scene, c), blockText(c)];
     for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", SD.saidText(l), l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
     return SD.hash(bag.join("\u0001"));
   };

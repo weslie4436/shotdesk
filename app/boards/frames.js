@@ -47,11 +47,13 @@
     const linked = which === "first" && f.prev;
     /* 站位排好了、這一刻還沒有人走進來：不用請機器畫，空景圖就是這一格 */
     const now = !m && !linked && SD.block(A.film, s, i, which), nobody = now && !now.people.length, plate = nobody && (now.photo ? now.pic : SD.realOf(now));
+    const late = SD.oldSuit(s, id).map(SD.nameOf);
     const small = SD.slim(), off = !linked && id && SD.btn("", () => setPic(s, i, which, null), { icon: "x", bare: true, title: "拿掉這張" });
     return h("div", { class: "col g4" }, small && h("div", { class: "row" }, h("b", null, which === "first" ? "首幀" : "尾幀"), h("span", { class: "end" }, off)), h("div", { class: "row wrap g4" }, !small && h("b", { style: "margin-right:4px" }, which === "first" ? "首幀" : "尾幀"),
       which === "first" && prev && (linked ? SD.btn(`已接 ${prev.id} 的尾幀`, () => edit("首幀自己選", (sc, x) => { x.first = x.first || f.id; x.link = "none"; }), { icon: "link", on: true, title: "按一下改成自己選" }) : SD.btn(`接 ${prev.id} 的尾幀`, () => { edit("接前一個尾幀", (sc, x) => { x.link = "still"; }); if (!prev.last) SD.say(`${prev.id} 還沒有尾幀，選好之後這裡會自己跟上`); }, { icon: "link" })),
       !linked && SD.btn("", () => upload(s, i, which), { icon: "upload", title: "傳一張圖" }), !linked && SD.btn(small ? "出 4 張" : "請機器出 4 張", () => SD.guard(order(s, c, which)), { off: A.jobs.some((j) => j.kind === "still" && j.cut === c.id && j.scene === s.id && j.which === which && j.state === "queued") }), !small && off),
-      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : nobody ? ["這一刻還沒有人。", plate && SD.btn("直接用空景圖", () => setPic(s, i, which, plate), { txt: true, title: "不用請機器出圖，拿這個機位的空景圖當這一格" })] : "還沒選"));
+      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : nobody ? ["這一刻還沒有人。", plate && SD.btn("直接用空景圖", () => setPic(s, i, which, plate), { txt: true, title: "不用請機器出圖，拿這個機位的空景圖當這一格" })] : "還沒選"),
+      late.length > 0 && h("p", { class: "sm warn" }, `${late.join("、")}穿的是之前那套。這場後來換了衣服，要重出一張。`));
   };
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
@@ -61,8 +63,12 @@
     return c.who.flatMap((w) => { const p = SD.who(w); return p ? [...R.views.filter((v) => g.includes(v.group) && p.img[v.key]).map((v) => ({ id: p.img[v.key], label: p.name + " " + v.label + (key === "body" && !p.local ? "（身材沒定案）" : "") })), ...(key === "body" ? (p.outfits || []).map((o) => ({ id: o.id, label: p.name + " " + o.name })) : [])] : []; });
   };
   const choose = (s, c, r) => { const list = choices(s, c, r.key); SD.ask(() => [h("h2", null, "選" + r.label + "參考"), list.length ? h("div", { class: "views" }, list.map((x) => h("button", { type: "button", key: x.id, style: "height:auto;padding:4px;display:grid;gap:4px", "aria-pressed": String(c.refs[r.key] === x.id), onclick: () => { edit("選" + r.label + "參考", (sc, y) => { y.refs[r.key] = x.id; }); SD.shut(); } }, SD.pic(SD.url(x.id, 400), { style: "width:100%;aspect-ratio:3/4" }), h("span", { class: "sm cut1" }, x.label)))) : h("p", { class: "dim" }, r.key === "plate" ? "還沒有空景圖。到選角板的「場景」，按「一次放進整包空景」。" : "這個 cut 裡的人還沒有種子圖。種子庫匯入之後這裡就有得選。"), h("div", { class: "acts" }, c.refs[r.key] && SD.btn("拿掉", () => { edit("拿掉參考", (sc, y) => { y.refs[r.key] = null; }); SD.shut(); }), SD.btn("關掉", SD.shut))]); };
+  /* 這場另外挑了衣服、又有穿著那套的定裝照：機器會用那張，這裡也顯示那張（主機的規則在 home/prompt.py 的 dressed） */
+  const shown = (s, c, key) => { const id = c.refs[key], p = key === "body" && SD.who(c.who[0]), l = (p && p.outfits) || [], suit = p && (s.wear || {})[p.id]; return l.some((o) => o.id === id) ? id : (l.find((o) => suit && o.wear === suit) || { id }).id; };
+  const worn = (s, c) => { const l = c.who.map((w) => [SD.who(w), SD.suit((s.wear || {})[w])]).filter(([p, w]) => p && w); return l.length > 0 && h("p", { class: "sm dim" }, "這場的衣服：", l.map(([p, w]) => `${p.name}穿「${w.name}」`).join("，"), "。", SD.btn("改", () => SD.go({ board: "board", sheet: SD.small() }), { txt: true })); };
   const refs = (s, c) => h("div", { class: "col" }, h("div", { class: "row" }, h("h3", { class: "grow" }, "參考圖"), SD.btn("自動帶入", () => { let n = 0; const fill = (sc, x) => { for (const r of R.refs) { const g = SD.ladder.guess(sc, x, r.key, A.lib); if (g) { x.refs[r.key] = g; n++; } } }; edit("帶入參考圖", (sc, x) => { if (A.film.ladder) for (const q of A.film.scenes) for (const y of q.cuts) fill(q, y); else fill(sc, x); }); SD.say(n ? `帶入了 ${n} 張${A.film.ladder ? "，整支驗證片都帶了" : ""}` : "選角板還沒有圖可以帶。先匯入種子庫。"); })),
-    h("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:8px" }, R.refs.map((r) => { const id = c.refs[r.key]; return h("button", { type: "button", key: r.key, class: "slot", onclick: () => choose(s, c, r) }, SD.pic(id ? SD.url(id, 300) : null, { none: "選" }), h("span", { class: "sm" }, r.label)); })),
+    h("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:8px" }, R.refs.map((r) => { const id = shown(s, c, r.key); return h("button", { type: "button", key: r.key, class: "slot", onclick: () => choose(s, c, r) }, SD.pic(id ? SD.url(id, 300) : null, { none: "選" }), h("span", { class: "sm" }, r.label)); })),
+    worn(s, c),
     h("p", { class: "sm dim" }, c.route === "fl" ? "這個 cut 用「首尾幀」拍法，影片模型只看首尾幀。這四張是給機器出靜圖用的。" : "這個 cut 的影片模型會直接看這四張。"));
 
   const side = () => {
@@ -84,7 +90,7 @@
       h("div", { class: "frames" }, h("div", { class: "rail" + (wide() ? " wide" : "") }, s.cuts.map((x, k) => h("button", { type: "button", key: x.id, "aria-pressed": String(x.id === c.id), onclick: () => { SD.go({ cut: x.id }); } }, h("div", { class: "pair2" }, SD.pic(SD.frameOf(s, k, "first", 160).src), SD.pic(SD.frameOf(s, k, "last", 160).src)), h("span", { class: "row g4 sm" }, h("span", { class: "st " + SD.stateOf(s, k).key }, SD.glyph(SD.stateOf(s, k).key)), x.id)))),
         h("div", { style: "display:flex;flex-direction:column;min-height:0;min-width:0" }, h("div", { class: "duobox" }, h("div", { class: "duo" + (wide() ? " wide" : "") }, ["first", "last"].map((w) => h("div", { key: w }, big(s, i, w), under(s, i, w))))),
           h("div", { class: "row under" }, h("h3", null, which === "first" ? "首幀候選" : "尾幀候選"), h("span", { class: "dim sm grow cut1" }, linked ? "首幀現在接著前一個 cut。點一張就改成自己選。" : pool.length ? "點一張放上去" : "還沒有候選。傳圖，或請機器出。"), SD.seg(all ? "scene" : "cut", [{ key: "cut", label: "這個 cut" }, { key: "scene", label: "整場" }], (v) => SD.go({ pool: v }))),
-          h("div", { class: "tray" + (wide() ? " wide" : "") }, pool.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: all ? m.id.split("_")[2] : "" }))))))
+          h("div", { class: "tray" + (wide() ? " wide" : "") }, pool.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: [all && m.id.split("_")[2], SD.oldSuit(s, m.id).length > 0 && "舊衣服"].filter(Boolean).join(" ") }))))))
     ];
   };
   /* 今晚要拍、可是還沒選好首尾幀的 cut 有幾個 */

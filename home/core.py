@@ -186,6 +186,12 @@ def _where(scene):
     return ("" if place == "SET01" else place + " ") + (scene.get("light") or "L1")
 
 
+def _suits(scene, c):
+    """看參考圖的拍法，衣服寫在提示詞裡，這場換了一套就是新的一輪。首尾幀拍法只看圖，圖換了才算。"""
+    wear = scene.get("wear") or {}
+    return "" if c.get("route", "fl") == "fl" else "".join(" %s=%s" % (w, wear[w]) for w in c.get("who") or [] if wear.get(w))
+
+
 def fingerprint(film, scene, i):
     """內容指紋。提示詞、首尾幀、聲音、長度都沒變，指紋就一樣；重跑次數照它算。"""
     c, f = scene["cuts"][i], first_of(scene, i)
@@ -197,7 +203,7 @@ def fingerprint(film, scene, i):
            "free" if c.get("lock") is False else "hear" if c.get("hear") else "lock", c.get("cam") or "", c.get("move") or "", c.get("act") or "",
            c.get("note") or "", c.get("link") or "", f["id"] or "", c.get("last") or ""]
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
-    bag += [fr(c["out"] - c["in"]), _where(scene), _block_text(c)]
+    bag += [fr(c["out"] - c["in"]), _where(scene) + _suits(scene, c), _block_text(c)]
     for l in lines_in(scene.get("lines"), c["in"], c["out"]):
         bag += [l["kind"], l.get("who") or "", said_text(l), l.get("how") or "", l.get("face") or "",
                 l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]

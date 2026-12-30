@@ -55,12 +55,18 @@ def outfit_of(lib, p):
     return next((w for w in lib.get("wardrobe") or [] if w.get("id") == (p or {}).get("dress")), None) if (p or {}).get("dress") else None
 
 
+def suit_of(lib, scene, who):
+    """在分鏡挑的：這個人這場從頭到尾穿服裝庫的哪一套。沒挑就是 None，照選角那邊的。"""
+    k = (scene.get("wear") or {}).get(who)
+    return next((w for w in lib.get("wardrobe") or [] if w.get("id") == k), None) if k else None
+
+
 def traits(p, say):
     """認人的特徵，和不能變的地方。"""
     return " ".join(x.rstrip("。.") + "." for x in (cap(say(p[k]).strip()) for k in ("marks", "keep") if (p.get(k) or "").strip()) if x)
 
 
-GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and nothing else from that picture: not the body shape, not the height, not the person."
+GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. Copy nothing else from that picture: not the body shape, not the height, not the hair, not anything held in the hands, not the person."
 
 
 class Script:
@@ -248,9 +254,8 @@ class Script:
             p = self.people.get(w)
             src = [at[k] for k in ("%s:face" % w, "%s:body" % w, "%s:expr" % w) if k in at]
             define.append(" ".join(["<Subject %d> is the %s%s." % (j + 1, person(p), " in " + join(src) if src else "")] + [t for t in [traits(p or {}, self.en)] if t]))
-            loose = p and "%s:body" % w not in at and shape(p)          # 身材還沒定案，沒有全身照可以看，用寫的
-            if loose:
-                define[-1] += " The body: %s.%s" % (loose, " Clothes: %s." % self.en(p["wear"]) if p.get("wear") else "")
+            if p and "%s:body" % w not in at:                           # 身材還沒定案，或這場換了一套：沒有全身照可以看，用寫的
+                define[-1] += "".join([" The body: %s." % shape(p)] * bool(shape(p)) + [" Clothes: %s." % self.en(self.wears(w)).rstrip("。.")] * bool(self.wears(w)))
             keep.append("<Subject %d> (appears in [Shot 1]): fully_preserved - the same face, age, hairstyle, build and clothing are retained." % (j + 1))
         room = ""
         if "plate" in at:
@@ -298,15 +303,16 @@ class Script:
         add(0, layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
                     "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if self.photo or real else
             "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
-        about, bodies = [], {}
+        about, bodies, had = [], {}, self.on("first") if before else []      # had：首幀上已經有的人，照那張抄就好。中間才走進來的，首幀上沒有他，身體和衣服要另外給
         for w in who:
             p = self.people.get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
-            face, body, own = (refs.get("face") if w == lead else None) or face_of(p), (refs.get("body") if w == lead else None) or self.own_body(p), outfit_of(self.lib, p) or {}
+            face, (body, own) = (refs.get("face") if w == lead else None) or face_of(p), self.dressed(w, refs.get("body") if w == lead else None)
             add(1, face, "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
-            if not before and body:
+            if w not in had and body and not own:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
-            elif not before:                         # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫
-                add(3, own.get("img"), GARMENT % (" of " + name[w]))
+            elif w not in had:                       # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫。定案了、這場換一套的：全身照只看身材
+                add(4, body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])
+                add(3, (own or {}).get("img"), GARMENT % (" of " + name[w]))
             bodies[w] = (p, body, own)
         if not before:                               # 站位灰模的背景如果已經是真的那個房間，空景圖就比較不要緊
             add(4 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
@@ -314,9 +320,9 @@ class Script:
         for w, (p, body, own) in bodies.items():
             if traits(p, self.en):
                 about.append("%s: %s" % (cap(self.short(w)), traits(p, self.en)))
-            if not before and (not body or body not in pics):
-                about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) else []
-                wear = p.get("wear") or ("" if own.get("img") in pics else own.get("text"))
+            if w not in had and (own or not body or body not in pics):
+                about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) and not (body and body in pics) else []
+                wear = self.wears(w) or ("" if (own or {}).get("img") in pics else (own or {}).get("text"))
                 about += ["%s wears %s." % (cap(self.short(w)), self.en(wear).rstrip("。."))] if wear else []
         pose = self.posed(which, self.short, who)
         tall = [(self.people.get(w) or {}).get("height") for w in who]
@@ -351,6 +357,32 @@ class Script:
         """身材定案的人才有全身照可以照抄。還沒定案的那張是雲端的，每個人身材都一樣，不能拿來拍。"""
         return (p.get("img") or {}).get("view_front") if p.get("local") else None
 
+    def dressed(self, w, chosen=None):
+        """這個人的全身照，和要另外給它看的衣服：(全身照, 服裝庫的那一套)。第二個是 None 就是照全身照那身穿。
+        在分鏡挑了這場穿哪一套就照那套；他已經有穿著這套的定裝照，就直接用那張，不用兩張拼。
+        chosen 是這個 cut 指定的全身照：指定了別張衣服狀態（外套脫到一半）就照那張，這個 cut 說了算。"""
+        p, suit = self.people.get(w) or {}, suit_of(self.lib, self.scene, w)
+        worn = {o.get("id"): o.get("wear") for o in p.get("outfits") or []}
+        if chosen in worn:
+            return chosen, None
+        ready = next((i for i, x in worn.items() if suit and x == suit["id"]), None)
+        if ready:
+            return ready, None
+        body = chosen or self.own_body(p)
+        return body, suit or (None if body else outfit_of(self.lib, p))
+
+    def worn(self, which, kept=None):
+        """這張靜圖裡的人各穿服裝庫的哪一套，記在圖上。之後他換了衣服，網頁才講得出哪幾張是舊的（跟 app/data.js 的 SD.wornBy 一樣）。
+        kept 是首幀上記的：尾幀的衣服照首幀抄，不是照現在挑的。首幀沒記（自己傳的）就不知道，不寫。"""
+        now = {w: (suit_of(self.lib, self.scene, w) or {}).get("id") or (self.people.get(w) or {}).get("dress") or "" for w in self.on(which)}
+        had = [] if kept is None else self.on("first")
+        return {w: kept[w] if w in had else x for w, x in now.items() if w not in had or w in kept}
+
+    def wears(self, w):
+        """用寫的衣服：這場挑的那一套，沒挑就是選角那邊寫的。"""
+        suit = suit_of(self.lib, self.scene, w)
+        return (suit.get("text") or suit.get("name")) if suit else (self.people.get(w) or {}).get("wear")
+
     def spare(self, which):
         """副位的椅子不在空景圖裡，圖上那張是灰模，也要講。沒特別擺的話，第二個人就是坐副位（跟 app/data.js 的 SD.fitPeople 一樣）。更衣室沒有副位。"""
         cam, at = self.cut.get("cam") or "A", (self.cut.get("block") or {}).get(which)
@@ -375,7 +407,9 @@ class Script:
         refs, who, out = c.get("refs") or {}, c.get("who") or [], []
         for j, w in enumerate(who):
             p = self.people.get(w) or {}
-            mine = {k: refs.get(k) for k in ("face", "body", "expr")} if j == 0 else {"face": face_of(p), "body": self.own_body(p)}
+            mine = {k: refs.get(k) for k in ("face", "body", "expr")} if j == 0 else {"face": face_of(p)}
+            body, own = self.dressed(w, refs.get("body")) if j == 0 else self.dressed(w)
+            mine["body"] = body if not own and (j or refs.get("body") or suit_of(self.lib, self.scene, w)) else None      # 這場換了衣服、又沒有穿著它的全身照：不給舊的那張，衣服用寫的
             out += [("%s:%s" % (w, k), mine[k]) for k in ("face", "body", "expr") if mine.get(k)]
         if refs.get("plate"):
             out.append(("plate", refs["plate"]))

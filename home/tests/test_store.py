@@ -359,7 +359,7 @@ class SeedTest(unittest.TestCase):
         for n in ("suit", "dress", "loose"):
             png(os.path.join(d, n + ".png"), 200, 400)
         with open(os.path.join(d, "服裝.csv"), "w", encoding="utf-8-sig") as f:
-            f.write("圖檔,名稱,性別,說明,原本誰穿\nsuit.png,藍套裝,女,淺藍西裝外套和窄裙,甲\ndress.png,黑洋裝,女,黑色及膝洋裝,\nlost.png,不見的,女,,\n")
+            f.write("圖檔,名稱,性別,說明,原本誰穿,分類\nsuit.png,藍套裝,女,淺藍西裝外套和窄裙,甲, 制服 \ndress.png,黑洋裝,女,黑色及膝洋裝,\nlost.png,不見的,女,,,\n")
         with open(os.path.join(self.dir, "英文對照.csv"), "w", encoding="utf-8-sig") as f:
             f.write("中文,英文\n黑色及膝洋裝,a black knee-length dress\n")
         clothes, problems = seeds.scan_clothes(self.dir)
@@ -377,6 +377,7 @@ class SeedTest(unittest.TestCase):
             self.assertTrue(all(s.media_path(w["img"]) for w in ward.values()))
             self.assertEqual((lib["people"][0]["dress"], lib["people"][1]["dress"]), (ward["suit"]["id"], "" if not turn else ward["loose"]["id"]))
             self.assertEqual(ward["dress"]["name"], "黑洋裝" if not turn else "喪服")
+            self.assertEqual([ward[k]["group"] for k in ("suit", "dress", "loose")], ["制服", "", ""])
             self.assertEqual(lib["words"], {"黑色及膝洋裝": "a black knee-length dress"})
             ward["dress"]["name"], lib["people"][1]["dress"] = "喪服", ward["loose"]["id"]
             s.save_library(lib, rev)

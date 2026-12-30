@@ -16,7 +16,7 @@ def who(i, **more):
             "img": {k: "%s_%s" % (a, k) for k in ("anchor_head", "anchor_face", "face_front", "view_front")}, **more}
 
 
-CLOTHES = [{"id": "W03", "name": "藍套裝", "text": "淺藍西裝外套和窄裙", "img": "W03_pic"}, {"id": "W04", "name": "沒有圖的", "text": "黑洋裝", "img": ""}]
+CLOTHES = [{"id": "W03", "name": "藍套裝", "text": "淺藍西裝外套和窄裙", "img": "W03_pic"}, {"id": "W04", "name": "沒有圖的", "text": "黑洋裝", "img": ""}, {"id": "W05", "name": "行員制服", "text": "", "img": "W05_pic"}]
 
 
 class PromptTest(unittest.TestCase):
@@ -74,6 +74,86 @@ class PromptTest(unittest.TestCase):
         text, pics = prompt.cast(done, "outfit", "外套脫到一半")
         self.assertIn("the same clothes except for the change described below", text)
         self.assertEqual(prompt.cast(a, "view_front", wear=CLOTHES[1])[1], ["ACT01_anchor_head"], "沒有圖就只用寫的")
+
+    def suited(self, people, wear, *more, **k):
+        """在分鏡挑好這場誰穿哪一套。"""
+        s = self.cut(people, *more, **k)
+        s.scene["wear"] = wear
+        return s
+
+    def test_a_suit_for_this_scene(self):
+        """分鏡上挑的衣服：這場從頭到尾都穿它，選角那邊的不動。只抄衣服，身材還是這個人的。"""
+        a, b = who(1, dress="W03", wear="白襯衫"), who(2, local=True, wear="自己的外套")
+        text, pics = self.suited([a, b], {"ACT01": "W05", "ACT02": "W03"}).still("first")
+        self.assertEqual(sorted(pics), sorted(["ACT01_anchor_head", "ACT02_anchor_head", "W05_pic", "W03_pic", "ACT02_view_front"]))
+        self.assertIn("wears <行員制服>", text, "沒有說明就寫名字")
+        self.assertIn("wears <淺藍西裝外套和窄裙>", text)
+        self.assertNotIn("白襯衫", text)
+        self.assertNotIn("自己的外套", text)
+        n = pics.index("ACT02_view_front") + 1
+        self.assertRegex(text, r"Image %d shows the body of [^.]*\. Keep this build and height, but not these clothes\." % n)
+        self.assertNotIn("Keep this build and these clothes", text)
+        self.assertIn("whatever is worn on the head or neck", text)
+        # 沒挑的人照舊；挑的那套後來從服裝庫拿掉了，也照舊
+        for wear in ({}, {"ACT02": "W99"}, {"ACT09": "W03"}):
+            text, pics = self.suited([a, b], wear).still("first")
+            self.assertIn("W03_pic", pics)
+            self.assertIn("wears <白襯衫>", text)
+            self.assertIn("Keep this build and these clothes", text)
+
+    def test_a_picture_in_that_suit_is_used_alone(self):
+        """他已經有穿著這套的定裝照：直接用那張，不要拿全身照和衣服圖去拼。這個 cut 指定了別張衣服狀態，就照 cut 的。"""
+        a = who(1, local=True, outfits=[{"id": "ACT01_X1", "name": "外套脫到一半"}, {"id": "ACT01_X2", "name": "行員制服", "wear": "W05"}])
+        for refs in ({}, {"body": "ACT01_view_front"}):
+            text, pics = self.suited([a], {"ACT01": "W05"}, refs=refs).still("first")
+            self.assertEqual(pics, ["ACT01_anchor_head", "ACT01_X2"])
+            self.assertIn("Keep this build and these clothes", text)
+            self.assertNotIn("行員制服", text)
+        text, pics = self.suited([a], {"ACT01": "W05"}, refs={"body": "ACT01_X1"}).still("first")
+        self.assertEqual(pics, ["ACT01_anchor_head", "ACT01_X1"], "這個 cut 說了算")
+        got = dict(self.suited([a], {"ACT01": "W05"}, "ref", {"face": "ACT01_anchor_head", "body": "ACT01_view_front"}).pictures())
+        self.assertEqual(got, {"ACT01:face": "ACT01_anchor_head", "ACT01:body": "ACT01_X2"})
+
+    def test_reference_route_does_not_show_the_old_clothes(self):
+        """看參考圖拍的：這場換了一套、又沒有穿著它的定裝照，就不給它看穿舊衣服的全身照，身材和衣服用寫的。"""
+        a, b = who(1, local=True, build={"waist": -1.6}), who(2, local=True)
+        s = self.suited([a, b], {"ACT01": "W03", "ACT02": "W05"}, "ref", {"face": "ACT01_anchor_head", "body": "ACT01_view_front"})
+        got = dict(s.pictures())
+        self.assertEqual({k for k in got if k.endswith(":body")}, set())
+        text = s.text()
+        self.assertIn("a very slim waist", text)
+        self.assertIn("Clothes: <淺藍西裝外套和窄裙>.", text)
+        self.assertIn("Clothes: <行員制服>.", text)
+        s = self.suited([a, b], {}, "ref", {"face": "ACT01_anchor_head", "body": "ACT01_view_front"})
+        self.assertEqual({k: v for k, v in s.pictures() if k.endswith(":body")}, {"ACT01:body": "ACT01_view_front", "ACT02:body": "ACT02_view_front"})
+        self.assertNotIn("Clothes:", s.text())
+
+    def test_who_walks_in_gets_clothes_in_the_last_picture(self):
+        """中途走進來的人，首幀上沒有他，尾幀照首幀抄也抄不到：身體和衣服要另外給，不然會亂穿。原本就在的人照首幀，不另外給。"""
+        for final, pic in ((False, None), (True, "ACT02_view_front")):
+            s = self.rush()
+            s.people["ACT02"].update({"local": final, "wear": "灰色帽T"})
+            text, pics = s.still("last", before="FIRST")
+            self.assertEqual(pics[:3], ["FIRST", "ACT01_mine", "ACT02_anchor_head"])
+            self.assertEqual(pics[3:], [pic] if pic else [])
+            self.assertEqual("wears <灰色帽T>" in text, not final)
+            self.assertEqual("Keep this build and these clothes" in text, final)
+            self.assertEqual(text.count("wears <"), 0 if final else 1)
+        s = self.rush()
+        s.scene["wear"] = {"ACT01": "W03", "ACT02": "W05"}
+        text, pics = s.still("last", before="FIRST")
+        self.assertIn("W05_pic", pics)
+        self.assertNotIn("W03_pic", pics, "原本就在的人，衣服照首幀")
+
+    def test_what_they_wore_is_written_on_the_picture(self):
+        """靜圖上記著誰穿哪一套，之後換衣服才講得出哪幾張是舊的。尾幀照首幀記的寫；首幀是自己傳的就不知道，不寫。"""
+        s = self.rush()
+        s.people["ACT01"]["dress"] = "W03"
+        self.assertEqual((s.worn("first"), s.worn("last")), ({"ACT01": "W03"}, {"ACT01": "W03", "ACT02": ""}))
+        s.scene["wear"] = {"ACT01": "W05", "ACT02": "W99"}
+        self.assertEqual(s.worn("first"), {"ACT01": "W05"})
+        self.assertEqual(s.worn("last", {"ACT01": "W03"}), {"ACT01": "W03", "ACT02": ""}, "首幀還是舊的那套，尾幀照它抄")
+        self.assertEqual(s.worn("last", {}), {"ACT02": ""})
 
     def rush(self, route="fl", **more):
         """演員1 坐在主播位對稿子，演員2 中途從門口衝進來，前面有東西擋著。"""

@@ -245,7 +245,7 @@ WARD = ("服裝庫", "服裝", "wardrobe")
 
 
 def scan_clothes(folder):
-    """服裝庫：一件一張圖，只有衣服、沒有臉。旁邊的「服裝.csv」寫每張叫什麼、男裝還是女裝、長什麼樣子。沒有表格就用檔名當名字。"""
+    """服裝庫：一件一張圖，只有衣服、沒有臉。旁邊的「服裝.csv」寫每張叫什麼、男裝還是女裝、長什麼樣子、哪一類（制服、女僕裝）。沒有表格就用檔名當名字。"""
     d = next((os.path.join(r, x) for r in roots(folder) for x in sorted(os.listdir(r)) if x.lower() in WARD and os.path.isdir(os.path.join(r, x))), None)
     if not d:
         return [], []
@@ -261,7 +261,7 @@ def scan_clothes(folder):
             problems.append(("擋", "服裝庫的「%s」打不開或不是圖片。" % f))
             continue
         out.append({"seed": os.path.splitext(f)[0], "file": full, "name": (r.get("名稱") or os.path.splitext(f)[0]).strip(), "text": (r.get("說明") or "").strip(),
-                    "sex": {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), ""), "from": (r.get("原本誰穿") or "").strip()})
+                    "sex": {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), ""), "from": (r.get("原本誰穿") or "").strip(), "group": (r.get("分類") or "").strip()})
     lost = [k for k in rows if k and k not in {os.path.basename(c["file"]) for c in out}]
     if lost:
         problems.append(("提醒", "服裝庫的表格寫了、但是沒有圖：%s。" % "、".join(lost)))
@@ -306,7 +306,7 @@ def bring_in_clothes(store, lib, clothes):
     ward = lib.setdefault("wardrobe", []) if clothes else lib.get("wardrobe") or []
     came, top = {w["seed"]: w for w in ward if w.get("seed")}, max([0] + [int(i[1:]) for i in [w["id"] for w in ward] + list(lib.get("gone") or []) if re.match(r"^W\d+$", i)])
     for c in clothes:
-        now, w = {k: c[k] for k in ("name", "text", "sex", "from")}, came.get(c["seed"])
+        now, w = {k: c.get(k) or "" for k in ("name", "text", "sex", "from", "group")}, came.get(c["seed"])
         if not w:
             top += 1
             w = {"id": "W%02d" % top, "seed": c["seed"], "img": "", **now}

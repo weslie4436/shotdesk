@@ -170,6 +170,8 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 .groups { display: flex; flex-wrap: wrap; gap: 20px 24px; } .groups .views { display: flex; flex-wrap: wrap; } .groups figure { width: 92px; }
 .views { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; } .views figure { display: grid; gap: 4px; align-content: start; } .views .pic { width: 100%; aspect-ratio: 3 / 4; } .views figcaption { font-size: var(--f1); color: var(--ink2); }
 .views .slot { white-space: normal; align-content: start; } .views.tall .pic { aspect-ratio: 5 / 12; } .types .pic { aspect-ratio: 0.42; background: var(--stage); } .types .slot[aria-pressed="false"] { opacity: .4; }
+/* 服裝庫的分類、分鏡上這場誰穿哪一套 */
+.kinds { gap: 4px; } .wearhint { gap: 4px 12px; } .wears { gap: 8px; } .wears .grow > div { line-height: 1.45; } .thumb { width: 36px; height: auto; padding: 0; flex: none; } .thumb .pic { width: 100%; aspect-ratio: 5 / 12; }
 /* 滑桿上面的三個灰模：捲動時黏在上面，邊拉邊看 */
 .turns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: sticky; top: 0; z-index: 1; background: var(--bar); padding: 4px 0; } .turns img { display: block; width: 100%; height: 172px; object-fit: contain; background: var(--stage); }
 .slide { display: grid; grid-template-columns: 4.1em 2.8em 1fr 1.9em; gap: 8px; align-items: center; } .slide small:first-of-type { text-align: right; } .slide small { color: var(--ink3); font-size: var(--f1); }

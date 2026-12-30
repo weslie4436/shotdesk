@@ -125,7 +125,7 @@
       (st.key === "fail" || st.key === "stuck") && h("div", { class: "col g4" }, st.why.map((k) => h("p", { key: k, class: "sm" }, h("b", null, SD.FAIL[k].label + "："), SD.FAIL[k].fix)), st.key === "stuck" && h("p", { class: "sm bad" }, "同樣的設定已經拍滿 " + SD.limit(c) + " 支，再拍也一樣。先改上面任何一項，會重新算。")),
       st.key === "short" && h("p", { class: "sm" }, "還缺：" + st.missing.join("、"), "。 ", jump(c, st)),
       SD.field("動作（只寫鏡頭拍得到的）", SD.text(c.act, (v) => setCut("改動作", { act: v }, "act"), { area: 3, place: "例：低頭把稿子對齊，抬頭看鏡頭。" })),
-      SD.placePick(s), h("div", { class: "pair" }, SD.camPick(s, c), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
+      SD.placePick(s), SD.wearPick(s), h("div", { class: "pair" }, SD.camPick(s, c), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
       cam && cam.use && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
       SD.field("跟前一個 cut 怎麼接", SD.pickOne(c.link, R.links, (v) => setCut("換接法", { link: v })), i ? link.hint : "這是第一個 cut，前面沒有東西可以接。"),
       SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"),

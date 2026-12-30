@@ -564,11 +564,14 @@
   };
   /* 選角：同一個編號同一個名字當成同一個人，家裡有的為準、缺的補上；名字不同就是兩個人，這台的換新號碼 */
   SD.mergeLib = async (home) => {
-    const mine = (await box.get("doc", "library")).doc, out = copy(home);
+    const mine = (await box.get("doc", "library")).doc, out = copy(home), films = (await box.all("doc")).filter((d) => isFilm(d) && !d.rev), map = {};
     const worn = await addPeople(out, mine, async (was, to) => {
-      await moveMedia(was, to);
+      map[was] = to; await moveMedia(was, to);
       for (const d of (await box.all("doc")).filter(isFilm)) if (!d.rev) await box.put("doc", d.id, { ...swapId(d, was, to), dirty: true });
     });
+    Object.assign(map, worn);
+    for (const f of films) if ((f.doc.scenes || []).some((s) => s.wear)) { const d = await box.get("doc", f.id); f.doc.scenes.forEach((s, k) => { if (s.wear) d.doc.scenes[k].wear = rewear(s.wear, map); }); await box.put("doc", d.id, { ...d, dirty: true }); }
+    for (const m of await box.all("media")) if (m.suit && films.some((f) => m.id.startsWith(f.id + "_"))) await box.put("media", m.id, { ...m, suit: rewear(m.suit, map) });
     if (mine.gone) out.gone = [...new Set([...(out.gone || []), ...mine.gone])];
     return { doc: out, differ: SD.unlike(out, mine, worn) };
   };
@@ -591,9 +594,10 @@
       const to = SD.nextWear(out, more.wardrobe);
       await moved(w.id, to); all.push(swapId(w, w.id, to)); worn[w.id] = to;
     }
+    const re = (w) => worn[w] || w;
     for (const kind of ["people", "places"]) for (const p0 of more[kind] || []) {
       out[kind] = out[kind] || [];
-      const p = worn[p0.dress] ? { ...p0, dress: worn[p0.dress] } : p0, h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
+      const p = { ...p0, ...(p0.dress ? { dress: re(p0.dress) } : {}), ...(p0.outfits ? { outfits: p0.outfits.map((o) => (o.wear ? { ...o, wear: re(o.wear) } : o)) } : {}) }, h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
       if (!h && !used) { out[kind].push(p); continue; }
       if (h && h.name === p.name && p.name !== "還沒取名" && JSON.stringify(h.cams) === JSON.stringify(p.cams)) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
       const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])], p.id.slice(0, 3));
@@ -602,6 +606,23 @@
     return worn;
   };
   SD.nextWear = (lib, more = []) => SD.nextId([...(lib.wardrobe || []), ...more, ...(lib.gone || [])], "W");
+  /* 人或衣服換了號碼，每一場挑好的、圖上記的「誰穿哪一套」跟著改。一律拿原本那份來換，才不會換兩次 */
+  const rewear = (old, map) => Object.fromEntries(Object.entries(old).map(([who, w]) => [map[who] || who, map[w] || w]));
+  /* ---------- 服裝庫。選角挑的是他平常穿的；分鏡挑的是這一場從頭到尾穿的，記在那一場（scene.wear），選角那邊的不動 ---------- */
+  SD.suit = (id) => (A.lib.wardrobe || []).find((w) => w.id === id) || null;
+  SD.groups = () => [...new Set((A.lib.wardrobe || []).map((w) => w.group).filter(Boolean))];
+  /* 這個場景專用的那一類：名字裡有兩個中文字一樣就是，例如「小型銀行」和「銀行制服」。英文、數字要整個一樣 */
+  const words = (t) => String(t || "").toLowerCase().match(/[a-z0-9][a-z0-9-]+|[\u4e00-\u9fff]{2,}/g) || [], bits = (t) => words(t).flatMap((w) => (/[a-z0-9]/.test(w) ? [w] : [...w].slice(1).map((c, k) => w[k] + c)));
+  SD.groupAt = (pl) => { const at = bits((pl || {}).name); return SD.groups().find((g) => bits(g).some((b) => b !== "制服" && at.includes(b))) || ""; };
+  /* 劇本寫到哪一類：寫了店名（三個字以上）就是那一家的；只寫「制服」是一般的制服，旁邊還寫到銀行就是銀行的 */
+  SD.groupIn = (text) => {
+    const t = String(text || "").toLowerCase(), has = (w) => w && t.includes(w.toLowerCase());
+    return SD.groups().map((g) => { const shop = /制服$/.test(g) ? g.replace(/\s*制服$/, "") : "", word = /制服$/.test(g) ? "制服" : g.length > 2 ? g.replace(/[裝服]$/, "") : g; return shop.length > 2 && has(shop) ? { g, word: shop, n: 4 } : { g, word, n: !has(word) ? 0 : has(shop) ? 3 : g === word ? 2 : 1 }; }).filter((x) => x.n).sort((a, b) => b.n - a.n)[0] || null;
+  };
+  /* 他這場穿哪一套：這場挑的，沒挑就是選角那邊的 */
+  SD.wornBy = (s, who) => { const w = (s.wear || {})[who]; return (SD.suit(w) && w) || (SD.who(who) || {}).dress || ""; };
+  /* 這張圖出的時候穿的，跟這場現在要穿的不一樣的人。自己傳的圖不知道穿什麼，不算 */
+  SD.oldSuit = (s, id) => { const m = (id && A.media.get(id)) || {}; return Object.keys(m.suit || {}).filter((w) => SD.who(w) && (m.suit[w] || "") !== SD.wornBy(s, w)); };
   /* 不是在選角板上改、是程式自己要加人進選角（匯入、開驗證片）。手上那份也一起換，不然你接著改一筆，剛加的人就不見了 */
   SD.changeLib = async (f) => {
     await SD.flush();
@@ -648,16 +669,18 @@
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
     const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
     delete first.film.demo; delete first.film.stamp; first.film.born = mark();      /* 匯進來的是另外一份，不是原本那支 */
-    let x = first, worn = {};
+    let x = first, map = {};
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
-    await SD.changeLib(async (lib) => { x = first; worn = await addPeople(lib, copy(j.library || {}), async (a, b) => { x = swapId(x, a, b); }); });
+    await SD.changeLib(async (lib) => { x = first; map = {}; Object.assign(map, await addPeople(lib, copy(j.library || {}), async (a, b) => { map[a] = b; x = swapId(x, a, b); })); });
+    (first.film.scenes || []).forEach((s, k) => { if (s.wear) x.film.scenes[k].wear = rewear(s.wear, map); });
+    first.media.forEach((m, k) => { if (m.suit) x.media[k].suit = rewear(m.suit, map); if (m.wear) x.media[k].wear = map[m.wear] || m.wear; });
     if (taken) x = swapId(x, was, await nextFilm()); else await SD.usedFilm(was);
     const id = x.film.id;
     for (const [k, m] of x.media.entries()) { const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec); }
     for (const t of x.takes) await box.put("take", t.id, { ...t, film: id });
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: x.film });
     await SD.open(id);
-    return { lost: x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length, differ: SD.unlike(A.lib, j.library || {}, worn) };
+    return { lost: x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length, differ: SD.unlike(A.lib, j.library || {}, map) };
   };
 
   /* was：預覽頁換版時留下來的東西，正式網址用不到 */

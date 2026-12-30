@@ -473,9 +473,11 @@ class Night:
         which = "last" if j.get("which") == "last" else "first"
         before = self.first_id(film, sc, i)[0] if which == "last" else None
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
-        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None, real=bool(j.get("real")), most=self.most())
+        before = before if before and self.store.media_path(before) else None
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most())
+        kept = next((m.get("suit") or {} for m in self.store.media(before) if m["id"] == before), {}) if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
-        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which}
+        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept)}
 
     def casting(self, j):
         """選角：照頭部錨點和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
