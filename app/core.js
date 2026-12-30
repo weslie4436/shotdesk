@@ -128,18 +128,28 @@
       if (only) {
         const wait = pauseOf(only[1]);
         if (wait) out.push({ type: "wait", sec: wait });
-        else if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "cam", text: only[1] });
-        else out.push({ type: "act", text: only[1] });
+        if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "cam", text: only[1] });
+        else if (!wait) out.push({ type: "act", text: only[1] });
         continue;
       }
       const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s);
       if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
-        const name = m[1].trim(), hint = m[2] || "";
-        let body = m[3].trim(), inner = "";
-        body = body.replace(/[（(]([^）)]*)[）)]/g, (_, x) => { inner += " " + x; return ""; }).trim();
-        const all = hint + inner;
-        if (BREATH.test(inner) || BREATH.test(hint)) out.push({ type: "line", kind: "breath", who: idOf(name), name, how: "chat", face: faceOf(all), text: { 嘆: "嘆氣", 咳: "咳嗽" }[all.match(BREATH)[0]] || all.match(BREATH)[0] });
-        if (body) out.push({ type: "line", kind: "say", who: idOf(name), name, how: howOf(all, "chat"), face: faceOf(all), text: body, ...(OVER.test(all) ? { over: true } : {}) });
+        const name = m[1].trim(), hint = m[2] || "", who = idOf(name);
+        const say = (body, inner, first) => {
+          const all = hint + inner, b = (first ? all : inner).match(BREATH);
+          if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face: faceOf(all), text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
+          if (body) out.push({ type: "line", kind: "say", who, name, how: howOf(all, "chat"), face: faceOf(all), text: body, ...(first && OVER.test(all) ? { over: true } : {}) });
+        };
+        /* 括號裡的不唸。台詞中間寫了（停 1 秒）就真的停在那裡，前後變成同一個人的兩句 */
+        let body = "", inner = "", first = true;
+        if (pauseOf(hint)) out.push({ type: "wait", sec: pauseOf(hint) });
+        for (const x of m[3].split(/([（(][^）)]*[）)])/)) {
+          const note = /^[（(]([^）)]*)[）)]$/.exec(x), wait = note && pauseOf(note[1]);
+          if (wait) { say(body.trim(), inner, first); out.push({ type: "wait", sec: wait }); body = ""; inner = " " + note[1]; first = false; }
+          else if (note) inner += " " + note[1];
+          else body += x;
+        }
+        say(body.trim(), inner, first);
         continue;
       }
       if (m) continue;                                   // 場景、時間這種抬頭，不進時間軸
@@ -156,6 +166,15 @@
     });
   };
 
+  /* 一個動作演多久，一小句一小句看。擺著的樣子（在主播位、手裡拿著稿子、還在翻）不花時間；走一段路一秒半；小動作 0.8 秒，
+     同一句後面跟著的幾乎是一起做的。talk：後面馬上有人講話，邊做邊講。照字數算會讓「林主播在主播位，雙手撐著桌子」空等三秒 */
+  const WALK = /[衝跑走闖追逃][進出到過回向近上開入離來掉]|往.{1,8}[衝跑走]|[站坐]起[來身]|坐下|離開|進來|出去/, HOLD = /著|正[在要準]|[還仍]在|繼續|一直|手[^，]{0,3}在|有(?!人)|擋[住到掉]/;
+  const actSec = (text, talk) => {
+    let t = 0;
+    for (const c of text.split(/[，,；;。、]/)) if (c.trim()) t += WALK.test(c) ? (t ? 1.2 : 1.6) : HOLD.test(c) || (/在/.test(c) && !/把|將|停在/.test(c)) ? 0 : t ? 0.4 : 0.8;
+    return r2(talk ? Math.min(3.2, Math.max(0.5, t)) : Math.min(4.5, Math.max(1.2, t)));
+  };
+
   /* 照劇本順序排時間。回傳 { lines, acts, cams, total }。cams 是從第幾秒開始換成哪個機位 */
   SD.layout = (items) => {
     const lines = [], acts = [], cams = [], said = [];     /* said：每一句在劇本裡寫的是誰的名字 */
@@ -164,10 +183,8 @@
       if (it.type === "cam") { cams.push({ at: i ? r2((end + t) / 2) : 0, cam: it.cam, move: it.move, note: it.note, bad: it.bad }); return; }
       if (it.type === "wait") { t += it.sec; end = t; return; }
       if (it.type === "act") {
-        const next = items[i + 1];
-        const n = count(it.text);
-        const sec = next && next.type === "line" && n < 16 ? 0.8 : Math.min(5, Math.max(1.6, n * 0.15));
-        acts.push({ at: r2(t), dur: r2(sec), text: it.text });
+        const next = items[i + 1], sec = actSec(it.text, next && next.type === "line");
+        acts.push({ at: r2(t), dur: sec, text: it.text });
         t += sec; end = t;
         return;
       }

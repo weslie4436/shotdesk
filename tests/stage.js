@@ -149,6 +149,17 @@ const tests = {
   "站起來走過去的人，本來就在畫面裡": () => {
     const s = run("鏡頭：正面全景，固定。\n△ 小安站起來走到桌子右邊。\n小安：我去看一下。"); assert(s.at(0, "first").some((x) => x.startsWith("小安")) && !s.at(0, "first").includes("小安@桌子右邊"), s.at(0, "first").join()); assert(s.at(s.cuts.length - 1, "last").some((x) => x.startsWith("小安@桌子右邊")));
   },
+  "台詞中間寫的（停 1 秒）真的會停，括號裡的不會唸出來": () => {
+    const s = run("林主播（播報）：主要是……（停 1 秒，吸一口氣）三萬戶。\n小安（急，打斷）：等一下！（停半秒）稿子反了。（停兩秒）\n林主播：好。"), l = s.lines.filter((x) => x.kind === "say"), gap = (i) => l[i].at - l[i - 1].at - l[i - 1].dur;
+    assert.deepEqual(l.map((x) => `${name(x.who)}/${x.how}/${x.text}`), ["林主播/anchor/主要是……", "林主播/anchor/三萬戶。", "小安/rush/等一下！", "小安/rush/稿子反了。", "林主播/chat/好。"]);
+    assert(gap(1) > 1.8 && gap(3) > 0.7 && gap(4) > 2.2, "該停的有停：" + [1, 3, 4].map((i) => gap(i).toFixed(2))); assert(gap(2) < 0, "搶話只算第一句：" + gap(2).toFixed(2));
+    assert(s.lines.some((x) => x.kind === "breath" && x.at > l[0].at + l[0].dur && x.at < l[1].at), "吸氣在停頓後面、下一句前面");
+  },
+  "擺著的樣子不空等，走一段路才花時間": () => {
+    const at = (act) => run(`△ ${act}\n林主播：各位觀眾晚安，歡迎收看晚間新聞。`).lines[0].at, held = at("林主播在主播位，雙手撐著桌子，眼睛盯著前方，桌上放著一杯喝到一半的咖啡。"), small = at("林主播身體僵住，眼睛轉向右邊，嘴巴微開。"), walk = at("小安從門口走進來，走到桌子右邊，把一疊厚厚的稿子放在桌上。");
+    assert(held <= 1.1, "開場空等 " + held); assert(small > 1.5 && small < 2.6, "小動作 " + small); assert(walk > 3.2 && walk < 4.5, "走過來 " + walk);
+    assert(at("小安把稿子放在桌上。") > at("稿子放在桌上，旁邊還有一杯咖啡。"), "「把稿子放在桌上」是動作，「稿子放在桌上」是擺著");
+  },
   "沒寫鏡頭的劇本，跟以前一樣排": () => {
     const s = run("△ 林主播把稿子對齊。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n導播（畫面外左邊，急）：稿子反了。");
     assert(s.cuts.every((c) => !c.cam && !c.block)); assert.deepEqual(s.odd, []);
