@@ -267,12 +267,14 @@ class PromptTest(unittest.TestCase):
 
     def test_whose_face_shows(self):
         """出好圖要比臉：這張圖看得到誰、從左到右怎麼排。"""
-        def seen(which, first=None, last=None):
-            people, row = self.rush(block={"first": first, "last": last} if first is not None else {}).faces(which)
+        def seen(which, first=None, last=None, **more):
+            people, row = self.rush(block={"first": first, "last": last} if first is not None else {}, **more).faces(which)
             return [p["id"] for p in people], row
         a, b = {"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "front"}
         self.assertEqual(seen("first"), (["ACT01", "ACT02"], None), "沒排站位就是這個 cut 的人都在")
-        self.assertEqual((seen("first", [a], [a, b]), seen("last", [a], [a, b])), ((["ACT01"], None), (["ACT01", "ACT02"], None)), "還沒走進來的不算")
+        self.assertEqual((seen("first", [a], [a, b]), seen("last", [a], [a, b])), ((["ACT01"], ["ACT01"]), (["ACT01", "ACT02"], ["ACT01", "ACT02"])), "還沒走進來的不算")
+        self.assertEqual([seen("last", [a], [a, {**b, "mark": "deskR"}], cam=c)[1] for c in "AD"], [["ACT01", "ACT02"], ["ACT02", "ACT01"]], "同一個站位，從主播背後拍過去左右就反過來")
+        self.assertEqual([seen("last", [a], [a, x], cam=c)[1] for x, c in (({**b, "mark": "seat"}, "A"), ({**b, "mark": "沒這個"}, "A"), (b, "沒這台"), ({"who": "ACT02", "mark": "crew"}, "A3"))], [None] * 4, "兩個擠在同一點、查不到、站在鏡頭後面：不亂猜")
         self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2}]), (["ACT01", "ACT02"], ["ACT02", "ACT01"]))
         self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2, "turn": "back"}]), (["ACT01"], ["ACT01"]), "背對鏡頭的看不到臉")
         self.assertEqual(seen("first", [], []), ([], None))

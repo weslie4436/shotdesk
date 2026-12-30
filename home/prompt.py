@@ -365,11 +365,24 @@ class Script:
                         + [x for x in (open_desk(c, not self.hall),) if x] + ["Screens, papers and signs are blank."]), pics
 
     def faces(self, which):
-        """這張圖看得到誰的臉：[人]，還有他們從左到右怎麼排（沒寫站在哪裡就是 None）。背對鏡頭的不算。出好圖要比臉、把臉換回本人的時候用，見 heads.py。"""
+        """這張圖看得到誰的臉：[人]，還有他們從左到右怎麼排（不知道就是 None）。背對鏡頭的不算。出好圖要比臉、把臉換回本人的時候用，見 heads.py。"""
         at = {b.get("who"): b for b in self.spots(which) or []}
         who = [w for w in self.on(which)[:3] if w in self.people and at.get(w, {}).get("turn") != "back"]
-        row = who and all(isinstance(at.get(w, {}).get("x"), (int, float)) for w in who)
-        return [self.people[w] for w in who], sorted(who, key=lambda w: at[w]["x"]) if row else None
+        x = [(self.across(at.get(w) or {}), w) for w in who]
+        row = sorted(x) if x and all(v is not None for v, _ in x) else []
+        return [self.people[w] for w in who], [w for _, w in row] if row and all(b[0] - a[0] > 0.08 for a, b in zip(row, row[1:])) else None      # 一前一後差不多在同一條線上，誰左誰右說不準
+
+    def across(self, b):
+        """他在畫面上偏左還是偏右，愈右邊數字愈大。自己拍的空景寫在站位裡；照尺寸蓋的場景，拿站位點和機位算。不知道就是 None。"""
+        if isinstance(b.get("x"), (int, float)):
+            return b["x"]
+        S = {} if self.photo else core.set_of(self.scene.get("place"))
+        m, c = next((m["at"] for m in S.get("marks") or [] if m["id"] == b.get("mark")), None), next((c for c in S.get("cams") or [] if c["id"] == (self.cut.get("cam") or "A")), None)
+        if not m or not c:
+            return None
+        (px, py), (lx, ly) = c["pos"][:2], c["look"][:2]
+        far = (m[0] - px) * (lx - px) + (m[1] - py) * (ly - py)
+        return ((m[0] - px) * (ly - py) - (m[1] - py) * (lx - px)) / far if far > 0 else None      # 在鏡頭後面的不算
 
     def posed(self, which, name, who):
         """站位板上每個人的姿勢，一人一句。兩個人派在同一個位置，站著的那個是在另一個旁邊半步（灰模也是這樣畫，見 app/previz.js 的 PV.aside）。"""
