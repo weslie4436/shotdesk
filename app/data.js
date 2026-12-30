@@ -623,6 +623,11 @@
   /* 他這場穿哪一套：這場挑的，沒挑就是選角那邊的 */
   SD.wornBy = (s, who) => { const w = (s.wear || {})[who]; return (SD.suit(w) && w) || (SD.who(who) || {}).dress || ""; };
   /* 這張圖出的時候穿的，跟這場現在要穿的不一樣的人。自己傳的圖不知道穿什麼，不算 */
+  /* 這張圖拍的是別的場景：出圖、傳圖的時候記下當時在哪；直接拿空景當首尾幀的，看那張空景是哪裡的。沒記的不亂講 */
+  SD.oldPlace = (s, id) => {
+    const has = (p) => Object.values(p.img || {}).includes(id) || (p.cams || []).some((k) => k.pic === id), at = id && ((A.media.get(id) || {}).place || (A.lib.places.find(has) || {}).id);
+    return at && at !== SD.placeOf(s).id ? (A.lib.places.find((p) => p.id === at) || { name: "別的場景" }).name : "";
+  };
   SD.oldSuit = (s, id) => { const m = (id && A.media.get(id)) || {}; return Object.keys(m.suit || {}).filter((w) => SD.who(w) && (m.suit[w] || "") !== SD.wornBy(s, w)); };
   /* 不是在選角板上改、是程式自己要加人進選角（匯入、開驗證片）。手上那份也一起換，不然你接著改一筆，剛加的人就不見了 */
   SD.changeLib = async (f) => {

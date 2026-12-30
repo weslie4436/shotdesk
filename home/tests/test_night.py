@@ -601,7 +601,7 @@ class NightTest(unittest.TestCase):
             self.go()
             return next(m for m in self.s.media("F001_SC01_C010_S") if m["id"] not in had)
         first = shoot("first", {"ACT01": "W02"})
-        self.assertEqual((first["which"], first["suit"]), ("first", {"ACT01": "W02"}))
+        self.assertEqual((first["which"], first["suit"], first["place"]), ("first", {"ACT01": "W02"}, "SET01"))
         self.assertEqual(Image.open(os.path.join(self.e.work, "input", "s1.png")).convert("RGB").getpixel((9, 9)), color["W02"], "臉後面那張就是衣服圖，要真的放進引擎")
         self.assertEqual(shoot("last", {}, first=first["id"])["suit"], {"ACT01": "W02"}, "尾幀照首幀那張抄")
         self.assertEqual(shoot("first", {})["suit"], {"ACT01": "W01"}, "沒挑就是選角那邊的")

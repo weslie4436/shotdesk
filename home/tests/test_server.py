@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -231,6 +232,12 @@ class ServerTest(unittest.TestCase):
         self.ask("PUT", "/api/media/F001_SC01_C010_G0abc?meta=%7B%22kind%22%3A%22layout%22%7D", body, Content_Type="image/png")
         self.ask("PUT", "/api/media/ACT01_face_front", body, Content_Type="image/jpeg")
         self.assertEqual([(x["id"], x["kind"]) for x in self.s.media() if x["id"][5:] != "SC01_C010_U0abc"], [("F001_SC01_C010_G0abc", "layout"), ("ACT01_face_front", "still")])
+
+    def test_remembers_where_it_was_sent(self):
+        """自己傳的首尾幀要記得傳的時候在哪個場景，之後整場換地方，網頁才講得出這張是舊的。亂寫的不收。"""
+        for place, kept in (("SET21", "SET21"), ("../x", None), (["SET21"], None), ("SET21\n", None)):
+            self.ask("PUT", "/api/media/F001_SC01_C010_U0abc?meta=" + urllib.parse.quote(json.dumps({"place": place})), b"x" * 50, Content_Type="image/png")
+            self.assertEqual(self.s.media("F001_SC01_C010_U0abc")[0].get("place"), kept)
 
     def raw(self, text, wait=4):
         """不照規矩的請求：直接送字過去，看它回什麼、會不會掛著不放。"""

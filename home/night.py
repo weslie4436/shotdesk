@@ -477,7 +477,7 @@ class Night:
         text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most())
         kept = next((m.get("suit") or {} for m in self.store.media(before) if m["id"] == before), {}) if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
-        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept)}
+        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01"}
 
     def casting(self, j):
         """選角：照頭部錨點和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""

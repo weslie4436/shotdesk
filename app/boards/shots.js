@@ -66,7 +66,12 @@
   SD.setPlace = setPlace;
   SD.placeSel = (s) => SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace, { label: "場景（整場）" });
   SD.lightSel = (s) => !SD.placeOf(s).cams && SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.editScene("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }), { label: "燈光（整場）" });
-  SD.placePick = (s) => h("div", { class: "pair" }, SD.field("場景（整場）", SD.placeSel(s)), SD.lightSel(s) && SD.field("燈光（整場）", SD.lightSel(s)));
+  /* 換了場景，之前選好的首尾幀不會跟著變，要講 */
+  SD.placeLate = (s) => {
+    const l = s.cuts.filter((c, i) => [SD.firstOf(s, i).id, c.last].some((id) => SD.oldPlace(s, id))).map((c) => c.id);
+    return l.length > 0 && h("p", { class: "sm warn" }, (l.length > 3 ? `${l.slice(0, 3).join("、")} 等 ${l.length} 個 cut` : l.join("、")) + " 選好的首尾幀還是原本的場景，要重出。", SD.btn("去重出", () => SD.go({ board: "frames", cut: l[0], sheet: false }), { txt: true }));
+  };
+  SD.placePick = (s) => [h("div", { class: "pair" }, SD.field("場景（整場）", SD.placeSel(s)), SD.lightSel(s) && SD.field("燈光（整場）", SD.lightSel(s))), SD.placeLate(s)];
   SD.camPick = (s, c) => SD.field("機位", SD.pickOne(c.cam, cams(s).map((x) => ({ key: x.id, label: camLabel(x) })), (v) => edit("換機位", (sc, x) => { x.cam = v; move(sc, x); follow(sc, x); }), { none: "還沒選" }), !cams(s).length && "這個場景還沒有空景照片，到選角板的「場景」放");
 
   /* 自己拍的場景：把灰模拖到照片上。拖的時候只有這裡在動，放開才存 */

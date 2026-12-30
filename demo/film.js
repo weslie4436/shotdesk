@@ -132,8 +132,8 @@
       s.cuts.forEach((c) => {
         const full = "F000_" + s.id + "_" + c.id, g = (which) => ({ cam: c.cam, light: s.light, ratio: "9:16", people: c.block[which] });
         if (s.id === "SC03") return;
-        out.push({ id: full + "_S01", kind: "still", demo: true, made: day, gray: g("first"), name: "灰模示範" });
-        out.push({ id: full + "_S02", kind: "still", demo: true, made: day + 1, gray: g("last"), name: "灰模示範" });
+        out.push({ id: full + "_S01", kind: "still", demo: true, made: day, gray: g("first"), place: s.place || "SET01", name: "灰模示範" });
+        out.push({ id: full + "_S02", kind: "still", demo: true, made: day + 1, gray: g("last"), place: s.place || "SET01", name: "灰模示範" });
       });
     }
     /* 自動檢查的放大圖和並排圖：拿示範片段真的跑出來的 */

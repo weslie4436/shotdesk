@@ -174,7 +174,7 @@ class App:
         with open(path + ".part", "wb") as f:
             f.write(body)
         proc.swap(path + ".part", path)
-        meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say")}
+        meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say") or k == "place" and re.fullmatch(r"SET\d\d", str(v))}      # place：傳這張首尾幀的時候，這場在哪拍
         self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
         self.wake()
         return {"ok": True}
