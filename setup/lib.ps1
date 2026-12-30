@@ -219,7 +219,11 @@ function Wait-Part([string]$Part) {
     }
     throw '上一次的下載還在背景跑。等它抓完，或重開機再執行一次，會從抓到的地方接著抓。'
 }
-function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) {
+function Save-Progress([string]$Name, [double]$Got, [double]$Bytes, [double]$Speed) {
+    # 網頁靠這個檔看進度。剛好被別人開著寫不進去就算了，不能因為它把下載停掉。
+    try { Write-Json (Get-Place 'logs' 'download.json') ([pscustomobject]@{ name = $Name; got = $Got; bytes = $Bytes; speed = [Math]::Round($Speed); at = (Get-Date -Format 's') }) } catch { Add-Note '進度檔這次沒寫進去' }
+}
+function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name, [string]$Page = '') {
     # 斷線就從斷掉的地方接著抓。連續六次都沒有前進才放棄。
     Wait-Part $Part
     $stuck = 0
@@ -238,8 +242,7 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) 
             if ($Bytes) { Show-Line ('  {0}　{1:N2} / {2:N2} GB　每秒 {3:N0} MB　{4}' -f $Name, ($now / 1e9), ($Bytes / 1e9), ($speed / 1e6), $left) }
             if (((Get-Date) - $told).TotalSeconds -gt 5) {
                 $told = Get-Date
-                # 這個檔只是給人看進度的，剛好被別人開著寫不進去就算了，不能因為它把下載停掉
-                try { Write-Json (Get-Place 'logs' 'download.json') ([pscustomobject]@{ name = $Name; got = $now; bytes = $Bytes; speed = [Math]::Round($speed); at = (Get-Date -Format 's') }) } catch { Add-Note '進度檔這次沒寫進去' }
+                Save-Progress $Name $now $Bytes $speed
             }
         }
         $p.WaitForExit()
@@ -251,7 +254,10 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) 
             return
         }
         Add-Note ("斷線：$Name curl=$($p.ExitCode) http=$http 已經有 $now　" + $p.ErrTask.Result.Trim())
-        if ($http -eq '401' -or $http -eq '403') { throw "「$Name」要先到來源網頁登入、按同意才能抓：$Url" }
+        if ($http -eq '401' -or $http -eq '403') {
+            $file = (Split-Path -Leaf $Part) -replace '\.part$', ''
+            throw "「$Name」要登入才能抓。用瀏覽器打開 $(if ($Page) { $Page } else { $Url })，登入、看過條款按同意，把 $file 抓下來放進 $(Split-Path -Parent $Part)，再執行一次就會核對它。"
+        }
         if ($http -eq '404') { throw "「$Name」的網址不見了：$Url" }
         if ($p.ExitCode -eq 33) { Remove-Item -LiteralPath $Part; $now = 0 }      # 對方不給接續，只能重抓
         if ($now -gt $had) { $stuck = 0 } else { $stuck++ }
@@ -260,12 +266,12 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name) 
     }
 }
 $RetryWait = 3
-function Get-File([string]$Url, [string]$To, [long]$Bytes, [string]$Sha, [string]$Name) {
+function Get-File([string]$Url, [string]$To, [long]$Bytes, [string]$Sha, [string]$Name, [string]$Page = '') {
     # 回傳 had＝本來就有，new＝剛抓好。檢查碼對不上的檔案不會留下來。
     if (Test-Done $To $Bytes $Sha) { return 'had' }
     New-Folder (Split-Path -Parent $To)
     foreach ($round in 1, 2) {
-        Receive-Part $Url "$To.part" $Bytes $Name
+        try { Receive-Part $Url "$To.part" $Bytes $Name $Page } catch { if (Get-Size $To) { throw "$($_.Exception.Message)現在放著的那個不對，大小或檢查碼不合。" } else { throw } }
         if (-not $Sha) { break }
         Show-Line "  $Name　核對檢查碼，大檔要一兩分鐘…"
         $same = (Get-Sha "$To.part") -eq $Sha

@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """東西齊不齊。照 setup/tools.json 和 setup/models.json 兩張清單對：安裝和檢查看同一份，不會兩邊講不一樣。"""
-import fnmatch
-import glob
 import json
 import os
 from importlib import metadata
 
 import core
 import machine
+import models as choice
 import proc
 
 
@@ -42,20 +41,13 @@ def packages():
     return [(k["why"], there(k["name"]), k["name"]) for k in table("tools.json")["python"]]
 
 
+def lack(cfg, files):
+    return [f["what"] + ("（%s GB）" % f["gb"] if f["gb"] >= 0.1 else "") for f in files if not choice.there(cfg, f)]
+
+
 def missing(cfg, key):
     """這一組模型缺哪幾個檔。抓到一半的（.part）不算有。"""
-    out = []
-    for f in table("models.json")["files"]:
-        if f["set"] != key:
-            continue
-        if f.get("ollama"):
-            name, tag = f["ollama"].split(":")
-            ok = glob.glob(cfg.path("models", "ollama", "manifests*", "*", "library", name, tag))
-        else:
-            folder, want = cfg.path(f["place"], *[x for x in [f.get("to")] if x]), (f.get("path") or f.get("url") or f.get("match")).split("/")[-1]
-            ok = os.path.isdir(folder) and fnmatch.filter(os.listdir(folder), want)
-        if not ok:
-            out.append(f["what"] + ("（%s GB）" % f["gb"] if f["gb"] >= 0.1 else ""))
+    out = lack(cfg, [f for f in table("models.json")["files"] if f["set"] == key])
     for n in table("tools.json").get("nodes") or []:          # 有的模型要多裝一個引擎外掛才跑得動，裝完才會有這個檔
         if n["set"] == key and not os.path.isfile(cfg.path("work", "custom_nodes", n["name"], "installed-version.txt")):
             out.append("引擎外掛 " + n["name"])
@@ -63,8 +55,13 @@ def missing(cfg, key):
 
 
 def models(cfg):
-    """[(哪一組, 缺的檔)]，只看一定要的那幾組。"""
-    return [(s["name"], missing(cfg, s["key"])) for s in table("models.json")["sets"] if s["when"] == "must"]
+    """[(哪一組, 缺的檔)]：一定要的那幾組，加上你每個位子選的那顆。"""
+    t = table("models.json")
+    out = [(s["name"], missing(cfg, s["key"])) for s in t["sets"] if s["when"] == "must"]
+    for r in t["roles"]:
+        p = choice.pick(cfg, r["key"], t)
+        out.append(("%s（%s）" % (r["name"], p["name"]), [p["bad"]] if p["bad"] else lack(cfg, p["files"])))
+    return out
 
 
 def report(cfg):

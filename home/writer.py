@@ -11,6 +11,7 @@ import re
 
 import core
 import machine
+import models
 import proc
 
 R = core.R
@@ -56,11 +57,16 @@ PLAIN = 'Call people "she", "he" or "they", the same way the source does. Never 
 class Writer:
     def __init__(self, cfg, store):
         self.cfg, self.store = cfg, store
-        self.model, self.at = cfg["writer"]["model"], "http://127.0.0.1:%d" % cfg["writer"]["port"]
+        self.at, self.using = "http://127.0.0.1:%d" % cfg["writer"]["port"], ""
         self.server = proc.Server("本地副導", [cfg.path("tools", "ollama", "ollama.exe" if proc.WIN else "ollama"), "serve"], cfg.path("logs", "writer.log"),
                                   ready=lambda: proc.call(self.at + "/api/version", wait=5),
                                   env={**machine.gpu_env(cfg["device"]["name"]), "OLLAMA_HOST": self.at[7:], "OLLAMA_MODELS": cfg.path("models", "ollama"), "OLLAMA_NUM_PARALLEL": "1",
                                        "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NOPRUNE": "1"}, wait=60)
+
+    @property
+    def model(self):
+        """現在請哪一顆。你在進階設定換了，下一件事就換人做。"""
+        return models.writer(self.cfg)
 
     def loaded(self):
         return self.server.alive()
@@ -69,15 +75,22 @@ class Writer:
         """卸載，顯示卡整張還給影片。"""
         if self.server.alive():
             try:
-                proc.call(self.at + "/api/generate", {"model": self.model, "keep_alive": 0}, wait=20)
+                proc.call(self.at + "/api/generate", {"model": self.using or self.model, "keep_alive": 0}, wait=20)
             except OSError:
                 pass
         self.server.stop()
 
     def ask(self, system, user, warm=0.3, wait=600, images=None):
+        gone = models.trouble(self.cfg, "writer")
+        if gone:
+            raise proc.Dead(gone)
+        model = self.model
+        if self.using and self.using != model:       # 換過人：舊的先請出去，兩顆一起放不下
+            self.stop()
+        self.using = model
         self.server.start()
         m = {"role": "user", "content": user, **({"images": images} if images else {})}
-        r = proc.call(self.at + "/api/chat", {"model": self.model, "stream": False, "think": False, "keep_alive": "5m",
+        r = proc.call(self.at + "/api/chat", {"model": model, "stream": False, "think": False, "keep_alive": "5m",
                                               "messages": [{"role": "system", "content": system}, m], "options": {"temperature": warm, "min_p": 0.05, "num_ctx": 8192, "num_predict": 1600}}, wait=wait)
         return re.sub(r"<think>.*?</think>", "", (r.get("message") or {}).get("content") or "", flags=re.S).strip()
 

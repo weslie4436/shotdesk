@@ -7,8 +7,8 @@
   length  總共生幾格
 尾幀釘在「留下來的最後一格」，最後一格也釘同一張，中間多的那段剪掉。
 """
-import json
-import os
+import math
+import re
 
 import core
 
@@ -37,44 +37,29 @@ class Graph(dict):
         return [k, 0]
 
 
-def models(root):
-    """模型清單 → 引擎認得的檔名（setup/models.json 是唯一的一份）。"""
-    with open(os.path.join(root, "setup", "models.json"), encoding="utf-8") as f:
-        return json.load(f)["files"]
-
-
-def pick(files, group, to, word=""):
-    for f in files:
-        if f["set"] == group and f.get("to") == to:
-            name = os.path.basename(f.get("path") or f.get("match") or "")
-            if word in name:
-                return name
-    raise KeyError("模型清單裡沒有 %s %s" % (group, word))
-
-
-def video(files, shot):
-    """一支影片。shot 要有：
+def video(names, shot):
+    """一支影片。names 是這次用哪幾顆模型（models.names 給的檔名）。shot 要有：
     route  fl／ref／both        prompt  英文提示詞        size (寬, 高)     length  格數      seed
     first, last  檔名（已經裁成剛好的大小）       pin  尾幀釘在第幾格（最後一格也會釘同一張，多的那段才不會亂跑）
     motion  前一支最後 22 格的影片檔名（可以沒有）  refs  參考圖檔名清單     audio  要鎖住的聲音檔名（可以沒有）
-    steps, sampler, speedup, small, prefix
+    steps, sampler, speedup, prefix
     fast  快速預覽版用哪一種：flash 整顆換成 HyperFlow，turbo 在主模型上加外掛，空的就是正常拍"""
     g, (w, h), route = Graph(), shot["size"], shot["route"]
-    task, fast, sampler = "fl2va" if route == "fl" else "ref2va", shot.get("fast"), shot.get("sampler", "res_multistep")
+    task, fast, sampler = "fl" if route == "fl" else "ref", shot.get("fast"), shot.get("sampler", "res_multistep")
     if fast == "flash":                           # 走幾步、每步多大，都要照它訓練時的那一套，不能用平常的
-        model, sampler = g.add("HyperFlowLoader", unet_name=pick(files, "flash", "diffusion_models", task)), "euler"
+        model, sampler = g.add("HyperFlowLoader", unet_name=names["flash"][task]), "euler"
         sigmas = g.add("HyperFlowSigmas", model=model, steps=6)
     else:
-        model, steps = g.add("UNETLoader", unet_name=pick(files, "small" if shot.get("small") else "main", "diffusion_models", task), weight_dtype="default"), shot.get("steps", 20)
+        model, steps = g.add("UNETLoader", unet_name=names[task], weight_dtype="default"), shot.get("steps", 20)
         if fast:
-            model = g.add("LoraLoaderModelOnly", model=model, lora_name=pick(files, "turbo", "loras", "fl2v" if route == "fl" else "ref2v"), strength_model=1.0)
+            model = g.add("LoraLoaderModelOnly", model=model, lora_name=names["turbo"][task], strength_model=1.0)
             steps = 8 if route == "fl" else 4
         elif shot.get("speedup"):
             model = g.add("EasyCache", model=model, reuse_threshold=0.3, start_percent=0.2, end_percent=0.9, verbose=False)
         sigmas = g.add("BasicScheduler", model=model, scheduler="simple", steps=steps, denoise=1.0)
-    clip_ = g.add("CLIPLoader", clip_name=pick(files, "main", "text_encoders"), type="minimax", device="default")
-    vae = g.add("VAELoader", vae_name=pick(files, "main", "vae", "video"))
-    avae = g.add("VAELoader", vae_name=pick(files, "main", "vae", "audio"))
+    clip_ = g.add("CLIPLoader", clip_name=names["encoder"], type="minimax", device="default")
+    vae = g.add("VAELoader", vae_name=names["video_vae"])
+    avae = g.add("VAELoader", vae_name=names["audio_vae"])
     sound = g.add("LoadAudio", audio=shot["audio"]) if shot.get("audio") else None
     size = dict(width=w, height=h, length=shot["length"])
     first = g.add("LoadImage", image=shot["first"]) if shot.get("first") else None
@@ -113,22 +98,73 @@ def video(files, shot):
     return g
 
 
-def still(files, shot):
-    """首尾幀候選圖。照官方「多張參考圖改圖」的範本：每張參考圖都掛進正面和反面條件。
-    shot 要有 prompt、size、refs（檔名清單，第一張最重要）、seed、count、prefix。"""
-    g, (w, h) = Graph(), shot["size"]
-    model = g.add("UNETLoader", unet_name=pick(files, "still", "diffusion_models"), weight_dtype="default")
-    clip_ = g.add("CLIPLoader", clip_name=pick(files, "still", "text_encoders"), type="flux2", device="default")
-    vae = g.add("VAELoader", vae_name=pick(files, "still", "vae"))
-    pos = g.add("CLIPTextEncode", clip=clip_, text=shot["prompt"])
-    neg = g.add("ConditioningZeroOut", conditioning=pos)
-    for x in shot["refs"]:
-        lat = g.add("VAEEncode", pixels=g.add("ImageScaleToTotalPixels", image=g.add("LoadImage", image=x), upscale_method="lanczos", megapixels=1.0, resolution_steps=16), vae=vae)
-        pos, neg = g.add("ReferenceLatent", conditioning=pos, latent=lat), g.add("ReferenceLatent", conditioning=neg, latent=lat)
+# 靜圖模型一家一種用法，都照官方範本。most 一次給它看幾張參考圖；name 提示詞裡怎麼叫第幾張（從 base 開始數）；step 圖的邊長要是幾的倍數
+STILL = {
+    "flux2": {"clip": "flux2", "most": 6, "name": "Image %d", "base": 1, "step": 16},
+    "flux3": {"clip": "flux3", "most": 6, "name": "<ref_image_%d>", "base": 0, "step": 16},
+    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16},
+    "qwen21": {"clip": "qwen_image", "most": 6, "name": "<image%d>", "base": 1, "step": 32},
+}
+
+
+def canvas(size, step):
+    """出圖的大小：形狀照你要的，總共一百萬畫素。跟參考圖縮完一樣大，人才會站在灰模站的地方，不會整個跑掉一點。"""
+    k = math.sqrt(1024 * 1024 / (size[0] * size[1]))
+    return tuple(core.rnd(x * k / step) * step for x in size)
+
+
+def still(names, shot):
+    """首尾幀和選角的候選圖。names["still"] 是用哪一顆：{like 照哪一家的做法, model, encoder, vae, lora}。
+    shot 要有 prompt（圖都寫成 Image 1、Image 2）、size、refs（檔名清單，第一張最重要）、seed、count、prefix。回傳 (工作單, 真的會出多大)。"""
+    g, use = Graph(), names["still"]
+    kind = STILL[use["like"]]
+    w, h = canvas(shot["size"], kind["step"])
+    text = re.sub(r"\bImage (\d+)\b", lambda m: kind["name"] % (int(m[1]) - 1 + kind["base"]), shot["prompt"])
+    model = g.add("UNETLoader", unet_name=use["model"], weight_dtype="default")
+    clip_ = g.add("CLIPLoader", clip_name=use["encoder"], type=kind["clip"], device="default")
+    vae = g.add("VAELoader", vae_name=use["vae"])
+    pics = [g.add("LoadImage", image=x) for x in shot["refs"][:kind["most"]]]
+    model, pos, neg, sigmas, empty = {"flux2": _flux2, "flux3": _flux3, "qwen25": _qwen25, "qwen21": _qwen21}[use["like"]](g, use, model, clip_, vae, text, pics, w, h)
     guide = g.add("CFGGuider", model=model, positive=pos, negative=neg, cfg=1.0)
-    sampler, sigmas = g.add("KSamplerSelect", sampler_name="euler"), g.add("Flux2Scheduler", steps=4, width=w, height=h)
-    empty = g.add("EmptyFlux2LatentImage", width=w, height=h, batch_size=1)
+    sampler = g.add("KSamplerSelect", sampler_name="euler")
     for k in range(shot.get("count", 4)):
         out = g.add("SamplerCustomAdvanced", noise=g.add("RandomNoise", noise_seed=shot["seed"] + k), guider=guide, sampler=sampler, sigmas=sigmas, latent_image=empty)
         g.add("SaveImage", images=g.add("VAEDecode", samples=out, vae=vae), filename_prefix="%s_%d" % (shot.get("prefix", "still"), k + 1))
-    return g
+    return g, (w, h)
+
+
+def _flux2(g, use, model, clip_, vae, text, pics, w, h):
+    """FLUX.2 klein：每張參考圖都掛進正面和反面條件，4 步。"""
+    pos = g.add("CLIPTextEncode", clip=clip_, text=text)
+    neg = g.add("ConditioningZeroOut", conditioning=pos)
+    for x in pics:
+        lat = g.add("VAEEncode", pixels=g.add("ImageScaleToTotalPixels", image=x, upscale_method="lanczos", megapixels=1.0, resolution_steps=16), vae=vae)
+        pos, neg = g.add("ReferenceLatent", conditioning=pos, latent=lat), g.add("ReferenceLatent", conditioning=neg, latent=lat)
+    return model, pos, neg, g.add("Flux2Scheduler", steps=4, width=w, height=h), g.add("EmptyFlux2LatentImage", width=w, height=h, batch_size=1)
+
+
+def _flux3(g, use, model, clip_, vae, text, pics, w, h):
+    """FLUX 3 Image klein（濃縮版）：16 步。"""
+    pos = g.add("CLIPTextEncode", clip=clip_, text=text)
+    neg = g.add("ConditioningZeroOut", conditioning=pos)
+    if pics:
+        pos = g.add("ReferenceMultiLatent", positive=pos, negative=neg, vae=vae, resolution="resize", **{"resolution.megapixels": 1.0}, **{"images.image%d" % k: x for k, x in enumerate(pics)})
+        neg = [pos[0], 1]
+    return model, pos, neg, g.add("BasicScheduler", model=model, scheduler="simple", steps=16, denoise=1.0), g.add("EmptyFlux2LatentImage", width=w, height=h, batch_size=1)
+
+
+def _qwen25(g, use, model, clip_, vae, text, pics, w, h):
+    """Qwen-Image-Edit 2511：裝官方範本用的加速外掛，4 步。這顆一次只看得懂 3 張參考圖。"""
+    model = g.add("LoraLoaderModelOnly", model=model, lora_name=use["lora"], strength_model=1.0)
+    model = g.add("CFGNorm", model=g.add("ModelSamplingAuraFlow", model=model, shift=3.1), strength=1.0)
+    pos = g.add("TextEncodeQwenImageEditPlus", clip=clip_, vae=vae, prompt=text, **{"image%d" % (k + 1): x for k, x in enumerate(pics)})
+    neg = g.add("ConditioningZeroOut", conditioning=pos)
+    return model, pos, neg, g.add("BasicScheduler", model=model, scheduler="simple", steps=4, denoise=1.0), g.add("EmptySD3LatentImage", width=w, height=h, batch_size=1)
+
+
+def _qwen21(g, use, model, clip_, vae, text, pics, w, h):
+    """Qwen-Image 2.1 Turbo：8 步，每一步多大照官方給的那一排數字。"""
+    model = g.add("QwenImage21Cache", model=model, device="auto", dtype="default")
+    pos = g.add("TextEncodeQwenImage21", clip=clip_, vae=vae, prompt=text, negative_prompt="", resolution=1024, **{"images.image_%d" % (k + 1): x for k, x in enumerate(pics)})
+    sigmas = g.add("ManualSigmas", sigmas="1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0")
+    return model, pos, [pos[0], 1], sigmas, g.add("EmptyLatentImage", width=w, height=h, batch_size=1)

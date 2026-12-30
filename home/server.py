@@ -14,6 +14,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import core
+import models
 import proc
 from store import MEDIA_ID, Conflict
 
@@ -171,6 +172,23 @@ class App:
         self.wake()
         return {"ok": True}
 
+    # ------------------------------------------------------------ 用哪幾顆模型
+    def put_model(self, d):
+        """進階設定換了一顆：寫進設定檔，回傳換好之後的樣子。"""
+        try:
+            models.choose(self.cfg, str(d.get("role") or ""), d.get("value"))
+        except models.Bad as e:
+            raise Say(str(e)) from None
+        self.wake()
+        return models.options(self.cfg)
+
+    def fetch(self):
+        try:
+            models.fetch(self.cfg)
+        except models.Bad as e:
+            raise Say(str(e)) from None
+        return {"get": models.download(self.cfg)}
+
     def wake(self):
         if self.night:
             self.night.bell.set()
@@ -257,6 +275,7 @@ class Handler(BaseHTTPRequestHandler):
         do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("POST", "op"): lambda: a.op(data()),
               ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")), ("POST", "lack"): lambda: a.lack(data().get("ids")),
               ("PUT", "media"): lambda: a.put_media(parts[2], data(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
+              ("GET", "models"): lambda: models.options(a.cfg), ("PUT", "models"): lambda: a.put_model(data()), ("POST", "fetch"): a.fetch,
               ("PUT", "night"): lambda: a.night.plan(data()) if a.night else {}, ("POST", "now"): lambda: a.night.go() if a.night else {}, ("POST", "quit"): lambda: a.quit() if a.quit else {}}
         f = do.get((method, parts[1] if len(parts) > 1 else ""))
         if not f or parts[0] != "api" or (parts[1] in ("doc", "media") and len(parts) != 3):

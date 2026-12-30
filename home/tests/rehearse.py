@@ -127,9 +127,8 @@ def main(folder):
     import main as host
     import parts
     cfg = config.load()
-    for f in parts.table("models.json")["files"]:                      # 當作「快速預覽」已經抓好：檔名對、內容是空的
-        if f["set"] == "flash":
-            fakes.touch(cfg.path(f["place"], f["to"], f["path"].split("/")[-1]))
+    fakes.stock(cfg)                                                   # 當作模型都抓好了，「快速預覽」也是
+    fakes.stock(cfg, "flash")
     for n in parts.table("tools.json")["nodes"]:
         fakes.touch(cfg.path("work", "custom_nodes", n["name"], "installed-version.txt"))
     real = os.replace

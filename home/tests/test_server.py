@@ -23,8 +23,8 @@ class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.s = Store(self.tmp.name)
-        cfg = config.load("沒有這個檔")
-        cfg["server"] = {"host": "127.0.0.1", "port": 0}
+        cfg = config.load(os.path.join(self.tmp.name, "config.json"))
+        cfg["base"], cfg["server"] = self.tmp.name, {"host": "127.0.0.1", "port": 0}
         self.gone = threading.Event()
         self.web = server.Server(server.App(cfg, self.s, KEY, None, self.gone.set))
         self.port = self.web.server_address[1]
@@ -70,6 +70,20 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.ask("GET", "/config.js", key=None)[1], want)
         with open(os.path.join(server.core.ROOT, "config.js"), "rb") as f:
             self.assertEqual(f.read(), kept)
+
+    def test_choose_model(self):
+        """進階設定換模型：看得到有哪些、換了就寫進這台的設定檔、填錯講得出來。沒有鑰匙的人不能換。"""
+        self.assertEqual(self.ask("PUT", "/api/models", {"role": "still", "value": "klein9"}, key=None)[0], 401)
+        self.assertEqual(self.ask("POST", "/api/fetch", {}, key="wrong")[0], 401)
+        code, got, _ = self.ask("GET", "/api/models")
+        self.assertEqual((code, [r["key"] for r in got["roles"]], {r["key"]: r["now"] for r in got["roles"]}["still"]), (200, ["fl", "ref", "encoder", "still", "writer"], "klein4"))
+        code, got, _ = self.ask("PUT", "/api/models", {"role": "still", "value": "klein9"})
+        self.assertEqual((code, {r["key"]: r["now"] for r in got["roles"]}["still"]), (200, "klein9"))
+        with open(self.web.app.cfg.file, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"models": {"still": "klein9"}})
+        self.assertEqual(self.ask("PUT", "/api/models", {"role": "still", "value": "x.gguf"})[:2], (400, {"say": "引擎讀不了 .gguf，要找同一顆的 .safetensors 檔"}))
+        with mock.patch.object(server.models.subprocess, "Popen", side_effect=OSError("沒有")):
+            self.assertEqual(self.ask("POST", "/api/fetch", {})[:2], (400, {"say": "下載程式開不起來（沒有）"}))
 
     def test_two_devices_cannot_overwrite_each_other(self):
         self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "手機"}})[1]["rev"], 1)

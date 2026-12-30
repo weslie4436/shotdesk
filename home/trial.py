@@ -2,7 +2,7 @@
 """試跑：電腦裝好之後的第一件事，由「試跑」那個檔叫起來。
 
 用的是晚上拍片那同一套程式，從唸一句話、出一張圖到拍三支片全部真的做一遍，順便量兩件事：
-一支要幾分鐘、記憶體夠不夠。主模型太慢或跑不動，而且小一號的已經抓好了，會自動接著比，比完記住要用哪一顆。
+一支要幾分鐘、記憶體夠不夠。試的是你選的那幾顆。主線太慢或跑不動，而且小一號的已經抓好了，會接著比給你看；要不要換，你自己到進階設定按。
 東西放在自己的資料夾（shotdesk-home/trial/日期-時間），不會碰到你的片子。
 """
 import copy
@@ -21,6 +21,7 @@ import core
 import engine as eng
 import machine
 import media
+import models
 import night
 import parts as kit
 import proc
@@ -91,6 +92,7 @@ class Screen:
 class Trial:
     def __init__(self, cfg, folder, screen, make, check):
         self.cfg, self.folder, self.screen = copy.deepcopy(cfg), folder, screen
+        self.cfg.file = ""                                    # 試跑中間你在網頁上換了模型，這一輪照原本的試完
         self.store = Store(folder)
         self.crew = night.Night(self.cfg, self.store, *(m(self.cfg, self.store) for m in make), None)
         self.checker = check or Checker(self.cfg, self.store)
@@ -210,7 +212,16 @@ class Trial:
 
     def shoot(self, scene, what, count, small=False, fast=""):
         """同一個鏡頭拍幾支。回傳 {per 一支幾分鐘, first 第一支幾分鐘, n 拍成幾支, falls 當過幾次, why 為什麼停}。"""
-        self.cfg["video"]["small"], was, took, why = small, self.falls, [], ""
+        mine = dict(self.cfg["models"])
+        if small:
+            self.cfg["models"].update(fl="small", ref="small")
+        try:
+            return self.shots(scene, what, count, fast)
+        finally:
+            self.cfg["models"].update(mine)
+
+    def shots(self, scene, what, count, fast):
+        was, took, why = self.falls, [], ""
         for k in range(count):
             self.name, self.since = "%s第 %d 支" % (what, k + 1), time.time()
             j = self.store.add_job("F001", "video", scene=scene, cut="C010", lap=k, frames=0, model="")
@@ -243,23 +254,25 @@ class Trial:
         self.store.db.close()
 
 
-def advice(main, small, has, ram):
-    """看數字給結論。順序照驗證階梯寫的：先換設定，再換小一號、裝加速外掛，都不行才加記憶體。回傳 (要不要用小一號, [幾句話])。"""
+def advice(main, small, has, ram, name="H3 主線"):
+    """看數字講結論和可以走的路。順序照驗證階梯寫的：先換設定，再換小一號、裝加速外掛，都不行才加記憶體。換不換是你按，這裡不動。
+    回傳 (小一號的有沒有比較好, [幾句話])。"""
     good = [x for x in (main, small) if x and x["n"] and not x["why"]]
     use = bool(small and small["n"] and not small["why"] and (main["why"] or main["per"] > SLOW and small["per"] < main["per"]))
-    pick, out = small if use else main, []
+    pick, out, line = small if use else main, [], name == "H3 主線"
     if not good:
-        out.append("主模型%s都跑不完，今天先不要拍片。" % ("和小一號的" if small else ""))
-        if not has["small"]:
-            out.append("下一步：點「3 下載模型」，打 small 按 Enter，抓完再點一次「試跑」。")
+        out.append("%s%s都跑不完，今天先不要拍片。" % (name, "和小一號的" if small else ""))
+        if line and not has["small"]:
+            out.append("可以試的：點「3 下載模型」，打 small 按 Enter 換成小一號，抓完再點一次「試跑」。")
         else:
-            out.append("下一步：把下面那個紀錄檔給我看。如果原因是記憶體，才需要考慮換成 64GB。")
+            out.append("把下面那個紀錄檔給我看。如果原因是記憶體，才需要考慮換成 64GB。")
         return use, out
     if use:
-        out.append("主模型在這台%s，小一號的可以，之後會自動用小一號的。" % ("跑不完" if main["why"] else "太慢"))
+        out.append("%s在這台%s，小一號的可以。要換的話：打開分鏡桌的進階設定，兩個影片的位子都選「H3 小一號」。" % (name, "跑不完" if main["why"] else "太慢"))
     if pick["per"] > SLOW:
-        rest = [k for k in ("small", "turbo") if not has[k] and not (k == "turbo" and has["flash"])]
-        out.append("一支超過 %d 分鐘，一個晚上拍不了幾支。" % SLOW + ("下一步：點「3 下載模型」，打 %s 按 Enter，抓完再點一次「試跑」，會自動比給你看。" % ",".join(rest) if rest else "先少排幾個 cut，片子短一點。"))
+        ways = ["打 small 換成小一號"] if line and not has["small"] else []
+        ways += ["打 turbo 抓加速外掛"] if not has["turbo"] and not has["flash"] else []
+        out.append("一支超過 %d 分鐘，一個晚上拍不了幾支。" % SLOW + ("可以試的：點「3 下載模型」，%s，抓完再點一次「試跑」。" % "，或".join(ways) if ways else "先少排幾個 cut，片子短一點。"))
     elif ram < 48:
         out.append("這台 %d GB 記憶體，%d 支都跑得完，先不用買 64GB。" % (round(ram), pick["n"]))
     return use, out
@@ -304,7 +317,6 @@ def main(cfg, make, count=3, check=None):
     real = Store(cfg.path("data"))                            # 結論寫進真正的資料庫，晚上和網頁都會用到
     try:
         if result["main"]["n"] or (result["small"] or {}).get("n"):
-            real.set("small", result["use_small"])
             real.set("memory_level", result["level"])
         real.set("trial", result)
     finally:
@@ -327,22 +339,25 @@ def run(t, s, count):
     t.step("本地副導（中文動作翻成英文）", t.write)
     if not t.step("出一張靜圖", t.still):
         t.grey()
-    has = {k: not kit.missing(t.cfg, k) for k in ("small", "turbo", "flash")}
+    has, mine = {k: not kit.missing(t.cfg, k) for k in ("small", "turbo", "flash")}, models.pick(t.cfg, "fl")
     main_, small, fast = t.shoot("SC01", "影片", count), None, []
     if main_["n"]:
         t.step("自動檢查", t.look)
-    if has["small"] and (main_["why"] or main_["per"] > SLOW):
+    if has["small"] and mine["set"] == "main" and (main_["why"] or main_["per"] > SLOW):
         small = t.shoot("SC02", "小一號的影片", 2, small=True)
-    use, words = advice(main_, small, has, t.ram["total"])
-    best = small if use else main_
+    use, words = advice(main_, small, has, t.ram["total"], mine["name"])
+    fall = bool(use and main_["why"])                         # 你選的那顆跑不完，後面就拿小一號的量
+    best = small if fall else main_
     if best["n"]:
-        fast = [{"by": k, **t.shoot("SC03", "快速預覽（%s）" % night.QUICK[k], 1, small=use, fast=k)} for k in night.QUICK if has[k]]
+        fast = [{"by": k, **t.shoot("SC03", "快速預覽（%s）" % night.QUICK[k], 1, small=fall, fast=k)} for k in night.QUICK if has[k]]
     n, level = t.cfg["night"], t.store.get("memory_level", 0)
     long = (core.minutes(n["end"]) - core.minutes(n["start"])) % 1440 or 1440
     s.say()
-    s.say("結果")
+    s.say("結果（影片用的是 %s）" % ("H3 小一號" if fall else mine["name"]))
     if best["n"]:
         s.say("  一支 5 秒的片大約 %.1f 分鐘，一個晚上（%s 到 %s）大約 %d 支。" % (best["per"], n["start"], n["end"], long / max(0.1, best["per"])))
+    if small and small["n"] and not fall:
+        s.say("  小一號的 %.1f 分鐘。" % small["per"])
     for f in fast:
         if f["n"]:
             s.say("  快速預覽版（%s，含換模型）%.1f 分鐘。" % (night.QUICK[f["by"]], f["per"]))
@@ -358,5 +373,5 @@ def run(t, s, count):
         s.say("  不行的有：" + "、".join(dict.fromkeys(t.bad)) + "。")
     if best["n"]:
         s.say("  人是隨便生的，不是你的角色。先看機器跑不跑得動，好不好看不算數。")
-    return {"at": now(), "main": main_, "small": small, "fast": fast, "use_small": use, "level": level, "per": best["per"], "ram": [round(used, 1), round(t.ram["total"], 1)],
+    return {"at": now(), "main": main_, "small": small, "fast": fast, "better_small": use, "model": mine["name"], "level": level, "per": best["per"], "ram": [round(used, 1), round(t.ram["total"], 1)],
             "vram": [round(x, 1) for x in t.vram], "bad": t.bad}

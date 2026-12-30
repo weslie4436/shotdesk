@@ -8,6 +8,7 @@ import hashlib
 import http.server
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -19,6 +20,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -75,7 +77,7 @@ class Site(http.server.BaseHTTPRequestHandler):
         if path == "/":
             return self.say(200, b"hi")
         if path.startswith("/api/models/"):
-            repo, folder = re.match(r"/api/models/([^/]+/[^/]+)/tree/main/?(.*)", path).groups()
+            repo, folder = re.match(r"/api/models/([^/]+/[^/]+)/tree/main/?(.*)", urllib.parse.unquote(path)).groups()
             tree = self.trees.get(repo)
             if tree is None:
                 return self.say(404)
@@ -87,11 +89,13 @@ class Site(http.server.BaseHTTPRequestHandler):
                     b = self.files[name]
                     rows.append({"type": "file", "oid": "x", "size": len(b), "path": name, "lfs": {"oid": sha(b), "size": len(b), "pointerSize": 135}})
             return self.say(200, json.dumps(rows).encode())
-        m = re.match(r"/([^/]+/[^/]+)/resolve/main/(.+)", path)
+        m = re.match(r"/([^/]+/[^/]+)/resolve/main/(.+)", urllib.parse.unquote(path))
         if m:
+            if self.trees.get(m.group(1)) in (None, 403):
+                return self.say(404 if m.group(1) not in self.trees else 403)
             how = self.trees[m.group(1)][m.group(2)]
-            return self.say(302, b"", [("Location", "/%s/%s" % (how, m.group(2)))])
-        how, name = path[1:].split("/", 1)
+            return self.say(302, b"", [("Location", "/%s/%s" % (how, urllib.parse.quote(m.group(2))))])
+        how, name = urllib.parse.unquote(path)[1:].split("/", 1)
         if how == "403":
             return self.say(403)
         body = self.files.get(name)
@@ -122,7 +126,7 @@ class Site(http.server.BaseHTTPRequestHandler):
 
 
 FAKE_OLLAMA = """#!%s
-import http.server, json, os
+import http.server, json, os, time
 host, port = os.environ["OLLAMA_HOST"].split(":")
 store = os.environ["OLLAMA_MODELS"]
 class H(http.server.BaseHTTPRequestHandler):
@@ -135,8 +139,11 @@ class H(http.server.BaseHTTPRequestHandler):
         H.n += 1
         self.send_response(200); self.end_headers()
         for i in range(3): self.wfile.write((json.dumps({"status": "pulling", "total": 8000000000, "completed": i * 1000000000}) + "\\n").encode())
+        time.sleep(1)
         if H.n > 1:
             open(os.path.join(store, "got.txt"), "w").write(name); self.wfile.write(b'{"status":"success"}\\n')
+            full, tag = name.split(":"); at = os.path.join(store, "manifests-v2", "ollama.com", *(full.split("/") if "/" in full else ["library", full]))
+            os.makedirs(at); open(os.path.join(at, tag), "w").close()
         else: self.wfile.write(b'{"error":"connection reset"}\\n')
 http.server.ThreadingHTTPServer((host, int(port)), H).serve_forever()
 """ % sys.executable
@@ -365,6 +372,20 @@ class Setup(unittest.TestCase):
         self.assertIn("可以裝了", out)
         self.assertIn("RTX 5060 Ti，16GB", out)
 
+    def test_check_counts_his_choice(self):
+        """要多少硬碟，照你選的那幾顆算。"""
+        def need(**pick):
+            b = self.box()
+            with open(os.path.join(b.root, "home", "config.json"), "w") as f:
+                json.dump({"models": pick}, f)
+            return int(re.search(r"需要約 (\d+) GB", b.run("check.ps1")[1]).group(1))
+        with open(os.path.join(ROOT, "setup", "models.json"), encoding="utf-8") as f:
+            t = json.load(f)
+        gb = {k: sum(f["gb"] for f in t["files"] if f["set"] == k) for k in {f["set"] for f in t["files"]}}
+        must = sum(gb[s["key"]] for s in t["sets"] if s["when"] == "must")
+        self.assertEqual(need(), math.ceil(round(must + gb["main"] + gb["enc4"] + gb["klein4"] + gb["gemma12"], 3)) + 55)
+        self.assertEqual(need(encoder="enc16", still="qwen25", ref="alt", writer="someone/x:7b"), math.ceil(round(must + gb["main"] / 2 + gb["alt"] + gb["enc16"] + gb["qwen25"], 3)) + 55)
+
     def test_check_finds_trouble(self):
         code, out = self.box(ram=32, driver="560.94", free=50).run("check.ps1")
         self.assertEqual(code, 2, out)
@@ -434,40 +455,111 @@ class Setup(unittest.TestCase):
         self.assertFalse(os.path.exists(b.at("tools", "evil.exe")))
         self.assertFalse(os.path.exists(b.at("tools", "evil.exe.part")))
 
-    def lists(self, b):
-        Site.files.update({"diffusion_models/a.safetensors": blob(700000, 4), "vae/b.safetensors": blob(400000, 5), "x-q8_0.gguf": blob(100000, 6),
-                           "x-q4_0.gguf": blob(100000, 7), "y-q8_0.gguf": blob(120000, 8), "c.onnx": blob(20000, 9)})
-        Site.trees.update({"o/main": {"diffusion_models/a.safetensors": "drop", "vae/b.safetensors": "norange"},
-                           "o/voice": {"x-q8_0.gguf": "ok", "x-q4_0.gguf": "ok", "y-q8_0.gguf": "ok"}, "o/gate": 403})
-        one = {"by": "x", "lic": "x", "gb": 0.1}
+    def lists(self, b, writer=False):
+        """縮小的模型清單，樣子跟真的一樣。檔案都是假的，靜圖和影片那幾個有真的檔頭格式，認得出是哪一種。"""
+        def model(n, *names):
+            head = json.dumps({x: {"dtype": "I8", "shape": [1], "data_offsets": [0, 1]} for x in names}).encode()
+            return len(head).to_bytes(8, "little") + head + blob(n, len(names[0]))
+        with open(os.path.join(b.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
+            f.write("\nfunction Get-Python { '%s' }\n" % sys.executable.replace("'", "''"))
+        self.a, self.k4, self.k9 = model(700000, "video.w"), model(60000, "four.w"), model(80000, "nine.w")
+        Site.files.update({"diffusion_models/a.safetensors": self.a, "diffusion_models/a2.safetensors": model(50000, "video.w"), "vae/b.safetensors": blob(400000, 5), "x-q8_0.gguf": blob(100000, 6),
+                           "x-q4_0.gguf": blob(100000, 7), "y-q8_0.gguf": blob(120000, 8), "c.onnx": blob(20000, 9), "k4.safetensors": self.k4, "r4.safetensors": blob(30000, 11), "k9.safetensors": self.k9,
+                           "r9.safetensors": blob(40000, 12), "t.safetensors": blob(10000, 13), "sub/my k4.safetensors": model(70000, "four.w"), "video.safetensors": model(90000, "video.w"), "odd.safetensors": model(9000, "what.w")})
+        Site.trees.update({"o/main": {"diffusion_models/a.safetensors": "drop", "diffusion_models/a2.safetensors": "ok", "vae/b.safetensors": "norange"}, "o/voice": {"x-q8_0.gguf": "ok", "x-q4_0.gguf": "ok", "y-q8_0.gguf": "ok"},
+                           "o/still": {"k4.safetensors": "ok", "r4.safetensors": "ok", "r9.safetensors": "ok", "t.safetensors": "ok"}, "o/nine": {"k9.safetensors": "403"}, "o/gate": 403,
+                           "some/mine": {"sub/my k4.safetensors": "ok", "video.safetensors": "ok", "odd.safetensors": "ok"}})
+        one, pick = {"by": "x", "lic": "x", "gb": 0.1, "place": "models"}, [("main", ["fl", "ref"], "主線"), ("klein4", ["still"], "四號"), ("klein9", ["still"], "九號"), ("gemma12", ["writer"], "副導十二"), ("gemma26", ["writer"], "副導二六")]
         b.write("models.json", {
-            "sets": [{"key": "main", "when": "must", "name": "主線", "why": ""}, {"key": "voice", "when": "must", "name": "聲音", "why": ""},
-                     {"key": "writer", "when": "later", "name": "副導", "why": ""}, {"key": "gate", "when": "later", "name": "要登入", "why": ""}],
+            "licenses": {"x": {"name": "x", "say": "x"}},
+            "roles": [{"key": "fl", "name": "首尾幀影片", "to": "diffusion_models", "own": "file", "why": "", "looks": ['"video\\.w"']}, {"key": "ref", "name": "參考圖影片", "to": "diffusion_models", "own": "file", "why": "", "looks": ['"video\\.w"']},
+                      {"key": "still", "name": "靜圖", "to": "diffusion_models", "own": "file", "why": ""}] + ([{"key": "writer", "name": "本地副導", "own": "ollama", "why": ""}] if writer else []),
+            "sets": [{"key": "base", "when": "must", "name": "共用的", "why": ""}, {"key": "voice", "when": "must", "name": "聲音", "why": ""}]
+            + [{"key": k, "when": "pick", "for": at, "name": name, "why": "", **({"like": "x", "looks": ['"%s\\.w"' % ("four" if k == "klein4" else "nine")]} if at == ["still"] else {})} for k, at, name in pick if writer or at != ["writer"]]
+            + [{"key": "turbo", "when": "later", "name": "加速", "why": ""}, {"key": "gate", "when": "later", "name": "要登入", "why": ""}],
             "files": [
-                dict(one, set="main", repo="o/main", path="diffusion_models/a.safetensors", place="models", to="diffusion_models", what="主模型"),
-                dict(one, set="main", repo="o/main", path="vae/b.safetensors", place="models", to="vae", what="轉畫面"),
-                dict(one, set="main", url=self.site + "/ok/c.onnx", bytes=20000, sha256=sha(blob(20000, 9)), place="models", to="check", what="找臉"),
+                dict(one, set="base", repo="o/main", path="vae/b.safetensors", to="vae", what="轉畫面"),
+                dict(one, set="base", url=self.site + "/ok/c.onnx", bytes=20000, sha256=sha(blob(20000, 9)), to="check", what="找臉"),
                 dict(one, set="voice", repo="o/voice", match="*q8_0*.gguf", place="voice", to="breezy", what="聲音"),
-                dict(one, set="gate", repo="o/gate", path="d.safetensors", place="models", to="x", what="鎖住的"),
-                dict(one, set="writer", ollama="gemma4:12b", what="副導")]})
+                {**dict(one, set="main", repo="o/main", path="diffusion_models/a.safetensors", to="diffusion_models", what="首尾幀版"), "as": "fl"},
+                {**dict(one, set="main", repo="o/main", path="diffusion_models/a2.safetensors", to="diffusion_models", what="參考圖版"), "as": "ref"},
+                {**dict(one, set="klein4", repo="o/still", path="k4.safetensors", to="diffusion_models", what="四號模型"), "as": "model"},
+                {**dict(one, set="klein4", repo="o/still", path="r4.safetensors", to="text_encoders", what="四號讀取器"), "as": "reader"},
+                {**dict(one, set="klein9", repo="o/nine", path="k9.safetensors", to="diffusion_models", what="九號模型", login=True), "as": "model"},
+                {**dict(one, set="klein9", repo="o/still", path="r9.safetensors", to="text_encoders", what="九號讀取器"), "as": "reader"},
+                dict(one, set="turbo", repo="o/still", path="t.safetensors", to="loras", what="加速外掛"),
+                dict(one, set="gate", repo="o/gate", path="d.safetensors", to="x", what="鎖住的")]
+            + ([dict(one, set="gemma12", ollama="gemma4:12b", what="副導十二"), dict(one, set="gemma26", ollama="gemma4:26b", what="副導二六")] if writer else [])})
+
+    def chosen(self, b):
+        with open(os.path.join(b.root, "home", "config.json"), encoding="utf-8") as f:
+            return json.load(f)["models"]
+
+    def models_in(self, b, *at):
+        return sorted(os.listdir(b.at("models", *at))) if os.path.isdir(b.at("models", *at)) else []
 
     def test_models(self):
+        """直接按 Enter：一定要的，加上每個位子選的那一顆。沒選的不抓。"""
         b = self.box()
         self.lists(b)
         code, out = b.run("models.ps1", keys="\n")
         self.assertEqual(code, 0, out)
         self.assertIn("要的模型都在了", out)
-        self.assertEqual(b.read("models", "diffusion_models", "a.safetensors"), blob(700000, 4))
+        self.assertEqual(b.read("models", "diffusion_models", "a.safetensors"), self.a)
         self.assertEqual(b.read("models", "vae", "b.safetensors"), blob(400000, 5))
         self.assertEqual(sorted(os.listdir(b.at("voice", "breezy"))), ["x-q8_0.gguf", "y-q8_0.gguf"])
+        self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders"), self.models_in(b, "loras")), (["a.safetensors", "a2.safetensors", "k4.safetensors"], ["r4.safetensors"], []))
+        self.assertFalse(os.path.exists(os.path.join(b.root, "home", "config.json")))                # 沒換就不動設定檔
         code, out = b.run("models.ps1", "-Status")
-        self.assertIn("已經有了", out)
+        self.assertRegex(out, r"\*main +0\.1 GB　主線　已經有了")
+        self.assertIn("九號　要先登入來源網頁", out)
         # 抓好的檔案被改壞一個，再執行一次會補回來
         with open(b.at("models", "vae", "b.safetensors"), "wb") as f:
             f.write(b"x")
         code, out = b.run("models.ps1", "-Yes")
         self.assertEqual(code, 0, out)
         self.assertEqual(b.read("models", "vae", "b.safetensors"), blob(400000, 5))
+
+    def test_models_switch(self):
+        """打代號：某個位子的就換成它，其他的是加抓；打錯會再問一次。要登入的講得出去哪裡登入、檔案放哪裡，放好再跑一次就核對。"""
+        b = self.box()
+        self.lists(b)
+        code, out = b.run("models.ps1", keys="nope\nklein9, turbo\n")
+        self.assertEqual(code, 1, out)
+        self.assertIn("沒有「nope」這一組", out)
+        self.assertIn("靜圖換成 九號", out)
+        self.assertEqual(self.chosen(b), {"still": "klein9"})
+        self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders"), self.models_in(b, "loras")), (["a.safetensors", "a2.safetensors"], ["r9.safetensors"], ["t.safetensors"]))
+        self.assertIn("「九號模型」要登入才能抓。用瀏覽器打開 %s/o/nine，登入、看過條款按同意，把 k9.safetensors 抓下來放進 %s" % (self.site, b.at("models", "diffusion_models")), out)
+        with open(b.at("models", "diffusion_models", "k9.safetensors"), "wb") as f:
+            f.write(self.k9[:-1] + b"?")
+        self.assertIn("現在放著的那個不對", b.run("models.ps1", "-Yes")[1])
+        with open(b.at("models", "diffusion_models", "k9.safetensors"), "wb") as f:
+            f.write(self.k9)
+        code, out = b.run("models.ps1", "-Yes")
+        self.assertEqual((code, "九號模型　k9.safetensors　本來就有，核對過了" in out), (0, True), out)
+
+    def test_models_of_his_own(self):
+        """貼網址：看檔頭知道給誰用就直接換上去，配它的零件一起抓；兩個位子都能用就問；認不出來的靜圖模型不收。"""
+        b = self.box()
+        self.lists(b)
+        hub = "https://huggingface.co/some/mine/blob/main/"
+        code, out = b.run("models.ps1", keys=hub + "sub/my%20k4.safetensors?download=true\n")
+        self.assertEqual(code, 0, out)
+        self.assertIn("靜圖換成 my k4.safetensors", out)
+        self.assertEqual(self.chosen(b), {"still": "https://huggingface.co/some/mine/resolve/main/sub/my%20k4.safetensors"})
+        self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders")), (["a.safetensors", "a2.safetensors", "my k4.safetensors"], ["r4.safetensors"]))
+        code, out = b.run("models.ps1", keys=hub + "video.safetensors\n2\n")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"要放在哪個位子？\s+1　首尾幀影片\s+2　參考圖影片")
+        self.assertIn("參考圖影片換成 video.safetensors", out)
+        self.assertEqual(sorted(self.chosen(b)), ["ref", "still"])
+        self.assertIn("video.safetensors", self.models_in(b, "diffusion_models"))
+        code, out = b.run("models.ps1", keys=hub + "odd.safetensors\n\nx.gguf\n\n")                 # 看不出是哪一種的：問了說不要，就回去再問要抓什麼
+        self.assertRegex(out, r"要放在哪個位子？\s+1　首尾幀影片\s+2　參考圖影片\s")
+        self.assertNotIn("3　靜圖", out)
+        self.assertIn("引擎讀不了 .gguf", out)
+        self.assertEqual((code, "odd.safetensors" in self.models_in(b, "diffusion_models"), sorted(self.chosen(b))), (0, False, ["ref", "still"]))
 
     def test_models_does_not_fight_an_older_download(self):
         """上一次的下載還在背景寫同一個檔：等一下，等不到就講清楚，不要兩邊一起寫壞。"""
@@ -476,13 +568,13 @@ class Setup(unittest.TestCase):
         part = b.at("models", "diffusion_models", "a.safetensors.part")
         os.makedirs(os.path.dirname(part))
         with open(part, "wb") as f:
-            f.write(blob(700000, 4)[:1000])
+            f.write(self.a[:1000])
             f.flush()
             hold(f)
             code, out = b.run("models.ps1", "-Yes", "-Set", "main")
         self.assertEqual((code, "還在背景跑" in out, os.path.getsize(part)), (1, True, 1000), out)
         code, out = b.run("models.ps1", "-Yes", "-Set", "main")
-        self.assertEqual((code, b.read("models", "diffusion_models", "a.safetensors")), (0, blob(700000, 4)), out)
+        self.assertEqual((code, b.read("models", "diffusion_models", "a.safetensors")), (0, self.a), out)
 
     def test_small_tools(self):
         """幾個只有 Windows 會踩到的地方，先用同樣的情況試一次。"""
@@ -507,10 +599,10 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
     def test_models_keeps_going(self):
         b = self.box()
         self.lists(b)
-        code, out = b.run("models.ps1", "-Set", "gate,voice")
+        code, out = b.run("models.ps1", "-Set", "gate,voice")            # 指定了就只抓這幾組，不問
         self.assertEqual(code, 1, out)
         self.assertIn("要先登入", out)
-        self.assertEqual(len(os.listdir(b.at("voice", "breezy"))), 2)
+        self.assertEqual((len(os.listdir(b.at("voice", "breezy"))), self.models_in(b)), (2, []))
         self.assertIn("沒有「nope」這一組", b.run("models.ps1", "-Yes", "-Set", "nope")[1])
 
     @unittest.skipIf(WIN, "假的 Python 是給 Linux 用的")
@@ -524,11 +616,10 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
         with open(os.path.join(b.root, "setup", "lib.ps1"), "a", encoding="utf-8") as f:
             f.write("\nfunction Get-Python { Get-Place 'engine' 'python.exe' }\n")
         code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
-        self.assertEqual(code, 2, out)                                   # 回傳幾個沒抓成
-        self.assertIn("先執行「2 安裝工具」", out)
+        self.assertEqual((code, "先點「2 安裝工具」" in out), (1, True), out)
         os.makedirs(b.at("engine"))
         with open(b.at("engine", "python.exe"), "w") as f:
-            f.write('#!/bin/sh\necho "$*" >> "%s"\n' % b.at("pip.txt"))
+            f.write('#!/bin/sh\ncase "$*" in\n*pip*) echo "$*" >> "%s";;\n*) exec "%s" "$@";;\nesac\n' % (b.at("pip.txt"), sys.executable))
         os.chmod(b.at("engine", "python.exe"), 0o755)
         code, out = b.run("models.ps1", "-Yes", "-Set", "voice")
         self.assertEqual(code, 0, out)
@@ -548,15 +639,19 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
     @unittest.skipIf(WIN, "假的 Ollama 是給 Linux 用的")
     def test_writer(self):
         b = self.box()
-        self.lists(b)
+        self.lists(b, writer=True)
         os.makedirs(b.at("tools", "ollama"))
         with open(b.at("tools", "ollama", "ollama.exe"), "w") as f:
             f.write(FAKE_OLLAMA)
         os.chmod(b.at("tools", "ollama", "ollama.exe"), 0o755)
-        code, out = b.run("models.ps1", "-Yes", "-Set", "writer")
+        code, out = b.run("models.ps1", "-Yes", "-Set", "gemma12")
         self.assertEqual(code, 0, out)
         self.assertEqual(b.read("models", "ollama", "got.txt"), b"gemma4:12b")
-        self.assertIn("已經有了", b.run("models.ps1", "-Yes", "-Set", "writer")[1])
+        self.assertIn("副導十二，已經有了", b.run("models.ps1", "-Yes", "-Set", "gemma12")[1])
+        with open(b.at("logs", "download.json"), encoding="utf-8") as f:                    # 網頁看得到進度
+            self.assertEqual(json.load(f)["name"], "gemma4:12b")
+        code, out = b.run("models.ps1", keys="ollama run someone/other-one:7b\n")              # 清單上沒有的：貼 Ollama 網站上那一行就好
+        self.assertEqual((code, self.chosen(b), b.read("models", "ollama", "got.txt")), (0, {"writer": "someone/other-one:7b"}, b"someone/other-one:7b"), out)
 
     def test_files_are_windows_ready(self):
         sys.path.insert(0, os.path.join(ROOT, "tests"))

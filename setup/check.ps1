@@ -35,8 +35,13 @@ if ($m.RamGb -lt 60 -and $m.PageGb -lt 16) { Warn "虛擬記憶體只有 $($m.Pa
 $base = Get-Place 'data'
 $free = Get-FreeGb $base
 $list = Read-Json "$PSScriptRoot/models.json"
-$must = @($list.sets | Where-Object { $_.when -eq 'must' } | ForEach-Object { $_.key })
-$need = [Math]::Ceiling((Get-Sum ($list.files | Where-Object { $must -contains $_.set }) 'gb')) + 15 + 40
+$sum = Get-Sum ($list.files | Where-Object { $k = $_.set; @($list.sets | Where-Object { $_.key -eq $k -and $_.when -eq 'must' }).Count }) 'gb'
+foreach ($r in $list.roles) {
+    # 每個位子選的那一顆。影片一組有兩個檔，首尾幀和參考圖各算各的；自己指定的不知道多大，就不算
+    $k = [string]$Cfg.models.($r.key)
+    $sum += Get-Sum ($list.files | Where-Object { $as = $_.PSObject.Properties['as']; $_.set -eq $k -and -not ($as -and $as.Value -ne $r.key -and @('fl', 'ref') -contains $as.Value) }) 'gb'
+}
+$need = [Math]::Ceiling($sum) + 15 + 40
 $drive = [IO.Path]::GetPathRoot($base)
 if ($free -lt 0) { Bad "找不到 $drive 這顆硬碟。素材和模型預設放在 $(Split-Path -Parent $base)"; $stop++ }
 elseif ($free -lt $need) { Bad "$drive 剩 $free GB，至少要 $need GB（模型、程式，加上四十 GB 給影片）"; $stop++ }

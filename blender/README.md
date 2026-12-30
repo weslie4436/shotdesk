@@ -10,7 +10,7 @@
 
 ```
 1. python get.py --to 材質資料夾                                             抓材質照片，78 MB，只要一次
-2. blender -b -P shoot.py -- --out 光 --stuff 材質資料夾 --extra 01 --big    蓋起來、拍 29 張。試拍不加 --big，一張大約 20 秒
+2. blender -b -P shoot.py -- --out 光 --stuff 材質資料夾 --extra 01 --big    蓋起來、拍 29 張。試拍不加 --big，一張大約 20 秒；大張 4～6 分鐘
 3. python phone.py --raw 光 --out 成品                                       洗成手機照片，順便出深度圖、遮罩、機位資料
 ```
 

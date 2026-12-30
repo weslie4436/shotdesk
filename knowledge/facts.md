@@ -7,7 +7,8 @@
 - 不能用的地區：歐盟、英國、南韓、美國。台灣可以。
 - 做出來的片也**不能在那些地區使用、散布或展示**。放上全世界看得到的平台，嚴格講會碰到這條。
 - 不能拿做出來的東西去訓練別的 AI 模型，H3 自己和它的衍生除外。
-- 不能繞過它的安全限制；公開發表要標明是機器生成；不能冒充真人。
+- 不能拿來繞過（circumvent or bypass）它做的安全防護，用它改出來的版本和做出來的東西都算。條文裡沒有「拿掉」這兩個字，寫說明的時候不要多寫。原文 2026-12-30 從 https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE 讀的。
+- 公開發表要標明是機器生成；不能冒充真人。
 - 年營收超過 2,000 萬美元要另外申請。
 - **兩邊講法不一樣**：ComfyUI 的文件說本機生成的東西要商用得買授權 https://comfy.org/minimax/license 。要賣錢之前先去問清楚。
 
@@ -26,21 +27,31 @@
 | 名字 | 是什麼 | 大小 | 接進程式了嗎 |
 |---|---|---|---|
 | `minimax_h3_fl2v_turbo_8step` | lightx2v 做的加速外掛，ComfyUI 官方收錄 | 首尾幀、參考圖各 2 GB | 有，快速預覽的一種 |
-| w6a8 小一號主模型 | ComfyUI 官方轉檔，比較省記憶體 | 16 GB | 有，試跑會自動比 |
+| w6a8 小一號主模型 | ComfyUI 官方轉檔，比較省記憶體 | 16 GB | 有，代號 `small`。抓了之後試跑會兩種都量，換不換由他 |
 | FastH3 8-step v2 | FastVideo 做的加速版主模型 | 22.1 GB | 還沒 |
 | H3 Character Swap v1.5 | 把影片裡的人換成你的角色，作者說還在實驗 | 155 MB | 還沒 |
 | HyperFlow H3 Flash | Video Rebirth 濃縮過的模型，6 步。要裝它自己的引擎外掛 | 首尾幀 16.0 GB、參考圖 16.4 GB | 有，快速預覽的另一種。作者只量過 24GB 以上的顯卡：4090 拍 5.2 秒、1344×768 約 153 秒 |
-| Singularity V3 | 社群改的參考圖版，出自 DataifyResearch | 21 GB | 還沒 |
+| Singularity V3 | 社群改的參考圖版，出自 DataifyResearch | 21 GB | 有，參考圖那個位子的代號 `alt` |
 | `MiniMaxH3ContextWindows` | 引擎內建，一次生比較長 | 不用下載 | 還沒，第五層可以比 |
 | H3-Anti-Burn-LoRA | 社群，接很多段時防止越接越焦 | 小 | 還沒 |
 
 出處：https://huggingface.co/Comfy-Org/MiniMax-H3 、https://huggingface.co/FastVideo/FastVideo-FastH3-Comfy 、https://huggingface.co/akatz-ai/MiniMax-H3-Character-Swap-LoRA 、https://github.com/Video-Rebirth/hyperflow-h3-flash （數字在它的 `integrations/README.md`）、https://github.com/Video-Rebirth/ComfyUI-HyperFlow-Flash 、https://huggingface.co/DataifyResearch/Minimax-h3_Singularity_V3
 
-拿掉安全限制的版本一律不收：H3 的授權禁止，這個專案也用不到。
+清單只列查過來源、大小、接法的。清單上沒有的由他自己貼網址或檔名，程式看檔頭認得是哪一種就接，見 [models.md](models.md)。
 
 ## 靜圖
-FLUX.2 klein 4B：Apache 2.0，16GB 放得下，吃多張參考圖。先用它。要跟影片同一個味道再試 MiniMax-H3-Image，它吃很多記憶體，授權也有同樣的地區限制。
-出處：https://github.com/black-forest-labs/flux2 、https://github.com/MiniMax-AI/MiniMax-H3-Image
+2026-12-30 查的，大小是要抓的檔全部加起來。五顆都接好了，代號就是「3 下載模型」要打的。
+
+| 代號 | 模型 | 大小 | 步數 | 授權 | 要登入 |
+|---|---|---|---|---|---|
+| `klein4` | FLUX.2 klein 4B | 12.4 GB | 4 | Apache 2.0 | 不用 |
+| `klein9` | FLUX.2 klein 9B | 18.4 GB | 4 | FLUX Non-Commercial，全文要登入才看得到，沒讀過 | 要 |
+| `flux3` | FLUX 3 Image klein | 11.0 GB | 16 | FLUX Kommunity：年營收 500 萬美元以下可商用，放上網前要過濾或自己看過，第 4 條不能拿掉或繞過保護 | 要 |
+| `qwen21` | Qwen-Image 2.1 Turbo | 17.4 GB | 8 | Qwen Research，只能研究、評估 | 不用 |
+| `qwen25` | Qwen-Image-Edit 2511＋加速外掛 | 31.1 GB | 4 | Apache 2.0 | 不用 |
+
+要跟影片同一個味道還有 MiniMax-H3-Image，它吃很多記憶體，授權也有同樣的地區限制，還沒接。
+出處：https://huggingface.co/Comfy-Org/Flux-2-Klein-4B 、https://huggingface.co/black-forest-labs/FLUX.2-klein-9b-fp8 、https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy 、https://huggingface.co/Comfy-Org/Qwen-Image 、https://huggingface.co/Comfy-Org/Qwen-Image-Edit 、https://github.com/MiniMax-AI/MiniMax-H3-Image
 
 ## 角色 LoRA 的起始值（讀文件，沒訓練過）
 - 靜圖版：在 `FLUX.2-klein-base-4B` 上訓。musubi-tuner 建議 lr 1e-4、dim 32、16 輪；ai-toolkit 建議 rank 16、lr 1e-4、500 到 4000 步。

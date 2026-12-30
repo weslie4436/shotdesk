@@ -20,9 +20,11 @@ except Exception:                                     # 沒裝剪接工具的電
     READY = False
 import config  # noqa: E402
 import core  # noqa: E402
+import models  # noqa: E402
 from store import Store  # noqa: E402
 
 if READY:
+    import fakes
     import night
     from fakes import Check, Engine, Sense, Voices, Writer
 
@@ -37,6 +39,7 @@ class NightTest(unittest.TestCase):
         self.saved = []
         self.cfg = config.load("沒有這個檔")
         self.cfg["base"] = self.tmp.name               # 不要去看這台電腦真的裝了哪些模型
+        fakes.stock(self.cfg)
         self.n = night.Night(self.cfg, self.s, self.e, self.v, self.w, self.check, lambda: self.backup(), self.see)
         for k in "ABCD":
             self.pic("F001_SC01_%s_U000%s" % ("C010", k.lower()))
@@ -385,6 +388,61 @@ class NightTest(unittest.TestCase):
         self.film(self.cut(1, takes=1, lock=False))
         self.go()
         self.assertTrue(any(x["class_type"] == "SaveAudio" for x in self.e.sheets[-1].values()))
+
+    # ------------------------------------------------------------ 你選的模型還沒抓
+    def lose(self, *seats):
+        for k in seats:
+            for f in models.pick(self.cfg, k)["files"]:
+                if f.get("ollama"):
+                    shutil.rmtree(self.cfg.path("models", "ollama"))
+                else:
+                    os.remove(models.where(self.cfg, f))
+
+    def test_chosen_model_is_not_here(self):
+        """選的那顆還沒抓：不開工、不拿別顆頂替、不記成拍壞，講得出少哪一顆；檔案一到就自己開拍。"""
+        self.film(self.cut(1, takes=1))
+        fakes.stock(self.cfg, "small")                 # 小一號的明明在，也不能自己換
+        self.lose("fl")
+        self.assertEqual(self.go(), [])
+        why = "首尾幀影片選的是 H3 主線，還沒抓齊。在電腦上點「3 下載模型」，或到進階設定抓"
+        self.assertEqual((self.n.info, self.n.held, self.e.sheets, [j["state"] for j in self.s.jobs()]), (why + "。今晚先不拍", why, [], ["queued"]))
+        self.see.at = datetime.datetime(2026, 12, 30, 9, 0)
+        self.go()
+        self.assertEqual(self.n.last, "昨晚一支都沒拍：" + why)
+        self.see.at = datetime.datetime(2026, 12, 31, 1, 0)
+        fakes.stock(self.cfg)
+        self.assertEqual(self.go(), ["C010_1"])
+
+    def test_one_kind_is_not_here(self):
+        """只少參考圖那一顆：首尾幀的照拍，參考圖的跳過，不算連續出錯，收工那句講得出來。"""
+        self.film(self.cut(1, takes=1), *[self.cut(n, takes=1, route="ref", refs={"face": "F001_SC01_C010_U000c"}) for n in (2, 3, 4, 5)], self.cut(6, takes=1))
+        self.lose("ref")
+        self.assertEqual(self.go(), ["C010_1", "C060_1"])
+        self.assertIn("拍了 2 支，4 支沒拍（參考圖影片選的是 H3 主線，還沒抓齊", self.n.last)
+        self.assertNotIn("出錯", self.n.last)
+
+    def test_switched_in_the_middle(self):
+        """拍到一半換了一顆：下一支就用新的，每一支都記得自己是哪一顆拍的。"""
+        self.cfg.file = os.path.join(self.tmp.name, "config.json")
+        fakes.stock(self.cfg, "small")
+        self.film(self.cut(1, takes=1), self.cut(2, takes=1))
+        while not self.s.takes("F001", "SC01", "C010"):
+            self.n.step()
+        models.choose(self.cfg, "fl", "small")
+        self.go()
+        a, b = (self.s.takes("F001", "SC01", c)[0]["model"] for c in ("C010", "C020"))
+        self.assertEqual((a, b), tuple(next(f["path"].split("/")[-1] for f in models.table()["files"] if f["set"] == s and f["as"] == "fl") for s in ("main", "small")))
+        self.assertEqual([next(x["inputs"]["unet_name"] for x in g.values() if x["class_type"] == "UNETLoader") for g in self.e.sheets], [a, b])
+
+    def test_small_jobs_without_their_model(self):
+        self.film(self.cut(1, first=None, last=None, takes=1))
+        self.see.at = datetime.datetime(2026, 12, 30, 15, 0)
+        self.lose("still", "writer")
+        self.s.add_job("F001", "write", "w1", scene="SC01", idea="她笑場")
+        self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=4)
+        self.go()
+        self.assertEqual({j["id"]: (j["state"], j["say"][:20]) for j in self.s.jobs()}, {"w1": ("failed", "本地副導選的是 Gemma 4 12B，"[:20]), "s1": ("failed", "靜圖選的是 FLUX.2 klein 4B，"[:20])})
+        self.assertFalse(self.e.up or self.w.up)
 
     # ------------------------------------------------------------ 白天的小工作
     def test_small_jobs(self):

@@ -5,6 +5,7 @@
 | 檔案 | 什麼時候翻 |
 |---|---|
 | [h3.md](h3.md) | 改拍法、工作單、記憶體設定；MiniMax H3、ComfyUI |
+| [models.md](models.md) | 換模型：認檔頭、靜圖模型四家的接法、要登入的檔、Ollama、模型清單 |
 | [voice.md](voice.md) | 台灣腔、氣音、注音、演戲、自己演再換聲音、唸完自動聽一遍 |
 | [casting.md](casting.md) | 角色匯入、身材、服裝庫、認臉用哪張圖 |
 | [studio.md](studio.md) | 攝影棚、更衣室、空景圖；Blender、布料 |

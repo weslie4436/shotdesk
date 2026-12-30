@@ -11,7 +11,7 @@
 <nav class="toc"><div><a href="#ram">先決定記憶體</a><a href="#steps">照順序點</a><a href="#phone">手機連進來</a><a href="#models">模型清單</a><a href="#license">授權</a><a href="#card">指定顯示卡</a><a href="#trouble">出狀況</a><a href="#tested">測過什麼</a></div></nav>
 <main>
 <h1>電腦回來那天怎麼裝</h1>
-<p class="lead">照順序點五個檔案就好，不用打指令：檢查、安裝、下載、試跑、啟動。總共要下載約 90 GB，100M 的網路大概兩小時多，300M 大概四十幾分鐘。中途斷線、關機都沒關係，再點一次會從斷掉的地方接著抓。</p>
+<p class="lead">照順序點五個檔案就好，不用打指令：檢查、安裝、下載、試跑、啟動。照現在放的那幾顆模型，總共要下載約 90 GB，100M 的網路大概兩小時多，300M 大概四十幾分鐘。中途斷線、關機都沒關係，再點一次會從斷掉的地方接著抓。</p>
 
 <h2 id="ram">現在就要決定的：記憶體升不升 64GB</h2>
 <p><b>我的建議是先別買，用 32GB 跑一次「試跑」，跑不完再買。</b>試跑最後會直接寫出這台要不要加。電腦還在組，所以先講這件。</p>
@@ -29,19 +29,19 @@
 <tbody>
 <tr><td class="nw">1 檢查電腦</td><td>看顯示卡、驅動、記憶體、硬碟、網路，還有 Windows 會不會半夜自動重開。只看，不改任何東西</td><td data-l="多久" class="nw">半分鐘</td><td data-l="好了">「可以裝了。」</td></tr>
 <tr><td class="nw">2 安裝工具</td><td>下載引擎和小工具 4 GB，解開，建設定檔，最後問引擎看不看得到那張顯示卡</td><td data-l="多久" class="nw">看網速，加解開幾分鐘</td><td data-l="好了">「工具裝好了。」</td></tr>
-<tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就抓「一定要」的 86 GB。每個檔都會跟官方的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
+<tr><td class="nw">3 下載模型</td><td>先列清單，按 Enter 就開始抓，現在放的那幾顆是 86 GB。<a href="#swap">要換別顆</a>就打代號。每個檔都會跟來源的檢查碼核對，不對的不會留下來</td><td data-l="多久" class="nw">看網速</td><td data-l="好了">「要的模型都在了。」</td></tr>
 <tr><td class="nw">試跑</td><td>唸三句、吸一口氣、翻一段、出一張圖、拍 3 支、自動檢查，走的是晚上拍片同一套程式。量一支要多久、記憶體用到多少，再告訴你下一步</td><td data-l="多久" class="nw">大概半小時到一小時</td><td data-l="好了">「3 支都跑得完，先不用買 64GB。」</td></tr>
 <tr><td class="nw">啟動</td><td>主機程式在背景跑，沒有視窗。第一次會問以後要不要登入就自己開，建議要</td><td data-l="多久" class="nw">十幾秒</td><td data-l="好了">「主機程式在背景跑了。」</td></tr>
 </tbody>
 </table>
 <ul>
 <li>不需要系統管理員，不改系統設定，也不碰你其他專案的東西。</li>
-<li>全部裝在 <code>F:\shotdesk-home</code>，至少要留 145 GB。不想要了，把那個資料夾刪掉就乾淨。</li>
+<li>全部裝在 <code>F:\shotdesk-home</code>，至少要留 145 GB；換成大顆的模型要更多，「1 檢查電腦」會照你選的算。不想要了，把那個資料夾刪掉就乾淨。</li>
 <li>抓模型那段時間電腦不會自己睡著，但你還是可以正常用。</li>
 <li>角色圖整理好之後，把資料夾拖到「匯入角色」上面放開，到選角板調好身材、挑好衣服，再按「都出全身」，讓每個人在本地重新出一次，你來挑。21 位我估 2 小時，還沒實測。</li>
 <li>攝影棚的空景圖也一樣：把整包拖到「匯入空景」上面放開。它會說缺哪幾張，你自己換過的那幾張不會被蓋掉。</li>
 <li>試跑拍的人是隨便生的，不是你的角色，也不會混進你的片子。它只回答機器跑不跑得動。</li>
-<li>試跑太慢或跑不完，它會叫你多抓一組小一號的模型，再點一次就會自動比較，之後晚上用跑得動的那組。</li>
+<li>試跑太慢或跑不完，它會告訴你可以試哪一組，例如小一號的影片模型。抓了再點一次，它會把兩種的時間都列出來。要不要換由你，它不會自己換。</li>
 </ul>
 <h3>平常怎麼跑</h3>
 <ul>
@@ -68,58 +68,94 @@
 <p>要讓手機的網址一直不變，需要兩件事：工具放上 GitHub，而且 <code>F:\shotdesk</code> 是用 Git 抓下來的，不是下載 ZIP（叫你電腦上的 AI 幫你抓就好）。缺一個也能用，只是主機每次重開，手機要重掃一次。主機會自己推上去的只有一筆「換網址」（<code>config.js</code> 這個檔，裡面是家裡現在的網址）。你的片子和鑰匙不會上去；你存了還沒推的、改到一半的，也不會跟著上去或被動到。</p>
 
 <h2 id="models">模型清單</h2>
-<p>「官方」是指原廠或引擎官方放上來的；「社群」是別人改的或轉的，我會寫底子是什麼。</p>
-<h3>一定要，共 86 GB</h3>
+<p>有五個位子可以換模型：首尾幀影片、參考圖影片、影片的文字讀取器、靜圖、本地副導。用哪一顆你決定，這裡只寫每顆多大、從哪來、授權怎麼講。每個位子先放了一顆，標「現在放的」。</p>
+<p>「官方」是指原廠或引擎官方放上來的；「社群」是別人改的或轉的，會寫底子是什麼。</p>
+
+<h3 id="swap">怎麼換</h3>
+<ul>
+<li>點「3 下載模型」，打代號再按 Enter。可以一次打好幾個，例如 <code>small klein9</code>。</li>
+<li>清單上沒有的，貼 Hugging Face 上那個檔的網址；給副導用的，貼 Ollama 的名字，例如 <code>gemma4:26b</code>。它會先看檔案開頭認出是哪一種，換到對的位子，配它的零件一起抓。看不出來會問你放哪個位子，引擎讀不了的會直接講。</li>
+<li>自己抓好的檔，影片和靜圖放進 <code>F:\shotdesk-home\models\diffusion_models</code>，文字讀取器放進旁邊的 <code>text_encoders</code>，再打檔名。</li>
+<li>你選哪顆就用哪顆。缺檔的那天晚上會講缺哪一個，不會自己換成別顆。</li>
+</ul>
+
+<h3>五個位子</h3>
+<table class="stack">
+<thead><tr><th>代號</th><th>模型</th><th>大小</th><th>來源</th><th>授權</th></tr></thead>
+<tbody>
+<tr class="grp"><th colspan="5">影片<small>首尾幀和參考圖兩種拍法，可以各選各的</small></th></tr>
+<tr><td class="mono nw">main</td><td><b>現在放的。</b>MiniMax H3，精簡 8 位元版，兩種拍法各一顆</td><td data-l="大小" class="nw">21＋21 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td class="mono nw">small</td><td>同一顆壓得更小，兩種拍法各一顆。32GB 記憶體跑主線會當、或太慢的時候用</td><td data-l="大小" class="nw">16＋16 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td class="mono nw">alt</td><td>Singularity V3，只有參考圖版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">社群。底子是官方參考圖版，混進一部分首尾幀版</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr class="grp"><th colspan="5">影片的文字讀取器<small>把提示詞和參考圖讀懂，兩種拍法共用</small></th></tr>
+<tr><td class="mono nw">enc4</td><td><b>現在放的。</b>H3 配的 Qwen3-VL 32B，4 位元。剛好塞得進 16GB</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td class="mono nw">enc8</td><td>同一顆的 8 位元版，比較接近原尺寸。放不進 16GB，要借記憶體，會慢</td><td data-l="大小" class="nw">27.1 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td class="mono nw">enc16</td><td>同一顆的原尺寸，沒有壓過。64GB 記憶體才有機會跑，會更慢</td><td data-l="大小" class="nw">51.5 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr class="grp"><th colspan="5">靜圖<small>首尾幀的候選圖，還有選角的全身和表情</small></th></tr>
+<tr><td class="mono nw">klein4</td><td><b>現在放的。</b>FLUX.2 klein 4B。4 步，整顆放得進 16GB</td><td data-l="大小" class="nw">12.4 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">可商用</td></tr>
+<tr><td class="mono nw">klein9</td><td>FLUX.2 klein 9B，大一號，用法一樣。<span class="warn">要先登入</span></td><td data-l="大小" class="nw">18.4 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">非商用</td></tr>
+<tr><td class="mono nw">flux3</td><td>FLUX 3 Image klein，第三代，16 步。<span class="warn">要先登入</span></td><td data-l="大小" class="nw">11.0 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">有條件商用</td></tr>
+<tr><td class="mono nw">qwen21</td><td>Qwen-Image 2.1 Turbo，8 步</td><td data-l="大小" class="nw">17.4 GB</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td><td data-l="授權">只能研究、評估</td></tr>
+<tr><td class="mono nw">qwen25</td><td>Qwen-Image-Edit 2511，裝加速外掛，4 步。放不進 16GB，會慢；一次只看得懂 3 張參考圖，其他的看得懂 6 張</td><td data-l="大小" class="nw">31.1 GB</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td><td data-l="授權">可商用</td></tr>
+<tr class="grp"><th colspan="5">本地副導<small>拆劇本、寫提示詞</small></th></tr>
+<tr><td class="mono nw">gemma12</td><td><b>現在放的。</b>Gemma 4 12B。整顆放得進顯示卡，寫得快、卸得也快</td><td data-l="大小" class="nw">8 GB</td><td data-l="來源">Ollama 官方，底子是 Google</td><td data-l="授權">可商用</td></tr>
+<tr><td class="mono nw">gemma26</td><td>Gemma 4 26B，大一號。放不進顯示卡，會比較慢</td><td data-l="大小" class="nw">18 GB</td><td data-l="來源">Ollama 官方，底子是 Google</td><td data-l="授權">可商用</td></tr>
+</tbody>
+</table>
+
+<h3>不管怎麼選都要的，共 8 GB</h3>
 <table class="stack">
 <thead><tr><th>用途</th><th>模型</th><th>大小</th><th>來源</th><th>授權</th></tr></thead>
 <tbody>
-<tr><td>影片：首尾幀版</td><td>MiniMax H3 FL2VA，精簡 INT8 版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
-<tr><td>影片：參考圖版</td><td>MiniMax H3 Ref2VA，精簡 INT8 版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
-<tr><td>影片：看懂提示詞</td><td>H3 配的 Qwen3-VL 32B</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td>影片：畫面和聲音轉換</td><td>H3 的兩個 VAE</td><td data-l="大小" class="nw">3.4 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
-<tr><td>首尾幀靜圖</td><td>FLUX.2 klein 4B，三個檔</td><td data-l="大小" class="nw">12.4 GB</td><td data-l="來源">Black Forest Labs 官方，加上官方轉檔</td><td data-l="授權">可商用</td></tr>
 <tr><td>表演聲音，唸台詞的主力</td><td>Breeze TTS 2，8 位元 GGUF</td><td data-l="大小" class="nw">3.6 GB</td><td data-l="來源">社群轉檔，底子是 BreezeBlue</td><td data-l="授權" class="warn">只能非商用</td></tr>
 <tr><td>基本聲音，照注音唸</td><td>BreezyVoice，8 位元 GGUF</td><td data-l="大小" class="nw">0.7 GB</td><td data-l="來源">社群轉檔，底子是聯發科</td><td data-l="授權">可商用</td></tr>
-<tr><td>本地副導</td><td>Gemma 4 12B</td><td data-l="大小" class="nw">8 GB</td><td data-l="來源">Ollama 官方</td><td data-l="授權">可商用</td></tr>
 <tr><td>自動檢查：看片子</td><td>找臉、認臉、對嘴、找人、找手、找字，六個小模型</td><td data-l="大小" class="nw">106 MB</td><td data-l="來源">OpenCV 官方、牛津大學</td><td data-l="授權">可商用</td></tr>
 <tr><td>自動檢查：聽台詞</td><td>SenseVoice，聽有沒有漏字、多字、唸錯</td><td data-l="大小" class="nw">0.24 GB</td><td data-l="來源">社群轉檔，底子是阿里</td><td data-l="授權">可以用，要註明出處</td></tr>
 </tbody>
 </table>
 
-<h3>之後再抓，要用到那一層才需要</h3>
-<p>點「3 下載模型」時打代號就會抓那一組。現在抓了就能用的是 <code>small</code>、<code>turbo</code>、<code>flash</code> 和 <code>writer2</code>；其他四組要等走到那一步，我再接進主機程式，先不用抓。</p>
+<h3>要的時候再抓</h3>
+<p>一樣在「3 下載模型」打代號。前兩組抓了就能用；後兩組還沒接進主機程式，先不用抓。</p>
 <table class="stack">
 <thead><tr><th>代號</th><th>是什麼</th><th>大小</th><th>什麼時候抓</th><th>來源</th></tr></thead>
 <tbody>
-<tr><td class="mono nw">small</td><td>主模型的小一號，兩顆</td><td data-l="大小" class="nw">32 GB</td><td data-l="什麼時候">32GB 記憶體跑主線會當、或太慢</td><td data-l="來源">ComfyUI 官方轉檔</td></tr>
 <tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步。佇列板勾「第 1 輪先用快速預覽版」就會用</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
 <tr><td class="mono nw">flash</td><td>HyperFlow H3 Flash，兩顆，6 步拍完。快速預覽的另一種，會順便裝它的引擎外掛</td><td data-l="大小" class="nw">32.4 GB</td><td data-l="什麼時候">跟 turbo 比誰快、誰比較不崩。兩種都抓的話，試跑會各拍一支比時間。<span class="warn">作者只量過 24GB 以上的顯卡</span>，在你那台當掉的話，當晚會自動改照正常的拍</td><td data-l="來源">Video Rebirth，不是 MiniMax。底子是 H3</td></tr>
 <tr><td class="mono nw">swap</td><td>你用手機演一遍，模型把你換成角色</td><td data-l="大小" class="nw">0.2 GB</td><td data-l="什麼時候">第一層三種拍法都不行</td><td data-l="來源">社群，ComfyUI 官方文件有教。底子是官方參考圖版</td></tr>
 <tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">4.5 GB</td><td data-l="什麼時候">第三層，走位的深度影片接好之後</td><td data-l="來源">阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔</td></tr>
-<tr><td class="mono nw">still2</td><td>靜圖比較組 Qwen-Image-Edit-2511</td><td data-l="大小" class="nw">30.2 GB</td><td data-l="什麼時候">第一組出的靜圖臉不夠像</td><td data-l="來源">ComfyUI 官方轉檔，底子是阿里</td></tr>
-<tr><td class="mono nw">writer2</td><td>Gemma 4 26B。抓完要把 <code>home\config.json</code> 裡 <code>writer</code> 的 <code>model</code> 改成 <code>gemma4:26b</code></td><td data-l="大小" class="nw">18 GB</td><td data-l="什麼時候">覺得 12B 寫得不夠好</td><td data-l="來源">Ollama 官方</td></tr>
-<tr><td class="mono nw">alt</td><td>Singularity V3，參考圖版</td><td data-l="大小" class="nw">21 GB</td><td data-l="什麼時候">官方參考圖版過不了關</td><td data-l="來源">社群。底子是官方參考圖版，混進一部分首尾幀版</td></tr>
 </tbody>
 </table>
 
 <h3>跟你原本列的不一樣的地方</h3>
 <ul>
-<li><b>都用官方版，不用 abliterated 版。</b>H3 的授權禁止拿掉或繞過它的安全限制，那類內容我也不幫忙做。你清單上的日常劇情、換外套、別麥克風，官方版就能拍。</li>
 <li><b>聲音的主力換成 Breeze TTS 2。</b>你兩邊都聽過：它 6 段都像台灣人，BreezyVoice 5 段只有 1 段像。它也聽得懂「小聲一點」「喘著講」。代價是<span class="warn">做出來的聲音只能非商用</span>。BreezyVoice 留著，破音字要用注音指定讀音的時候用它。</li>
 <li><b>多一條備案：你演，機器換人。</b>嘴型如果跟不上聲音，就換你用手機演一遍，模型把你換成主播，嘴、表情、動作照你的走。影片只留在你電腦裡。作者自己寫還在實驗，臉和時間點可能會飄。</li>
-<li><b>副導先用小的。</b>12B 整顆放得進顯示卡，寫得快、卸得也快。比較大的 26B 留著當比較組。</li>
 <li><b>BlueMagpie 先不裝。</b>這顆台灣團隊做的聲音能精確控制停頓和長度，很適合我們，但官方目前只寫支援 Linux 和 Mac。等它出 Windows 版再比。</li>
 </ul>
 
 <h2 id="license">授權：這幾條會影響你</h2>
-<p>我把 MiniMax H3 的授權原文讀過了，跟你有關的是這四條。這是我看條文的整理，不是法律意見。</p>
+<p>我把 MiniMax H3 的授權原文讀過了，跟你有關的是這五條。這是我看條文的整理，不是法律意見。</p>
 <ul>
 <li><b>成品不能在美國、歐盟、英國、南韓使用、散布或展示。</b>台灣沒問題。但公開放到 YouTube、Threads 這種全世界都看得到的地方，照字面就會碰到這一條。自己看、給台灣的朋友看沒事。</li>
 <li><b>拿來賺錢之前要再確認。</b>原文寫年營收兩千萬美元以下不用另外申請；但 ComfyUI 官方文件寫，本機做的東西要商用得買授權。兩邊對不起來，真的要接案或賣之前，先問 MiniMax。</li>
 <li><b>不能拿 H3 的成品去訓練別的模型。</b>所以角色 LoRA 的素材要用靜圖模型出的圖，不要從 H3 影片裡截；除非訓練的就是 H3 自己的 LoRA。</li>
 <li><b>公開時要標明是 AI 生成的。</b></li>
+<li><b>不能拿來繞過它的安全防護。</b>用 H3 改出來的版本也算在內。</li>
 </ul>
-<p class="dim sm">原文：<a href="https://github.com/OpenVDN/vdn-minimax-h3/blob/main/licenses/MiniMax-H3-Community-License-Agreement.txt">MiniMax H3 Community License</a>。Breeze TTS 2 的聲音只能非商用，要拿來賺錢的片子，台詞得換成 BreezyVoice 或真人錄音。</p>
+<p class="dim sm">原文：<a href="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE">MiniMax H3 Community License</a>。</p>
+<h3>其他模型的授權</h3>
+<table class="stack">
+<thead><tr><th>哪一顆</th><th>授權</th><th>白話</th></tr></thead>
+<tbody>
+<tr><td>表演聲音</td><td>BreezeBlue 研究與非商業授權</td><td>只能自己玩和研究，做出來的聲音也不能商用。要拿來賺錢的片子，台詞得換成 BreezyVoice 或真人錄音</td></tr>
+<tr><td class="mono">klein9</td><td>FLUX Non-Commercial License</td><td>非商用。條款全文要登入才看得到，按同意之前先看過</td></tr>
+<tr><td class="mono">flux3</td><td>FLUX Kommunity License</td><td>自己玩可以用；一年營收 500 萬美元以下，做出來的圖可以商用。放上網之前要自己看過一遍，有沒有違法或侵權。條款寫明不能拿掉或繞過它的保護和使用限制</td></tr>
+<tr><td class="mono">qwen21</td><td>Qwen Research License</td><td>只能研究、評估用，不能商用。要商用得另外跟阿里申請</td></tr>
+<tr><td>聽台詞的耳朵</td><td>FunASR 模型授權 1.1</td><td>可以用、可以改，要註明出處。它只負責聽，不會進到片子裡</td></tr>
+<tr><td>其他</td><td>Apache 2.0、MIT、OpenRAIL++</td><td>可商用。OpenRAIL++ 那顆只負責對嘴檢查，不能拿去做授權書上列的壞事，例如騙人、傷害人</td></tr>
+</tbody>
+</table>
 
 <h2 id="card">顯示卡怎麼指定</h2>
 <p>用名字找，不用編號。設定檔寫的是「5060 Ti」，程式每次啟動都去找名字裡有這幾個字的卡，記下它的身分碼，再把其他卡藏起來，引擎就只看得到這一張。之後加插第二張卡、換插槽、更新驅動，都不會跑到別張去。</p>
@@ -131,7 +167,7 @@
 <tbody>
 <tr><td>Windows 跳出「已保護您的電腦」</td><td>點「其他資訊」，再點「仍要執行」。因為這些檔案是我們自己寫的，沒有買微軟的簽章</td></tr>
 <tr><td>找不到 NVIDIA 驅動程式</td><td>到 nvidia.com 下載安裝，再點一次「1 檢查電腦」。Windows 10 的新功能驅動今年十月停了，之後只剩安全更新，現有的版本夠新，不影響我們</td></tr>
-<tr><td>要先登入 Hugging Face、按同意</td><td>照畫面上的網址去按，其他檔案會繼續抓。12/29 查過，清單上的都不用登入</td></tr>
+<tr><td>「要登入才能抓」</td><td>清單上只有 <code>klein9</code> 和 <code>flux3</code> 會這樣。用瀏覽器打開畫面上的網址，登入 Hugging Face、看過條款按同意，把檔案抓下來放進它寫的資料夾，再點一次「3 下載模型」就會核對。其他檔案會繼續抓，不用等</td></tr>
 <tr><td>檢查碼對不上，抓了兩次都一樣</td><td>先不要用。可能是來源換了檔案，把畫面貼給我</td></tr>
 <tr><td>少了 msvcp140.dll</td><td>裝<a href="https://aka.ms/vc14/vc_redist.x64.exe">微軟的共用元件</a>，再檢查一次</td></tr>
 <tr><td>「上一次的下載還在背景跑」</td><td>等它抓完，或重開機再點一次「3 下載模型」，會從抓到的地方接著抓</td></tr>
@@ -151,8 +187,10 @@
 <li class="good">用假網站測過：下載到一半斷線、對方不給接續、給壞檔、要登入、硬碟不夠、插兩張顯示卡，都處理對了。</li>
 <li class="good">七個工具全部真的下載過，大小和檢查碼都核對過，也照安裝流程解開走過一遍。</li>
 <li class="good">用微軟的規則檢查過，寫法和指令都是 PowerShell 5.1 有的。</li>
-<li class="good">清單上每個模型檔 12/29 都跟 Hugging Face 核對過：檔案都在，大小對，都不用登入。也用這支下載程式真的抓過一個，檢查碼相符。</li>
+<li class="good">清單上每個模型檔 12/30 都跟 Hugging Face 核對過：檔案都在，大小對。只有 <code>klein9</code> 和 <code>flux3</code> 的主檔要登入，那兩個我沒打開看過內容。也用這支下載程式真的抓過一個，檢查碼相符。</li>
+<li class="good">換模型測過：打代號、貼網址、放自己的檔、打錯字、缺檔的那天晚上，都處理對了。四家靜圖模型的接法都在真的引擎上跑過。</li>
 <li class="good">副導真的跑過：四句動作翻成英文都對，九場劇本格式都對、用詞像台灣人寫的。有一場夾了一小段亂碼，現在碰到會自己重寫；偶爾還是有一句要你改。</li>
+<li class="warn">清單上的模型，真正的尺寸一顆都還沒跑過，靜圖和影片是用迷你的替身接起來測的。哪顆好看、多快、放不放得下，要等你的電腦。</li>
 <li class="warn">還沒在真的 Windows 上跑過。我這裡是 Linux，用的是新版 PowerShell。電腦回來第一件事就是在那台上再測一遍。</li>
 <li class="warn">副導測的是 Google 官方放出來的檔，你電腦會從 Ollama 抓。同一顆模型，包裝可能不同，我這裡連不到 Ollama 的網站，大小也沒核對。</li>
 </ul>

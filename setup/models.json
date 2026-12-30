@@ -1,46 +1,83 @@
 {
-  "checked": "2026-12-29",
-  "note": "gb 是 2026-12-29 向 Hugging Face 查到的大小（ollama 那兩個除外）。下載前程式會再查一次確切大小和檢查碼，對不上就不收。",
+  "checked": "2026-12-30",
+  "note": "三邊看同一份：3 下載模型、主機程式、網頁的進階設定。roles 是可以換模型的五個位子，sets 是可以放進去的，when：must 一定要、pick 選到才抓、later 之後再說。gb 是 2026-12-30 向 Hugging Face 查到的大小（ollama 那兩個除外）。下載前程式會再查一次確切大小和檢查碼，對不上就不收。looks 是認檔頭用的：你放自己的檔案，靠它知道是哪一家的。",
   "licenses": {
-    "h3": { "name": "MiniMax H3 Community License", "say": "台灣可以用。成品不能在美國、歐盟、英國、南韓使用或展示；拿來賺錢前要再確認授權。" },
+    "h3": { "name": "MiniMax H3 Community License", "say": "台灣可以用。成品不能在美國、歐盟、英國、南韓使用或展示；拿來賺錢前要再確認授權。條款寫明不能拿來繞過它的安全防護，用它改出來的版本也算。" },
     "apache": { "name": "Apache 2.0", "say": "可商用。" },
     "mit": { "name": "MIT", "say": "可商用。" },
+    "flux_nc": { "name": "FLUX Non-Commercial License", "say": "非商用。條款全文要登入才看得到，按同意之前先看過。" },
+    "kommunity": { "name": "FLUX Kommunity License", "say": "自己玩可以用；一年營收 500 萬美元以下，做出來的圖可以商用。放上網之前要自己看過一遍，有沒有違法或侵權。條款寫明不能拿掉或繞過它的保護和使用限制。" },
+    "qwen_nc": { "name": "Qwen Research License", "say": "只能研究、評估用，不能商用。要商用得另外跟阿里申請。" },
     "openrail": { "name": "OpenRAIL++", "say": "可商用，但不能拿去做授權書上列的壞事（騙人、傷害人那些）。" },
     "breeze2": { "name": "BreezeBlue 研究與非商業授權", "say": "只能自己玩和研究，做出來的聲音也不能商用。" },
     "funasr": { "name": "FunASR 模型授權 1.1", "say": "可以用、可以改，要註明出處。它只負責聽，不會進到片子裡。" }
   },
+  "roles": [
+    { "key": "fl", "name": "首尾幀影片", "to": "diffusion_models", "own": "file", "why": "給它第一張和最後一張圖，它把中間補起來。", "looks": ["\"(model\\.diffusion_model\\.)?video_patch_proj\\.weight\"", "\"(model\\.diffusion_model\\.)?condition_proj\\.weight\""] },
+    { "key": "ref", "name": "參考圖影片", "to": "diffusion_models", "own": "file", "why": "給它臉、身體、場景的圖，它自己組。", "looks": ["\"(model\\.diffusion_model\\.)?video_patch_proj\\.weight\"", "\"(model\\.diffusion_model\\.)?condition_proj\\.weight\""] },
+    { "key": "encoder", "name": "影片的文字讀取器", "to": "text_encoders", "own": "file", "why": "把提示詞和參考圖讀懂，再交給影片模型。上面兩種共用這一顆。", "looks": ["\"visual\\.deepstack_merger_list\\.0\\.norm\\.weight\"", "\"model\\.layers\\.49\\.self_attn\\.q_proj\\.weight\""] },
+    { "key": "still", "name": "靜圖", "to": "diffusion_models", "own": "file", "why": "出首尾幀的候選圖，還有選角的全身和表情。" },
+    { "key": "writer", "name": "本地副導", "own": "ollama", "why": "拆劇本、寫提示詞。寫完就卸載，不跟影片搶顯示卡。" }
+  ],
   "sets": [
-    { "key": "main", "when": "must", "name": "影片主線", "why": "首尾幀版和參考圖版各一顆，第一層三種拍法都靠它們。" },
-    { "key": "still", "when": "must", "name": "首尾幀靜圖", "why": "出候選靜圖給你挑。整顆放得進 16GB，出圖快。" },
+    { "key": "video", "when": "must", "name": "影片的共用零件", "why": "不管選哪一顆影片模型都要。" },
+    { "key": "main", "when": "pick", "for": ["fl", "ref"], "name": "H3 主線", "why": "8 位元，官方轉檔。" },
+    { "key": "small", "when": "pick", "for": ["fl", "ref"], "name": "H3 小一號", "why": "同一顆壓得更小。32GB 記憶體跑主線會當掉或太慢的時候用。" },
+    { "key": "alt", "when": "pick", "for": ["ref"], "name": "Singularity V3", "why": "社群改的參考圖版，沒有首尾幀版。" },
+    { "key": "enc4", "when": "pick", "for": ["encoder"], "name": "4 位元", "why": "最小，剛好塞得進 16GB。" },
+    { "key": "enc8", "when": "pick", "for": ["encoder"], "name": "8 位元", "why": "比較接近原尺寸。放不進 16GB，要借記憶體，會慢。" },
+    { "key": "enc16", "when": "pick", "for": ["encoder"], "name": "原尺寸", "why": "沒有壓過。64GB 記憶體才有機會跑，會更慢。" },
+    { "key": "klein4", "when": "pick", "for": ["still"], "name": "FLUX.2 klein 4B", "like": "flux2", "why": "4 步，整顆放得進 16GB。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*7680\\s*\\]"] },
+    { "key": "klein9", "when": "pick", "for": ["still"], "name": "FLUX.2 klein 9B", "like": "flux2", "why": "4B 的大一號，用法一樣。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*12288\\s*\\]"] },
+    { "key": "flux3", "when": "pick", "for": ["still"], "name": "FLUX 3 Image klein", "like": "flux3", "why": "FLUX 的第三代，16 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?content_mode_blocks\\.image\\.0\\.attn_out\\.weight\""] },
+    { "key": "qwen21", "when": "pick", "for": ["still"], "name": "Qwen-Image 2.1 Turbo", "like": "qwen21", "why": "阿里的新一代，8 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_in\\.text_norm\\.weight\""] },
+    { "key": "qwen25", "when": "pick", "for": ["still"], "name": "Qwen-Image-Edit 2511", "like": "qwen25", "why": "裝加速外掛，4 步。放不進 16GB，會慢；一次只看得懂 3 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_norm\\.weight\""] },
+    { "key": "gemma12", "when": "pick", "for": ["writer"], "name": "Gemma 4 12B", "why": "整顆放得進顯示卡。" },
+    { "key": "gemma26", "when": "pick", "for": ["writer"], "name": "Gemma 4 26B", "why": "大一號，放不進顯示卡，會比較慢。" },
     { "key": "acting", "when": "must", "name": "表演聲音", "why": "唸台詞的主力，你試聽六段都說像台灣人。聽得懂小聲、喘、嘆氣。只能非商用。" },
     { "key": "voice", "when": "must", "name": "基本聲音", "why": "可以用注音指定讀音，破音字唸錯時用它。聽不懂表演指示，你試聽五段只有一段像。" },
-    { "key": "writer", "when": "must", "name": "本地副導", "why": "拆劇本、寫提示詞。寫完就卸載，不跟影片搶顯卡。" },
     { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字，還有聽台詞有沒有唸錯字。" },
-    { "key": "small", "when": "later", "name": "省記憶體版", "why": "同一顆主模型的小一號。32GB 記憶體跑主線會當掉或太慢，才換這組。" },
-    { "key": "turbo", "when": "later", "name": "快速預覽：加速外掛", "why": "裝在主模型上，20 步縮到 4～8 步。檔案最小，先試這個。" },
+    { "key": "turbo", "when": "later", "name": "快速預覽：加速外掛", "why": "裝在主模型上，20 步縮到 4～8 步。檔案最小。" },
     { "key": "flash", "when": "later", "name": "快速預覽：HyperFlow H3 Flash", "why": "你指定的第二佇列。整顆換成別家濃縮過的模型，6 步拍完，會順便裝它的引擎外掛。作者只量過 24GB 以上的顯卡，16GB 要自己試。" },
-    { "key": "still2", "when": "later", "name": "靜圖比較組", "why": "如果第一組的臉不夠像，換這組比。" },
     { "key": "swap", "when": "later", "name": "你演一遍，換成角色", "why": "第一層的備案：你用手機演一遍，模型把你換成主播，嘴型和表情照你的走。作者自己寫還在實驗，臉和時間點可能會飄。" },
-    { "key": "depth", "when": "later", "name": "深度圖控制", "why": "第三層才用：用攝影棚的深度圖釘住構圖和走位。" },
-    { "key": "writer2", "when": "later", "name": "副導比較組", "why": "你列的 Gemma 4 26B，官方版。寫得比較好的話再換；放不進顯卡，會比較慢。" },
-    { "key": "alt", "when": "later", "name": "替代主模型", "why": "Singularity V3，社群改的參考圖版。主線過不了才比。" }
+    { "key": "depth", "when": "later", "name": "深度圖控制", "why": "第三層才用：用攝影棚的深度圖釘住構圖和走位。" }
   ],
   "files": [
-    { "set": "main", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "首尾幀版" },
-    { "set": "main", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "參考圖版" },
-    { "set": "main", "repo": "Comfy-Org/MiniMax-H3", "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "place": "models", "to": "text_encoders", "gb": 15.7, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "看懂提示詞和參考圖" },
-    { "set": "main", "repo": "Comfy-Org/MiniMax-H3", "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors", "place": "models", "to": "vae", "gb": 2.8, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "把結果變成畫面" },
-    { "set": "main", "repo": "Comfy-Org/MiniMax-H3", "path": "vae/minimax_h3_audio_vae_fp32.safetensors", "place": "models", "to": "vae", "gb": 0.6, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "把你的聲音餵給影片模型" },
+    { "set": "video", "as": "video_vae", "repo": "Comfy-Org/MiniMax-H3", "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors", "place": "models", "to": "vae", "gb": 2.8, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "把結果變成畫面" },
+    { "set": "video", "as": "audio_vae", "repo": "Comfy-Org/MiniMax-H3", "path": "vae/minimax_h3_audio_vae_fp32.safetensors", "place": "models", "to": "vae", "gb": 0.6, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "把你的聲音餵給影片模型" },
 
-    { "set": "still", "repo": "black-forest-labs/FLUX.2-klein-4b-fp8", "path": "flux-2-klein-4b-fp8.safetensors", "place": "models", "to": "diffusion_models", "gb": 4.1, "by": "Black Forest Labs 官方", "lic": "apache", "what": "出圖" },
-    { "set": "still", "repo": "Comfy-Org/flux2-klein", "path": "split_files/text_encoders/qwen_3_4b.safetensors", "place": "models", "to": "text_encoders", "gb": 8.0, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "看懂提示詞" },
-    { "set": "still", "repo": "Comfy-Org/flux2-klein", "path": "split_files/vae/flux2-vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
+    { "set": "main", "as": "fl", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "首尾幀版" },
+    { "set": "main", "as": "ref", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "參考圖版" },
+    { "set": "small", "as": "fl", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_fl2va_pruned_w6a8.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "首尾幀版，小一號" },
+    { "set": "small", "as": "ref", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_ref2va_pruned_w6a8.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "參考圖版，小一號" },
+    { "set": "alt", "repo": "DataifyResearch/Minimax-h3_Singularity_V3", "path": "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "DataifyResearch（社群）", "lic": "h3", "what": "底模是官方參考圖版，混進一部分首尾幀版", "as": "ref" },
+
+    { "set": "enc4", "as": "encoder", "repo": "Comfy-Org/MiniMax-H3", "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", "place": "models", "to": "text_encoders", "gb": 15.7, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "看懂提示詞和參考圖，4 位元" },
+    { "set": "enc8", "as": "encoder", "repo": "Comfy-Org/MiniMax-H3", "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors", "place": "models", "to": "text_encoders", "gb": 27.1, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "看懂提示詞和參考圖，8 位元" },
+    { "set": "enc16", "as": "encoder", "repo": "Comfy-Org/MiniMax-H3", "path": "text_encoders/qwen3vl_32b_minimax_h3_bf16.safetensors", "place": "models", "to": "text_encoders", "gb": 51.5, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "看懂提示詞和參考圖，原尺寸" },
+
+    { "set": "klein4", "as": "model", "repo": "black-forest-labs/FLUX.2-klein-4b-fp8", "path": "flux-2-klein-4b-fp8.safetensors", "place": "models", "to": "diffusion_models", "gb": 4.1, "by": "Black Forest Labs 官方", "lic": "apache", "what": "出圖" },
+    { "set": "klein4", "as": "reader", "repo": "Comfy-Org/flux2-klein", "path": "split_files/text_encoders/qwen_3_4b.safetensors", "place": "models", "to": "text_encoders", "gb": 8.0, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "看懂提示詞" },
+    { "set": "klein4", "as": "vae", "repo": "Comfy-Org/flux2-klein", "path": "split_files/vae/flux2-vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
+    { "set": "klein9", "as": "model", "repo": "black-forest-labs/FLUX.2-klein-9b-fp8", "path": "flux-2-klein-9b-fp8.safetensors", "place": "models", "to": "diffusion_models", "gb": 9.4, "by": "Black Forest Labs 官方", "lic": "flux_nc", "what": "出圖", "login": true },
+    { "set": "klein9", "as": "reader", "repo": "Comfy-Org/Flux-2-Klein-9B", "path": "split_files/text_encoders/qwen_3_8b_fp8mixed.safetensors", "place": "models", "to": "text_encoders", "gb": 8.7, "by": "ComfyUI 官方轉檔", "lic": "flux_nc", "what": "看懂提示詞" },
+    { "set": "klein9", "as": "vae", "repo": "Comfy-Org/flux2-klein", "path": "split_files/vae/flux2-vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
+    { "set": "flux3", "as": "model", "repo": "black-forest-labs/flux-3-image-klein-comfy", "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 5.8, "by": "Black Forest Labs 官方", "lic": "kommunity", "what": "出圖", "login": true },
+    { "set": "flux3", "as": "reader", "repo": "black-forest-labs/flux-3-image-klein-comfy", "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors", "place": "models", "to": "text_encoders", "gb": 4.9, "by": "Black Forest Labs 官方", "lic": "kommunity", "what": "看懂提示詞和參考圖", "login": true },
+    { "set": "flux3", "as": "vae", "repo": "Comfy-Org/flux2-klein", "path": "split_files/vae/flux2-vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
+    { "set": "qwen21", "as": "model", "repo": "Comfy-Org/Qwen-Image-2.1", "path": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 7.3, "by": "ComfyUI 官方轉檔，原模型是阿里", "lic": "qwen_nc", "what": "出圖" },
+    { "set": "qwen21", "as": "reader", "repo": "Comfy-Org/Qwen-Image-2.1", "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors", "place": "models", "to": "text_encoders", "gb": 9.4, "by": "ComfyUI 官方轉檔", "lic": "qwen_nc", "what": "看懂提示詞和參考圖" },
+    { "set": "qwen21", "as": "vae", "repo": "Comfy-Org/Qwen-Image-2.1", "path": "vae/qwen_image_2.1_vae_bf16.safetensors", "place": "models", "to": "vae", "gb": 0.7, "by": "ComfyUI 官方轉檔", "lic": "qwen_nc", "what": "把結果變成圖" },
+    { "set": "qwen25", "as": "model", "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI", "path": "split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 20.5, "by": "ComfyUI 官方轉檔，原模型是阿里", "lic": "apache", "what": "出圖" },
+    { "set": "qwen25", "as": "reader", "repo": "Comfy-Org/Qwen-Image_ComfyUI", "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "place": "models", "to": "text_encoders", "gb": 9.4, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "看懂提示詞和參考圖" },
+    { "set": "qwen25", "as": "vae", "repo": "Comfy-Org/Qwen-Image_ComfyUI", "path": "split_files/vae/qwen_image_vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
+    { "set": "qwen25", "as": "lora", "repo": "lightx2v/Qwen-Image-Edit-2511-Lightning", "path": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", "place": "models", "to": "loras", "gb": 0.9, "by": "lightx2v（社群）", "lic": "apache", "what": "加速外掛，縮到 4 步" },
+
+    { "set": "gemma12", "ollama": "gemma4:12b", "gb": 8.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 12B" },
+    { "set": "gemma26", "ollama": "gemma4:26b", "gb": 18.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 26B" },
 
     { "set": "voice", "repo": "BricksDisplay/BreezyVoice-GGUF", "match": "*q8_0*.gguf", "place": "voice", "to": "breezy", "gb": 0.7, "by": "社群轉檔，原模型是聯發科", "lic": "apache", "what": "BreezyVoice，兩個檔一組" },
     { "set": "acting", "repo": "HoppouAI/Breeze-TTS-2.cpp", "match": "breeze-tts-2-q8_0.gguf", "place": "voice", "to": "acting", "gb": 3.6, "by": "社群轉檔，原模型是 BreezeBlue", "lic": "breeze2", "what": "Breeze TTS 2" },
-    { "set": "writer", "ollama": "gemma4:12b", "gb": 8.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 12B" },
-    { "set": "writer2", "ollama": "gemma4:26b", "gb": 18.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 26B" },
-
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet/face_detection_yunet_2026may.onnx", "bytes": 229738, "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0", "place": "models", "to": "check", "gb": 0.0, "by": "OpenCV 官方模型庫", "lic": "mit", "what": "找臉 YuNet" },
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface/face_recognition_sface_2021dec.onnx", "bytes": 38696353, "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79", "place": "models", "to": "check", "gb": 0.04, "by": "OpenCV 官方模型庫", "lic": "apache", "what": "比對是不是同一張臉 SFace" },
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_detection_ppocr/text_detection_cn_ppocrv3_2023may.onnx", "bytes": 2423490, "sha256": "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587", "place": "models", "to": "check", "gb": 0.0, "by": "OpenCV 官方模型庫", "lic": "apache", "what": "找畫面上的字 PP-OCRv3" },
@@ -50,21 +87,11 @@
     { "set": "check", "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx", "bytes": 239233841, "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51", "place": "models", "to": "ear", "gb": 0.24, "by": "社群轉檔，原模型是阿里的 SenseVoice", "lic": "funasr", "what": "聽台詞唸對沒有 SenseVoice" },
     { "set": "check", "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt", "bytes": 315894, "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc", "place": "models", "to": "ear", "gb": 0.0, "by": "社群轉檔，原模型是阿里的 SenseVoice", "lic": "funasr", "what": "SenseVoice 的字表" },
 
-    { "set": "small", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_fl2va_pruned_w6a8.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "首尾幀版，小一號" },
-    { "set": "small", "repo": "Comfy-Org/MiniMax-H3", "path": "diffusion_models/minimax_h3_ref2va_pruned_w6a8.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "ComfyUI 官方轉檔", "lic": "h3", "what": "參考圖版，小一號" },
-
-    { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "首尾幀版，8 步" },
-    { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "參考圖版，4 步" },
-
-    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "fl2va_int8_convrot_comfyui/minimax_h3_fl2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "首尾幀版，6 步" },
-    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "ref2va_int8_convrot_comfyui/minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.4, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "參考圖版，6 步" },
-
-    { "set": "still2", "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI", "path": "split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 20.5, "by": "ComfyUI 官方轉檔，原模型是阿里", "lic": "apache", "what": "出圖 Qwen-Image-Edit-2511" },
-    { "set": "still2", "repo": "Comfy-Org/Qwen-Image_ComfyUI", "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "place": "models", "to": "text_encoders", "gb": 9.4, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "看懂提示詞和參考圖" },
-    { "set": "still2", "repo": "Comfy-Org/Qwen-Image_ComfyUI", "path": "split_files/vae/qwen_image_vae.safetensors", "place": "models", "to": "vae", "gb": 0.3, "by": "ComfyUI 官方轉檔", "lic": "apache", "what": "把結果變成圖" },
-
+    { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "首尾幀版，8 步", "as": "fl" },
+    { "set": "turbo", "repo": "Comfy-Org/MiniMax-H3", "path": "loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", "place": "models", "to": "loras", "gb": 2.0, "by": "lightx2v（社群），ComfyUI 官方收錄", "lic": "h3", "what": "參考圖版，4 步", "as": "ref" },
+    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "fl2va_int8_convrot_comfyui/minimax_h3_fl2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.0, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "首尾幀版，6 步", "as": "fl" },
+    { "set": "flash", "repo": "VideoRebirthAI/hyperflow-h3-flash", "path": "ref2va_int8_convrot_comfyui/minimax_h3_ref2va_hyperflow_flash_14b-int8_convrot.safetensors", "place": "models", "to": "diffusion_models", "gb": 16.4, "by": "Video Rebirth（不是 MiniMax）", "lic": "h3", "what": "參考圖版，6 步", "as": "ref" },
     { "set": "swap", "repo": "akatz-ai/MiniMax-H3-Character-Swap-LoRA", "path": "h3_character_swap_v1.5.safetensors", "place": "models", "to": "loras", "gb": 0.2, "by": "akatz-ai（社群），ComfyUI 官方文件有教", "lic": "h3", "what": "把影片裡的人換成你的角色" },
-    { "set": "depth", "repo": "Comfy-Org/MiniMax-H3", "path": "model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors", "place": "models", "to": "model_patches", "gb": 4.5, "by": "阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔", "lic": "h3", "what": "深度、骨架、邊線控制，也能只重畫一塊" },
-    { "set": "alt", "repo": "DataifyResearch/Minimax-h3_Singularity_V3", "path": "Minimax-h3_Singularity_ref2va_v3_pruned_int8.safetensors", "place": "models", "to": "diffusion_models", "gb": 21.0, "by": "DataifyResearch（社群）", "lic": "h3", "what": "底模是官方參考圖版，混進一部分首尾幀版" }
+    { "set": "depth", "repo": "Comfy-Org/MiniMax-H3", "path": "model_patches/minimax_h3_fun_controlnet_union_2.0_pruned_int8_convrot.safetensors", "place": "models", "to": "model_patches", "gb": 4.5, "by": "阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔", "lic": "h3", "what": "深度、骨架、邊線控制，也能只重畫一塊" }
   ]
 }

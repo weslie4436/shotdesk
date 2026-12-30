@@ -11,6 +11,7 @@ from PIL import Image  # noqa: E402
 
 import engine as eng  # noqa: E402
 import media  # noqa: E402
+import models  # noqa: E402
 import proc  # noqa: E402
 
 
@@ -18,6 +19,18 @@ def touch(path):
     """放一個空檔，當作抓好了。"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     open(path, "a").close()
+
+
+def stock(cfg, *codes):
+    """假裝這幾組模型抓好了：檔名對、內容是空的。不指定就是「一定要」的加上每個位子現在選的那顆。"""
+    t = models.table()
+    files = [f for f in t["files"] if f["set"] in codes] if codes else [f for f in t["files"] if next(s for s in t["sets"] if s["key"] == f["set"])["when"] == "must"] + [f for r in t["roles"] for f in models.pick(cfg, r["key"], t)["files"]]
+    for f in files:
+        if f.get("ollama"):
+            name, _, tag = f["ollama"].partition(":")
+            touch(cfg.path("models", "ollama", "manifests-v2", "ollama.com", "library", name, tag))
+        else:
+            touch(os.path.join(models.folder(cfg, f), models.base(f).replace("*", "x")))
 
 
 class Sense:

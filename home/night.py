@@ -21,6 +21,7 @@ import engine as eng
 import graph
 import machine
 import media
+import models
 import parts as kit
 import proc
 import prompt
@@ -75,11 +76,11 @@ class Night:
     def __init__(self, cfg, store, engine, voices, writer, check=None, backup=None, sense=None):
         self.cfg, self.store, self.engine, self.voices, self.writer = cfg, store, engine, voices, writer
         self.check, self.backup, self.sense = check, backup, sense or Sense(cfg)
-        self.files = graph.models(core.ROOT)
         self.bell, self.over = threading.Event(), threading.Event()
         self.run, self.force, self.paused, self.info = None, False, False, ""
         self.skip, self.bad_row, self.used, self.last_plan = set(), 0, 0, 0
         self.no_writer, self.raw, self.late = "", set(), 0
+        self.lacks = {}                               # 今晚因為模型沒抓齊、沒辦法拍的：哪種拍法 → 少什麼
         self.fast_at, self.fast_is, self.off = 0, [], {}             # off：今晚跑不起來的快速預覽和原因
         self.held = ""                                # 今晚還沒開拍的原因
         self.hint = ""                                # 換了硬碟、備份還沒救回來：提醒一聲。開始拍了就不提了
@@ -310,6 +311,7 @@ class Night:
     def do_write(self, j):
         film, lib = self.film(j["film"])
         sc = next((s for s in film["scenes"] if s["id"] == j.get("scene")), {})
+        self.able("writer")
         self.only("writer")
         return self.writer.script(j.get("idea") or "", lib.get("people", []), sc.get("title") or "")
 
@@ -413,7 +415,15 @@ class Night:
                         if p:
                             self.tail(p, sc["cuts"][i - 1])
 
+    def able(self, *seats):
+        """那幾個位子的模型都在才往下做。少了就講清楚，不會自己拿別顆頂替。"""
+        for k in seats:
+            gone = models.trouble(self.cfg, k)
+            if gone:
+                raise Broken(gone)
+
     def do_still(self, j):
+        self.able("still")
         self.no_writer = ""
         sheet = self.sheet(j)
         if not sheet:
@@ -426,16 +436,22 @@ class Night:
                     except Exception:                 # 那張單子有問題，輪到它的時候會講
                         pass
         text, pics, size, owner, folder, more = sheet
+        use = models.names(self.cfg)
         self.only("engine")
         self.engine.start()
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
-        for f in self.engine.run(graph.still(self.files, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})):
+        order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})
+        for f in self.engine.run(order):
             mid = self.store.next_media(owner, "S")
             path = os.path.join(folder, mid + ".png")
             shutil.move(f, path)
-            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, **more)
+            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, model=use["still"]["model"], **more)
+
+    def most(self):
+        """現在這顆靜圖模型一次看得懂幾張參考圖。"""
+        return graph.STILL.get(models.names(self.cfg)["still"]["like"], {}).get("most", 6)
 
     def sheet(self, j):
         """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
@@ -448,7 +464,7 @@ class Night:
         which = "last" if j.get("which") == "last" else "first"
         before = self.first_id(film, sc, i)[0] if which == "last" else None
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
-        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None, real=bool(j.get("real")))
+        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None, real=bool(j.get("real")), most=self.most())
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which}
 
@@ -464,7 +480,7 @@ class Night:
             raise Broken("還沒有頭部錨點，出來會是另一個人")
         lib = self.store.library()[1]
         wear = next((w for w in lib.get("wardrobe") or [] if w["id"] == j["wear"]), None) if j.get("wear") else prompt.outfit_of(lib, p)
-        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=wear if view != "outfit" or j.get("wear") else None)
+        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=wear if view != "outfit" or j.get("wear") else None, most=self.most())
         more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else "")}
         return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {**more, "wear": j["wear"]} if j.get("wear") else more
 
@@ -544,6 +560,7 @@ class Night:
                 self.hold("顯示卡有別的程式在用，等它空下來就開始", "顯示卡一直有別的程式在用", shot)
                 return False
         self.paused = False
+        self.lacks = {k: x for k in ("fl", "ref") for x in [models.trouble(self.cfg, k) or models.trouble(self.cfg, "encoder")] if x}
         if not self.run:
             if day != self.tonight or self.force:         # 新的一晚（或你按了現在就跑），昨晚拿掉的、出錯的都重新來
                 self.tonight, self.closed, self.last, self.skip, self.raw, self.off = day, False, "", set(), set(), {}
@@ -556,6 +573,11 @@ class Night:
             if not self.fill():
                 self.info, self.force, self.held = self.last or NOTHING + "，今晚沒有要拍的", False, "" if self.last else NOTHING
                 return False
+            jobs = [j for j in self.store.jobs("queued") if j["kind"] == "video"]
+            if all(self.seat(j) in self.lacks for j in jobs):      # 一支都拍不成，就不要開工
+                why = self.lacks[self.seat(jobs[0])]
+                self.info, self.force, self.held = why + "。今晚先不拍", False, why
+                return False
             if self.sense.space(self.store.root) < 5:
                 self.info, self.force, self.held = "硬碟剩不到 5 GB，先不拍", False, "硬碟剩不到 5 GB"
                 return False
@@ -566,6 +588,10 @@ class Night:
         if not jobs:                                  # 跑的時候你又補了料，一起拍
             jobs = self.fill()
         for j in core.order(jobs):
+            if self.seat(j) in self.lacks:            # 這種拍法的模型沒抓齊，別種照拍
+                self.skip.add((j["film"], j["scene"], j["cut"], j.get("lap", 0)))
+                self.store.patch_job(j["id"], state="failed", say=self.lacks[self.seat(j)])
+                continue
             try:
                 if self.video(j, s):
                     self.late = 0
@@ -601,7 +627,12 @@ class Night:
     def closing(self):
         n = [t for f in self.store.films() for t in self.store.takes(f["id"]) if t["made"] >= self.run["since"]]
         good = sum(1 for t in n if t["state"] == "done")
-        return "拍了 %d 支%s" % (good, "，%d 支機器出錯" % (len(n) - good) if len(n) > good else "")
+        lack = [j for j in self.store.jobs("failed") if j["kind"] == "video" and j.get("say") in self.lacks.values()]
+        return "拍了 %d 支%s%s" % (good, "，%d 支機器出錯" % (len(n) - good) if len(n) > good else "", "，%d 支沒拍（%s）" % (len(lack), lack[0]["say"]) if lack else "")
+
+    def seat(self, j):
+        """這支用的是哪個位子的模型。"""
+        return "ref" if j.get("model") == "ref2va" else "fl"
 
     def prepare(self):
         """開拍前先把所有中文動作翻好，翻完就把副導卸掉。"""
@@ -672,11 +703,15 @@ class Night:
             try:
                 self.engine.start()                   # 開引擎會清掉上一輪的半成品，所以素材每次都重新放
                 shot, clip, src = self.shot(film, sc, i, lib, seed, fast)
+                use = models.names(self.cfg)
+                by = (use[fast] if fast == "flash" else use)["fl" if shot["route"] == "fl" else "ref"]
+                if t:                                 # 換了一種拍法再試，記的也要跟著換
+                    self.store.patch_take(t["id"], fast=fast, model=by)
                 t = t or self.store.new_take(film["id"], sc["id"], c["id"], state="running", fp=fp, lap=j.get("lap", 0), seed=seed, route=shot["route"], frames=clip["keep"], head=clip["head"],
-                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", **src)
+                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", model=by, reader=use["encoder"], **src)
                 self.store.patch_job(j["id"], take=t["id"])
                 self.info = "正在拍 %s %s 第 %d 支" % (sc["id"], c["id"], t["n"])
-                files = self.engine.run(graph.video(self.files, shot), on=on)
+                files = self.engine.run(graph.video(use, shot), on=on)
                 break
             except (eng.Refused, proc.Dead) as e:
                 dead = isinstance(e, proc.Dead)
@@ -689,8 +724,6 @@ class Night:
                     if s.get("only"):                 # 試跑是要看它行不行，不要換別種頂替
                         return self.broke(j, t, plain(e))
                     fast = self.quick_one(s, j.get("lap", 0))
-                    if t:
-                        self.store.patch_take(t["id"], fast=fast)
                     continue
                 if not dead:
                     return lost(("" if isinstance(e, Broken) else "引擎不收：") + str(e))
@@ -739,7 +772,8 @@ class Night:
         fp = core.fingerprint(film, sc, i)
         if fp == t.get("fp") and core.tries_left(self.store.takes(t["film"], t["scene"], t["cut"]), sc, sc["cuts"][i], fp) > \
                 sum(1 for j in self.store.jobs("queued", "running") if j["kind"] == "video" and (j["scene"], j["cut"]) == (t["scene"], t["cut"])):
-            self.store.add_job(t["film"], "video", scene=t["scene"], cut=t["cut"], lap=t.get("lap", 0) + 1, frames=core.frames(t["frames"] / core.FPS), model="", again=tid)
+            self.store.add_job(t["film"], "video", scene=t["scene"], cut=t["cut"], lap=t.get("lap", 0) + 1, frames=core.frames(t["frames"] / core.FPS), again=tid,
+                               model=next((r["model"] for r in core.R["routes"] if r["key"] == sc["cuts"][i].get("route", "fl")), ""))
             self.bell.set()
 
     def shot(self, film, sc, i, lib, seed, fast):
@@ -757,7 +791,7 @@ class Night:
         pics = s.pictures()
         shot = {"route": route, "prompt": s.text(), "size": size, "length": clip["length"], "pin": clip["head"] + clip["keep"] - 1, "motion": motion, "fast": fast,
                 "seed": seed, "prefix": "take",
-                "steps": self.cfg["video"]["steps"], "sampler": self.cfg["video"]["sampler"], "speedup": self.cfg["video"]["speedup"] and not fast, "small": self.small_one()}
+                "steps": self.cfg["video"]["steps"], "sampler": self.cfg["video"]["sampler"], "speedup": self.cfg["video"]["speedup"] and not fast}
         if route != "ref":
             shot["first"] = put(first, "first.png", size)
             shot["last"] = put(c["last"], "last.png", size)
@@ -774,11 +808,6 @@ class Night:
             proc.wipe(path + ".tmp")
             shot["audio"] = "voice.wav"
         return shot, clip, {"src": prev["id"], "first": first} if prev and route != "ref" else {"src": "", "first": first or ""}
-
-    def small_one(self):
-        """用不用小一號的主模型：設定檔有寫就照寫的，沒寫就照試跑的結論。"""
-        v = self.cfg["video"].get("small")
-        return bool(self.store.get("small") if v is None else v)
 
     def audio_ready(self, lines, a, b):
         for l in core.lines_in(lines, a, b):

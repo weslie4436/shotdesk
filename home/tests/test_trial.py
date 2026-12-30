@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""試跑：都順、當機後換設定、太慢換小一號、壞了一樣還是把後面試完、東西沒裝齊就說缺什麼。引擎和聲音是替身，其他是真的。"""
+"""試跑：都順、當機後換設定、太慢就比小一號的給你看、壞了一樣還是把後面試完、東西沒裝齊就說缺什麼。引擎和聲音是替身，其他是真的。"""
 import contextlib
 import io
 import os
@@ -19,11 +19,13 @@ except Exception:
 import config  # noqa: E402
 import core  # noqa: E402
 import machine  # noqa: E402
+import models  # noqa: E402
 import parts  # noqa: E402
 import proc  # noqa: E402
 from store import Store  # noqa: E402
 
 if READY:
+    import fakes
     import trial
     from fakes import Engine, Voices, Writer
 
@@ -43,8 +45,9 @@ class TrialTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.was, core.R["sizes"]["9:16"] = core.R["sizes"]["9:16"], [96, 160]
-        self.cfg = config.load("沒有這個檔")
+        self.cfg = config.load(os.path.join(self.tmp.name, "config.json"))
         self.cfg["base"] = self.tmp.name
+        fakes.stock(self.cfg)
         self.v, self.w, self.have, self.rows, self.slow = Voices(), Writer(), set(), OK, {}
         self.checks = [{"key": "face", "level": "ok", "text": "臉"}, {"key": "hand", "level": "warn", "text": "手"}]
 
@@ -74,6 +77,7 @@ class TrialTest(unittest.TestCase):
 
     def go(self, die=0, broken="", ram=32, count=3, hate=""):
         self.die, self.broken, self.used, self.hate, out = die, broken, [], hate, io.StringIO()
+        self.mine = dict(self.cfg["models"])
         real = trial.Trial.shoot
 
         def shoot(me, scene, what, n, small=False, fast=""):
@@ -83,7 +87,8 @@ class TrialTest(unittest.TestCase):
                 mock.patch.object(machine, "memory", lambda: {"total": ram, "free": ram * 0.2, "limit": ram * 2, "left": ram}), mock.patch.object(trial.Trial, "shoot", shoot), contextlib.redirect_stdout(out):
             code = trial.main(self.cfg, (self.engine, lambda c, s: self.v, lambda c, s: self.w), count, Checker(self.checks))
         s = Store(self.cfg.path("data"))
-        self.kept = {k: s.get(k) for k in ("trial", "small", "memory_level")}
+        self.kept = {k: s.get(k) for k in ("trial", "memory_level")}
+        self.assertEqual(self.cfg["models"], self.mine)                          # 試歸試，用哪一顆還是你選的那顆
         s.db.close()
         return code, out.getvalue()
 
@@ -98,7 +103,8 @@ class TrialTest(unittest.TestCase):
         for word in ("聽台詞有沒有唸錯字，字都對", "影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
             self.assertIn(word, out)
         self.assertNotIn("不行", out)
-        self.assertEqual((self.kept["small"], self.kept["memory_level"], self.kept["trial"]["main"]["n"]), (False, 0, 3))
+        self.assertIn("結果（影片用的是 H3 主線）", out)
+        self.assertEqual((self.kept["memory_level"], self.kept["trial"]["main"]["n"], self.kept["trial"]["model"], self.kept["trial"]["better_small"]), (0, 3, "H3 主線", False))
         self.assertFalse(self.e.up or self.v.up or self.w.up)                     # 試完模型都要收掉
         self.assertTrue(all("fl2va" in n or "flux" in n for n in self.used))
 
@@ -115,28 +121,42 @@ class TrialTest(unittest.TestCase):
         code, out = self.go(broken="fl2va_pruned_int8")
         self.assertEqual(code, 1)
         self.assertIn("影片第 1 支：連當 3 次", out)
-        self.assertIn("之後會自動用小一號的", out)
-        self.assertEqual((self.kept["small"], self.kept["memory_level"]), (True, 0))     # 換設定救不了，就不要留著最省的設定
+        self.assertIn("H3 主線在這台跑不完，小一號的可以。要換的話：打開分鏡桌的進階設定，兩個影片的位子都選「H3 小一號」", out)
+        self.assertIn("結果（影片用的是 H3 小一號）", out)
+        self.assertEqual((self.kept["trial"]["better_small"], self.kept["memory_level"]), (True, 0))     # 換設定救不了，就不要留著最省的設定
 
     def test_main_dead_no_small(self):
         code, out = self.go(broken="fl2va")
-        self.assertIn("打 small 按 Enter", out)
-        self.assertEqual((code, self.kept["small"], self.kept["trial"]["per"]), (1, None, 0))
+        self.assertIn("可以試的：點「3 下載模型」，打 small 按 Enter 換成小一號", out)
+        self.assertEqual((code, self.kept["trial"]["better_small"], self.kept["trial"]["per"]), (1, False, 0))
 
     def test_slow(self):
         self.slow = {"main": 22, "small": 9, "fast": 4}
         code, out = self.go(count=2)
-        self.assertIn("打 small,turbo 按 Enter", out)
+        self.assertIn("可以試的：點「3 下載模型」，打 small 換成小一號，或打 turbo 抓加速外掛，抓完再點一次「試跑」", out)
         self.have = {"flash"}
-        self.assertIn("打 small 按 Enter", self.go(count=2)[1])                   # 已經有一種快速預覽，就不用再叫他抓另一種
+        self.assertIn("打 small 換成小一號，抓完再點一次", self.go(count=2)[1])      # 已經有一種快速預覽，就不用再叫他抓另一種
         self.have = {"small", "turbo", "flash"}
         code, out = self.go(count=2)
-        self.assertEqual((code, self.kept["small"], self.kept["trial"]["per"]), (0, True, 9))
-        self.assertIn("主模型在這台太慢，小一號的可以", out)
+        self.assertEqual((code, self.kept["trial"]["better_small"], self.kept["trial"]["per"], self.kept["trial"]["small"]["per"]), (0, True, 22, 9))      # 主線還是能跑，所以照它的時間算，小一號的列在旁邊給你比
+        self.assertIn("一支 5 秒的片大約 22.0 分鐘", out)
+        self.assertIn("小一號的 9.0 分鐘", out)
+        self.assertIn("H3 主線在這台太慢，小一號的可以", out)
         for name in ("HyperFlow", "加速外掛"):
             self.assertIn("快速預覽版（%s，含換模型）4.0 分鐘" % name, out)
         self.assertEqual([(f["by"], f["n"]) for f in self.kept["trial"]["fast"]], [("flash", 1), ("turbo", 1)])
         self.assertIn("6 快速預覽（HyperFlow）第 1 支.mp4", self.files())
+
+    def test_his_own_choice(self):
+        """選的不是主線：就試那一顆，不會拿小一號的來比，也不會叫你換。"""
+        models.choose(self.cfg, "fl", "small")
+        fakes.stock(self.cfg, "small")
+        self.have, self.slow = {"small"}, {"main": 22}
+        code, out = self.go(count=2)
+        self.assertIn("結果（影片用的是 H3 小一號）", out)
+        self.assertIn("一支超過 15 分鐘，一個晚上拍不了幾支。可以試的：點「3 下載模型」，打 turbo 抓加速外掛", out)
+        self.assertNotIn("要換的話", out)
+        self.assertEqual((self.kept["trial"]["small"], [n for n in self.used if "fl2va" in n and "small" not in n and "w6a8" not in n]), (None, []))
 
     def test_quick_dead(self):
         """快速預覽跑不起來：講得出來，不拿別種頂替，不影響主模型的結論，記憶體設定也不動。"""
@@ -193,8 +213,9 @@ class PartsTest(unittest.TestCase):
                 else:
                     p = cfg.path(f["place"], f["to"], (f.get("path") or f.get("url") or f["match"].replace("*", "x")).split("/")[-1])
                 os.makedirs(os.path.dirname(p), exist_ok=True)
+                shared = os.path.isfile(p)                                     # 有些檔兩組共用，第二組就不用再抓
                 open(p + ".part", "w").close()
-                if not f.get("ollama"):
+                if not f.get("ollama") and not shared:
                     self.assertTrue(parts.missing(cfg, f["set"]), f["what"])
                 os.replace(p + ".part", p)
             self.assertTrue(all(ok for _, ok, _ in parts.tools(cfg)))
