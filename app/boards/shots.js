@@ -131,7 +131,7 @@
       st.key === "short" && h("p", { class: "sm" }, "還缺：" + st.missing.join("、"), "。 ", jump(c, st)),
       SD.field("動作（只寫鏡頭拍得到的）", SD.text(c.act, (v) => setCut("改動作", { act: v }, "act"), { area: 3, place: "例：低頭把稿子對齊，抬頭看鏡頭。" })),
       SD.placePick(s), SD.wearPick(s), h("div", { class: "pair" }, SD.camPick(s, c), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
-      cam && cam.use && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
+      cam && cam.use && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use), SD.SG.pick(s, c),
       SD.field("跟前一個 cut 怎麼接", SD.pickOne(c.link, R.links, (v) => setCut("換接法", { link: v })), i ? link.hint : "這是第一個 cut，前面沒有東西可以接。"),
       SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"),
       extra(s, c, i),

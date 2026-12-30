@@ -5,10 +5,12 @@
   const tab = () => (A.ui.tab3 === "score" && !A.film.ladder ? "cmp" : A.ui.tab3 || "cmp");
   const vids = () => [...document.querySelectorAll(".takes video")];
   const ready = (s, c) => SD.takesOf(A.takes, s, c).filter((t) => t.state === "done");
-  const src = (t) => t.url || (SD.home && SD.home.on() ? SD.home.media(t.id) : "");
+  const cutOf = (t) => SD.cutOf(t) || {}, qa = (t) => (t && SD.qaOf(t, cutOf(t))) || [];
+  /* 主機修過的就放修過的，你切回原本的就放原本的 */
+  const src = (t) => { const id = SD.clipId(t, cutOf(t)); return t.url ? (id !== t.id && t.fix.url) || t.url : SD.home && SD.home.on() ? SD.home.media(id) : ""; };
   const used = (t, c) => Math.min(t.frames, Math.round((c.out - c.in) * FPS));      /* 片子裡用到幾格 */
   /* 先看哪一支：你點的、還沒判裡面機器挑出毛病最少的、已經通過的 */
-  const cost = (t) => ((t && t.qa) || []).reduce((n, q) => n + (q.level === "bad" ? 10 : q.level === "warn" ? 1 : 0), 0);
+  const cost = (t) => qa(t).reduce((n, q) => n + (q.level === "bad" ? 10 : q.level === "warn" ? 1 : 0), 0);
   const sel = (list) => list.find((t) => t.id === A.ui.take) || list.filter((t) => !t.verdict).sort((a, b) => cost(a) - cost(b))[0] || list.find((t) => t.verdict === "pass") || list[0];
 
   /* ---------- 同步播放：第一支是準的，其他跟著它 ---------- */
@@ -77,7 +79,7 @@
   };
 
   const QA = { ok: ["pass", "good"], warn: ["review", "warn"], bad: ["fail", "bad"], none: ["short", "dim3"] };
-  const odd = (t) => ((t && t.qa) || []).filter((q) => q.level === "warn" || q.level === "bad");
+  const odd = (t) => qa(t).filter((q) => q.level === "warn" || q.level === "bad");
   const jump = (q) => { if (P.on) stop(); if (tab() === "join") { J.stop(); A.ui.tab3 = "cmp"; SD.draw(); } requestAnimationFrame(() => { seek((Math.round(q.at * FPS) + 0.02) / FPS); const v = SD.small() && document.querySelector(".takebox"); if (v) v.scrollIntoView({ block: "start" }); }); };
   const big = (id) => { const src = SD.url(id); if (src) SD.ask(() => [h("img", { src, alt: "臉和手的放大圖", style: "width:100%;display:block;border-radius:2px" }), h("div", { class: "acts" }, SD.btn("關閉", SD.shut))]); };
   const check = (q, i) => {
@@ -88,21 +90,32 @@
   };
   /* 要看的先講，看不出來的收起來 */
   const checks = (t) => {
-    if (!t.qa || !t.qa.length) return h("p", { class: "sm dim" }, "還沒跑自動檢查。");
-    const blind = t.qa.filter((q) => q.level === "none" && q.key !== "hand"), rest = t.qa.filter((q) => q.level !== "none"), src = t.sheet && SD.url(t.sheet);
+    const list = qa(t);
+    if (!list.length) return h("p", { class: "sm dim" }, "還沒跑自動檢查。");
+    const blind = list.filter((q) => q.level === "none" && q.key !== "hand"), rest = list.filter((q) => q.level !== "none"), src = t.sheet && SD.url(t.sheet);
     return h("div", { class: "col" },
       rest.length > 0 && h("ul", { class: "qa sm" }, rest.map(check)),
       blind.length > 0 && h("details", { class: "sm" }, h("summary", null, `還有 ${blind.length} 項機器看不出來`), h("ul", { class: "qa" }, blind.map(check))),
       src && h("figure", { class: "sheet" }, h("figcaption", { class: "sm dim" }, "臉和手放大，數字是第幾秒。手好不好機器不判，要你看"), h("button", { type: "button", onclick: () => big(t.sheet), title: "看大張的" }, h("img", { src, alt: "臉和手的放大圖", loading: "lazy" }))));
   };
+  /* 主機修了什麼。修好的另外存一支，原來那支還在：切過去停在同一格，看得出差別。畫面上是哪一支，片子裡就用哪一支 */
+  const swap = (t, on) => { if (P.on) stop(); J.on = false; SD.edit(on ? "用修過的" : "用原本的", (film) => { const x = film.scenes.find((s) => s.id === t.scene).cuts.find((k) => k.id === t.cut), raw = (x.raw || []).filter((id) => id !== t.id); if (!on) raw.push(t.id); if (raw.length) x.raw = raw; else delete x.raw; }); };
+  const patched = (t, c) => {
+    const f = t.fix || {}, did = f.did || [], not = f.not || [], on = SD.mended(t, c);
+    if (!f.id && !not.length) return null;
+    return h("div", { class: "col sec" }, h("div", { class: "row wrap" }, h("h3", { class: "grow" }, f.id ? "主機修過" : "主機沒修"), f.id && SD.seg(on, [{ key: true, label: "修過的" }, { key: false, label: "原本的" }], (v) => swap(t, v), { label: "用修過的還是原本的" })),
+      did.length > 0 && h("ul", { class: "qa sm" + (on ? "" : " off") }, did.map((q, i) => check({ ...q, level: "ok" }, i))),
+      not.length > 0 && h("ul", { class: "qa sm" }, not.map((q, i) => check({ ...q, level: "none" }, i))));
+  };
   const panel = (t) => {
     if (!t) return h("div", { class: "insp" });
-    const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [], c = SD.cutOf(t) || {}, n = used(t, c);
+    const tip = t.verdict === "fail" ? t.why.map((k) => SD.FAIL[k]) : [], c = cutOf(t), n = used(t, c);
     return h("div", { class: "insp", key: t.id }, h("div", { class: "row" }, h("h2", null, SD.takeName(t.id)), t.verdict ? SD.st(t.verdict) : SD.st("review", "還沒看"), h("span", { class: "end dim" }, (t.frames / FPS).toFixed(1) + " 秒")),
       SD.btn(t.verdict === "pass" ? "已通過，按一下收回" : c.all ? "能用" : "就用這支", () => pass(t), { pri: t.verdict !== "pass", icon: "check" }),
       !c.all && SD.btn("只留到現在這一格", () => keep(t), { title: "前半段好、後半段壞的時候用：前面留下，後面變成新的 cut，晚上接著拍" }),
       n < t.frames - 1 && h("p", { class: "sm dim" }, `片子裡只用這支的前 ${(n / FPS).toFixed(1)} 秒`),
       t.fast && h("p", { class: "sm dim" }, "這支是快速預覽版拍的，畫質差一點，講話的嘴型也可能對不上。先看構圖和動作，後面幾輪是正常版。"),
+      patched(t, c),
       h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
       SD.field("備註", SD.text(t.note, (v) => SD.noteTake(t.id, v), { area: 2, place: "例：第 40 格開始右手糊掉" })),
@@ -115,7 +128,7 @@
     requestAnimationFrame(paint);
     const n = Math.round(P.len * FPS);
     return [
-      h("div", { key: "takes", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": list.length } }, list.map((x) => h("div", { key: x.id, class: "take" + (x === t ? " on" : "") }, h("div", { class: "vid", onclick: () => { if (x === t) toggle(); else SD.go({ take: x.id }); } }, h("video", { src: src(x), playsinline: true, preload: "auto", muted: !(P.sound && x === t), ref: (el) => { el.muted = true; el.addEventListener("loadeddata", () => { if (P.t) el.currentTime = P.t; }); } }), h("span", { class: "lab" }, SD.takeName(x.id) + (x.fast ? "，預覽" : ""))), x.verdict ? SD.st(x.verdict, x.verdict === "fail" ? x.why.map((k) => SD.FAIL[k].label).join("、") : undefined) : SD.st("review", !x.qa || !x.qa.length ? "還沒看" : odd(x).length ? odd(x).length + " 處要看" : "沒發現問題"))))),
+      h("div", { key: "takes", class: "takebox" }, h("div", { class: "takes" + (A.film.ratio === "16:9" ? " wide" : ""), style: { "--n": list.length } }, list.map((x) => h("div", { key: x.id, class: "take" + (x === t ? " on" : "") }, h("div", { class: "vid", onclick: () => { if (x === t) toggle(); else SD.go({ take: x.id }); } }, h("video", { src: src(x), playsinline: true, preload: "auto", muted: !(P.sound && x === t), ref: (el) => { el.muted = true; el.addEventListener("loadeddata", () => { if (P.t) el.currentTime = P.t; }); } }), h("span", { class: "lab" }, SD.takeName(x.id) + (x.fast ? "，預覽" : "") + (SD.mended(x, c) ? "，修過" : ""))), x.verdict ? SD.st(x.verdict, x.verdict === "fail" ? x.why.map((k) => SD.FAIL[k].label).join("、") : undefined) : SD.st("review", !qa(x).length ? "還沒看" : odd(x).length ? odd(x).length + " 處要看" : "沒發現問題"))))),
       h("div", { key: "scrub", class: "scrub" }, SD.btn("", toggle, { icon: P.on ? "pause" : "play", title: "播放（空白鍵）" }), SD.btn("", () => nudge(-1), { icon: "prev", bare: true, title: "前一格（←）" }), SD.btn("", () => nudge(1), { icon: "next", bare: true, title: "後一格（→）" }),
         h("span", { class: "track" }, h("input", { type: "range", min: 0, max: Math.max(1, n - 1), step: 1, "data-scrub": "", "aria-label": "時間", ref: (el) => { el.value = 0; }, oninput: (e) => { if (P.on) stop(); seek((+e.target.value + 0.02) / FPS); } }), odd(t).filter((q) => q.at !== undefined).map((q, k) => h("i", { key: t.id + k, style: { "--at": Math.min(1, (q.at * FPS) / Math.max(1, n - 1)) } }))), !SD.small() && h("span", { "data-tc": "", raw: true, class: "dim nw", style: "min-width:128px" }),
         h("span", { class: "row g4" }, SD.pickOne(String(P.rate), [["0.25", "¼ 速"], ["0.5", "半速"], ["1", "正常"]].map(([key, label]) => ({ key, label })), (v) => { P.rate = +v; for (const x of vids()) x.playbackRate = P.rate; SD.draw(); }, { label: "速度" }), !SD.small() && SD.btn("", () => { P.loop = !P.loop; SD.draw(); }, { icon: "loop", on: P.loop, title: "重複播放" }), SD.btn("", () => { P.sound = !P.sound; SD.draw(); }, { icon: "sound", on: P.sound, title: "選到的那支有聲音" })))

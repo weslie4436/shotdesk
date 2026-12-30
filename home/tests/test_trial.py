@@ -33,11 +33,22 @@ OK = [("影片引擎", True, "", "tool"), ("模型：影片主線", True, "", "m
 
 
 class Checker:
-    def __init__(self, rows):
-        self.rows = rows
+    """假的檢查和修片。fix 是修完會記在那支上的東西。"""
+
+    def __init__(self, test):
+        self.test = test
 
     def one(self, tid):
-        return self.rows
+        return self.test.checks
+
+    def repair(self, tid):
+        s, new = self.test.e.store, tid + "_fix01"
+        self.test.sent = media.count(s.media_path(tid)), s.take(tid)
+        if self.test.fix["did"]:
+            out = s.media_path(tid).replace(tid, new)
+            shutil.copy(s.media_path(tid), out)
+            s.add_media(new, "video", out, type="video/mp4")
+        s.patch_take(tid, fix={"id": new if self.test.fix["did"] else "", **self.test.fix})
 
 
 @unittest.skipUnless(READY, "這台電腦還沒裝剪接工具")
@@ -50,6 +61,7 @@ class TrialTest(unittest.TestCase):
         fakes.stock(self.cfg)
         self.v, self.w, self.have, self.rows, self.slow = Voices(), Writer(), set(), OK, {}
         self.checks = [{"key": "face", "level": "ok", "text": "臉"}, {"key": "hand", "level": "warn", "text": "手"}]
+        self.fix = {"did": [{"key": "color", "text": "顏色拉回來"}], "not": []}
 
     def tearDown(self):
         core.R["sizes"]["9:16"] = self.was
@@ -72,6 +84,7 @@ class TrialTest(unittest.TestCase):
                     raise proc.Dead("假裝記憶體不夠")
                 return super().run(graph, on)
         self.e = E(cfg.path("work"))
+        self.e.store = store
         self.e.die, self.e.hate = self.die, self.hate
         return self.e
 
@@ -85,7 +98,7 @@ class TrialTest(unittest.TestCase):
             return {**r, "per": self.slow["fast" if fast else "small" if small else "main"]} if self.slow and r["n"] else r
         with mock.patch.object(parts, "report", lambda cfg: self.rows), mock.patch.object(parts, "missing", lambda cfg, k: [] if k in self.have else ["缺"]), \
                 mock.patch.object(machine, "memory", lambda: {"total": ram, "free": ram * 0.2, "limit": ram * 2, "left": ram}), mock.patch.object(trial.Trial, "shoot", shoot), contextlib.redirect_stdout(out):
-            code = trial.main(self.cfg, (self.engine, lambda c, s: self.v, lambda c, s: self.w), count, Checker(self.checks))
+            code = trial.main(self.cfg, (self.engine, lambda c, s: self.v, lambda c, s: self.w), count, Checker(self))
         s = Store(self.cfg.path("data"))
         self.kept = {k: s.get(k) for k in ("trial", "memory_level")}
         self.assertEqual(self.cfg["models"], self.mine)                          # 試歸試，用哪一顆還是你選的那顆
@@ -99,14 +112,23 @@ class TrialTest(unittest.TestCase):
     def test_all_good(self):
         code, out = self.go()
         self.assertEqual(code, 0, out)
-        self.assertEqual(self.files(), ["1 播報.wav", "2 吸氣.wav", "2 小聲.wav", "2 照注音.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4"])
-        for word in ("聽台詞有沒有唸錯字，字都對", "影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
+        self.assertEqual(self.files(), ["1 播報.wav", "2 吸氣.wav", "2 小聲.wav", "2 照注音.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4", "7 修片前（故意弄黃的）.mp4", "7 修片後.mp4"])
+        for word in ("聽台詞有沒有唸錯字，字都對", "影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "修片，故意弄黃的那支拉回來了，修一支花 ", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
             self.assertIn(word, out)
         self.assertNotIn("不行", out)
         self.assertIn("結果（影片用的是 H3 主線）", out)
         self.assertEqual((self.kept["memory_level"], self.kept["trial"]["main"]["n"], self.kept["trial"]["model"], self.kept["trial"]["better_small"]), (0, 3, "H3 主線", False))
         self.assertFalse(self.e.up or self.v.up or self.w.up)                     # 試完模型都要收掉
         self.assertTrue(all("fl2va" in n or "flux" in n for n in self.used))
+        self.assertEqual((self.sent[0], self.sent[1]["where"]["cam"]), (self.sent[1]["frames"], "A"), "弄黃的那支格數要跟原本一樣，修片才對得起來")
+
+    def test_mend_does_not_work(self):
+        """修片的小模型沒裝，或沒修回來：講得出來，其他的照試，片子一樣拍得成。"""
+        self.fix = {"did": [], "not": [{"key": "", "text": "修補用的小模型還沒裝，這支沒修"}]}
+        code, out = self.go(count=1)
+        self.assertEqual((code, self.kept["trial"]["main"]["n"]), (1, 1))
+        self.assertIn("修片：修補用的小模型還沒裝，這支沒修。片子照樣拍得成", out)
+        self.assertNotIn("7 修片後.mp4", self.files())
 
     def test_crash_then_ok(self):
         code, out = self.go(die=2, count=2)                                      # 出靜圖就先當一次，影片又當一次

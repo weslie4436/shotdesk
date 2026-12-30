@@ -364,6 +364,12 @@ class Store:
             self.db.commit()
         return mid
 
+    def drop_media(self, mid):
+        """只把清單上那一筆拿掉，檔案由呼叫的人處理。"""
+        with self.lock:
+            self.db.execute("DELETE FROM media WHERE id=?", (mid,))
+            self.db.commit()
+
     def media(self, prefix="", kind=None):
         with self.lock:
             rows = self.db.execute("SELECT id, kind, path, made, meta FROM media WHERE substr(id,1,?)=? ORDER BY made, id",

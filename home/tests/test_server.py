@@ -233,6 +233,13 @@ class ServerTest(unittest.TestCase):
         self.ask("PUT", "/api/media/ACT01_face_front", body, Content_Type="image/jpeg")
         self.assertEqual([(x["id"], x["kind"]) for x in self.s.media() if x["id"][5:] != "SC01_C010_U0abc"], [("F001_SC01_C010_G0abc", "layout"), ("ACT01_face_front", "still")])
 
+    def test_words_on_the_screen(self):
+        """電視、公告上要貼的圖：自己一個資料夾，不混進首尾幀裡，家裡和手機都認得出它是哪一種。"""
+        self.assertEqual(self.ask("PUT", "/api/media/F001_SC01_U0abc?meta=" + urllib.parse.quote(json.dumps({"kind": "sign", "w": 1200, "h": 679, "name": "背景螢幕"})), b"x" * 50, Content_Type="image/png")[0], 200)
+        m = self.s.media("F001_SC01")[0]
+        self.assertEqual((m["kind"], m["path"], m["w"], m["name"]), ("sign", "films/F001/SC01/signs/F001_SC01_U0abc.png", 1200, "背景螢幕"))
+        self.assertEqual(self.s.media("F001", kind="still"), [])
+
     def test_remembers_where_it_was_sent(self):
         """自己傳的首尾幀要記得傳的時候在哪個場景，之後整場換地方，網頁才講得出這張是舊的。亂寫的不收。"""
         for place, kept in (("SET21", "SET21"), ("../x", None), (["SET21"], None), ("SET21\n", None)):

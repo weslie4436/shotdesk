@@ -10,7 +10,8 @@
     "qwen_nc": { "name": "Qwen Research License", "say": "只能研究、評估用，不能商用。要商用得另外跟阿里申請。" },
     "openrail": { "name": "OpenRAIL++", "say": "可商用，但不能拿去做授權書上列的壞事（騙人、傷害人那些）。" },
     "breeze2": { "name": "BreezeBlue 研究與非商業授權", "say": "只能自己玩和研究，做出來的聲音也不能商用。" },
-    "funasr": { "name": "FunASR 模型授權 1.1", "say": "可以用、可以改，要註明出處。它只負責聽，不會進到片子裡。" }
+    "funasr": { "name": "FunASR 模型授權 1.1", "say": "可以用、可以改，要註明出處。它只負責聽，不會進到片子裡。" },
+    "gpl3": { "name": "GPL 3.0", "say": "可以用、可以改。要把它或改過的版本交給別人，得照同一份授權公開。它只負責把人圈出來，不會進到片子裡。" }
   },
   "roles": [
     { "key": "fl", "name": "首尾幀影片", "to": "diffusion_models", "own": "file", "why": "給它第一張和最後一張圖，它把中間補起來。", "looks": ["\"(model\\.diffusion_model\\.)?video_patch_proj\\.weight\"", "\"(model\\.diffusion_model\\.)?condition_proj\\.weight\""] },
@@ -36,7 +37,7 @@
     { "key": "gemma26", "when": "pick", "for": ["writer"], "name": "Gemma 4 26B", "why": "大一號，放不進顯示卡，會比較慢。" },
     { "key": "acting", "when": "must", "name": "表演聲音", "why": "唸台詞的主力，你試聽六段都說像台灣人。聽得懂小聲、喘、嘆氣。只能非商用。" },
     { "key": "voice", "when": "must", "name": "基本聲音", "why": "可以用注音指定讀音，破音字唸錯時用它。聽不懂表演指示，你試聽五段只有一段像。" },
-    { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字，還有聽台詞有沒有唸錯字。" },
+    { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字，聽台詞有沒有唸錯字。拍完要把字貼回去、把背景蓋回來，也要靠它把人圈出來。" },
     { "key": "turbo", "when": "later", "name": "快速預覽：加速外掛", "why": "裝在主模型上，20 步縮到 4～8 步。檔案最小。" },
     { "key": "flash", "when": "later", "name": "快速預覽：HyperFlow H3 Flash", "why": "你指定的第二佇列。整顆換成別家濃縮過的模型，6 步拍完，會順便裝它的引擎外掛。作者只量過 24GB 以上的顯卡，16GB 要自己試。" },
     { "key": "swap", "when": "later", "name": "你演一遍，換成角色", "why": "第一層的備案：你用手機演一遍，模型把你換成主播，嘴型和表情照你的走。作者自己寫還在實驗，臉和時間點可能會飄。" },
@@ -83,6 +84,7 @@
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/text_detection_ppocr/text_detection_cn_ppocrv3_2023may.onnx", "bytes": 2423490, "sha256": "03f550c6b406fda8bf54bd8327815f6c7e2edd98cea02348c93d879254366587", "place": "models", "to": "check", "gb": 0.0, "by": "OpenCV 官方模型庫", "lic": "apache", "what": "找畫面上的字 PP-OCRv3" },
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/palm_detection_mediapipe/palm_detection_mediapipe_2023feb.onnx", "bytes": 3905734, "sha256": "78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c", "place": "models", "to": "check", "gb": 0.0, "by": "OpenCV 官方模型庫", "lic": "apache", "what": "找手" },
     { "set": "check", "url": "https://github.com/opencv/opencv_zoo/raw/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx", "bytes": 6163938, "sha256": "552d8a984054e59b5d773d24b9b12022b22046ceb2bbc4c9aaeaceb36a9ddf24", "place": "models", "to": "check", "gb": 0.01, "by": "OpenCV 官方模型庫", "lic": "apache", "what": "把人圈出來，剩下的才是背景 PP-HumanSeg" },
+    { "set": "check", "url": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.torchscript", "bytes": 15501891, "sha256": "f01e0c9338b9a6a31b881ea6d4360d70c1e549701b3792e14c9ed88d6196c5a1", "place": "models", "to": "check", "gb": 0.02, "by": "RobustVideoMatting 官方，字節跳動的研究", "lic": "gpl3", "what": "把人圈到頭髮絲，貼字和修背景才不會蓋到人 RVM" },
     { "set": "check", "repo": "ByteDance/LatentSync-1.6", "path": "auxiliary/syncnet_v2.model", "place": "models", "to": "check", "gb": 0.05, "by": "牛津大學做的，檔案放在 LatentSync 官方頁", "lic": "openrail", "what": "量嘴有沒有對上聲音 SyncNet" },
     { "set": "check", "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx", "bytes": 239233841, "sha256": "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51", "place": "models", "to": "ear", "gb": 0.24, "by": "社群轉檔，原模型是阿里的 SenseVoice", "lic": "funasr", "what": "聽台詞唸對沒有 SenseVoice" },
     { "set": "check", "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt", "bytes": 315894, "sha256": "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc", "place": "models", "to": "ear", "gb": 0.0, "by": "社群轉檔，原模型是阿里的 SenseVoice", "lic": "funasr", "what": "SenseVoice 的字表" },

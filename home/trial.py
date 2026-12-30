@@ -246,6 +246,25 @@ class Trial:
         see = sum(r["level"] in ("warn", "bad") for r in rows)
         return "看了 %d 項%s" % (len(rows), "，%d 項要你看" % see if see else "")
 
+    def mend(self):
+        """拿剛拍好的第一格定住，故意弄得越來越黃，看修片拉不拉得回來，順便知道修一支要多久。用定住的，才不會分不清是片子本來就在變，還是修片沒跑成。"""
+        t = self.store.takes("F001", "SC01")[0]
+        src, n = self.store.media_path(t["id"]), t["frames"]
+        bad = self.store.new_take("F001", "SC01", "C010", state="done", frames=n, where=t.get("where"))["id"]
+        out = os.path.join(os.path.dirname(src), bad + ".mp4")
+        media.frame(src, 0, out + ".png")
+        yellow = "split[a][b];[b]colorchannelmixer=rr=1.04:bb=0.7[c];[a][c]xfade=transition=fade:duration=%.3f:offset=0," % (n / core.FPS - 0.1)
+        media.ff("-loop", 1, "-framerate", core.FPS, "-t", n / core.FPS, "-i", out + ".png", *(yellow + x if str(x).startswith("scale=") else x for x in media.VIDEO), "-frames:v", n, out)
+        self.store.add_media(bad, "video", out, type="video/mp4")
+        self.copy(bad, "7 修片前（故意弄黃的）")
+        start = time.time()
+        self.checker.repair(bad)
+        f = self.store.take(bad).get("fix") or {}
+        if not any(d["key"] == "color" for d in f.get("did") or []):
+            raise RuntimeError(next((x["text"] for x in f.get("not") or []), "沒看出顏色跑掉，沒有修") + "。片子照樣拍得成，只是不會自動修")
+        self.copy(f["id"], "7 修片後")
+        return "故意弄黃的那支拉回來了，修一支花 " + span(time.time() - start)
+
     def close(self):
         self.over.set()
         self.eye.join(10)
@@ -343,6 +362,7 @@ def run(t, s, count):
     main_, small, fast = t.shoot("SC01", "影片", count), None, []
     if main_["n"]:
         t.step("自動檢查", t.look)
+        t.step("修片", t.mend)
     if has["small"] and mine["set"] == "main" and (main_["why"] or main_["per"] > SLOW):
         small = t.shoot("SC02", "小一號的影片", 2, small=True)
     use, words = advice(main_, small, has, t.ram["total"], mine["name"])

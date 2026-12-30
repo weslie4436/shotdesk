@@ -324,7 +324,12 @@
     return n;
   };
   /* 這支在片子裡的最後一格。cut 後來剪短了，就是剪短後的那一格 */
-  SD.tailId = (t, c) => { const n = Math.round((c.out - c.in) * L.fps); return n > 0 && n < t.frames ? `${t.id}_tail${n}` : t.tail; };
+  SD.tailId = (t, c) => { const n = Math.round((c.out - c.in) * L.fps), own = SD.mended(t, c) && t.fix.own, id = own || t.id; return n > 0 && n < t.frames ? `${id}_tail${n}` : own ? id + "_tail" : t.tail; };
+  /* 主機把拍好的修過一版（t.fix）：貼字、背景蓋回去、顏色拉回來。預設用修過的，你說要用原本的就記在 cut 的 raw。
+     own 是背景或顏色有動到、還沒貼字的那份，下一個 cut 接它；只有貼字的沒有 own，下一個 cut 接原來那支。貼上去的字不能給模型看到，它會自己亂改 */
+  SD.mended = (t, c) => !!(t.fix && t.fix.id) && !(c.raw || []).includes(t.id);
+  SD.clipId = (t, c) => (SD.mended(t, c) ? t.fix.id : t.id);
+  SD.qaOf = (t, c) => (SD.mended(t, c) && t.fix.qa) || t.qa;
   SD.mergeCut = (scene, i) => {
     const a = scene.cuts[i], b = scene.cuts[i + 1];
     if (!a || !b) return;

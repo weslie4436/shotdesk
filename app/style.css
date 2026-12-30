@@ -171,7 +171,8 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 .views { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 12px 8px; } .views figure { display: grid; gap: 4px; align-content: start; } .views .pic { width: 100%; aspect-ratio: 3 / 4; } .views figcaption { font-size: var(--f1); color: var(--ink2); }
 .views .slot { white-space: normal; align-content: start; } .views.tall .pic { aspect-ratio: 5 / 12; } .types .pic { aspect-ratio: 0.42; background: var(--stage); } .types .slot[aria-pressed="false"] { opacity: .4; }
 /* 服裝庫的分類、分鏡上這場誰穿哪一套 */
-.kinds { gap: 4px; } .wearhint { gap: 4px 12px; } .wears { gap: 8px; } .wears .grow > div { line-height: 1.45; } .thumb { width: 36px; height: auto; padding: 0; flex: none; } .thumb .pic { width: 100%; aspect-ratio: 5 / 12; }
+.signs { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px 16px; align-items: start; } .signs .col { gap: 12px; } .signs .stage { width: 200px; aspect-ratio: 9 / 16; cursor: default; touch-action: auto; margin: 0; } .signs.wide { grid-template-columns: minmax(0, 1fr); } .signs.wide .stage { width: 100%; aspect-ratio: 16 / 9; }
+.signs .pic, .signs canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .kinds { gap: 4px; } .wearhint { gap: 4px 12px; } .wears { gap: 8px; } .wears .grow > div { line-height: 1.45; } .thumb { width: 36px; height: auto; padding: 0; flex: none; } .thumb .pic { width: 100%; aspect-ratio: 5 / 12; }
 /* 滑桿上面的三個灰模：捲動時黏在上面，邊拉邊看 */
 .turns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); position: sticky; top: 0; z-index: 1; background: var(--bar); padding: 4px 0; } .turns img { display: block; width: 100%; height: 172px; object-fit: contain; background: var(--stage); }
 .slide { display: grid; grid-template-columns: 4.1em 2.8em 1fr 1.9em; gap: 8px; align-items: center; } .slide small:first-of-type { text-align: right; } .slide small { color: var(--ink3); font-size: var(--f1); }
@@ -199,7 +200,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 .take .vid { aspect-ratio: 9 / 16; width: 100%; background: var(--well); position: relative; border-radius: 2px; overflow: hidden; } .takes.wide .vid { aspect-ratio: 16 / 9; } .takes.wide .take { width: min((100cqw - (var(--n) - 1) * 12px) / var(--n), (100cqh - 30px) * 16 / 9); } .take .vid video, .take .vid img { width: 100%; height: 100%; object-fit: contain; } .take.on .vid { outline: 2px solid var(--ink); outline-offset: 1px; } .take .vid .lab { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.62); color: #fff; font-size: var(--f1); padding: 1px 6px; border-radius: 2px; }
 .scrub select { width: auto; flex: none; } .scrub > .row { flex: none; } .scrub .track { flex: 1 1 90px; min-width: 90px; position: relative; display: grid; align-items: center; } .scrub .track i { position: absolute; top: -3px; width: 2px; height: 6px; margin-left: -1px; background: var(--rev); left: calc(8px + (100% - 16px) * var(--at)); pointer-events: none; } .scrub { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-top: 1px solid var(--line); flex: none; }
 .why { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; } .why label.tick { display: flex; height: var(--row); white-space: nowrap; } .why kbd { font: inherit; font-size: var(--f1); color: var(--ink3); margin-left: auto; }
-.qa { display: grid; gap: 4px; } .qa li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: start; } .qa svg { margin-top: 3px; } .qa button.txt { text-align: left; white-space: normal; font-weight: inherit; color: inherit; line-height: inherit; }
+.qa { display: grid; gap: 4px; } .qa li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 6px; align-items: start; } .qa svg { margin-top: 3px; } .qa button.txt { text-align: left; white-space: normal; font-weight: inherit; color: inherit; line-height: inherit; } .qa.off li, .qa.off svg { color: var(--ink3); }
 .qa figure { margin: 6px 0 8px; } .qa figure img, .sheet img { display: block; width: 100%; border-radius: 2px; } .qa figcaption { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 2px; font-size: var(--f1); color: var(--ink2); } details > summary { cursor: pointer; color: var(--ink2); } details > .qa { margin-top: 6px; }
 .sheet { display: grid; gap: 6px; } .sheet button { height: auto; padding: 0; border: 0; background: none; border-radius: 2px; }
 
@@ -219,6 +220,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 
 /* ---------- 手機 ---------- */
 @media (max-width: 719px) {
+  .signs { grid-template-columns: minmax(0, 1fr); } .signs .stage { width: 168px; margin: 0 auto; }
   :root { --f: 15px; --f1: 13px; --f2: 16px; --fn: 34px; --row: 40px; }
   .app, .app.noside { grid-template: "top" calc(48px + env(safe-area-inset-top)) "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
   input:not([type]), input[type="text"], input[type="number"], input[type="time"], input[type="search"], select, textarea { font-size: 16px; }

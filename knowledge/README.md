@@ -12,6 +12,7 @@
 | [scenes.md](scenes.md) | 攝影棚以外的場景：機位、站位、玻璃、漏光、晚上怎麼打燈、照真的店擺 |
 | [writer.md](writer.md) | 本地副導：Ollama、Gemma，寫劇本、中翻英 |
 | [checks.md](checks.md) | 自動檢查片子、對嘴、讓 AI 看圖 |
+| [repair.md](repair.md) | 片子拍完自動修：貼字、蓋回背景、顏色拉回來 |
 | [windows.md](windows.md) | PowerShell 5.1、背景程式、安裝、下載大檔 |
 | [phone-home.md](phone-home.md) | GitHub Pages 連回家裡主機：通道、鑰匙、同步、備份、離線、iPhone |
 | [testing.md](testing.md) | 沒有顯示卡、沒有 Windows 的時候怎麼測；自動測試本身的坑 |

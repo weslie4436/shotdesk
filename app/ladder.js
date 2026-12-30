@@ -101,7 +101,7 @@
   });
   /* 機器跟你看法不同的地方，用來調標準：多報是機器說怪、你說能用；漏掉是你說不行、機器沒報 */
   T.differ = (takes) => ["face", "lips", "body", "scene", "motion", "cloth", "text"].map((k) => {
-    const seen = takes.filter((t) => t.verdict && (t.qa || []).some((q) => q.key === k && q.level !== "none")), odd = (t) => t.qa.some((q) => q.key === k && (q.level === "warn" || q.level === "bad"));
+    const qa = (t) => SD.qaOf(t, SD.cutOf(t) || {}) || [], seen = takes.filter((t) => t.verdict && qa(t).some((q) => q.key === k && q.level !== "none")), odd = (t) => qa(t).some((q) => q.key === k && (q.level === "warn" || q.level === "bad"));
     return { key: k, seen: seen.length, more: seen.filter((t) => t.verdict === "pass" && odd(t)).length, less: seen.filter((t) => t.verdict === "fail" && (t.why || []).includes(k) && !odd(t)).length };
   }).filter((x) => x.more || x.less);
 

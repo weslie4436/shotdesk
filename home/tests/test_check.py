@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,7 +15,6 @@ import core  # noqa: E402
 
 MODELS = config.load().path("models", "check")
 try:
-    import cv2  # noqa: F401
     import torch  # noqa: F401
     import media
     from store import Store
@@ -22,6 +22,52 @@ try:
     READY = bool(media.tool("ffmpeg")) and all(os.path.isfile(os.path.join(MODELS, n)) for n in ("face_detection_yunet_2026may.onnx", "human_segmentation_pphumanseg_2023mar.onnx", "syncnet_v2.model"))
 except Exception:
     READY = False
+try:
+    import cv2
+    import numpy as np
+    import qa
+except Exception:
+    cv2 = None
+
+
+@unittest.skipUnless(cv2, "這台沒有 cv2")
+class Back(unittest.TestCase):
+    """背景有沒有自己變，手持的片。素素的牆加一台電視，不用小模型。"""
+
+    def look(self, draw, n=84):
+        """draw(牆, 第幾格) 在上面加東西，整張再像手拿的那樣晃。"""
+        w, h, rng = 270, 480, np.random.default_rng(2)
+        wall = np.repeat(np.linspace(120, 165, w + 40)[None], h + 40, 0) + rng.normal(0, 1.5, (h + 40, w + 40))
+        wall = np.repeat(np.clip(wall, 0, 255).astype(np.uint8)[..., None], 3, 2)
+        for x, y, a, b, c in ((90, 70, 130, 80, 235), (0, 350, 310, 8, 95), (262, 40, 5, 310, 105), (20, 20, 46, 6, 90)):
+            cv2.rectangle(wall, (x, y), (x + a, y + b), (c, c, c), -1)
+        way = np.clip(np.cumsum(rng.normal(0, 0.7, (n, 2)), 0), -9, 9)
+        x = [cv2.warpAffine(draw(wall.copy(), k), np.float32([[1, 0, way[k][0] - way[0][0] - 20], [0, 1, way[k][1] - way[0][1] - 20]]), (w, h)) for k in range(n)]
+        body = np.zeros((h, w), np.uint8)
+        body[330:, 90:180] = 255
+        return qa.scene(types.SimpleNamespace(cv=cv2, x=x, gray=[cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in x], n=n, w=w, h=h, limit=qa.LIMIT, job={"route": "fl", "move": "hand"}, people=lambda im: body, pair=lambda r, *a: r))
+
+    def scribble(self, im, k):
+        if k >= 20:
+            p = np.random.default_rng(5).integers((94, 74), (216, 146), (34, 2))
+            cv2.polylines(im, [p.reshape(-1, 1, 2).astype(np.int32)], False, (20, 20, 20), 2)
+        return im
+
+    def test_nothing_changed(self):
+        self.assertEqual([r["level"] for r in self.look(lambda im, k: im)], ["ok"])
+
+    def test_scribbles_do_not_hide_a_new_door(self):
+        """電視冒出一堆亂畫，對位的點全擠在那裡，就對不起來。以前那幾格默默跳過，牆上多了一扇門還說沒問題。"""
+        rows = self.look(lambda im, k: cv2.rectangle(self.scribble(im, k), (24, 130), (70, 260), (30, 50, 90), -1) if k >= 36 else self.scribble(im, k))
+        self.assertEqual([r["level"] for r in rows], ["warn", "warn"], rows)
+        self.assertTrue(any("左" in r["text"] and 1.3 <= r["at"] <= 1.8 for r in rows), rows)
+
+    def test_says_so_when_it_cannot_compare(self):
+        """整個換了地方，根本對不起來：要講，不能當成比過了。"""
+        other = cv2.GaussianBlur(np.random.default_rng(9).integers(0, 255, (520, 310, 3)).astype(np.uint8), (0, 0), 9)
+        rows = self.look(lambda im, k: other.copy() if k >= 40 else im)
+        self.assertNotIn("ok", [r["level"] for r in rows], rows)
+        self.assertTrue("對不起來" in rows[0]["text"] or "大半" in rows[0]["text"], rows)
 
 
 @unittest.skipUnless(READY, "這台還沒裝檢查用的小模型")
@@ -38,6 +84,7 @@ class Check(unittest.TestCase):
             d = json.load(f)
         self.store.save_film(d["film"], 0)
         self.store.save_library(d["library"], 0)
+        self.store.set("night", {"mend": "off"})                        # 修補另外測，在 test_fix.py
         for t in d["takes"]:
             path = os.path.join(self.store.scene_dir(t["film"], t["scene"], "takes"), t["id"] + ".mp4")
             shutil.copy(os.path.join(core.ROOT, "demo", "clips", t["id"] + ".mp4"), path)
@@ -102,9 +149,6 @@ class Check(unittest.TestCase):
 
     def test_two_people_one_face(self):
         """兩個人、只看得到一張臉：另一個人是背對或還沒進來，不能說他「不像同一個人」就拿去重拍。真的不像才算壞。"""
-        import types
-        import numpy as np
-        import qa
         red, blue, green = (40, 40, 200), (200, 40, 40), (40, 200, 40)          # 用顏色當臉，像不像就是顏色近不近
         net = types.SimpleNamespace(alignCrop=lambda im, f: im, feature=lambda im: im.reshape(-1, 3).mean(0), match=lambda a, b, how: 1 - float(np.abs(a - b).max()) / 100)
         cv = types.SimpleNamespace(**{k: getattr(cv2, k) for k in ("imdecode", "resize", "getRectSubPix", "IMREAD_COLOR", "INTER_CUBIC", "FaceRecognizerSF_FR_COSINE")}, FaceRecognizerSF=types.SimpleNamespace(create=lambda *a: net))

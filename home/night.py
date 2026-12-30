@@ -18,6 +18,7 @@ from PIL import Image
 
 import core
 import engine as eng
+import fix
 import graph
 import machine
 import media
@@ -133,6 +134,8 @@ class Night:
                 s[k] = d[k]
         if d.get("by") in QUICK:
             s["by"] = d["by"]
+        if d.get("mend") in ("all", "text", "off"):
+            s["mend"] = d["mend"]
         s["off_at"] = None if s.get("on", True) else (s.get("off_at") or int(self.sense.clock().timestamp() * 1000))      # 跟 wake_up 看同一個鐘
         if not s.get("on", True):
             self.force = False
@@ -390,26 +393,32 @@ class Night:
 
     def tail(self, p, cut):
         """前一支留在片子裡的最後一格。那個 cut 後來剪短的話，從影片裡把那一格拿出來，不能從剪掉的地方接。"""
-        mid, src = core.tail_id(p, cut), self.store.media_path(p["id"])
+        mid, src = core.tail_id(p, cut), self.clean(p, cut)
         if mid == p.get("tail") or not src:
             return p.get("tail")
         if not self.store.media_path(mid):
-            n, out = int(mid.rsplit("_tail", 1)[1]), os.path.join(os.path.dirname(src), mid + ".png")
+            n, out = int(mid.rsplit("_tail", 1)[1] or p["frames"]), os.path.join(os.path.dirname(src), mid + ".png")
             media.frame(src, n - 1, out)
             with Image.open(out) as im:
                 w, h = im.size
             self.store.add_media(mid, "tail", out, type="image/png", w=w, h=h, size=os.path.getsize(out))
         return mid
 
-    def moved(self, p, tail):
+    def clean(self, p, cut):
+        """這支接給下一個 cut 的樣子：背景或顏色修過的，是修好、還沒貼字的那份；沒修過、或你說要用原本的，就是原來那支。"""
+        src = self.store.media_path(p["id"])
+        own = src and core.mended(p, cut) and p["fix"].get("own")
+        return next((f for f in (os.path.join(os.path.dirname(src), own + x) for x in (".bare.mp4", ".mp4")) if os.path.isfile(f)), src) if own else src
+
+    def moved(self, p, tail, cut):
         """前一支留在片子裡的最後 22 格，連動作一起接的時候用。"""
-        src = self.store.media_path(p["id"]) or ""
-        out = src.replace(".mp4", ".move.mp4")
-        if tail != p.get("tail") and src:             # 剪短過
-            n = int(tail.rsplit("_tail", 1)[1])
-            out = src.replace(".mp4", ".move%d.mp4" % n)
-            if not os.path.isfile(out):
-                media.piece(src, max(0, n - core.L["tail_frames"]), n, out)
+        src = self.clean(p, cut)
+        if not src or not tail:
+            return ""
+        stem, n = tail.rsplit("_tail", 1)
+        out = os.path.join(os.path.dirname(src), "%s.move%s.mp4" % (stem, n))
+        if n and not os.path.isfile(out):             # 剪短過
+            media.piece(src, max(0, int(n) - core.L["tail_frames"]), int(n), out)
         return out if os.path.isfile(out) else ""
 
     def trims(self):
@@ -595,13 +604,16 @@ class Night:
             self.held = ""
             self.run = {"since": now()}
             self.prepare()
-        jobs = [j for j in self.store.jobs("queued") if j["kind"] == "video"]
+        jobs, soon = [j for j in self.store.jobs("queued") if j["kind"] == "video"], set()
         if not jobs:                                  # 跑的時候你又補了料，一起拍
             jobs = self.fill()
         for j in core.order(jobs):
             if self.seat(j) in self.lacks:            # 這種拍法的模型沒抓齊，別種照拍
                 self.skip.add((j["film"], j["scene"], j["cut"], j.get("lap", 0)))
                 self.store.patch_job(j["id"], state="failed", say=self.lacks[self.seat(j)])
+                continue
+            if self.early(j):                         # 要接的那支還沒弄好，先拍別的
+                soon.add(j["id"])
                 continue
             try:
                 if self.video(j, s):
@@ -612,7 +624,11 @@ class Night:
             except Exception as e:                    # 這一支有問題就跳過這一支，不要卡住整晚
                 traceback.print_exc()
                 return self.broke(j, None, plain(e))
-        if self.fill():                               # 排好之後你又補齊了別的 cut
+        if any(j["id"] not in soon for j in self.fill()):      # 排好之後你又補齊了別的 cut
+            return True
+        if soon:
+            self.info = "前一支在檢查和修，弄好就接著拍"
+            self.over.wait(1)
             return True
         wait = [j for j in self.store.jobs("wait") if j["kind"] == "video"]
         for j in wait:                                # 圖到了就接著拍
@@ -631,6 +647,15 @@ class Night:
             return True
         self.finish(self.closing() + ("，%d 支的圖一直沒傳回家" % len(wait) if wait else ""))
         return False
+
+    def early(self, j):
+        """接前一支影片拍的：那支還在檢查、還在修，或壞掉了正要補拍，就先等一下。不然會接到壞的，一路壞下去。"""
+        film = self.store.film(j["film"])[1]
+        sc, i = core.find(film, j["scene"], j["cut"]) if self.check and film else (None, -1)
+        if sc is None or sc["cuts"][i].get("route", "fl") == "ref" or core.first_of(sc, i)["from"] not in ("take", "motion"):
+            return False
+        p = core.source(self.store.takes(j["film"], j["scene"]), sc, sc["cuts"][i], sc["cuts"][i - 1])
+        return bool(p) and (not self.check.settled(p["id"]) or p.get("verdict") != "pass" and any(o["kind"] == "video" and o.get("again") == p["id"] for o in self.store.jobs("queued")))
 
     def engine_on(self):
         return self.engine.alive()
@@ -720,7 +745,7 @@ class Night:
                 if t:                                 # 換了一種拍法再試，記的也要跟著換
                     self.store.patch_take(t["id"], fast=fast, model=by)
                 t = t or self.store.new_take(film["id"], sc["id"], c["id"], state="running", fp=fp, lap=j.get("lap", 0), seed=seed, route=shot["route"], frames=clip["keep"], head=clip["head"],
-                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", model=by, reader=use["encoder"], **src)
+                                             prompt=shot["prompt"], fast=fast, zh=prompt.chinese(shot["prompt"]), again=j.get("again") or "", model=by, reader=use["encoder"], where=fix.spot_of(sc, c, lib), **src)
                 self.store.patch_job(j["id"], take=t["id"])
                 self.info = "正在拍 %s %s 第 %d 支" % (sc["id"], c["id"], t["n"])
                 files = self.engine.run(graph.video(use, shot), on=on)
@@ -794,7 +819,7 @@ class Night:
         size, route = tuple(core.R["sizes"][film.get("ratio") or "9:16"]), c.get("route", "fl")
         first, prev = self.first_id(film, sc, i)
         if prev and c.get("link") == "motion" and route != "ref":
-            move = self.moved(prev, first)
+            move = self.moved(prev, first, sc["cuts"][i - 1])
             if not move:
                 raise Broken("前一支的動作檔不見了，把前一個 cut 重拍一支就會有")
             motion = self.engine.put(move, "motion.mp4")
@@ -868,7 +893,7 @@ class Night:
             own, said = [], sc.get("lines") or []
             for i, c in enumerate(sc["cuts"]):
                 n, t = core.rnd(c["out"] * core.FPS) - core.rnd(c["in"] * core.FPS), core.passed(takes, sc, c)
-                p = self.store.media_path(t["id"]) if t else None
+                p = (self.store.media_path(core.clip_id(t, c)) or self.store.media_path(t["id"])) if t else None
                 if p and t.get("shift"):
                     said = core.moved(said, c, t["shift"])
                 if p and c.get("lock") is False:

@@ -70,7 +70,8 @@ step("進階設定：平常鎖著只有字，解鎖才改得到；分鏡裡那�
   assert.deepEqual(await app(p, () => [SD.app.night.takes, sent]), [3, [["takes"]]], "只送改過的那一項"); assert(await tonight() > before); assert.match(await row("每個 cut 一晚拍幾支").innerText(), /原本：2 支/); assert.equal(await row("同樣的設定最多拍幾支").locator('button:text-is("2")').count(), 0, "上限不能比一晚的支數少");
   await p.click("text=全部照這裡"); await waitDraw(p); assert.equal(await app(p, () => SD.app.film.scenes.flatMap((x) => x.cuts).filter((c) => c.takes && !c.all).length), 0); await p.click(".toast button"); await waitDraw(p); assert.equal(await app(p, () => SD.app.film.scenes.flatMap((x) => x.cuts).filter((c) => c.takes && !c.all).length), 1);
   await row("檢查說明顯壞掉的").locator("text=不補").click(); await row("省步驟加速").locator('button:text-is("關")').click(); const box = row("每支走幾步").locator("input"); await box.fill("99"); await app(p, () => SD.draw()); await waitDraw(p); assert.equal(await box.inputValue(), "99", "打到一半，畫面更新不能把字蓋掉"); await p.keyboard.press("Tab"); await waitDraw(p); assert.deepEqual(await app(p, () => { const n = SD.app.night; return [n.again, n.cache, n.steps]; }), [false, false, 40]);
-  await p.click("text=恢復原本的"); await waitDraw(p); assert.deepEqual(await app(p, () => { const n = SD.app.night; return [n.takes, n.tries, n.again, n.cache, n.steps]; }), [2, 3, true, true, 20]);
+  const mend = row("拍完自動修補"); assert.match(await mend.innerText(), /都修[^]*只貼字[^]*不修/); await mend.locator('button:text-is("只貼字")').click(); await waitDraw(p); assert.deepEqual(await app(p, () => [SD.app.night.mend, sent[sent.length - 1]]), ["text", ["mend"]]); assert.match(await mend.innerText(), /原本：都修/);
+  await p.click("text=恢復原本的"); await waitDraw(p); assert.deepEqual(await app(p, () => { const n = SD.app.night; return [n.takes, n.tries, n.again, n.cache, n.steps, n.mend]; }), [2, 3, true, true, 20, "all"]);
   await p.click("text=鎖起來"); await waitDraw(p); assert.equal(await can(), 0);
 });
 step("快速預覽：在進階設定選，佇列看得到今晚怎麼拍；檔案沒抓會講；挑片看得出哪支是預覽", async (p) => {
@@ -123,6 +124,34 @@ step("挑片：機器說哪裡怪，點一下就跳到那一格，還有前後�
   await p.waitForFunction(() => [...document.querySelectorAll(".qa figure img")].every((x) => x.complete && x.naturalWidth > 300));
   await p.click(".sheet button"); await waitDraw(p); await see(p, "dialog img"); await p.click("dialog >> text=關閉"); await waitDraw(p); assert.equal(await p.locator("dialog").count(), 0);
   await app(p, () => SD.go({ scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
+});
+step("挑片：主機修過的先放修過的，切回原本的，片子裡就用原本的；檢查結果跟著換", async (p) => {
+  const id = "F000_SC01_C010_T01", sec = p.locator(".side .sec", { hasText: "主機修過" }), src = () => app(p, () => document.querySelector(".take.on video").src.split("/").pop()), cut = () => app(p, () => SD.app.film.scenes[0].cuts[0].raw || null), labs = () => p.locator(".takes .lab").allInnerTexts();
+  await app(p, (id) => { const A = SD.app, t = A.takes.find((x) => x.id === id), other = A.takes.find((x) => x.id === "F000_SC01_C010_T02"); window.keepFix = t.fix;
+    t.fix = { id: id + "_fix01", own: id + "_fix01", key: "a.b", url: other.url, did: [{ key: "text", text: "背景螢幕貼上去了" }, { key: "scene", text: "2.0 秒起，左邊的背景自己變了，蓋回開頭的樣子", at: 2 }], not: [{ key: "scene", text: "右邊的杯子，機器分不出是不是戲，沒有動它" }], qa: [{ key: "scene", level: "ok", text: "背景沒有多東西" }] };
+    A.takeRev++; SD.go({ scene: "SC01", cut: "C010", take: id }); }, id); await waitDraw(p);
+  const [mine, theirs] = await app(p, (id) => { const t = SD.app.takes.find((x) => x.id === id); return [t.url, t.fix.url].map((u) => u.split("/").pop()); }, id); assert.notEqual(mine, theirs);
+  assert.equal(await src(), theirs); assert.deepEqual(await labs(), ["第 1 支，修過", "第 2 支"]); assert.match(await sec.innerText(), /貼上去了[^]*蓋回開頭[^]*沒有動它/); assert.equal(await p.locator(".side .qa li.warn").count(), 0);
+  await sec.locator("button.txt", { hasText: "蓋回開頭" }).click(); await p.waitForTimeout(250); assert(Math.abs(await app(p, () => document.querySelector(".take.on video").currentTime) - 2) < 0.05, "點那一句要跳到那一格");
+  await sec.locator('button:text-is("原本的")').click(); await waitDraw(p); assert.equal(await src(), mine); assert.deepEqual([await cut(), await labs()], [[id], ["第 1 支", "第 2 支"]]); assert.equal(await p.locator(".side .qa li.warn").count(), 2, "要換回原本那支的檢查結果");
+  await p.waitForFunction(() => { const v = document.querySelector(".take.on video"); return v.readyState >= 2 && Math.abs(v.currentTime - 2) < 0.05; }, null, { timeout: 4000 });      /* 換過去停在同一格，才看得出差別 */
+  await sec.locator('button:text-is("修過的")').click(); await waitDraw(p); assert.deepEqual([await cut(), await src()], [null, theirs]); await app(p, () => SD.undo()); await waitDraw(p); assert.deepEqual([await cut(), await src()], [[id], mine], "復原也回得來"); await app(p, () => SD.undo()); await waitDraw(p);
+  await app(p, (id) => { const t = SD.app.takes.find((x) => x.id === id); Object.assign(t.fix, { id: "", own: "", did: [] }); SD.app.takeRev++; SD.draw(); }, id); await waitDraw(p); assert.equal(await src(), mine); assert.match(await p.locator(".side .sec", { hasText: "主機沒修" }).innerText(), /沒有動它/); assert.equal(await p.locator('.side button:text-is("修過的")').count(), 0);
+  await app(p, (id) => { const t = SD.app.takes.find((x) => x.id === id); if (window.keepFix) t.fix = window.keepFix; else delete t.fix; SD.app.takeRev++; SD.go({ scene: "SC01", cut: "C020", take: "" }); }, id); await waitDraw(p);
+});
+step("分鏡：背景螢幕要放的字，寫好存成一張圖；後面同一個地方的場跟著一樣，也可以單獨留白", async (p) => {
+  const row = p.locator(".side .wears .row", { hasText: "背景螢幕" }), at = async (scene, cut) => { await app(p, (x) => SD.go({ board: "board", scene: x[0], cut: x[1] }), [scene, cut]); await waitDraw(p); }, signs = (k) => app(p, (k) => SD.app.film.scenes[k].signs || null, k);
+  const ink = async () => { await waitDraw(p); await p.waitForTimeout(150); return app(p, () => { const c = document.querySelector("dialog .signs canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let blue = 0, white = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { if (d[i] < 60 && d[i + 2] > 70) blue++; else if (d[i] > 220) white++; } return [blue, white]; }); };
+  await at("SC01", "C020"); assert.equal(await p.locator(".side .wears", { hasText: "背景上的字" }).count(), 0, "這個機位拍不到螢幕，就不要問");
+  await at("SC01", "C010"); assert.match(await row.innerText(), /留白/); await row.locator('button:text-is("放字")').click(); await see(p, "dialog .signs canvas");
+  await p.click('dialog button:text-is("好")'); await waitDraw(p); assert.equal(await p.locator("dialog").count(), 1, "還沒打字，不能當成放好了"); let [blue, white] = await ink(); assert(blue > 2000 && white < 20, "螢幕先看得到底色：" + [blue, white]);
+  await p.fill("dialog textarea", "晚間新聞\n整點最新"); [blue, white] = await ink(); assert(white > 300, "打的字要馬上看得到：" + [blue, white]);
+  await p.click('dialog button:text-is("好")'); await p.waitForFunction(() => !document.querySelector("dialog") && SD.app.film.scenes[0].signs); const v = (await signs(0))["背景螢幕"];
+  assert.deepEqual([v.text, v.bg], ["晚間新聞\n整點最新", "navy"]); assert.match(v.pic, /^F000_SC01_U\w{4}$/); assert.match(await row.innerText(), /「晚間新聞，整點最新」/);
+  assert.deepEqual(await app(p, async (id) => { const m = SD.app.media.get(id), b = await createImageBitmap(await SD.blob(id)); return [m.kind, Math.max(b.width, b.height), SD.mediaOf("F000_SC01", "still").some((x) => x.id === id)]; }, v.pic), ["sign", 1200, false], "存成一張大圖，不能混進首尾幀裡");
+  await at("SC02", "C010"); assert.match(await row.innerText(), /跟 SC01 一樣，「晚間新聞/); assert.equal(await signs(1), null); await row.locator('button:text-is("改")').click(); await see(p, "dialog textarea"); assert.equal(await p.inputValue("dialog textarea"), "晚間新聞\n整點最新");
+  await p.click('dialog button:text-is("留白")'); await waitDraw(p); assert.deepEqual(await signs(1), { "背景螢幕": { pic: "" } }); assert.match(await row.innerText(), /留白/); await at("SC03", "C010"); assert.match(await row.innerText(), /留白/, "寫明留白的，後面的場也不貼");
+  await app(p, () => SD.undo()); await waitDraw(p); assert.equal(await signs(1), null); assert.match(await row.innerText(), /跟 SC01 一樣/); await app(p, () => SD.undo()); await waitDraw(p); assert.equal(await signs(0), null); await app(p, () => SD.go({ board: "pick", scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
 });
 step("挑片：兩支都判不行，cut 變失敗，會出現修法", async (p) => {
   await p.click("text=臉漂移"); await waitDraw(p); await see(p, "text=先換一張臉更清楚的首幀");

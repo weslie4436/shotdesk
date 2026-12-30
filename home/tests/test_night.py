@@ -373,6 +373,88 @@ class NightTest(unittest.TestCase):
         with Image.open(move + ".png") as im:
             self.assertAlmostEqual(im.convert("RGB").getpixel((40, 80))[0], 18, delta=3)
 
+    def mend(self, tid, red, text=False):
+        """假裝主機修過這支：畫面換成一塊單色，認得出後面接的是哪一份。text 表示還貼了字，多一份沒有字的留著給下一個 cut 接。"""
+        t, src = self.s.take(tid), self.s.media_path(tid)
+        new, n, at = tid + "_fix01", t["frames"], os.path.dirname(src)
+        make = lambda x, r, n: media.ff("-f", "lavfi", "-i", "color=c=0x%02x4060:s=96x160:r=24" % r, "-frames:v", n, "-pix_fmt", "yuv420p", os.path.join(at, new + x))
+        make(".mp4", 250 if text else red, n)
+        if text:
+            make(".bare.mp4", red, n)
+        make(".move.mp4", red, 22)
+        Image.new("RGB", (96, 160), (red, 64, 96)).save(os.path.join(at, new + "_tail.png"))
+        self.s.add_media(new, "take", os.path.join(at, new + ".mp4"), type="video/mp4")
+        self.s.add_media(new + "_tail", "tail", os.path.join(at, new + "_tail.png"), type="image/png")
+        self.s.patch_take(tid, fix={"id": new, "own": new, "key": "a.b", "did": [{"key": "scene", "text": "蓋回來了"}], "not": []})
+        return new
+
+    def red(self, mid):
+        with Image.open(self.s.media_path(mid)) as im:
+            return im.convert("RGB").getpixel((40, 80))[0]
+
+    def test_chain_goes_on_from_the_mended_one(self):
+        """前一支修過：下一個 cut 接修好的那份，而且是還沒貼字的。你說要用原本的，就接原本的。剪短了，也從修好的那份裡拿那一格。"""
+        tid = "F001_SC01_C010_T01"
+        self.film(self.cut(1, takes=1))
+        self.go()
+        self.s.judge(tid, "pass")
+        new = self.mend(tid, 200, text=True)
+        for more, link, n, want, mid in (({}, "take", 72, 200, new + "_tail"), ({}, "motion", 72, 200, new + "_tail"), ({}, "take", 48, 200, new + "_tail48"), ({}, "motion", 48, 200, new + "_tail48"),
+                                         ({"raw": [tid]}, "take", 72, 71, tid + "_tail"), ({"raw": [tid]}, "motion", 48, 47, tid + "_tail48")):
+            a, b = self.cut(1, takes=1, **more), self.cut(2, takes=1, link=link, first=None)
+            a["out"] = b["in"] = round(n / 24, 2)
+            self.film(a, b)
+            self.go()
+            t = self.s.takes("F001", "SC01", "C020")[-1]
+            self.assertEqual((t["src"], t["first"]), (tid, mid), (more, link, n))
+            self.assertAlmostEqual(self.red(mid), want, delta=4, msg=str((more, link, n)))
+            if link == "motion":
+                move = self.n.moved(self.s.take(tid), mid, a)
+                media.frame(move, 21, move + ".png")
+                with Image.open(move + ".png") as im:
+                    self.assertAlmostEqual(im.convert("RGB").getpixel((40, 80))[0], want, delta=4, msg=str((more, link, n)))
+                self.assertEqual(media.count(move), 22)
+            self.s.judge(t["id"], "fail", ["face"])
+
+    def test_chain_waits_until_the_one_before_is_mended(self):
+        """接前一支拍的：前一支還在檢查、還在修，就先拍別的，弄好再接。不能接到還沒修的，也不能整晚卡住。"""
+        self.film(self.cut(1, takes=1), self.cut(2, takes=1, link="take", auto=True, first=None), self.cut(3, takes=1))
+        self.check.late = {"F001_SC01_C010_T01"}
+        self.assertEqual(self.go(5), ["C010_1", "C030_1"])
+        self.assertIn("弄好就接著拍", self.n.info)
+        self.assertTrue(self.n.force or self.n.run, "還沒收工")
+        self.mend("F001_SC01_C010_T01", 180)
+        self.check.late = set()
+        self.assertEqual(self.go(), ["C010_1", "C030_1", "C020_1"])
+        self.assertEqual(self.s.takes("F001", "SC01", "C020")[0]["first"], "F001_SC01_C010_T01_fix01_tail")
+
+    def test_join_uses_the_mended_ones(self):
+        """整支片接起來：修過的用修過的，你說要原本的那一支用原本的。"""
+        a, b = self.cut(1, takes=1), self.cut(2, takes=1, raw=["F001_SC01_C020_T01"])
+        self.film(a, b)
+        self.go()
+        for c in ("C010", "C020"):
+            self.s.judge("F001_SC01_%s_T01" % c, "pass")
+            self.mend("F001_SC01_%s_T01" % c, 220, text=True)
+        self.s.add_job("F001", "join", "j1")
+        self.go()
+        out = self.s.media_path(self.s.media("F001_X")[0]["id"])
+        for at, want in ((10, 250), (100, 28)):
+            media.frame(out, at, out + ".png")
+            with Image.open(out + ".png") as im:
+                self.assertAlmostEqual(im.convert("RGB").getpixel((40, 80))[0], want, delta=6, msg=str(at))
+
+    def test_remembers_where_it_was_shot(self):
+        """修片要知道拍的那一刻是哪個機位、哪種燈光、用哪張空景。之後你把 cut 換了機位，也不能拿新的去對舊片。"""
+        self.film(self.cut(1, takes=1, cam="B", move="hand"))
+        self.go()
+        w = self.s.takes("F001")[0]["where"]
+        self.assertEqual((w["cam"], w["move"], w["act"]), ("B", "hand", "動作1"))
+        self.n.plan({"mend": "text"})
+        self.assertEqual(self.n.settings()["mend"], "text")
+        self.n.plan({"mend": "亂寫的"})
+        self.assertEqual(self.n.settings()["mend"], "text")
+
     def test_waits_for_the_phone_to_send_pictures(self):
         self.film(self.cut(1, first="F001_SC01_C010_Uzzzz", takes=1), self.cut(2, takes=1))
         self.assertEqual(self.go(), ["C020_1"])

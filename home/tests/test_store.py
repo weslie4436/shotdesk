@@ -70,6 +70,19 @@ class StoreTest(unittest.TestCase):
             self.s.add_media("F001_x", "still", "/etc/passwd")
         self.assertIsNone(self.s.media_path("../../etc/passwd"))
 
+    def test_drop_from_the_list_only(self):
+        """修片重做一次，舊的那支從清單拿掉。只動那一筆，名字很像的不能跟著不見，檔案也不是它刪的。"""
+        names = [self.s.next_media("F001_SC01_C010_T01", "fix") for _ in range(2)]
+        for k in ["T01"] + [n[15:] for n in names]:
+            p = os.path.join(self.s.scene_dir("F001", "SC01", "takes"), "F001_SC01_C010_%s.mp4" % k)
+            with open(p, "wb") as f:
+                f.write(b"x")
+            self.s.add_media("F001_SC01_C010_" + k, "take", p)
+        self.s.drop_media("F001_SC01_C010_T01_fix01")
+        self.assertEqual([m["id"][15:] for m in self.s.media("F001")], ["T01", "T01_fix02"])
+        self.assertTrue(os.path.isfile(os.path.join(self.s.scene_dir("F001", "SC01", "takes"), "F001_SC01_C010_T01_fix01.mp4")))
+        self.assertEqual(self.s.next_media("F001_SC01_C010_T01", "fix"), "F001_SC01_C010_T01_fix03", "拿掉的號碼不能再用，手機會放到舊的那支")
+
     def test_film_goes_to_trash_not_deleted(self):
         self.s.save_film({"id": "F001", "title": "甲"}, 0)
         p = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), "F001_SC01_C010_S01.png")

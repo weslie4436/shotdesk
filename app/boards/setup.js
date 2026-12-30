@@ -10,7 +10,7 @@
   const title = (text, back) => h("div", { class: "row sec" }, h("h3", { class: "grow" }, text), open() && back);
 
   /* ---------- 拍片 ---------- */
-  const SHOOT = ["takes", "tries", "again", "cache", "steps"], same = (k) => A.night[k] === R.tune[k];
+  const SHOOT = ["takes", "tries", "again", "mend", "cache", "steps"], MEND = { all: "都修", text: "只貼字", off: "不修" }, same = (k) => A.night[k] === R.tune[k];
   const own = () => A.film.scenes.flatMap((s) => s.cuts).filter((c) => c.takes && !c.all);
   const shoot = () => {
     const n = A.night, tries = Math.max(n.tries, n.takes), quick = n.fast ? n.by || "flash" : "", mine = own();
@@ -22,6 +22,7 @@
         more: mine.length > 0 && h("p", { class: "sm" }, `這支片有 ${mine.length} 個 cut 自己設了支數，照它自己的。`, open() && SD.btn("全部照這裡", () => { SD.edit("支數都照進階設定", (f) => { for (const s of f.scenes) for (const c of s.cuts) if (!c.all) delete c.takes; }); SD.say("都照這裡了", { label: "復原", run: SD.undo }); }, { txt: true })) }),
       row({ key: "tries", name: "同樣的設定最多拍幾支", say: tries + " 支，滿了就停下來等你改", was: was("tries", (v) => `${v} 支`), edit: SD.seg(tries, num([1, 2, 3, 4, 5, 6].filter((x) => x >= n.takes), ""), (v) => SD.setNight({ tries: v }), { label: "同樣的設定最多拍幾支" }), hint: "都不行就停，等你改了首尾幀、動作或台詞再重新算。" }),
       row({ key: "again", name: "檢查說明顯壞掉的", say: n.again ? "當晚補拍一支" : "不補，留到隔天你看", was: was("again", (v) => (v ? "當晚補拍" : "不補")), edit: SD.seg(n.again, [{ key: true, label: "當晚補拍" }, { key: false, label: "不補" }], (v) => SD.setNight({ again: v }), { label: "檢查說明顯壞掉的" }), hint: "整個人換了一張臉、畫面突然整個換掉、背景大半不對這種。補的也算在上面的支數裡。" }),
+      row({ key: "mend", name: "拍完自動修補", say: MEND[n.mend], was: was("mend", (v) => MEND[v]), edit: SD.seg(n.mend, Object.entries(MEND).map(([key, label]) => ({ key, label })), (v) => SD.setNight({ mend: v }), { label: "拍完自動修補" }), hint: "把你選的字貼到電視和招牌上，背景自己多出來的東西蓋掉，顏色越跑越偏的拉回來。另外存一支，挑片的時候可以換回原本的。" }),
       row({ key: "fast", name: "第 1 輪先用快速預覽", say: { "": "不用", flash: "用 HyperFlow", turbo: "用加速外掛" }[quick], was: n.fast ? "不用" : "", edit: SD.seg(quick, [{ key: "", label: "不用" }, { key: "flash", label: "HyperFlow", hint: "整顆換成另一個小模型" }, { key: "turbo", label: "加速外掛", hint: "還是主模型，裝上外掛少走幾步" }], (v) => SD.setNight(v ? { fast: true, by: v } : { fast: false }), { label: "第 1 輪先用快速預覽" }), hint: "畫質和動作差一點，但很快看得出這個 cut 行不行。16GB 跑不跑得動，要等電腦回來測。",
         more: lack && h("p", { class: "sm warn" }, `檔案還沒抓${size ? "，" + GB(size.lack) : ""}。沒抓好之前照正常的拍。`, open() && !getting() && SD.btn("現在抓", () => fetchNow([quick]), { txt: true })) }),
       row({ key: "cache", name: "省步驟加速", say: n.cache ? "開" : "關", was: was("cache", (v) => (v ? "開" : "關")), edit: SD.seg(n.cache, [{ key: true, label: "開" }, { key: false, label: "關" }], (v) => SD.setNight({ cache: v }), { label: "省步驟加速" }), hint: "前後兩步差不多就不重算。比較快，可能會糊一點細節，差多少要等電腦回來並排看。" }),

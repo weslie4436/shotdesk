@@ -65,7 +65,7 @@
 | 資料夾 | 內容 |
 |---|---|
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表（進階設定的預設值叫 `tune`，副導的規則叫 `taste`），`core.js` 是算法，`stage.js` 照劇本的走位擺人 |
-| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），算法 `core.py` 要跟 `app/core.js` 一致 |
+| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格（`studio.js`）、攝影棚以外八個場景的規格（`sets.js`）、驗證階梯的標準 |
 | `blender/` | 照規格蓋攝影棚和其他場景、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |
@@ -86,9 +86,10 @@ python tests/test_setup.py            安裝、啟動、停止的腳本
 python tests/test_studio.py           空景圖：機位跟網頁對得上、材料清單、手機照片的效果
 node tests/sets.js                    其他八個場景：站位、機位、有沒有被擋、剪起來會不會跳軸
 python tests/test_places.py           其他八個場景：尺寸表裡的東西是不是都有人教怎麼蓋
+python home/tests/test_fix.py         修片：貼字、蓋背景、對齊顏色（約 3 分鐘）
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```
-`test_check.py` 要用引擎自帶的 Python 跑，因為它要 torch 和 cv2。
+`test_check.py`、`test_fix.py` 要用引擎自帶的 Python 跑，因為它們要 torch 和 cv2。
 
 ## 電腦回來後，第一次在那台上工作
 1. 把 repo `git clone` 到 `F:\shotdesk`，不要下載 ZIP，不然主機沒辦法自己更新網址。確認 Git 已經登入、有名字和信箱。
@@ -97,5 +98,6 @@ python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 4. 匯入角色之後，先在選角板把主播和 185 公分那位在本地出一次全身，他挑好再往下。女角的身高、身材、衣服他還沒定案，臉已經定案；沒定案的人，雲端的全身照不拿來拍（程式會擋），衣服從服裝庫挑。
 5. 照驗證階梯從第一層開始。一層沒過，不要往上疊。
 6. 第一晚的片子回來後，拿他的判定校準 `home/qa.py` 的 `LIMIT`。現在的數字是拿灰模和別人的樣片調的。
+7. 修片（`home/fix.py`）只拿自己弄壞的片子測過。第一次遇到真的 H3 壞片，先看 `knowledge/repair.md`，再拿那支調。
 
-還沒做的：把字貼回去、用空景蓋回背景、對齊顏色、補嘴（`specs/ladder.js` 的 `repairs` 標「還沒做」那四項）；FastH3 和換人那兩個模型還沒接進程式。
+還沒做的：補嘴（`specs/ladder.js` 的 `repairs` 標「還沒做」那一項）；FastH3 和換人那兩個模型還沒接進程式。

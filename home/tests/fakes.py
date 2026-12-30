@@ -169,10 +169,13 @@ class Check:
     """假檢查：bad 裡面的 take 說明顯壞掉。"""
 
     def __init__(self, store):
-        self.store, self.bad, self.seen = store, set(), []
+        self.store, self.bad, self.seen, self.late = store, set(), [], set()
 
     def busy(self):
         return False
+
+    def settled(self, tid):
+        return tid not in self.late
 
     def add(self, tid, again=None):
         self.seen.append(tid)

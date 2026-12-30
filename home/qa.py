@@ -257,14 +257,18 @@ def scene(v):
     b = max(12, v.w // 18)                                              # 一塊大約畫面寬的 1/18
     slip = v.w // 24 if v.job["move"] == "hand" else max(3, v.w // 90)     # 手持時近的東西會比遠的晃得多，容許它動一點
     cells = [(x, y) for y in range(slip, v.h - b - slip, b // 2) for x in range(slip, v.w - b - slip, b // 2)]      # 每塊疊一半，小東西才不會剛好被切開
-    seen, lost, ks = np.zeros(len(cells)), np.zeros((0, len(cells)), bool), list(range(0, v.n, step))
+    seen, lost, ks, miss = np.zeros(len(cells)), np.zeros((0, len(cells)), bool), list(range(0, v.n, step)), []
+    turn = None
     if v.job["move"] == "still" or v.job["move"] == "hand":
         for k in ks:
             f, m = v.gray[k], cv.dilate(cv.bitwise_or(mask0, v.people(v.x[k])), pad)
             if v.job["move"] == "hand":                                 # 手持會晃，先把畫面對齊再比
-                f, ok = align(cv, g0, f, m)
-                if not ok:
+                f, t = align(cv, g0, f, m, turn)
+                if t is None:
+                    miss.append(k)
+                    lost = np.vstack([lost, np.zeros((1, len(cells)), bool)])
                     continue
+                turn = t
             bad = np.zeros(len(cells), bool)
             for i, (x, y) in enumerate(cells):
                 if m[y:y + b, x:x + b].any():
@@ -301,10 +305,13 @@ def scene(v):
                 pile.append(j)
         groups.append(group)
     groups = sorted((g for g in groups if len(g) >= least), key=len, reverse=True)
-    if not groups:
+    run = next((k for k in miss if all(k + step * j in miss for j in range(4))), None)
+    if not groups and run is None:
         return [row("scene", "ok", "背景跟%s一樣，沒有多東西少東西" % name, v=round(share, 3))]
     out = []
-    for g in groups[:2]:
+    if run is not None:                                                 # 連著一秒對不起來，那一段等於沒比到，不能說沒問題
+        out.append(v.pair(row("scene", "warn", "%s起，背景跟%s對不起來，機器沒辦法比，你看一下" % (sec(run), name), at=round(run / FPS, 2)), ref, run + step, (name, sec(run + step))))
+    for g in groups[:2 - len(out)]:
         k = min(int(np.argmax(keep[:, i])) for i in g)
         x, y = np.mean([cells[i] for i in g], 0) + b / 2
         r, spot = row("scene", "warn", "%s起，%s有東西變了（跟%s比）" % (sec(k * step), where(x / v.w, y / v.h), name), at=round(k * step / FPS, 2), v=len(g)), (float(x / v.w), float(y / v.h))
@@ -312,20 +319,38 @@ def scene(v):
     return out
 
 
-def align(cv, a, b, mask):
-    """手持的晃動：找同樣的點，把 b 轉回 a 的位置。"""
-    orb = cv.ORB_create(600)
-    free = np.where(mask > 0, 0, 255).astype(np.uint8)
-    (p, d), (q, e) = orb.detectAndCompute(a, free), orb.detectAndCompute(b, free)
-    if d is None or e is None or len(p) < 20 or len(q) < 20:
-        return b, False
-    m = cv.BFMatcher(cv.NORM_HAMMING, crossCheck=True).match(d, e)
-    if len(m) < 15:
-        return b, False
-    t, ok = cv.estimateAffinePartial2D(np.float32([q[x.trainIdx].pt for x in m]), np.float32([p[x.queryIdx].pt for x in m]), method=cv.RANSAC, ransacReprojThreshold=2)
-    if t is None or ok.sum() < 12:
-        return b, False
-    return cv.warpAffine(b, t, (b.shape[1], b.shape[0]), borderMode=cv.BORDER_REPLICATE), True
+def align(cv, a, b, mask, last=None):
+    """手持的晃動：找同樣的點，把 b 轉回 a 的位置。回傳 (轉好的, 怎麼轉的)，對不起來的時候怎麼轉的是 None。
+    點要整張圖分散著挑，不然哪裡冒出一堆字，點就全擠在那裡，反而對不起來。背景太素、找不到點的，從上一次的位置 last 慢慢推過去。"""
+    orb, free, (h, w) = cv.ORB_create(4000, fastThreshold=8), np.where(mask > 0, 0, 255).astype(np.uint8), a.shape
+
+    def points(g):
+        n, keep = {}, []
+        for p in sorted(orb.detect(g, free), key=lambda p: -p.response):
+            at = int(p.pt[0] * 6 / w), int(p.pt[1] * 10 / h)
+            n[at] = n.get(at, 0) + 1
+            if n[at] <= 20:
+                keep.append(p)
+        return orb.compute(g, keep)
+    (p, d), (q, e), t, n = points(a), points(b), None, 0
+    m = cv.BFMatcher(cv.NORM_HAMMING, crossCheck=True).match(d, e) if d is not None and e is not None else []
+    if len(m) >= 15:
+        t, ok = cv.estimateAffinePartial2D(np.float32([p[x.queryIdx].pt for x in m]), np.float32([q[x.trainIdx].pt for x in m]), method=cv.RANSAC, ransacReprojThreshold=2)
+        n = int(ok.sum())
+    put = lambda t: cv.warpAffine(b, np.float64(t), (w, h), flags=cv.INTER_LINEAR | cv.WARP_INVERSE_MAP, borderMode=cv.BORDER_REPLICATE)
+    if t is None or n < 12:
+        last, like = np.float32(np.eye(2, 3) if last is None else last), 0
+        odd = cv.dilate((cv.absdiff(cv.blur(a, (5, 5)), cv.blur(put(last), (5, 5))) > 30).astype(np.uint8), np.ones((9, 9), np.uint8)) * (free > 0)
+        for use in (free, free * (1 - odd)) if odd.sum() < 0.4 * (free > 0).sum() else (free,):      # 剛冒出來的東西會把它帶歪：對不起來就把差很多的那幾塊拿掉，再對一次
+            try:
+                like, t = cv.findTransformECC(a, b, last.copy(), cv.MOTION_AFFINE, (cv.TERM_CRITERIA_EPS | cv.TERM_CRITERIA_COUNT, 60, 1e-4), use, 5)
+            except cv.error:
+                like = 0
+            if like >= 0.75:
+                break
+        else:
+            return b, None
+    return put(t), t
 
 
 # ---------------------------------------------------------------- 臉
@@ -695,6 +720,8 @@ RANK = {"bad": 0, "warn": 1, "ok": 2, "none": 3}
 def check(job):
     v, out = Look(job), []
     for f in (motion, scene, face, lips, body, cloth, text, hand):
+        if job.get("only") and f.__name__ not in job["only"]:           # 修過之後只重看背景那幾項
+            continue
         try:
             out += f(v)
         except Exception as e:                                          # 一項壞掉不影響其他項，但要說出來

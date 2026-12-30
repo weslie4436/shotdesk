@@ -52,9 +52,26 @@ def sets():
     return {s["id"]: s for s in js_json(os.path.join(ROOT, "specs", "sets.js"))["sets"]}
 
 
+def kinds():
+    """家具的積木表，好幾個場景共用。"""
+    return js_json(os.path.join(ROOT, "specs", "sets.js"))["kinds"]
+
+
 def set_of(place):
     """這場戲在哪個照尺寸蓋好的場景。沒寫場景的就是攝影棚。自己拍的空景沒有尺寸表，先看 photo 再來問這裡。"""
     return sets().get(place) or studio()
+
+
+def plate_of(place, cam, light, people=()):
+    """這個機位、這種燈光的空景圖是哪一張，跟 app/data.js 的 SD.plateOf 一樣。更衣室的播出中和開播前是同一張；有人脫了外套，用外套還掛著的那張（_x）。"""
+    img = (place or {}).get("img") or {}
+    side = bool(next((c for c in set_of((place or {}).get("id"))["cams"] if c["id"] == cam), {}).get("room"))
+    off = side and any(p.get("top") for p in people or [])
+    for l in ("L1", "L2") if side and light == "L1" else (light or "L1",):
+        k = "%s_%s" % (cam, l)
+        if (off and img.get(k + "_x")) or img.get(k):
+            return (off and img.get(k + "_x")) or img[k]
+    return ""
 
 
 def rnd(x):
@@ -134,10 +151,27 @@ def source(takes, scene, cut, prev):
     return got[-1] if got else None
 
 
+def mended(take, cut):
+    """這支現在用的是不是修好的那一版。你說要用原本的，記在 cut 的 raw。"""
+    return bool((take.get("fix") or {}).get("id")) and take["id"] not in (cut.get("raw") or [])
+
+
+def clip_id(take, cut):
+    """片子裡用的是哪個檔：修好的那支，或原來那支。"""
+    return take["fix"]["id"] if mended(take, cut) else take["id"]
+
+
+def qa_of(take, cut):
+    """檢查結果。背景、顏色修過的，看修好之後再檢查一次的。"""
+    return (mended(take, cut) and take["fix"].get("qa")) or take.get("qa")
+
+
 def tail_id(take, cut):
-    """這支在片子裡的最後一格。cut 後來剪短了，就是剪短後的那一格。"""
-    n = rnd((cut["out"] - cut["in"]) * FPS)
-    return "%s_tail%d" % (take["id"], n) if 0 < n < (take.get("frames") or 0) else take.get("tail")
+    """這支在片子裡的最後一格。cut 後來剪短了，就是剪短後的那一格。
+    背景或顏色修過的（own）接修好、還沒貼字的那份；只有貼字的接原來那支。貼上去的字不能給模型看到，它會自己亂改。"""
+    n, own = rnd((cut["out"] - cut["in"]) * FPS), mended(take, cut) and take["fix"].get("own")
+    clip = own or take["id"]
+    return "%s_tail%d" % (clip, n) if 0 < n < (take.get("frames") or 0) else clip + "_tail" if own else take.get("tail")
 
 
 def first_of(scene, i):

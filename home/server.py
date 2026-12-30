@@ -164,7 +164,7 @@ class App:
         ext = EXT.get(kind.split(";")[0].strip().lower())
         if not ext:
             raise Say("這種檔案不收：" + kind)
-        what = "layout" if meta.get("kind") == "layout" else "stills" if kind.startswith("image/") else "takes" if kind.startswith("video/") else "sound"
+        what = {"layout": "layout", "sign": "signs"}.get(meta.get("kind")) or ("stills" if kind.startswith("image/") else "takes" if kind.startswith("video/") else "sound")
         if core.parse_name(p[0]):
             folder = self.store.path("films", *(p[:2] if len(p) > 2 else p[:1]), what)
         else:
@@ -175,7 +175,7 @@ class App:
             f.write(body)
         proc.swap(path + ".part", path)
         meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say") or k == "place" and re.fullmatch(r"SET\d\d", str(v))}      # place：傳這張首尾幀的時候，這場在哪拍
-        self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
+        self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice", "signs": "sign"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
         self.wake()
         return {"ok": True}
 

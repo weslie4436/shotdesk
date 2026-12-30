@@ -6,7 +6,7 @@ window.SD_RULES = {
     "fps": 24, "min_frames": 124, "max_frames": 362, "tail_frames": 22,
     "cut_min": 3, "cut_max": 5, "max_refs": 9
   },
-  "tune": { "takes": 2, "tries": 3, "again": true, "cache": true, "steps": 20 },
+  "tune": { "takes": 2, "tries": 3, "again": true, "cache": true, "steps": 20, "mend": "all" },
   "taste": [
     "固定鏡位：機器架好就不動，事情自己走進畫面。",
     "人在做普通的日常事，做到一半，有人突然衝進來。",

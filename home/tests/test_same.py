@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """網頁（JavaScript）和主機（Python）各有一套算法，這裡隨機出題，兩邊答案要一樣。"""
+import functools
 import json
 import os
 import random
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import core  # noqa: E402
@@ -163,6 +165,55 @@ console.log(JSON.stringify(out));""")
         for sid in web:
             for lib in ((), ({"id": sid, "studio": sid, "img": {}},)):                                               # 手機還沒存過選角資料的時候，清單裡沒有這個場景也要認得
                 self.assertEqual([x for x in told(sid, lib) if "open metal frame" in x or "chair" in x], [], sid)
+
+    def test_screens(self):
+        """電視、招牌、公告：每個場景、每個機位、直式橫式，拍得到哪幾塊、四個角在哪，網頁給你看的和主機貼的要是同一個地方。"""
+        web = self.page("""vm.runInContext(fs.readFileSync(process.argv[1] + "/app/signs.js", "utf8"), w); const out = {};
+for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) for (const c of S.cams) for (const r of ["9:16", "16:9"]) out[[S.id, c.id, r].join(" ")] = w.SD.SG.seen(S, c.id, r);
+console.log(JSON.stringify(out));""")
+        import signs
+        n = 0
+        for k, theirs in web.items():
+            sid, cam, ratio = k.split()
+            mine = signs.seen(core.set_of(sid), cam, ratio)
+            self.assertEqual([(b["key"], b["screen"], b["tone"]) for b in mine], [(b["key"], b["screen"], b["tone"]) for b in theirs], k)
+            for a, b in zip(mine, theirs):
+                n += 1
+                self.assertLess(max([abs(x - y) for p, q in zip(a["quad"], b["quad"]) for x, y in zip(p, q)] + [abs(a["ratio"] - b["ratio"])]), 1e-6, (k, a["key"]))
+        self.assertGreater(n, 100)
+        self.assertEqual({k.split()[0] for k in web}, {"SET01", *core.sets()})
+
+    def test_what_is_on_the_screen(self):
+        """這一場上面寫什麼：自己設的、沿用前面同一個地方的、寫明不要的，兩邊要一樣。"""
+        import signs
+        rng, films = random.Random(3), []
+        for _ in range(120):
+            films.append({"id": "F001", "scenes": [{"id": "SC%02d" % i, "place": rng.choice(["SET01", "SET01", "SET31"]), **rng.choice([{}, {"signs": {}}, {"signs": {k: rng.choice([{"pic": "P%d" % rng.randint(1, 9), "text": "字"}, {"pic": ""}]) for k in rng.sample(["電視", "公告"], rng.randint(1, 2))}}])} for i in range(rng.randint(1, 6))]})
+        web = self.page("""vm.runInContext(fs.readFileSync(process.argv[1] + "/app/signs.js", "utf8"), w); const films = %s;
+console.log(JSON.stringify(films.map((f) => f.scenes.map((s) => ["電視", "公告"].map((k) => (w.SD.SG.of(f, s, k) || {}).pic || "")))));""" % json.dumps(films))
+        self.assertEqual(web, [[[(signs.of(f, s, k) or {}).get("pic", "") for k in ("電視", "公告")] for s in f["scenes"]] for f in films])
+
+    def test_which_version(self):
+        """修過的還是原本的：片子裡用哪個檔、下一個 cut 接哪一格、看哪一份檢查結果，兩邊要一樣。"""
+        rng, qs = random.Random(5), []
+        for _ in range(300):
+            own = rng.choice(["", "T_fix01"])
+            qs.append([{"id": "T", "frames": rng.choice([100, 124]), "tail": "T_tail", "qa": [{"key": "a"}], **rng.choice([{}, {"fix": None}, {"fix": {"id": "", "own": ""}}, {"fix": {"id": rng.choice(["T_fix01", "T_fix02"]), "own": own, **({"qa": [{"key": "b"}]} if own else {})}}])},
+                       {"in": 1.0, "out": rng.choice([3.0, 4.5, 5.1667, 6.2, 9.0]), **rng.choice([{}, {"raw": []}, {"raw": ["T"]}, {"raw": ["X"]}])}])
+        web = self.page("""console.log(JSON.stringify(%s.map(([t, c]) => [w.SD.mended(t, c), w.SD.clipId(t, c), w.SD.tailId(t, c), w.SD.qaOf(t, c)])));""" % json.dumps(qs))
+        self.assertEqual(web, [[core.mended(t, c), core.clip_id(t, c), core.tail_id(t, c), core.qa_of(t, c)] for t, c in qs])
+        self.assertEqual({w[2] for w in web} & {"T_tail", "T_fix01_tail"}, {"T_tail", "T_fix01_tail"})
+        self.assertFalse(any("fix02" in w[2] for w in web), "只貼字的那份不能拿來接")
+
+    def test_which_plate(self):
+        """拍的時候用的是哪一張空景：兩邊要挑同一張，不然修片會拿錯圖去對。"""
+        web = self.page("""const out = []; for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) for (const some of [0, 1, 2]) { const img = {}, pl = { id: S.id, studio: S.id, img }; w.SD.plateList(pl).forEach((x, i) => { const k = x.key || x; if ((i * 7 + some) % 3 !== some - 1) img[k] = "P_" + k; });
+  for (const c of S.cams) for (const l of ["", "L1", "L2", "L3"]) for (const who of [undefined, [], [{ who: "ACT01" }], [{ who: "ACT01", top: "shirt" }]]) out.push([pl, c.id, l, who || null, w.SD.plateOf(pl, c.id, l, who) || ""]); }
+console.log(JSON.stringify(out));""")
+        self.assertGreater(len({x[4] for x in web}), 40)
+        with mock.patch.object(core, "set_of", functools.lru_cache(None)(core.set_of)):      # 尺寸表每次都重讀檔案，這裡問幾千次會很慢
+            for pl, cam, light, who, want in web:
+                self.assertEqual(core.plate_of(pl, cam, light, who), want, (pl["id"], cam, light, who))
 
     def test_height_in_other_places(self):
         """量身高：灰模站進別的場景，照那個場景的機位換算回來，要跟設定的一樣高（講台上也是）。"""
