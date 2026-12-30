@@ -95,6 +95,10 @@ window.SD_RULES = {
     "en": "Live-action, unpolished everyday footage. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center.",
     "still": "An unpolished everyday photo taken on a phone. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center."
   },
+  "garb": {
+    "is": "西裝|襯衫|上衣|毛衣|制服|裙|外套|T恤|背心|洋裝|褲|套裝|大衣|領帶|領結|圓領|高領|立領|鞋|襪|衣服|\\b(?:suit|jacket|blazer|shirt|blouse|sweater|jumper|turtleneck|polo|uniform|skirt|dress|trousers|pants|apron|coat|tie|collar|shoes|boots|socks|clothes|clothing|outfit)\\b",
+    "not": "頭套|帽|頭巾|髮|眼鏡|項鍊|耳環|蝴蝶結|頸圈|\\b(?:balaclava|mask|hood|hat|cap|ribbon|bow|hair|glasses|necklace|earrings?|choker)\\b"
+  },
   "hair": { "short": "short hair", "long": "long hair", "bob": "a chin-length bob", "mid": "shoulder-length hair", "bun": "hair tied up in a bun", "bald": "a shaved head", "tail": "hair tied back in a low ponytail", "tails": "two low ponytails", "thin": "thinning, balding hair", "cap": "a cap", "mask": "a knitted balaclava that leaves only the eyes and mouth visible" },
   "links": [
     { "key": "none", "label": "不接", "hint": "自己的首幀，跟前一個 cut 沒關係" },

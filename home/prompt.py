@@ -69,9 +69,17 @@ def suit_of(lib, scene, who):
     return next((w for w in lib.get("wardrobe") or [] if w.get("id") == k), None) if k else None
 
 
-def traits(p, say):
-    """認人的特徵，和不能變的地方。"""
-    return " ".join(x.rstrip("。.") + "." for x in (cap(say(p[k]).strip()) for k in ("marks", "keep") if (p.get(k) or "").strip()) if x)
+def traits(p, say, clad=False):
+    """認人的特徵，和不能變的地方。clad 是穿什麼另外講了：裡面寫到衣服的那幾句就拿掉，不然換穿別套，兩件會打架。整句翻完才拿，你寫好的英文對照才對得上。"""
+    out = []
+    for text in ((p.get(k) or "").strip() for k in ("marks", "keep")):
+        said = say(text).strip() if text else ""
+        if clad and core.garb(text):
+            part = re.split(r"([；;，,、。.\n]+)", said) + [""]                   # 一句、標點、一句、標點
+            said = "".join(a + b for a, b in zip(part[::2], part[1::2]) if a.strip() and not core.garb(a)).strip(" ；;，,、。.\n")
+        if said:
+            out.append(cap(said).rstrip("。.") + ".")
+    return " ".join(out)
 
 
 GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. Copy nothing else from that picture: not the body shape, not the height, not the hair, not anything held in the hands, not the person."
@@ -261,7 +269,7 @@ class Script:
         for j, w in enumerate(self.cut.get("who") or []):
             p = self.people.get(w)
             src = [at[k] for k in ("%s:face" % w, "%s:body" % w, "%s:expr" % w) if k in at]
-            define.append(" ".join(["<Subject %d> is the %s%s." % (j + 1, person(p), " in " + join(src) if src else "")] + [t for t in [traits(p or {}, self.en)] if t]))
+            define.append(" ".join(["<Subject %d> is the %s%s." % (j + 1, person(p), " in " + join(src) if src else "")] + [t for t in [traits(p or {}, self.en, "%s:body" % w in at or self.wears(w))] if t]))
             if p and "%s:body" % w not in at:                           # 身材還沒定案，或這場換了一套：沒有全身照可以看，用寫的
                 define[-1] += "".join([" The body: %s." % shape(p)] * bool(shape(p)) + [" Clothes: %s." % self.en(self.wears(w)).rstrip("。.")] * bool(self.wears(w)))
             keep.append("<Subject %d> (appears in [Shot 1]): fully_preserved - the same face, age, hairstyle, build and clothing are retained." % (j + 1))
@@ -328,8 +336,9 @@ class Script:
             add(4 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
         pics, say = fewer(some, most)
         for w, (p, body, own) in bodies.items():
-            if traits(p, self.en):
-                about.append("%s: %s" % (cap(self.short(w)), traits(p, self.en)))
+            mark = traits(p, self.en, w in had or body in pics or own or self.wears(w))
+            if mark:
+                about.append("%s: %s" % (cap(self.short(w)), mark))
             if w not in had and (own or not body or body not in pics):
                 about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) and not (body and body in pics) else []
                 wear = self.wears(w) or ("" if (own or {}).get("img") in pics else (own or {}).get("text"))
@@ -500,8 +509,9 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
         end.append("The new clothes: %s." % say(wear["text"]).rstrip("。."))
     if text:
         end.append(("The clothes right now: %s. Everything else stays the same." if dress else "The expression: %s.") % say(text).rstrip("。."))
-    if traits(p, say):
-        end.append("Distinctive marks: %s" % traits(p, say))
+    mark = traits(p, say, own or wear or p.get("wear"))
+    if mark:
+        end.append("Distinctive marks: %s" % mark)
     if p.get("age"):
         end.append("%s looks exactly %d years old, not older and not younger." % ("He" if man else "She", p["age"]))
     return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics

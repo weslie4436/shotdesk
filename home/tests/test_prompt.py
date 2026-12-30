@@ -75,6 +75,20 @@ class PromptTest(unittest.TestCase):
             self.assertIn("左臉頰小痣", text)
             self.assertIn("頭髮不可剪短", text)
 
+    def test_clothes_in_the_features_stay_out(self):
+        """特徵裡順手寫了衣服：他穿什麼另外講了，那幾句就不帶進去，不然換穿別套會兩件打架。什麼都沒寫的人照舊帶，至少有件衣服。"""
+        a = who(1, marks="左臉頰小痣；深藍西裝", keep="紅裙不可過長；珍珠項鍊不可移除", wear="灰色帽T")
+        for text in (self.cut([a]).still("first")[0], self.cut([a], "ref", {"face": "ACT01_anchor_head"}).text(), prompt.cast(a, "view_front")[0], prompt.cast({**a, "wear": ""}, "view_front", wear=CLOTHES[0])[0]):
+            self.assertIn("左臉頰小痣", text)
+            self.assertIn("珍珠項鍊不可移除", text)
+            self.assertNotIn("深藍西裝", text)
+            self.assertNotIn("紅裙", text)
+        self.assertIn("深藍西裝", prompt.cast({**a, "wear": ""}, "view_front")[0])
+        table = {"左臉頰小痣；深藍西裝": "A small mole on the left cheek; a navy suit."}      # 英文對照是整句對整句，先查到再拿掉
+        text = prompt.cast(a, "view_front", say=lambda t: table.get(t, t))[0]
+        self.assertIn("Distinctive marks: A small mole on the left cheek.", text)
+        self.assertNotIn("navy", text)
+
     def test_clothes_from_the_wardrobe(self):
         """服裝庫的圖只抄衣服。還沒定案的人穿著它出全身；定案的人照自己的身材換上去。"""
         a = who(1, dress="W03", wear="")

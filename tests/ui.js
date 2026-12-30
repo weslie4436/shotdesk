@@ -295,6 +295,10 @@ step("選角：女角多胸部大小和形狀，男角沒有；身材類型一�
   await p.click("text=看建議的身材"); await see(p, "dialog .types .slot"); assert.deepEqual(await of("ACT01"), {}, "還沒按，什麼都不能改"); assert.match(await p.innerText("dialog .types"), /丙\s+160，很瘦、骨感/); await p.locator("dialog .types .slot", { hasText: "乙" }).click(); await waitDraw(p); await p.click("dialog >> text=套用這 3 位");
   const now = await app(p, () => SD.app.lib.people.map((x) => JSON.stringify(x.build))); assert.equal(now[1], "{}", "點掉的不能動"); assert.notEqual(now[0], now[2]); assert(now[0] !== "{}" && now[3] !== "{}"); await app(p, () => SD.undo()); assert(await app(p, () => SD.app.lib.people.every((x) => !Object.keys(x.build).length)));
 });
+step("選角：特徵裡寫了衣服會講清楚，那幾句出圖時不帶進去", async (p) => {
+  const says = async (wear) => { await app(p, (w) => { SD.editLib("特徵", (l) => { Object.assign(l.people[0], { marks: "圓臉；深藍西裝", wear: w }); }); SD.go({ board: "people", tab: "people", person: SD.app.lib.people[0].id }); }, wear); await waitDraw(p); const t = await p.innerText(".insp"); await app(p, () => SD.undo()); return t; };
+  assert.match(await says("灰色帽T"), /「深藍西裝」寫的是衣服，出圖的時候不會帶進去/); assert.match(await says(""), /「深藍西裝」寫的是衣服，請移到「穿什麼」/); await waitDraw(p); assert.doesNotMatch(await p.innerText(".insp"), /寫的是衣服/);
+});
 step("服裝庫：自己加、給誰穿；身材沒定案只是先穿上，定案了才開單子換；拿掉之後號碼不重發", async (p) => {
   await app(p, () => SD.go({ board: "people", tab: "wear" })); await waitDraw(p); const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=加衣服")]); const pic = (name) => ({ name, mimeType: "image/png", buffer: makePng(60, 144) });
   await f.setFiles([pic("灰帽T.png"), pic("西裝.png")]); await p.waitForFunction(() => (SD.app.lib.wardrobe || []).length === 2); await waitDraw(p); assert.deepEqual(await app(p, () => SD.app.lib.wardrobe.map((w) => [w.id, w.name, w.img.slice(0, 5)])), [["W01", "灰帽T", "W01_U"], ["W02", "西裝", "W02_U"]]);

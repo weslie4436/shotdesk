@@ -34,6 +34,14 @@ def build_of(p):
     return [b for b in R["build"] if b.get("sex") in (None, p.get("sex") or "F")]
 
 
+GARB, WORN = (re.compile(R["garb"][k], re.A | re.I) for k in ("is", "not"))
+
+
+def garb(text):
+    """這段特徵裡寫到衣服的那幾句。頭套、項鍊、蝴蝶結是認人用的，算特徵，不算衣服。跟網頁的 SD.garb 一樣。"""
+    return [x for x in (y.strip() for y in re.split("[；;，,、。.\n]", text or "")) if GARB.search(x) and not WORN.search(x)]
+
+
 def studio():
     """攝影棚和更衣室的尺寸、機位、站位。網頁的灰模看同一份。"""
     return js_json(os.path.join(ROOT, "specs", "studio.js"))

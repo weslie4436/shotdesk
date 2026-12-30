@@ -75,6 +75,16 @@ class Same(unittest.TestCase):
             sc["wear"] = {"ACT01": "W46"}
             self.assertEqual(core.fingerprint(f, sc, 0) == was, route == "fl")
 
+    def test_clothes_written_in_the_features(self):
+        """特徵裡哪幾句是衣服，網頁講的和主機拿掉的要一樣。"""
+        said = ["圓臉；左臉頰小痣；深藍西裝", "黑色頭套只露眼睛；灰西裝", "30歲整不可拍老、不可圓臉；紅裙不可過長；珍珠項鍊不可移除", "黑緞帶蝴蝶結", "深綠polo", "A round face; a navy suit. Black glasses, a polo shirt", "hair tied back", "", "圓臉"]
+        js = "global.window = global; for (const f of ['rules', 'core']) require(process.argv[1] + '/app/' + f + '.js'); console.log(JSON.stringify(JSON.parse(process.argv[2]).map(SD.garb)));"
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(said)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        home = [core.garb(x) for x in said]
+        self.assertEqual(json.loads(out.stdout), home)
+        self.assertEqual(home, [["深藍西裝"], ["灰西裝"], ["紅裙不可過長"], [], ["深綠polo"], ["a navy suit", "a polo shirt"], [], [], []])
+
     def test_sigh_is_told_to_the_picture_too(self):
         """嘆氣跟台詞連著：畫面的指令要寫到嘆氣，而且台詞開口的時間要往後讓。"""
         import graph

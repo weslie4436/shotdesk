@@ -11,6 +11,9 @@
   SD.r2 = r2;
   /* 這個人有哪幾條體型。有的欄位只有女生有 */
   SD.buildOf = (p) => R.build.filter((b) => !b.sex || b.sex === ((p || {}).sex || "F"));
+  /* 這段特徵裡寫到衣服的那幾句。出圖的時候不帶進去，不然換穿別套會兩件打架。頭套、項鍊、蝴蝶結是認人用的，算特徵，不算衣服 */
+  const GARB = new RegExp(R.garb.is, "i"), WORN = new RegExp(R.garb.not, "i");
+  SD.garb = (text) => (text || "").split(/[；;，,、。.\n]/).map((x) => x.trim()).filter((x) => GARB.test(x) && !WORN.test(x));
   /* 兩個人的體型差多少：每條滑桿的差，加上身高差（3 公分算一格） */
   const apart = (a, b) => Math.sqrt(R.build.reduce((s, x) => s + Math.pow(((a.build || {})[x.key] || 0) - ((b.build || {})[x.key] || 0), 2), Math.pow(((a.height || 165) - (b.height || 165)) / 3, 2)));
   SD.plain = (p) => !p.local && SD.buildOf(p).every((b) => !(p.build || {})[b.key]);
