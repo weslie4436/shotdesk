@@ -177,7 +177,7 @@
       sho: H * (m ? 0.117 : 0.104) * (1 + 0.06 * g("shoulder")) * k,
       chest: H * (m ? 0.1 : 0.088) * (1 + 0.035 * g("shoulder") + 0.05 * fr), waist: H * (m ? 0.086 : 0.073) * (1 + 0.12 * g("waist") + 0.02 * fr),
       hips: H * (m ? 0.096 : 0.101) * (1 + 0.075 * g("hip") + 0.03 * g("waist")) * k,
-      dep: H * 0.062 * (1 + 0.1 * g("waist") + 0.06 * fr), belly: H * 0.057 * (1 + 0.2 * g("waist")),
+      dep: H * 0.062 * (1 + 0.1 * g("waist") + 0.06 * fr), belly: H * 0.057 * (1 + 0.2 * g("waist")), gut: H * 0.0105 * Math.pow(Math.max(0, g("waist")), 2),       // gut：肚子往前凸多少，照核准的側面照量的
       arm: H * 0.0255 * (1 + 0.12 * fr + 0.05 * g("waist")), leg: H * 0.047 * (1 + 0.08 * fr + 0.06 * g("hip") + 0.05 * g("waist")),
       neck: H * (m ? 0.035 : 0.029) * (1 + 0.06 * fr), head: 0.1 + 0.074 * H, stoop: Math.max(0, g("stoop")),
       bust: m ? 0 : H * (0.022 + 0.0095 * g("bust")), perk: g("bust_shape")       /* bust：女生胸口往前多少。perk：負的自然垂，正的圓挺 */
@@ -201,7 +201,7 @@
     const b0 = PV.body(who);
     let k = 1, top = 0; const spot = { head: null, hands: [] };
     const make = (mesh) => {
-      const b = { ...b0 }; for (const n of ["H", "hip", "sho", "chest", "waist", "hips", "dep", "belly", "arm", "leg", "neck", "bust"]) b[n] = b0[n] * k;
+      const b = { ...b0 }; for (const n of ["H", "hip", "sho", "chest", "waist", "hips", "dep", "belly", "arm", "leg", "neck", "bust", "gut"]) b[n] = b0[n] * k;
       const H = b.H, seatZ = PV.seat(set, who), y0 = yaw * D;
       const fw = [-Math.sin(y0), Math.cos(y0), 0], rt = [Math.cos(y0), Math.sin(y0), 0];
       const W = (x, y, z) => [at[0] + rt[0] * x + fw[0] * y, at[1] + rt[1] * x + fw[1] * y, z];
@@ -233,8 +233,10 @@
       /* 胸部是隔著衣服的輪廓：大小看往前多少，形狀看最高點的高低、上面飽不飽 */
       for (const r of torso) r.v = dot(sub(r.c, chest), dirOf(hi)) / H;
       const hill = (t) => (t >= 1 ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * t)), top0 = 0.004 + 0.0055 * b.perk, up = 0.066 - 0.005 * b.perk, low = 0.046 + 0.004 * b.perk;
-      const push = b.bust > 0 ? (r, x) => { const a = Math.abs(x), d = r.v - top0; return b.bust * Math.pow(hill(d > 0 ? d / up : -d / low), 1 - 0.16 * b.perk) * (a < 0.46 ? mix(0.7, 1, 0.5 - 0.5 * Math.cos((Math.PI * a) / 0.46)) : hill((a - 0.46) / 0.54)); } : null;
-      const fine = push ? torso.flatMap((r, i) => { const q = torso[i + 1], m = q && i >= 3 && i <= 6 ? 7 : 1; return Array.from({ length: m }, (_, j) => (j ? between(r, q, j / m) : r)); }) : torso;
+      const front = b.bust > 0 ? (r, x) => { const a = Math.abs(x), d = r.v - top0; return b.bust * Math.pow(hill(d > 0 ? d / up : -d / low), 1 - 0.16 * b.perk) * (a < 0.46 ? mix(0.7, 1, 0.5 - 0.5 * Math.cos((Math.PI * a) / 0.46)) : hill((a - 0.46) / 0.54)); } : null;
+      const round = (r, x) => b.gut * Math.max(0, 1 - Math.pow((r.v + 0.15) / 0.2, 2)) * (1 - Math.pow(Math.abs(x), 3));      // 只推前面，背和兩邊不動
+      const push = b.gut > 0 ? (r, x) => (front ? front(r, x) : 0) + round(r, x) : front;
+      const fine = push ? torso.flatMap((r, i) => { const q = torso[i + 1], m = q && i >= 3 && i <= 6 ? 7 : q && b.gut > 0 && i < 3 ? 3 : 1; return Array.from({ length: m }, (_, j) => (j ? between(r, q, j / m) : r)); }) : torso;
       mesh.loft(fine, body, push ? 28 : 20, 2.2, true, push);
       if (body !== shirt && who.hair !== "mask") mesh.decal(torso, 4.05, 8, (t) => 4 + 52 * Math.pow(t, 1.5), shirt, 2.2, (push ? 0.0045 : 0.003) * H, push);
       mesh.limb(add(neck, dirOf(hi), -0.02 * H), b.neck, add(hc, hu, -h * 0.25), b.neck * 0.94, skin);

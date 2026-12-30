@@ -199,6 +199,15 @@ const tests = {
         if (K.sees(c.id, same.id)) { assert.deepEqual([s.odd.map((x) => !!x.half), s.cuts[k].block.last.map((p) => p.mark)], [half ? [true] : [], [same.id]], `${c.name} ${m.name}`); assert.deepEqual(s.cuts[0].block.first, [], `${c.name} ${m.name}`); } else assert.equal(s.odd.length, 1, `${c.name} ${m.name}`); }
     }
     if (loud) console.log(n + " 種都走過");
+  },
+  "肚子：矮胖、發福的側面看得出來，背不動；瘦的和一般身材不受影響": () => {
+    const side = (waist, more = {}) => { const H = 1.6, M = PV.scene(S, [{ at: [0, 0], yaw: 0, pose: "stand", who: { height: H * 100, sex: "M", hair: "thin", build: { waist, ...more } } }], S.cams[0], "L1");
+      const y = M.v.filter((p, i) => M.own[Math.floor(i / 3)] && Math.abs(p[0]) < 0.04 && p[2] > 0.5 * H && p[2] < 0.62 * H).map((p) => p[1] / H); return [Math.max(...y), -Math.min(...y)].map((x) => Math.round(x * 1000) / 1000); };
+    const [f0, b0] = side(0), [f2, b2] = side(2, { frame: 0.8 }), [f1] = side(1.3);
+    assert(f2 + b2 > 0.2 && f2 + b2 < 0.235, `矮胖的肚子厚 ${(f2 + b2).toFixed(3)}，核准的側面照量到身高的 0.21 到 0.22`);
+    assert(f2 - f0 > 0.04 && b2 - b0 < 0.02, `要往前凸，不是往後：前面多 ${(f2 - f0).toFixed(3)}，後面多 ${(b2 - b0).toFixed(3)}`);
+    assert(f1 > f0 + 0.015 && f1 < f2, "發福的介在中間");
+    assert.equal(PV.body({ height: 160, sex: "M", build: { waist: -1 } }).gut + PV.body({ height: 160, sex: "F", build: {} }).gut, 0, "沒有肚子的人不能多出來");
   }
 };
 let bad = 0;
