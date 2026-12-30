@@ -1,0 +1,190 @@
+/* 很多間房連在一起的場景：把 specs/sets.js 的尺寸表展開成一塊一塊的灰模。
+   人形和畫圖的核心用 previz.js 的，這裡只管房間、牆、門窗、重複的家具，還有機位看不看得到人。
+   攝影棚（specs/studio.js）照舊走 previz.js，不經過這裡。 */
+(() => {
+  const SD = window.SD, PV = SD.PV, D = Math.PI / 180;
+  const ST = (SD.ST = {});
+  const both = (v, light) => (v && typeof v === "object" && !Array.isArray(v) ? v[light] : v);
+  ST.LIGHTS = ["L1", "L2", "L3"];
+  ST.all = () => window.SD_SETS.sets;
+  ST.find = (id) => ST.all().find((s) => s.id === id);
+
+  /* ---------- 姿勢：previz.js 沒有的，這幾個場景才用得到 ---------- */
+  const P0 = { sit: 0, lean: 2, side: 0, twist: 0, hy: 0, hp: 0, lh: [0.118, 0.04, 0.47], rh: [0.118, 0.04, 0.47], step: 0, lift: 0, desk: 0, top: 1, mouth: 0 };
+  ST.POSE = {
+    write_board: { label: "寫黑板", lean: 1, hp: -4, rh: [0.09, 0.25, 0.98] },
+    lean_rail: { label: "手靠著欄杆往外看", lean: 12, hp: 4, lh: [0.13, 0.2, 0.71], rh: [0.13, 0.2, 0.71] },
+    rail_look: { label: "靠著欄杆，轉頭看旁邊的人", lean: 9, hp: 2, hy: 48, twist: 12, lh: [0.13, 0.19, 0.71], rh: [0.13, 0.19, 0.71] },
+    look_l: { label: "站著，頭往左轉", hy: 50, twist: 10 },
+    look_r: { label: "站著，頭往右轉", hy: -50, twist: -10 },
+    back_rail: { label: "背靠著欄杆", lean: -5, lh: [0.19, -0.1, 0.65], rh: [0.19, -0.1, 0.65] },
+    wash: { label: "洗手", lean: 20, hp: 22, lh: [0.05, 0.27, 0.53], rh: [0.04, 0.28, 0.54] },
+    press: { label: "按機器", lean: 5, hp: 16, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.27, 0.64] },
+    counter: { label: "手放在櫃檯上", lean: 6, hp: 3, lh: [0.12, 0.23, 0.655], rh: [0.1, 0.24, 0.655] },
+    phone_ear: { label: "講電話", lean: 1, hp: 4, hy: -6, rh: [0.102, -0.005, 0.868] },
+    hold_box: { label: "搬箱子", lean: -3, lh: [0.12, 0.22, 0.57], rh: [0.12, 0.22, 0.57] },
+    reach_up: { label: "拿高處的東西", lean: 0, hp: -22, lh: [0.09, 0.2, 1.06], rh: [0.1, 0.22, 1.08] },
+    arms: { label: "雙手抱胸", lean: -1, lh: [-0.03, 0.14, 0.68], rh: [-0.03, 0.16, 0.7] },
+    bow: { label: "低頭道歉", lean: 26, hp: 24, lh: [0.09, 0.14, 0.44], rh: [0.09, 0.14, 0.44] },
+    hands_up: { label: "雙手舉高", lean: 0, lh: [0.19, 0.04, 1.02], rh: [0.19, 0.04, 1.02] },
+    sit_write: { label: "低頭寫字", sit: 1, lean: 14, hp: 30, lh: [0.12, 0.35, 0], rh: [0.07, 0.38, 0], desk: 1 },
+    sit_type: { label: "用電腦", sit: 1, lean: 4, hp: 6, lh: [0.08, 0.38, 0], rh: [0.08, 0.38, 0], desk: 1 },
+    sit_hands: { label: "坐著，手放桌上", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_chin: { label: "托著下巴", sit: 1, lean: 12, hp: 4, hy: -10, lh: [0.1, 0.36, 0], rh: [0.03, 0.17, 0.6], desk: 0.5 },
+    sit_nap: { label: "趴在桌上", sit: 1, lean: 46, hp: 30, lh: [0.1, 0.42, 0], rh: [0.1, 0.42, 0], desk: 1 },
+    sit_call: { label: "坐著講電話", sit: 1, lean: 5, hp: 4, lh: [0.12, 0.36, 0], rh: [0.102, 0.0, 0.625], desk: 0.5 },
+    sit_turn: { label: "坐著轉頭往後講話", sit: 1, lean: 4, twist: 26, hy: 40, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] }
+  };
+  for (const k in ST.POSE) ST.POSE[k] = { ...P0, ...ST.POSE[k], key: k };
+  ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
+  /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
+  const FREE = ["stand", "stand_talk", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "wave", "carry"];
+  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_chin", "sit_call", "sit_nap"];
+  ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
+
+  /* ---------- 把表展開 ---------- */
+  /* 擺得歪一點：照號碼算，不是真的亂數，網頁和 Blender 才會歪得一樣 */
+  const off = (k, j) => ((k * k * 379 + k * 1187 + j * 761 + 113) % 1999) / 999.5 - 1;
+  const place = (b, at, turn, more) => {
+    const c = Math.cos(turn * D), s = Math.sin(turn * D), [x, y, z] = b.at;
+    return { ...b, ...more, at: [at[0] + x * c - y * s, at[1] + x * s + y * c, (at[2] || 0) + z], turn: (b.turn || 0) + turn };
+  };
+  /* 牆：先照洞切成一段一段，剩下實心的才是牆。再把窗框、門板裝上去 */
+  const wall = (w, id) => {
+    const flat = Array.isArray(w.x), [a, b] = flat ? w.x : w.y, line = flat ? w.y : w.x, base = w.z || 0, top = base + w.h, out = [], holes = w.holes || [];
+    const more = { name: w.name, of: id, wall: true, ...(w.hide ? { hide: w.hide } : {}), ...(w.only ? { only: w.only } : {}) };
+    const slab = (u0, u1, z0, z1, t, tone, extra, shift = 0) => {
+      if (u1 - u0 < 1e-3 || z1 - z0 < 1e-3) return;
+      const u = (u0 + u1) / 2, z = (z0 + z1) / 2;
+      out.push({ ...more, at: flat ? [u, line + shift, z] : [line + shift, u, z], size: flat ? [u1 - u0, t, z1 - z0] : [t, u1 - u0, z1 - z0], tone, ...extra });
+    };
+    const cut = [...new Set([a, b, ...holes.flatMap((h) => h.span)])].filter((u) => u >= a - 1e-6 && u <= b + 1e-6).sort((p, q) => p - q);
+    for (let i = 0; i + 1 < cut.length; i++) {
+      let z = base;
+      for (const [lo, hi] of holes.filter((h) => h.span[0] <= cut[i] + 1e-6 && h.span[1] >= cut[i + 1] - 1e-6).map((h) => h.z).sort((p, q) => p[0] - q[0])) { slab(cut[i], cut[i + 1], z, lo, w.t, w.tone); z = Math.max(z, hi); }
+      slab(cut[i], cut[i + 1], z, top, w.t, w.tone);
+    }
+    holes.forEach((h, n) => {
+      const [u0, u1] = h.span, [z0, z1] = h.z, f = h.frame === undefined ? 0.045 : h.frame, tone = h.tone === undefined ? 0.8 : h.tone, part = { name: h.name || (h.leaf ? "門框" : "窗框"), of: id + "h" + n, wall: false, trim: true };
+      if (z0 < 0.02) slab(u0, u1, base - 0.03, base + 0.003, w.t + 0.02, 0.4, { ...part, name: "門檻" });
+      if (f) { slab(u0, u0 + f, z0, z1, w.t + 0.02, tone, part); slab(u1 - f, u1, z0, z1, w.t + 0.02, tone, part); slab(u0, u1, z1 - f, z1, w.t + 0.02, tone, part); if (z0 > 0.02) slab(u0, u1, z0, z0 + f, w.t + 0.02, tone, part); }
+      for (let i = 1; i < (h.panes || 1); i++) { const u = u0 + ((u1 - u0) * i) / h.panes; slab(u - 0.022, u + 0.022, z0, z1, 0.05, tone, part); }
+      for (const z of h.bars || []) slab(u0, u1, z - 0.022, z + 0.022, 0.05, tone, part);
+      if (h.glass && !h.leaf) for (const z of [1.02, 1.12]) if (z > z0 && z < z1) slab(u0, u1, z - 0.012, z + 0.012, 0.014, 0.9, { ...part, name: "玻璃上的防撞條", see: true });
+      if (h.fill !== undefined) for (const l of ST.LIGHTS) slab(u0, u1, z0, z1, 0.02, both(h.fill, l), { ...part, name: h.fillname || "霧面玻璃", light: true, only: [l] });
+      for (const s of [h.leaf || []].flat()) for (const l of ST.LIGHTS) {
+        const wide = (u1 - u0 - 2 * f) * (s.half ? 0.5 : 1) - 0.01, hi = s.hinge === "hi", open = (both(s.open, l) || 0) * D, dir = hi ? -1 : 1, u = hi ? u1 - f : u0 + f, sd = s.side || 1;
+        const along = Math.cos(open) * dir, away = Math.sin(open) * sd, cu = u + (along * wide) / 2, cn = (away * wide) / 2 + (open ? (sd * w.t) / 2 : 0), tall = z1 - z0 - f - 0.01;
+        const turn = flat ? Math.atan2(away, along) / D : Math.atan2(along, away) / D, at = flat ? [cu, line + cn] : [line + cn, cu], leaf = { ...more, wall: false, trim: true, name: s.name || "門", of: id + "h" + n, only: [l], turn };
+        if (s.glass) { const st = s.tone === undefined ? 0.3 : s.tone, q = 0.05; for (const [x, z, sw, sh] of [[-wide / 2 + q / 2, tall / 2, q, tall], [wide / 2 - q / 2, tall / 2, q, tall], [0, tall - q / 2, wide, q], [0, q / 2, wide, q], [0, 1.02, wide, 0.024], [0, 1.12, wide, 0.024]]) out.push(place({ ...leaf, at: [x, 0, z0 + z + 0.005], size: [sw, 0.04, sh], tone: st, turn: 0 }, at, turn, { see: true })); }
+        else out.push({ ...leaf, at: [...at, z0 + tall / 2 + 0.005], size: [wide, 0.04, tall], tone: s.tone === undefined ? 0.6 : s.tone });
+        if (!s.plain) out.push(place({ ...leaf, name: "門把", at: [wide / 2 - 0.09, 0, z0 + 1.0], size: [0.12, 0.13, 0.025], tone: 0.25, turn: 0 }, at, turn, {}));
+      }
+    });
+    return out;
+  };
+  /* 家具裡的一塊可以寫短的：[x, y, z, 寬, 深, 高, 深淺, {round, ball, main, lamp, only}] */
+  const block = (b) => (Array.isArray(b) ? { at: b.slice(0, 3), size: b.slice(3, 6), tone: b[6], ...(b[7] || {}) } : b);
+  const cache = new WeakMap();
+  /* 回傳 [{name, at, size, turn, tone, round, ball, light, only, hide, of}]。of 是「同一件東西」的編號，檢查有沒有撞在一起要用 */
+  ST.open = (set) => {
+    if (cache.has(set)) return cache.get(set);
+    const kinds = { ...window.SD_SETS.kinds, ...(set.kinds || {}) }, out = [];
+    (set.walls || []).forEach((w, i) => out.push(...wall(w, "w" + i)));
+    (set.parts || []).forEach((p, i) => {
+      const [nx, dx, ny, dy] = p.grid || [1, 0, 1, 0], [sx, sa] = p.loose || [0, 0], list = p.kind ? kinds[p.kind] : [{ ...p, at: [0, 0, 0], turn: 0 }];
+      if (!list) throw new Error(set.id + " 沒有這種家具：" + p.kind);
+      const more = { name: p.name || p.kind }; for (const k of ["only", "hide", "extra", "blank", "see", "move"]) if (p[k] !== undefined) more[k] = p[k];
+      for (let iy = 0, k = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++, k++) {
+        if ((p.skip || []).includes(k) || (p.keep && !p.keep.includes(k))) continue;
+        const at = [p.at[0] + ix * dx + off(k, 1) * sx, p.at[1] + iy * dy + off(k, 2) * sx, p.at[2] || 0], turn = (p.turn || 0) + off(k, 3) * sa;
+        for (const b of list.map(block)) out.push(place(b, at, turn, { ...more, of: "p" + i + "_" + k, ...(b.only ? { only: b.only } : {}), ...(b.lamp ? { light: p.on || [] } : {}), ...(p.tone !== undefined && b.main ? { tone: p.tone } : {}) }));
+      }
+    });
+    cache.set(set, out);
+    return out;
+  };
+  ST.shown = (b, cam, light) => !(b.extra || (cam && b.hide && b.hide.includes(cam.id)) || (b.only && !b.only.includes(light)));
+
+  /* ---------- 疊成可以畫的三角形 ---------- */
+  const lift = (M, from, z) => { if (z) for (const v of new Set(M.v.slice(from))) v[2] += z; };
+  ST.scene = (set, people = [], cam = null, light = "L1") => {
+    const M = new PV.Mesh(), v = (x, y, z, n) => [x, y, z, 0, 0, n];
+    M.spots = [];
+    for (const r of set.rooms) {
+      if (r.hide && cam && r.hide.includes(cam.id)) continue;
+      const [x0, x1] = r.x, [y0, y1] = r.y, z = r.z || 0;
+      M.quad(v(x0, y0, z, 1), v(x1, y0, z, 1), v(x1, y1, z, 1), v(x0, y1, z, 1), r.floor === undefined ? 0.42 : r.floor);
+      if (r.h) M.quad(v(x0, y1, r.h, -1), v(x1, y1, r.h, -1), v(x1, y0, r.h, -1), v(x0, y0, r.h, -1), r.ceil === undefined ? 0.7 : r.ceil);
+      const lines = (step, h, up, tone) => { for (let x = Math.ceil(x0 / step + 0.01) * step; x < x1 - 0.02; x += step) M.box([x, (y0 + y1) / 2, h], [up ? 0.028 : 0.008, y1 - y0, 0.004], tone); for (let y = Math.ceil(y0 / step + 0.01) * step; y < y1 - 0.02; y += step) M.box([(x0 + x1) / 2, y, h], [x1 - x0, up ? 0.028 : 0.008, 0.004], tone); };
+      if (r.tile) lines(r.tile, z + 0.001, false, (r.floor === undefined ? 0.42 : r.floor) * 0.72);
+      if (r.grid) lines(r.grid, r.h - 0.003, true, 0.86);
+    }
+    for (const b of ST.open(set)) {
+      if (!ST.shown(b, cam, light)) continue;
+      const own = b.glow !== undefined, tone = both(own ? b.glow : b.tone, light);
+      if (b.ball) M.ball(b.at, [b.size[0] / 2, 0, 0], [0, b.size[1] / 2, 0], [0, 0, b.size[2] / 2], tone, 12);
+      else if (b.round) M.can(b.at, b.size, tone);
+      else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
+    }
+    for (const q of people) {
+      const m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand;
+      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, up = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, from = M.v.length;
+      const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, up, q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw, here);
+      lift(M, from, m.z);
+      if (m.z) { s.top += m.z; s.head = [s.head[0], s.head[1], s.head[2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
+      M.spots.push({ ...s, foot: [up[0], up[1], m.z || 0], mark: m.id });
+    }
+    return M;
+  };
+  /* 三種燈光在灰模裡的樣子：[previz.js 的哪一套打光, 用它的哪一種, 整體提亮或壓暗]。只求看得出白天、傍晚、晚上，不是真的光 */
+  const GRAY = { L1: [1, "L1", 1.6], L2: [0, "L1", 0.95], L3: [1, "L3", 0.8] };
+  /* 窗外和沒有東西的地方補上天色 */
+  ST.render = (set, people, cam, light, w, h, opt = {}) => {
+    const [zone, as, lift] = GRAY[light] || GRAY.L1, M = ST.scene(set, people, cam, light);
+    M.zone.fill(zone);
+    const img = PV.render(M, cam, w, h, { ss: 2, light: as, ...opt, clear: true }), sky = 255 * (both(set.sky, light) || 0.1), d = img.data;
+    const curve = Array.from({ length: 256 }, (_, v) => 255 * (lift >= 1 ? 1 - Math.pow(1 - v / 255, lift) : Math.pow(v / 255, 1 / lift)));
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; for (let j = 0; j < 3; j++) d[i + j] = curve[d[i + j]] * a + sky * (1 - a); d[i + 3] = 255; }
+    img.spots = M.spots;
+    return img;
+  };
+
+  /* ---------- 看得到嗎：從機位拉一條線到那一點，中間有沒有被擋住 ---------- */
+  const cross = (o, d, b) => {
+    const c = Math.cos(-(b.turn || 0) * D), s = Math.sin(-(b.turn || 0) * D), x = o[0] - b.at[0], y = o[1] - b.at[1];
+    const p = [x * c - y * s, x * s + y * c, o[2] - b.at[2]], q = [d[0] * c - d[1] * s, d[0] * s + d[1] * c, d[2]];
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 3; i++) {
+      const h = b.size[i] / 2;
+      if (Math.abs(q[i]) < 1e-9) { if (Math.abs(p[i]) > h) return null; continue; }
+      const a = (-h - p[i]) / q[i], e = (h - p[i]) / q[i];
+      lo = Math.max(lo, Math.min(a, e)); hi = Math.min(hi, Math.max(a, e));
+      if (lo > hi) return null;
+    }
+    return lo;
+  };
+  ST.blocked = (set, cam, light, to) => {
+    const o = cam.pos, d = [to[0] - o[0], to[1] - o[1], to[2] - o[2]];
+    for (const b of ST.open(set)) { if (!ST.shown(b, cam, light) || b.see) continue; const t = cross(o, d, b); if (t !== null && t < 0.985) return b; }
+    return null;
+  };
+  /* 臉朝哪邊：1 正對鏡頭，0 正側面，-1 背對。講話的機位要 0 以上，嘴巴才看得到 */
+  ST.facing = (set, cam, q) => {
+    const m = set.marks.find((x) => x.id === q.mark), p = ST.poseOf(q.pose), at = m.sit && !p.sit ? m.up || m.at : m.at, a = ((q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw) + p.hy + p.twist) * D, x = cam.pos[0] - at[0], y = cam.pos[1] - at[1];
+    return (Math.cos(a) * y - Math.sin(a) * x) / (Math.hypot(x, y) || 1);
+  };
+  /* 一個人在這個機位裡是什麼樣子：頭有沒有進畫面、有沒有被擋、臉在 480×864 裡有幾點寬、腳看不看得到。
+     臉寬＝頭高的 0.654，用攝影棚主鏡頭量過的 68 點回推；自動檢查的下限是 43 點（home/qa.py 的 small） */
+  ST.look = (set, cam, light, q, w = 480, h = 864) => {
+    const s = ST.scene({ rooms: [], walls: [], parts: [], marks: set.marks }, [q], cam, light).spots[0], at = (p) => PV.project(cam, w, h, p), head = at(s.head), top = at([s.head[0], s.head[1], s.top]), foot = at(s.foot), tall = PV.body(q.who).head;
+    const inside = (p) => p.z > 0.2 && p.x > w * 0.01 && p.x < w * 0.99 && p.y > 0 && p.y < h;
+    return { head, top, foot, face: head.z > 0.2 ? (0.654 * tall * PV.scale(cam, w, h)) / head.z : 0, in: inside(head), cut: head.z > 0.2 && top.y < 0, legs: inside(foot), by: head.z > 0.2 ? ST.blocked(set, cam, light, s.head) : null, far: head.z };
+  };
+  /* a 有沒有擋住 b 的臉：a 比較近，而且 b 的頭落在 a 的頭或上半身後面 */
+  ST.hides = (set, cam, a, b) => {
+    const p = ST.look(set, cam, "L1", a), q = ST.look(set, cam, "L1", b); if (p.far < 0.2 || q.far < 0.2 || p.far >= q.far) return false;
+    const x = Math.abs(p.head.x - q.head.x), y = q.head.y - p.head.y, w = (p.face + q.face) / 2;
+    return Math.hypot(x / w, y / (w * 1.35)) < 0.85 || (y > 0 && y < p.face * 5 && x < p.face * 1.2);
+  };
+})();

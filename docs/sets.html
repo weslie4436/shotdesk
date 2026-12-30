@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<title>學校、銀行、辦公室場景規格</title>
+<meta name="claude:search" content="Shotdesk 五個場景的建模規格，等導演確認後才會建模：高中教室含走廊、男生廁所、教職員辦公室、小型銀行、小型辦公室。每個場景有固定機位、三種時段的燈光、俯視圖和尺寸，可以自己換機位、換人、換站位看構圖。圖是照尺寸即時算的灰模，版面是素的灰白說明頁。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="doc.css">
+<style>
+select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; min-height: 36px; padding: 4px 8px; width: 100%; } .seg { display: inline-flex; max-width: 100%; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 4px 0 0 4px; margin: 0; } .seg button:last-child { border-radius: 0 4px 4px 0; }
+.covers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px 12px; margin: 20px 0 8px; } .covers a { text-decoration: none; } .covers canvas, .cams canvas, #one { width: 100%; height: auto; border-radius: 3px; } .covers b, .cams b { display: block; font-size: 14px; line-height: 1.4; margin-top: 6px; } .covers span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink2); } .covers a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ask { counter-reset: n; list-style: none; padding: 0; max-width: 46em; } .ask li { counter-increment: n; display: grid; grid-template-columns: 1.7em 1fr; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); } .ask li::before { content: counter(n); font-weight: 650; } .ask p { margin: 0; }
+.room { border-top: 1px solid var(--line2); margin-top: 52px; } .room > h2 { margin-top: 28px; font-size: 24px; } .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 12px; } .bar p { margin: 0; }
+.cams { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 12px; margin: 0 0 8px; } .cams figure { margin: 0; } .cams p { font-size: 13px; line-height: 1.5; margin: 2px 0 0; color: var(--ink2); } .cams p.warn { color: var(--rev); } .shot { display: block; padding: 0; border: 0; min-height: 0; width: 100%; background: none; border-radius: 3px; cursor: pointer; } .shot:hover { background: none; opacity: .88; }
+.set { display: grid; grid-template-columns: 280px 1fr 270px; grid-template-areas: "top top top" "pic plan pick" "pic plan say"; grid-template-rows: auto auto 1fr; gap: 14px 24px; align-items: start; } .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .top label { display: flex; gap: 8px; align-items: center; white-space: nowrap; } .top select { width: 15em; } .pic { grid-area: pic; } #plan { grid-area: plan; } .pick { grid-area: pick; display: grid; gap: 16px; } .pick fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } .pick legend { font-weight: 650; padding: 0; margin-bottom: 6px; } .say { grid-area: say; font-size: 15px; line-height: 1.65; margin: 0; min-height: 5em; }
+#plan svg { display: block; margin: 0 auto; touch-action: manipulation; } #plan text { fill: var(--ink); font-family: inherit; } #plan .hot { cursor: pointer; }
+.dims td:first-child { width: 11em; } nav.toc a[aria-current] { color: var(--ink); font-weight: 650; } .covers a[aria-current] canvas { outline: 2px solid var(--ink); outline-offset: 2px; } #planhow { margin-top: 12px; }
+@media (max-width: 1000px) { .covers { grid-template-columns: repeat(5, 1fr); } .cams { grid-template-columns: repeat(3, 1fr); } .set { grid-template-columns: 260px 1fr; grid-template-areas: "top top" "pic pick" "pic say" "plan plan"; grid-template-rows: auto auto 1fr auto; } }
+@media (max-width: 720px) { .covers { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; } .covers b { font-size: 13px; } .cams { grid-template-columns: 1fr 1fr; } .set { grid-template-columns: 46% 1fr; grid-template-areas: "top top" "pic pick" "say say" "plan plan"; grid-template-rows: none; gap: 12px 12px; } .top label { width: 100%; } .top select { width: 100%; } .pick { gap: 12px; } .pick fieldset { gap: 6px; } .pick legend { font-size: 14px; margin-bottom: 4px; } select { font-size: 16px; min-height: 40px; } .seg button { min-height: 40px; } .say { min-height: 3.3em; } .dims td:first-child { width: 8em; } }
+</style>
+</head>
+<body>
+<nav class="toc"><div><a href="#classroom">教室</a><a href="#restroom">男廁</a><a href="#staffroom">教職員辦公室</a><a href="#bank">銀行</a><a href="#office">辦公室</a><a href="#sizes">尺寸哪來的</a><a href="#risk">會失敗的地方</a><a href="#next">點頭之後</a></div></nav>
+<main>
+<h1>五個場景的建模規格</h1>
+<p class="lead">你點頭之前不會動手建模。下面的圖是照尺寸即時算的灰模，看格局、比例、會不會出畫面就好。材質和光線要建好才看得到。</p>
+<div class="covers" id="covers"></div>
+
+<h2 id="ask">要你看的</h2>
+<ol class="ask">
+<li><p><b>格局對不對。</b>點上面的圖切換場景。少了什麼、多了什麼，直接跟我說。</p></li>
+<li><p><b>先蓋哪一間。</b>我建議男生廁所：最小、機位最少，最快知道蓋出來像不像真的。看起來假，改一間就好，不用五間重來。</p></li>
+<li><p><b>教室要多大。</b>現在是 7.5 × 9 公尺，我照老教室估的。現行技術型高中的標準是 9 × 10 公尺，比較空，人離鏡頭也遠。我建議維持小的。</p></li>
+</ol>
+<p class="dim">這五間現在只有規格，分鏡桌裡還選不到。</p>
+
+<section class="room" id="classroom">
+<h2 id="name"></h2>
+<p class="lead" id="size"></p>
+<ul id="notes"></ul>
+<div class="bar"><span class="seg lights" role="group" aria-label="時段"></span><p class="dim sm" id="lightsay" role="status"></p></div>
+<div class="cams" id="grid"></div>
+<p class="dim sm">手機直式 9:16。焦段是換算成全片幅的數字，跟單眼相機上寫的一樣。點一張圖，下面就換成那個機位。</p>
+
+<h3 id="try">自己擺擺看</h3>
+<p>換機位、換人、換站位，看構圖行不行。在俯視圖上點黑字的圓圈換機位，點空心的圓圈，第一個人就站過去。</p>
+<div class="set">
+<div class="top"><label class="dim sm" for="tcam">機位 <select id="tcam"></select></label><span class="seg lights" role="group" aria-label="時段"></span></div>
+<div class="pic"><canvas id="one" width="360" height="648" role="img"></canvas></div>
+<div class="pick">
+<fieldset><legend>第一個人</legend><select id="w0" aria-label="第一個人是誰"></select><select id="m0" aria-label="第一個人站哪"></select><select id="p0" aria-label="第一個人的姿勢"></select></fieldset>
+<fieldset><legend>第二個人</legend><select id="w1" aria-label="第二個人是誰"></select><select id="m1" aria-label="第二個人站哪"></select><select id="p1" aria-label="第二個人的姿勢"></select></fieldset>
+</div>
+<p class="say" id="say" role="status"></p>
+<div id="plan"></div>
+</div>
+<p class="dim sm" id="planhow">淺灰的扇形是鏡頭看得到的範圍，被牆擋住的不算。實心圓點是現在畫面裡的人，短線是面向。</p>
+
+<h3>尺寸</h3>
+<table class="dims"><tbody id="dims"></tbody></table>
+</section>
+
+<h2 id="sizes">尺寸哪來的</h2>
+<p>有查到依據的只有三樣：</p>
+<ul>
+<li>學校走廊至少 2.5 公尺寬，<a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=H0070006">國中小</a>和<a href="https://www.rootlaw.com.tw/Attach/L-Doc/A040080081017500-1080724-7000-001.pdf">技術型高中</a>的設備基準都這樣寫。</li>
+<li>廁所隔間至少 1 × 1.2 公尺，<a href="https://www.nlma.gov.tw/uploads/files/1625f3bfce6e1a8341cd6f00e405ee87.pdf">公共廁所的設計手冊</a>寫的。</li>
+<li>現行技術型高中的教室是 9 × 10 公尺，走廊不算在內，<a href="https://www.tcvs.ilc.edu.tw/uploads/documents/add_1660559250_VXtQWZXHWd.pdf">設備基準</a>寫的。這一條我沒有照做。</li>
+</ul>
+<p>這三條我看到的是搜尋結果的摘要，原文在雲端打不開，沒有逐字核對。</p>
+<p>其他都是我照常見大小估的：桌椅、黑板、小便斗、銀行櫃檯、提款機、電梯、辦公家具。差幾公分在畫面上看不出來。哪一樣你很在意，拿捲尺量給我，我改一個數字，整套就重算。</p>
+
+<h2>五間都一樣的規矩</h2>
+<ul>
+<li><b>字全部留白。</b>黑板、公佈欄、號碼牌、匯率牌、公司名稱都空著，後製再貼，才不會亂碼。</li>
+<li><b>學生由成年角色演。</b>穿制服也一樣。</li>
+<li><b>沒有真的名字。</b>銀行、學校、公司都不放真實的名稱和標誌。提款機的按鍵不入鏡。</li>
+<li><b>廁所只拍外面。</b>洗手台、走道、隔間門外。小便斗正面和隔間裡面不放機位。</li>
+<li><b>不收乾淨。</b>桌子歪一點、紙箱沒收、椅背掛著外套，前面常有東西擋掉一角。</li>
+</ul>
+
+<h2 id="risk">最可能失敗的地方</h2>
+<p class="dim">這幾條是我的判斷，還沒在你的電腦上實測。</p>
+<ul>
+<li><b>太乾淨，像樣品屋。</b>這是最大的風險，所以一次只蓋一間，你覺得像真的才蓋下一間。</li>
+<li><b>人多的畫面。</b>空景裡沒有人，學生和客人要一個一個放進去。驗證階梯最多只驗兩個人同框，全班坐滿先不要寫進劇本。</li>
+<li><b>全景的臉。</b>標「只交代環境」的機位臉太小，認不出是誰。講話用近的機位。</li>
+<li><b>細線條會閃。</b>磁磚縫、百葉窗、欄杆，影片模型容易每一格畫得不一樣。</li>
+<li><b>玻璃和鏡子。</b>人是後來才放進空景的，玻璃不會照出他。鏡子已經避開不拍，銀行的落地窗和公司的玻璃門要蓋好才知道明不明顯。</li>
+</ul>
+
+<h2 id="next">點頭之後</h2>
+<ol>
+<li>先蓋你選的那一間，用跟新聞棚同一套做法和材質，看起來才像同一部片。在雲端蓋，不用等你的電腦。</li>
+<li>每個機位、每種時段各算一張空景給你看。五間全部是 <b id="total"></b>。</li>
+<li>你覺得像真的，再蓋下一間。</li>
+<li>最後接進分鏡桌，每個 cut 就能選場景。現在的程式只認得新聞棚一個場景，要等那邊做完再改，免得兩邊互相蓋掉。</li>
+</ol>
+<table class="tight" id="count"><thead><tr><th>場景</th><th>機位</th><th>站位</th><th>空景</th></tr></thead><tbody></tbody></table>
+</main>
+<script src="../app/previz.js"></script>
+<script src="../specs/sets.js"></script>
+<script src="../app/sets.js"></script>
+<script>
+(() => {
+  const { PV, ST } = SD, WHO = SD_SETS.who, W = 480, H = 864, D = Math.PI / 180, $ = (id) => document.getElementById(id), n1 = (v) => String(Math.round(v * 100) / 100);
+  const el = (t, a = {}, ...c) => { const e = document.createElement(t); for (const k in a) k in e && k !== "list" ? (e[k] = a[k]) : e.setAttribute(k, a[k]); e.append(...c.filter((x) => x || x === 0)); return e; };
+  const fill = (s, list, val) => { s.replaceChildren(...list.map(([v, t, sub]) => (sub ? el("optgroup", { label: t }, ...sub.map(([a, b]) => el("option", { value: a, textContent: b }))) : el("option", { value: v, textContent: t })))); s.value = val; };
+
+  /* 頁面上才用得到的字：重點、尺寸表要列哪些、俯視圖上寫什麼（[x, y, 字, 靠哪邊]，R 開頭的是房間名，後面自動補大小） */
+  const PAGE = {
+    SET11: { hash: "classroom", tab: "教室", cover: "A2", x: [-4.3, 6.9], y: [-1.5, 10.1],
+      notes: ["教室和走廊隔著窗戶，互相看得到。可以站在走廊偷看教室，也可以靠在欄杆邊講話。", "老師和學生、教室裡和走廊上，都有一來一回的機位，對話可以直接切。", "36 張桌子每張都歪一點點，有人掛書包，有人桌上攤著課本。", "白天後門開著，傍晚前後門都開著，晚上前門開著。"],
+      dims: [["教室", "room:class"], ["走廊", "寬 2.5 公尺，畫了 27 公尺長"], ["學生桌", "kind:學生桌"], ["學生椅", "椅面高 44 公分"], ["黑板", "part:黑板"], ["講台", "高 15 公分，深 1.3 公尺"], ["欄杆", "高 1.2 公尺"]],
+      names: [[-0.7, 0.95, "Rclass"], [-0.1, 9.42, "黑板"], [5.1, -0.75, "走廊寬 2.5"], [4.15, 7.7, "前門", "start"], [4.15, 0.62, "後門", "start"], [5.75, 3.45, "欄杆"], [-3.95, 4.5, "窗", "end"]] },
+    SET12: { hash: "restroom", tab: "男廁", cover: "B", x: [-3.6, 3.5], y: [-1.3, 6.95],
+      notes: ["四間隔間、五個小便斗、三個洗手盆，最裡面有氣窗。", "傍晚沒開燈，晚上只剩最裡面一支燈管，適合緊張的戲。"],
+      dims: [["廁所", "room:wc"], ["隔間", "每間 1 × 1.3 公尺"], ["小便斗", "中心間隔 80 公分"], ["洗手台", "檯面高 83 公分"], ["氣窗", "離地 1.85 公尺"]],
+      names: [[0.45, 4.95, "Rwc"], [-2.25, 1.15, "洗手台", "end"], [-2.25, 4.4, "隔間", "end"], [2.25, 3.9, "小便斗", "start"], [1.12, -0.5, "入口"], [0.6, 6.72, "氣窗"], [-1.6, -0.75, "走廊"]] },
+    SET13: { hash: "staffroom", tab: "教職員辦公室", cover: "A2", x: [-4.9, 4.9], y: [-1.5, 8.0],
+      notes: ["12 張老師的桌子分兩區，面對面坐，中間有隔板。桌上堆著考卷、檔案夾和螢幕。", "叫學生來問話、家長來學校、影印機旁邊講八卦，都有機位拍得到講話的人。"],
+      dims: [["辦公室", "room:room"], ["辦公桌", "kind:辦公桌"], ["桌上的隔板", "比桌面高 39 公分"], ["鐵櫃", "kind:鐵櫃"], ["影印機", "kind:影印機"], ["沙發", "kind:三人沙發"]],
+      names: [[0.2, 0.72, "Rroom"], [-3.75, 3, "鐵櫃", "start"], [-3.55, 5.1, "影印機"], [3.45, 3.35, "會客沙發"], [3.15, 5.35, "組長"], [-0.1, 7.82, "窗"], [2.9, -0.45, "門"], [-3.5, -0.45, "門"]] },
+    SET21: { hash: "bank", tab: "銀行", cover: "A2", x: [-4.9, 5.4], y: [-1.8, 13.7],
+      notes: ["從大門進來，左邊是提款機，中間是等候椅和櫃檯，右邊是保險會客桌。櫃檯後面是辦公區和金庫，廁所在右後方。都在同一個空間裡。", "櫃檯、保險桌、主管桌都有一來一回的機位，對話可以直接切。", "行員背後那個機位（B）一次看得到客人、大廳和大門，有人闖進來用它拍。", "三點半以後鐵捲門拉下來，大廳變暗，只剩櫃檯裡面在結帳。"],
+      dims: [["營業廳", "room:bank"], ["櫃檯", "客人這側高 1.08 公尺，行員那側 75 公分"], ["窗口", "四個，每個寬 1.45 公尺"], ["提款機", "kind:提款機"], ["保險桌", "kind:辦公桌"], ["等候椅", "kind:排椅"], ["廁所", "2.4 × 2.9 公尺"]],
+      names: [[-2.55, 2.3, "提款機"], [-0.9, 2.95, "等候椅"], [-0.2, 5.3, "櫃檯"], [3.75, 4.75, "保險會客"], [1.2, 8.7, "辦公區"], [-3.2, 12.7, "金庫"], [4.3, 12.7, "廁所"], [-0.05, -0.55, "大門"], [-2.45, -0.55, "提款機入口"], [2.9, -1.35, "騎樓"]] },
+    SET31: { hash: "office", tab: "辦公室", cover: "A2", x: [-4.7, 4.7], y: [-1.8, 13.8],
+      notes: ["五個空間都連著，人可以從電梯一路走到主管室。倉庫在門面左邊。", "櫃檯和主管室都有一來一回的機位，對話可以直接切。", "主管室有玻璃和百葉，外面的人看得到裡面。", "左邊的電梯，白天和大家走了以後開著，加班的時候關著。"],
+      dims: [["電梯間", "room:lift"], ["電梯門", "寬 96 公分，高 2.14 公尺"], ["門面", "room:front"], ["門面櫃檯", "kind:櫃檯"], ["辦公區", "room:work"], ["辦公桌", "kind:辦公桌"], ["主管室", "3.3 × 3.2 公尺"], ["倉庫", "room:store"]],
+      names: [[0.9, 0.75, "電梯間"], [-0.45, -0.95, "電梯", "start"], [2.95, 3.32, "門面"], [-3.05, 5.2, "倉庫"], [0.4, 7.4, "辦公區"], [3.55, 10.4, "主管室"], [-2.2, 11.8, "茶水"], [1.0, 2.4, "玻璃門"]] }
+  };
+  const plain = (t) => t.replace(/（.*）/, ""), small = matchMedia("(max-width: 720px)"), byHash = (h) => ST.all().find((s) => PAGE[s.id].hash === h);
+  const cast = (c) => (c.show || []).map(([who, mark, pose, yaw]) => ({ key: who, who: WHO[who], mark, pose, yaw }));
+  let set = byHash(location.hash.slice(1)) || ST.all()[0], light = "L1", cam = null, men = [];
+
+  /* 一次畫一張，看得到的先畫。手機才不會卡住 */
+  const seen = new Set(), todo = new Map(); let busy = false;
+  const put = (cv, img) => cv.getContext("2d").putImageData(new ImageData(img.data, img.w, img.h), 0, 0);
+  const pump = async () => { if (busy) return; busy = true; try { for (;;) { await new Promise((r) => setTimeout(r)); const cv = [...todo.keys()].find((c) => seen.has(c)); if (!cv) break; const job = todo.get(cv); todo.delete(cv); if (cv.isConnected) put(cv, job(cv)); } } finally { busy = false; } };
+  const near = new IntersectionObserver((l) => { for (const e of l) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target); pump(); }, { rootMargin: "300px" });
+  const want = (cv, job) => { todo.set(cv, job); near.observe(cv); pump(); };
+
+  /* 最上面五張 */
+  const cm = (v) => Math.round(v * 100), m1 = (v) => String(Math.round(v * 10) / 10), area = (r) => `${m1(r.x[1] - r.x[0])} × ${m1(r.y[1] - r.y[0])}`;
+  for (const s of ST.all()) { const c = s.cams.find((x) => x.id === PAGE[s.id].cover), cv = el("canvas", { width: 240, height: 432, role: "img", "aria-label": s.name + "的灰模" }); $("covers").append(el("a", { href: "#" + PAGE[s.id].hash }, cv, el("b", {}, plain(s.name)), el("span", {}, s.cams.length + " 個機位"))); want(cv, () => ST.render(s, cast(c), c, "L1", 240, 432)); }
+  $("count").tBodies[0].append(...ST.all().map((s) => el("tr", {}, ...[s.name, s.cams.length, s.marks.length, s.cams.length * s.lights.length + " 張"].map((t) => el("td", { textContent: t })))));
+  $("total").textContent = ST.all().reduce((n, s) => n + s.cams.length * s.lights.length, 0) + " 張";
+
+  /* 時段：機位圖和自己擺共用 */
+  const lamp = () => { for (const b of document.querySelectorAll(".lights button")) b.setAttribute("aria-pressed", String(b.dataset.k === light)); $("lightsay").textContent = set.lights.find((l) => l.id === light).desc; };
+  const shots = () => { set.cams.forEach((c, i) => want($("grid").children[i].querySelector("canvas"), () => ST.render(set, cast(c), c, light, 240, 432))); };
+
+  /* 尺寸：能從尺寸表算的就用算的，不會寫一套做一套 */
+  const dim = (t) => {
+    const [k, v] = t.split(":"); if (!v) return t;
+    if (k === "room") { const r = set.rooms.find((x) => x.id === v); return area(r) + " 公尺，高 " + n1(r.h) + " 公尺"; }
+    if (k === "part") { const p = set.parts.find((x) => x.name === v); return n1(p.size[0]) + " × " + n1(p.size[2]) + " 公尺"; }
+    const lo = [9, 9, 9], hi = [-9, -9, -9]; for (const b of SD_SETS.kinds[v]) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], b[i] - b[i + 3] / 2); hi[i] = Math.max(hi[i], b[i] + b[i + 3] / 2); }
+    return `寬 ${cm(hi[0] - lo[0])}、深 ${cm(hi[1] - lo[1])}、高 ${cm(hi[2])} 公分`;
+  };
+
+  /* ---------- 自己擺 ---------- */
+  const markOf = (id) => set.marks.find((m) => m.id === id);
+  const look = (q) => ST.look(set, cam, light, q), sees = (q) => { const l = look(q); return l.in && !l.cut && !l.by; };
+  const body = (q) => {
+    const m = markOf(q.mark), sit = m.sit && ST.poseOf(q.pose).sit, at = m.sit && !sit ? m.up || m.at : m.at, a = Math.atan2(at[1] - cam.pos[1], at[0] - cam.pos[0]), top = (m.z || 0) + (sit ? m.seat + q.who.height * 0.0052 : q.who.height / 100);
+    return [0.35, 0.6, 0.9].some((z) => [-0.2, 0, 0.2].some((s) => { const p = PV.project(cam, W, H, [at[0] + s * Math.sin(a), at[1] - s * Math.cos(a), top - z]); return p.z > 0.2 && p.x > 0 && p.x < W && p.y > 0 && p.y < H; }));
+  };
+  const tell = (q) => {
+    const l = look(q), f = ST.facing(set, cam, q), front = men.find((a) => a !== q && a.mark !== q.mark && ST.hides(set, cam, a, q));
+    return q.who.name + "：" + (l.far < 0.2 ? "在鏡頭後面，拍不到。" : l.cut && body(q) ? "頭被切掉。" : !l.in ? (body(q) ? "頭沒入鏡，只拍到身體。" : "沒入鏡。") : l.by ? "臉被" + plain(l.by.name) + "擋住。" : front ? "臉被前面的人擋住。" : f < 0 ? "背對鏡頭。" : (f < 0.35 ? "側臉，" : "") + (l.face >= 50 ? "臉夠大，可以講話。" : l.face >= 43 ? "臉偏小，講話勉強。" : "臉太小，不要拿來講話。"));
+  };
+  const menus = () => {
+    const had = {}, places = (k) => { const w = men[k].who; if (had[men[k].key]) return had[men[k].key]; const ok = [], no = []; for (const m of set.marks) (sees({ who: w, mark: m.id, pose: m.sit ? "sit" : "stand" }) ? ok : no).push([m.id, m.name]); return (had[men[k].key] = [ok.length && ["", "這個機位拍得到", ok], no.length && ["", "拍不到", no]].filter(Boolean)); };
+    const names = Object.keys(WHO).map((k) => [k, WHO[k].name + " 公分"].map((t) => t.replace(/(\d+)(.*) 公分/, "$1 公分$2")));
+    for (const k of [0, 1]) {
+      const q = men[k]; fill($("w" + k), k ? [["", "沒有第二個人"], ...names] : names, q ? q.key : "");
+      for (const a of ["m", "p"]) $(a + k).hidden = !q; if (!q) continue;
+      fill($("m" + k), places(k), q.mark); fill($("p" + k), ST.posesAt(markOf(q.mark)).map((p) => [p.key, p.label]), q.pose);
+    }
+    $("tcam").value = cam.id;
+  };
+  const draw = () => {
+    want($("one"), () => ST.render(set, men, cam, light, 360, 648)); $("one").setAttribute("aria-label", cam.name + "，" + men.map((q) => q.who.name + "在" + markOf(q.mark).name).join("，"));
+    const two = men.length > 1 && men[0].mark === men[1].mark;
+    $("say").replaceChildren(el("b", {}, cam.id + " " + cam.name + "。"), " " + (cam.hands ? "只拍手和桌面，臉不入鏡是故意的。" : men.slice(0, 2).map(tell).join(" ")) + (two ? " 兩個人站在同一個位置了。" : ""));
+    plan();
+  };
+  const go = (c, fresh) => { cam = c; if (fresh || !men.some(sees)) men = cast(c); menus(); draw(); };
+  const stand = (k, id) => { const m = markOf(id), q = men[k], list = ST.posesAt(m).map((p) => p.key); men[k] = { ...q, mark: id, yaw: undefined, pose: list.includes(q.pose) && ST.poseOf(q.pose).sit === (m.sit ? 1 : 0) ? q.pose : m.sit ? "sit" : "stand" }; menus(); draw(); };
+  $("tcam").onchange = (e) => go(set.cams.find((c) => c.id === e.target.value));
+  for (const k of [0, 1]) {
+    $("w" + k).onchange = (e) => { const key = e.target.value; if (!key) men.length = 1; else if (men[k]) men[k] = { ...men[k], key, who: WHO[key] }; else { const free = set.marks.find((m) => m.id !== men[0].mark && sees({ who: WHO[key], mark: m.id, pose: m.sit ? "sit" : "stand" })) || set.marks.find((m) => m.id !== men[0].mark); men[1] = { key, who: WHO[key], mark: free.id, pose: free.sit ? "sit" : "stand" }; } menus(); draw(); };
+    $("m" + k).onchange = (e) => stand(k, e.target.value);
+    $("p" + k).onchange = (e) => { men[k] = { ...men[k], pose: e.target.value }; draw(); };
+  }
+
+  /* ---------- 俯視圖：在離地 1.3 公尺的地方橫切一刀，全部從尺寸表算 ---------- */
+  const cut = 1.3, bottom = (b) => b.at[2] - b.size[2] / 2, topOf = (b) => b.at[2] + b.size[2] / 2;
+  const hit = (o, d, b) => { const c = Math.cos(-(b.turn || 0) * D), s = Math.sin(-(b.turn || 0) * D), x = o[0] - b.at[0], y = o[1] - b.at[1], p = [x * c - y * s, x * s + y * c], q = [d[0] * c - d[1] * s, d[0] * s + d[1] * c]; let lo = 0, hi = 14; for (const i of [0, 1]) { const h = b.size[i] / 2; if (Math.abs(q[i]) < 1e-9) { if (Math.abs(p[i]) > h) return 14; continue; } const a = (-h - p[i]) / q[i], e = (h - p[i]) / q[i]; lo = Math.max(lo, Math.min(a, e)); hi = Math.min(hi, Math.max(a, e)); if (lo > hi) return 14; } return lo; };
+  let spots = [];
+  const plan = () => {
+    const P = PAGE[set.id], [x0, x1] = P.x, [y0, y1] = P.y, wide = $("plan").clientWidth || 340, K = Math.min(wide / (x1 - x0), (small.matches ? 500 : 640) / (y1 - y0)), X = (x) => (x - x0) * K, Y = (y) => (y1 - y) * K, f = small.matches ? 12 : 13, F = (v) => v.toFixed(1);
+    const all = ST.open(set).filter((b) => ST.shown(b, null, light) && bottom(b) < cut), walls = all.filter((b) => b.wall), tall = walls.filter((b) => topOf(b) > cut), leaf = all.filter((b) => b.trim && b.only && b.size[0] > 0.3 && !b.light);
+    const rect = (b, a, min = 1) => { const w = Math.max(b.size[0] * K, min), h = Math.max(b.size[1] * K, min); return `<rect x="${F(X(b.at[0]) - w / 2)}" y="${F(Y(b.at[1]) - h / 2)}" width="${F(w)}" height="${F(h)}" ${b.round || b.ball ? `rx="${F(w / 2)}"` : ""} ${a} ${b.turn ? `transform="rotate(${F(-b.turn)} ${F(X(b.at[0]))} ${F(Y(b.at[1]))})"` : ""}/>`; };
+    let g = set.rooms.filter((r) => r.floor !== undefined && !["road", "next", "prev"].includes(r.id)).map((r) => rect({ at: [(r.x[0] + r.x[1]) / 2, (r.y[0] + r.y[1]) / 2], size: [r.x[1] - r.x[0], r.y[1] - r.y[0]] }, 'fill="var(--bar)"')).join("");
+    /* 鏡頭看得到的範圍 */
+    const mid = Math.atan2(cam.look[1] - cam.pos[1], cam.look[0] - cam.pos[0]), half = Math.atan((18 * W) / H / cam.mm), stop = [...tall, ...leaf.filter((b) => !b.see)], edge = [];
+    for (let i = 0; i <= 60; i++) { const a = mid + half - (2 * half * i) / 60, d = [Math.cos(a), Math.sin(a)], t = Math.min(...stop.map((b) => hit(cam.pos, d, b))); edge.push(F(X(cam.pos[0] + d[0] * t)) + " " + F(Y(cam.pos[1] + d[1] * t))); }
+    g += `<path d="M${F(X(cam.pos[0]))} ${F(Y(cam.pos[1]))}L${edge.join("L")}Z" fill="var(--ink)" fill-opacity=".1"/>`;
+    const had = new Set(); for (const b of all.filter((b) => !b.wall && !b.trim && !b.light && b.size[0] * b.size[1] > (bottom(b) > 0.5 ? 0.1 : 0.05) && b.at[2] > 0.03 && Math.hypot(b.size[0], b.size[1]) < 7).sort((a, b) => topOf(a) - topOf(b))) { const k = [...b.at.slice(0, 2), ...b.size.slice(0, 2)].map((v) => Math.round(v * 25)).join(); if (!had.has(k)) { had.add(k); g += rect(b, 'fill="var(--well)" stroke="var(--ink3)" stroke-width=".7"'); } }
+    g += walls.filter((b) => topOf(b) <= cut).map((b) => rect(b, 'fill="var(--line2)"', 2.5)).join("") + tall.map((b) => rect(b, 'fill="var(--ink)"', 2)).join("") + leaf.map((b) => rect(b, 'fill="var(--ink)"', 1.5)).join("");
+    const text = (x, y, t, how = "middle", more = "") => `<text x="${F(x)}" y="${F(y + f * 0.35)}" text-anchor="${how}" ${more}>${t}</text>`, halo = 'stroke="var(--bar)" stroke-width="3" paint-order="stroke" stroke-linejoin="round"';
+    const full = []; /* 已經有東西的地方，人名要閃開 */
+    for (const [x, y, t, how] of P.names) { const r = t[0] === "R" && set.rooms.find((q) => q.id === t.slice(1)), s = r ? plain(r.name) + " " + area(r) : t; g += text(X(x), Y(y), s, how, halo + ' style="fill:var(--ink2)"'); full.push([X(x), Y(y) - f / 2, X(x), Y(y) + f / 2]); const b = full[full.length - 1], w = [...s].length * f * (r ? 0.8 : 1); if (how === "start") b[2] += w; else if (how === "end") b[0] -= w; else { b[0] -= w / 2; b[2] += w / 2; } }
+    spots = []; const r = small.matches ? 5 : 5.5, R = small.matches ? 10.5 : 11;
+    /* 人名：上下左右挑一個不會蓋到別人的地方 */
+    const ring = (at, q) => [X(at[0]) - q, Y(at[1]) - q, X(at[0]) + q, Y(at[1]) + q], long = (t) => [...t].reduce((n, c) => n + (c > "\u2e7f" ? 1 : c === " " ? 0.3 : 0.6), 0) * f;
+    const tag = (x, y, t) => {
+      const w = long(t), spot = ([l, a, how, px]) => ({ at: [px, a, t, how], box: [l, a - f / 2, l + w, a + f / 2] }), up = y - r - f * 0.75, down = y + r + f * 0.9, side = r + 5;
+      const hits = ({ box: b }) => (b[0] < 2 || b[2] > (x1 - x0) * K - 2 ? 9 : 0) + full.filter((q) => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]).length;
+      const best = [[x - w / 2, up, "middle", x], [x - w / 2, down, "middle", x], [x + side, y, "start", x + side], [x - side - w, y, "end", x - side], [x, up, "start", x], [x - w, up, "end", x], [x, down, "start", x], [x - w, down, "end", x]].map(spot).reduce((a, b) => (hits(b) < hits(a) ? b : a));
+      full.push(best.box); return text(...best.at, halo + ' font-weight="650"');
+    };
+    const dot = (at, yaw, on, name) => { const x = X(at[0]), y = Y(at[1]), a = yaw * D, k = r * 2.3; return `<path d="M${F(x)} ${F(y)}l${F(-Math.sin(a) * k)} ${F(-Math.cos(a) * k)}" stroke="var(--ink)" stroke-width="1.5"/><circle cx="${F(x)}" cy="${F(y)}" r="${on ? r + 1 : r}" fill="var(${on ? "--ink" : "--bg"})" stroke="var(--ink)" stroke-width="1.3"/>` + (on ? tag(x, y, name) : ""); };
+    const on = men.map((q) => q.mark), here = (q) => { const m = markOf(q.mark); return m.sit && !ST.poseOf(q.pose).sit ? m.up || m.at : m.at; };
+    full.push(...set.cams.map((c) => ring(c.pos, R)), ...set.marks.filter((m) => !on.includes(m.id)).map((m) => ring(m.at, r)), ...men.map((q) => ring(here(q), r)));
+    for (const m of set.marks) { spots.push({ mark: m.id, x: X(m.at[0]), y: Y(m.at[1]) }); if (!on.includes(m.id)) g += dot(m.at, m.yaw, false); }
+    for (const c of [...set.cams].sort((a, b) => (a === cam) - (b === cam))) { const x = X(c.pos[0]), y = Y(c.pos[1]), me = c === cam; spots.push({ cam: c, x, y }); g += `<circle cx="${F(x)}" cy="${F(y)}" r="${R}" fill="var(${me ? "--ink" : "--bg"})" stroke="var(--ink)"/><text x="${F(x)}" y="${F(y + 4)}" text-anchor="middle" style="font-weight:650;font-size:${c.id.length > 1 ? 10.5 : 12}px;fill:var(${me ? "--inv" : "--ink"})">${c.id}</text>`; }
+    men.forEach((q) => { g += dot(here(q), q.yaw === undefined || q.yaw === null ? markOf(q.mark).yaw : q.yaw, true, q.who.name.split(" ").slice(0, 2).join(" ")); });
+    $("plan").innerHTML = `<svg class="hot" width="${F((x1 - x0) * K)}" height="${F((y1 - y0) * K)}" style="font-size:${f}px" role="img" aria-label="${set.name}的俯視圖，標出機位、站位和${cam.name}看得到的範圍">${g}</svg>`;
+  };
+  $("plan").onclick = (e) => { const s = $("plan").querySelector("svg"), b = s && s.getBoundingClientRect(); if (!b) return; const x = e.clientX - b.left, y = e.clientY - b.top, far = (p) => Math.hypot(p.x - x, p.y - y), p = spots.reduce((a, q) => (far(q) < far(a) ? q : a)); if (far(p) > 26) return; p.cam ? go(p.cam) : stand(0, p.mark); };
+  let wide = 0; new ResizeObserver(() => { const w = $("plan").clientWidth; if (Math.abs(w - wide) > 1) { wide = w; if (cam) plan(); } }).observe($("plan"));
+
+  /* ---------- 換場景 ---------- */
+  const open = (s) => {
+    set = s; light = "L1"; const P = PAGE[s.id], main = document.querySelector(".room"); main.id = P.hash;
+    for (const a of document.querySelectorAll('nav.toc a, .covers a')) a.getAttribute("href") === "#" + P.hash ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
+    $("name").textContent = s.name; $("size").textContent = s.cams.length + " 個機位，" + s.marks.length + " 個站位。"; $("notes").replaceChildren(...P.notes.map((t) => el("li", { textContent: t })));
+    for (const b of document.querySelectorAll(".lights")) b.replaceChildren(...s.lights.map((l) => { const e = el("button", { type: "button", textContent: l.name, onclick: () => { light = l.id; lamp(); shots(); menus(); draw(); } }); e.dataset.k = l.id; return e; }));
+    todo.forEach((_, cv) => { if ($("grid").contains(cv)) todo.delete(cv); }); $("grid").querySelectorAll("canvas").forEach((cv) => { near.unobserve(cv); seen.delete(cv); });
+    $("grid").replaceChildren(...s.cams.map((c) => el("figure", {}, el("button", { type: "button", className: "shot", "aria-label": "自己擺：" + c.id + " " + c.name, onclick: () => { go(c, true); $("try").scrollIntoView(); } }, el("canvas", { width: 240, height: 432 })), el("b", {}, c.id + " " + c.name), el("p", {}, c.mm + "mm，離地 " + cm(c.pos[2]) + " 公分"), el("p", {}, c.use), c.wide && el("p", { className: "warn" }, "臉太小，只交代環境"))));
+    $("dims").replaceChildren(...P.dims.map(([k, v]) => el("tr", {}, el("td", { textContent: k }), el("td", { textContent: dim(v) }))));
+    fill($("tcam"), s.cams.map((c) => [c.id, c.id + " " + c.name]), "A");
+    lamp(); shots(); go(s.cams[0], true);
+  };
+  addEventListener("hashchange", () => { const s = byHash(location.hash.slice(1)); if (!s) return; if (s !== set) open(s); $("name").parentElement.scrollIntoView(); });
+  open(set); if (byHash(location.hash.slice(1))) requestAnimationFrame(() => $("name").parentElement.scrollIntoView());
+})();
+</script>
+<script>/* 從主畫面的圖示打開的沒有上一頁，要給一條回去的路 */
+if (navigator.standalone) document.querySelector(".toc div").insertAdjacentHTML("afterbegin", '<a href="../index.html">回分鏡桌</a>');</script>
+</body>
+</html>
