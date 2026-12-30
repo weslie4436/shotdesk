@@ -321,7 +321,8 @@ def tiles(name, color, w, h, gap=0.003, grout="#8d897d", vary=0.10, rough=(0.08,
         ex, ey = N.math("SUBTRACT", N.x, x), N.math("SUBTRACT", N.y, y)
         dx = N.math("MULTIPLY", N.math("ADD", N.math("MULTIPLY", ex, math.cos(a)), N.math("MULTIPLY", ey, math.sin(a))), 0.72)
         dy = N.math("MULTIPLY", N.math("SUBTRACT", N.math("MULTIPLY", ey, math.cos(a)), N.math("MULTIPLY", ex, math.sin(a))), 1.35)
-        n = N.math("ADD", N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 4.2, 5, 0.62, 1.0), 0.5), rr * 2.7), N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 13.0, 3, 0.6), 0.5), rr * 0.8))
+        # 水有表面張力，邊邊是圓滑的彎，不會碎碎的：雜訊只留大的起伏
+        n = N.math("ADD", N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 4.2, 1, 0.4, 0.5), 0.5), rr * 2.9), N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 15.0, 1, 0.4, 0.3), 0.5), rr * 0.75))
         q = N.math("SUBTRACT", N.math("SQRT", N.math("ADD", N.math("MULTIPLY", dx, dx), N.math("MULTIPLY", dy, dy))), n)
         q = N.ramp(q, rr * 0.84, rr, 1, 0)
         puddle = q if puddle is None else N.math("MAXIMUM", puddle, q)
