@@ -4,7 +4,6 @@ import random
 
 import numpy as np
 
-import clutter
 import common
 import desk
 import furniture as fu
@@ -12,9 +11,10 @@ import kit
 import officeware as ow
 import rooms
 import things
-from kit import box, group, kelvin, lathe, loft, new, put, rod, slab, surface, tube
-from rooms import join, lit, place, stamp
-from things import M, TAU, Wave, cloth_mat, plastic
+import traces
+from kit import box, group, kelvin, lathe, new, put, rod, slab, surface, tube
+from rooms import lit, place, stamp
+from things import M, TAU, plastic
 
 DO = {"SET12": {}, "SET11": {}, "SET13": {}}
 
@@ -295,26 +295,19 @@ def fan(p, at, turn, k):
     return out
 
 
-def sport():
-    """學校運動外套的布：深藍身體、灰白袖子"""
-    return cloth_mat("運動外套藍", "#2f4a66", "cotton_jersey", 0.16, dirt=0.1, sheen=0.25), cloth_mat("運動外套白", "#b9b9b2", "cotton_jersey", 0.16, dirt=0.2, sheen=0.25), cloth_mat("運動外套羅紋", "#27394d", "Fabric048", 0.08, dirt=0.1, bump=0.0012)
-
-
-@part("SET12", "掛在門上的外套")
-def door_jacket(p, at, turn, k):
-    """黏在門板外面的塑膠掛鉤，運動外套只有領子勾著。背面朝外"""
+@part("SET12", "廁所門上的紙（留白）")
+def doorpaper(p, at, turn, k):
+    """貼在隔間門外面的一張紙，字後製才貼（故障、請勿使用這種）。膠帶貼了又撕、撕了又貼"""
     def make():
-        w = plastic("#c9c7bf")
-        o = clutter.hooked(things.coat_on_chair("門鉤", *sport(), seed=9, sw=0.2, L=0.62, wide=0.03, bow=0, clear=0)[0])
-        o.matrix_world = kit.Matrix.Translation((0, 0.07, 0)) @ o.matrix_world
-        return [slab("門上的掛鉤", (0, 0.0025, 0.0), (0.045, 0.005, 0.065), w, 0.012, 0.0015, face="y"), tube("門上的掛鉤", [(0, 0.004, 0.0), (0, 0.03, -0.016), (0, 0.062, -0.012), (0, 0.072, 0.012)], 0.0055, w), o]
-    return stamp("門上的外套", make, (-0.69, at[1], 1.8), -90)
+        old = [traces.scrap(x, z, t, i + 3) for i, (x, z, t) in enumerate(((-0.13, 0.17, 12), (0.125, 0.19, -160), (-0.09, -0.19, 80)))]
+        return fu.pinned(p["size"][1], p["size"][2], None, 5, "#d8d3c3", pins=False, tape=True) + old
+    return stamp("門上的紙", make, at, 90, tilt=(0, 1.5))
 
 
 @part("SET12", "腳踏墊")
 def mat(p, at, turn, k):
     (w, d, h) = p["size"]
-    m = surface("腳踏墊", "#4a4c4b", "Fabric048", 0.3, detail=0.9, rough=(0.85, 1.0), bump=0.004, dirt=0.6)
+    m = surface("止滑墊橡膠", "#3d3f3e", rough=(0.42, 0.7), dirt=0.6, spots=0.7, grain=0.4, bump=0.0005, smudge=("SurfaceImperfections016", 0.4, 0.4))
     return [slab("腳踏墊", (at[0], at[1], 0.007), (w, d, 0.012), m, 0.03, 0.004, turn=turn), slab("腳踏墊邊", (at[0], at[1], 0.004), (w + 0.05, d + 0.05, 0.007), M("橡膠黑"), 0.04, 0.003, turn=turn)]
 
 
@@ -356,12 +349,12 @@ def classroom_shell(S):
         if w["name"] == "靠走廊的牆":
             return dict(window=dict(frame=alu, gl=gl, slid={0: 0.86} if h["span"][0] > 3 else {1: -0.6}, latch=lock, side=-1))
         return dict(window=dict(frame=alu, gl=gl, latch=lock, side=-1), deep=-0.09)
-    cloth = kit_curtain("隔壁班的窗簾", {"L1": 0.85, "L2": 0.1, "L3": 0.012})
+    next_ = papered("隔壁班貼紙的窗", {"L1": 0.85, "L2": 0.1, "L3": 0.012})
     out = rooms.shell(S, dict(
         floor={"class": rooms.terrazzo("教室磨石子", base="#8f8a7c", strip=1.05, rough=(0.14, 0.4), wear=0.5), "hall": rooms.terrazzo("走廊磨石子", base="#8d8576", wear=0.45, rough=(0.2, 0.45)), "next": M("橡膠灰"), "prev": M("橡膠灰")},
         ceil={"class": roof, "hall": rooms.paint("走廊天花板", "#cfccc0", dirt=0.3, scuff=0)},
         wall=walls, hole=hole, doors={n: classdoor for n in ("後門", "前門", "隔壁後門", "隔壁前門")},
-        fill={"隔壁班的玻璃": cloth}))
+        fill={"隔壁班的玻璃": next_}))
     skirt = surface("踢腳線", "#6b6a5f", rough=(0.35, 0.55), dirt=0.4, low=0.4)                      # 牆腳磨石子收邊
     for x, y0, y1, n in ((-3.144, 0, 7.2, 1), (3.144, 1.52, 5.55, -1), (3.144, 0, 0.5, -1), (3.144, 6.57, 7.2, -1), (3.276, 1.52, 5.55, 1)):
         out.append(box("踢腳線", (x, (y0 + y1) / 2, 0.05), (0.012, y1 - y0, 0.1), skirt, r=0.003))
@@ -376,15 +369,20 @@ def classroom_shell(S):
     return out
 
 
-def kit_curtain(name, power):
-    """隔壁班拉上的窗簾，教室的燈從後面透出來：一條一條的摺子"""
+def papered(name, power):
+    """隔壁班的窗戶貼滿紙擋太陽，教室的燈從後面透出來：一張一張深淺不一樣，疊到的地方比較暗，有幾格沒貼到"""
     def dim(N, v):
-        p = N.add("ShaderNodeNewGeometry").outputs["Position"]
-        s = rooms.sep3(N, p)
-        q = N.math("ADD", N.math("MULTIPLY", s[1], 62.0), N.math("MULTIPLY", N.noise(p, 2.4, 3), 9.0))
-        f = N.math("ADD", 0.72, N.math("MULTIPLY", N.math("SINE", q), 0.24))
-        return N.math("MULTIPLY", f, N.ramp(s[2], 1.1, 2.7, 0.7, 1.1))
-    return lit(name, (0.86, 0.95, 0.9), power, dim)
+        s = rooms.sep3(N, N.add("ShaderNodeNewGeometry").outputs["Position"])
+        a, b = N.math("DIVIDE", s[1], 0.39), N.math("DIVIDE", N.math("SUBTRACT", s[2], 0.94), 0.54)
+        ia, ib = N.math("FLOOR", a), N.math("FLOOR", b)
+        r = N.add("ShaderNodeTexWhiteNoise", noise_dimensions="2D")
+        N.link(rooms.Flat.xyz(N, ia, ib), r.inputs[0])
+        fa, fb = N.math("SUBTRACT", a, ia), N.math("SUBTRACT", b, ib)
+        edge = N.math("MAXIMUM", N.math("LESS_THAN", fa, 0.05), N.math("LESS_THAN", fb, 0.035))
+        q = N.math("ADD", 0.5, N.math("MULTIPLY", r.outputs["Value"], 0.3))
+        q = N.math("MULTIPLY", q, N.math("SUBTRACT", 1.0, N.math("MULTIPLY", edge, 0.34)))
+        return N.math("ADD", q, N.math("MULTIPLY", N.math("GREATER_THAN", r.outputs["Value"], 0.86), 0.45))
+    return lit(name, (0.93, 0.9, 0.78), power, dim)
 
 
 def classdoor(w, h, leaf):
@@ -529,13 +527,31 @@ def clock(p, at, turn, k):
     return stamp("時鐘", fu.clock, (at[0], at[1] + 0.018, at[2]), 0)
 
 
-def corkboard(at, size, face, color, name):
-    """公佈欄：絨布面、鋁框、用過的圖釘和撕剩的紙角"""
+def CORK():
+    """軟木塞板：深淺碎粒，釘過很多次"""
+    def ink(N, vec, c):
+        v = N.add("ShaderNodeTexVoronoi", feature="F1", i_Scale=210.0)
+        N.link(vec, v.inputs["Vector"])
+        s = N.add("ShaderNodeSeparateColor")
+        N.link(v.outputs["Color"], s.inputs[0])
+        k = N.math("ADD", 0.7, N.math("MULTIPLY", s.outputs[0], 0.5))
+        c = N.mix(1.0, c, rooms.Flat.xyz(N, k, k, k), "MULTIPLY")
+        return N.mix(N.math("MULTIPLY", N.math("GREATER_THAN", s.outputs[1], 0.93), 0.6), c, kit.lin("#4a3420"))
+    return surface("軟木塞", "#a27c50", rough=(0.8, 0.95), dirt=0.3, bump=0.0006, grain=0.5, extra=ink, spec=0.2)
+
+
+def corkboard(at, size, face, color, name, cork=False):
+    """公佈欄：鋁框、用過的圖釘。面是壁報紙打底，或是軟木塞（cork）"""
     (x, y, z), (w, d, h) = at, size
     n = -1 if face == "-y" else 1
-    felt = surface("公佈欄絨布" + color, color, "Fabric048", 0.35, detail=0.8, rough=(0.92, 1.0), bump=0.0012, dirt=0.35, spec=0.1)
     al = M("鋁")
-    out = [box(name, (x, y, z), (w, d * 0.7, h), felt, r=0.001)]
+    out = [box(name, (x, y, z), (w, d * 0.7, h), CORK() if cork else M("紙箱"), r=0.001)]
+    if not cork:                                                 # 底下先貼一層壁報紙：一張一張接起來，褪色的程度不一樣，接縫看得到
+        q, t = max(1, round(w / 0.78)), random.Random(int(w * 37))
+        for i in range(q):
+            ww, k = w / q, t.uniform(-0.09, 0.09)
+            c = "#%02x%02x%02x" % tuple(max(0, min(255, int(int(color[j:j + 2], 16) * (1 + k)))) for j in (1, 3, 5))
+            out.append(box("壁報紙", (x - w / 2 + ww * (i + 0.5), y + n * (d * 0.35 + 0.0004 + 0.0004 * (i % 2)), z + t.uniform(-0.002, 0.002)), (ww + 0.012, 0.0006, h - 0.004), surface("壁報紙 " + c, c, "Paper001", 0.4, detail=0.45, rough=(0.68, 0.86), dirt=0.3, spots=0.3), r=0, tilt=(0, t.uniform(-0.15, 0.15))))
     out += [box("公佈欄框", (x, y + n * d * 0.1, z + s * (h / 2 + 0.008)), (w + 0.045, d, 0.022), al, r=0.004) for s in (-1, 1)] + [box("公佈欄框", (x + s * (w / 2 + 0.008), y + n * d * 0.1, z), (0.022, d * 0.98, h - 0.004), al, r=0.004) for s in (-1, 1)]
     g = random.Random(int(w * 100))
     f = y + n * d * 0.35
@@ -874,25 +890,11 @@ def staffclock(p, at, turn, k):
     return stamp("辦公室時鐘", lambda: fu.clock(0.16, "#4a3a2c"), (at[0], 0.004, at[2]), 180)
 
 
-@part("SET13", "牆上的錦旗（留白）")
-def pennant(p, at, turn, k):
-    """家長送的錦旗：紅絨布、金穗子，字後製再貼"""
-    w, h = p["size"][1], p["size"][2]
-    r, g = surface("錦旗絨布", "#7d2420", "Fabric039", 0.2, rough=(0.8, 0.95), sheen=0.5, dirt=0.15), surface("金穗", "#a98a48", rough=(0.4, 0.6), sheen=0.3, dirt=0.15)
-    a = things.Wave(4)
-
-    def f(u, v):
-        x = (u - 0.5) * w
-        return x, -0.006 - 0.006 * (1 + a(u * 1.4 + v * 0.3)) * v, h / 2 - v * (h * 0.82 + h * 0.18 * (1 - abs(2 * u - 1)))
-    out = [things.real(things.sheet("錦旗（留白）", f, 30, 24, r, 0.0015)), rod("錦旗桿", (-w / 2 - 0.02, -0.012, h / 2), (w / 2 + 0.02, -0.012, h / 2), 0.006, M("木柄"), 14), tube("錦旗繩", [(-w / 2, -0.012, h / 2), (0, -0.008, h / 2 + 0.13), (w / 2, -0.012, h / 2)], 0.0018, g, smooth=False)]
-    P = []
-    for i in range(70):                                         # 底下一排穗子
-        x, y, z = f(i / 69, 1.0)
-        P.append([(x, y, z), (x + 0.002 * a(i * 0.3), y - 0.001, z - 0.022), (x + 0.004 * a(i * 0.41), y, z - 0.042)])
-    out.append(things.strands("錦旗穗子", P, 0.0011, g, 0, 3, 2))
-    edge = [f(u, v) for u, v in [(0, v) for v in np.linspace(0, 1, 8)] + [(u, 1) for u in np.linspace(0, 1, 21)[1:-1]] + [(1, v) for v in np.linspace(1, 0, 8)]]
-    out.append(tube("錦旗邊", [(x, y - 0.002, z) for x, y, z in edge], 0.003, g, smooth=False))
-    return [put(join("錦旗（留白）", [things.real(o) if o.type != "MESH" else o for o in out]), at, -90)]
+@part("SET13", "窗邊的百葉窗")
+def windowblinds(p, at, turn, k):
+    """鋁百葉，每一片放下來的高度不一樣，太陽照進來一條一條的"""
+    w, _, h = p["size"]
+    return stamp(("窗邊百葉", w, h), lambda: ow.blinds(w, h - 0.03, p.get("slat", 34), "#b9b5a6", int(h * 100)), (at[0], at[1], at[2] + h / 2 - 0.05), turn)
 
 
 @part("SET13", "鑰匙板（留白）")

@@ -6,18 +6,16 @@ import random
 import numpy as np
 
 import bank
-import clutter as cl
 import common
 import desk
 import furniture as fu
 import kit
-import officeware as ow
 import rooms
 import things
 from bank import brushed
 from kit import box, group, kelvin, lathe, new, put, rod, slab, surface, tube
-from rooms import lit, place, stamp
-from things import M, TAU, cloth_mat, plastic
+from rooms import lit, stamp
+from things import M, plastic
 
 DO = {"SET31": {}}
 
@@ -113,7 +111,7 @@ def office_shell(S):
         floor={"lift": rooms.tiles("電梯間地磚", "#8f8676", 0.6, 0.6, gap=0.002, grout="#625b4e", vary=0.04, rough=(0.08, 0.22), tilt=0.003, dirt=0.35, face=("Granite001A", 0.8, 0.5)), "car": surface("電梯地板", "#4a4a47", "Granite001A", 0.5, keep=0.2, rough=(0.3, 0.5), dirt=0.45, scratch=("SurfaceImperfections005", 0.6, 0.6)),
                "front": rooms.tiles("門面地磚", "#a39a88", 0.6, 0.6, gap=0.002, grout="#756d5f", vary=0.035, rough=(0.12, 0.28), tilt=0.003, dirt=0.35, face=("Marble014", 1.7, 0.35)),
                "store": surface("倉庫地板", "#77746b", "concrete_floor_worn_001", 2.2, keep=0.35, detail=0.9, rough=(0.45, 0.75), dirt=0.45),
-               "work": rooms.carpet("辦公室地毯", "#63635f", stain=0.1)},
+               "work": rooms.tiles("辦公室塑膠地磚", "#7f7d75", 0.4572, 0.4572, gap=0.0012, grout="#55534d", vary=0.05, rough=(0.2, 0.42), tilt=0.0016, dirt=0.5, stain="#5c564a", face=("Marble014", 0.9, 0.4), bump=0.0004)},
         ceil={"lift": rooms.paint("電梯間天花板", "#c9c6bb", dirt=0.25, scuff=0), "car": brushed(), "front": grid, "store": rooms.paint("倉庫天花板", "#b9b5a8", dirt=0.45, scuff=0, stain="#7d7052"), "work": grid},
         wall=walls, hole=hole, doors={"玻璃門": glassleaf, "安全門": firedoor, "倉庫門": flushdoor, "主管室的門": flushdoor}, stretch={"主管室的側牆": (10.19, 13.4)}))
     # 地板底下墊一塊暗的，門口的接縫補石頭門檻，光才不會從縫裡漏進來
@@ -285,7 +283,7 @@ def reader(p, at, turn, k):
 def reception(p, at, turn, k):
     """櫃檯：前面一片木格柵、石頭檯面、裡面低一階的工作桌、抽屜櫃、燈條"""
     def f():
-        w, top = oak(), surface("櫃檯人造石", "#b7b1a3", "Granite001A", 0.5, keep=0.2, detail=0.5, rough=(0.14, 0.3), dirt=0.2, smudge=("Fingerprints003", 0.45, 0.45), coat=0.1)
+        w, top = oak(), surface("櫃檯人造石", "#b7b1a3", "Granite001A", 0.5, keep=0.2, detail=0.5, rough=(0.16, 0.26), dirt=0.2, smudge=("Fingerprints003", 0.45, 0.12), coat=0.1)
         bk, wh = surface("格柵底", "#3b362f", rough=(0.6, 0.8), dirt=0.2), surface("櫃檯白板", "#bcb8ac", rough=(0.36, 0.52), dirt=0.22, low=0.35, scratch=("Scratches002", 0.6, 0.3))
         out = [box("門面櫃檯", (0, -0.292, 0.59), (2.09, 0.03, 0.97), bk, r=0.001)]
         n = 52
@@ -418,7 +416,7 @@ def bosspapers(p, at, turn, k):
 def board(p, at, turn, k):
     """員工佈告欄：軟木、釘了幾張空白的單子、值日表、名片"""
     from school import corkboard
-    return corkboard((-4.196, at[1], at[2]), (p["size"][1], p["size"][0], p["size"][2]), "+x", "#8d7452", "公佈欄")
+    return corkboard((-4.196, at[1], at[2]), (p["size"][1], p["size"][0], p["size"][2]), "+x", "#8d7452", "公佈欄", cork=True)
 
 
 def loose31(S):

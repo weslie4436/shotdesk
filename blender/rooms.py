@@ -10,7 +10,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 import kit
-from kit import Nodes, box, glow, kelvin, lin, new, put, rod, surface, tube
+from kit import Nodes, box, kelvin, lin, new, rod, surface
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIGHTS = ("L1", "L2", "L3")
@@ -458,27 +458,6 @@ def boards(name="輕鋼架天花板", size=0.6, color="#cfccc2", bar="#d9d7cf", 
     t = N.ramp(d, 0.0118, 0.0124, 1, 0)
     c = N.mix(t, c, lin(bar))
     N.shade(c, N.lerp(t, 0.9, 0.45), height=N.math("ADD", N.math("MULTIPLY", t, 1.0), N.math("MULTIPLY", hole, -0.4)), bump=0.004)
-    return m
-
-
-def carpet(name, color, tex="Carpet012", size=0.5, scale=0.7, stain=0.35, turn=True):
-    """方塊地毯：每塊 50 公分，鋪的時候轉 90 度，所以深淺一格一格"""
-    if name in kit.MATS:
-        return kit.MATS[name]
-    m, N = blank_mat(name)
-    N.uv()
-    r, _, d = N.grid(size, size, 0, 0.002)
-    im = kit.image(tex, "Color", True)
-    p = N.pic(N.pos, im, scale, 0.13)
-    bw = N.add("ShaderNodeRGBToBW")
-    N.link(p, bw.inputs[0])
-    f = N.math("DIVIDE", bw.outputs[0], max(kit.mean(im), 1e-3))
-    chk = N.math("MODULO", N.math("ABSOLUTE", N.math("ADD", N.math("FLOOR", N.math("DIVIDE", N.u, size)), N.math("FLOOR", N.math("DIVIDE", N.v, size)))), 2)
-    k = N.math("MULTIPLY", f, N.math("ADD", N.math("MULTIPLY", chk, 0.09 if turn else 0.0), N.math("ADD", 0.92, N.math("MULTIPLY", r, 0.08))))
-    c = N.mix(1.0, lin(color), N.xyz(k, k, k), "MULTIPLY")
-    c = N.mix(N.math("MULTIPLY", N.ramp(N.noise(N.pos, 1.2, 5, 0.65, 0.8), 0.48, 0.72), stain), c, tuple(q * 0.45 for q in lin(color)))
-    c = N.mix(N.math("MULTIPLY", N.ramp(d, 0.0, 0.0035, 1, 0), 0.5), c, tuple(q * 0.3 for q in lin(color)))
-    N.shade(c, 0.95, height=N.pic(N.pos, kit.image(tex, "Displacement"), scale, 0.13), bump=0.004, spec=0.15)
     return m
 
 

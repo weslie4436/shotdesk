@@ -16,12 +16,16 @@ must(JSON.stringify(ALL) === JSON.stringify(SD_SETS), "specs/sets.js 不是純 J
 const away = (b, x, y) => { const c = Math.cos(-(b.turn || 0) * D), s = Math.sin(-(b.turn || 0) * D), u = x - b.at[0], v = y - b.at[1], p = Math.abs(u * c - v * s) - b.size[0] / 2, q = Math.abs(u * s + v * c) - b.size[1] / 2; return p > 0 || q > 0 ? Math.hypot(Math.max(p, 0), Math.max(q, 0)) : Math.max(p, q); };
 const low = (b) => b.at[2] - b.size[2] / 2, high = (b) => b.at[2] + b.size[2] / 2, door = (b) => b.move || (b.trim && /門$|門把|拉門/.test(b.name));
 const inside = (set, x, y, z) => set.rooms.some((r) => x > r.x[0] && x < r.x[1] && y > r.y[0] && y < r.y[1] && (!r.h || z < r.h));
-/* 本來就會連在一起的：柱子和樑、對面的大樓、披在椅背上的外套。搭著、靠著、插在別的東西裡的，尺寸表裡寫 soft */
-const joined = (a, b) => { const build = (n) => /柱子|樑$|牆$|對面|橫桿/.test(n); return (build(a.name) && build(b.name)) || /外套/.test(a.name + b.name); };
+/* 本來就會連在一起的：柱子和樑、對面的大樓。搭著、靠著、插在別的東西裡的，尺寸表裡寫 soft */
+const joined = (a, b) => { const build = (n) => /柱子|樑$|牆$|對面|橫桿/.test(n); return build(a.name) && build(b.name); };
+/* 場景裡盡量不放布（導演定的，見 AGENTS.md「場景要像真的」）。名字像布的，要在 specs/sets.js 的 cloth 裡寫為什麼非放不可 */
+const CLOTH = /布|衣(?!帽架)|外套|制服|襯衫|毛巾|簾|枕|坐墊|椅墊|毯|被子|書包|背包|提袋|托特|筆袋|手機袋|拖把|錦旗|旗子|國旗|旗桿|圍巾|領帶|帽子|手套|絨|玩偶|娃娃|緞帶|沙發套/;
 /* 兩塊東西互相插進去多深（公尺）：三個方向裡最淺的那個。轉過角度的用外框估，差不多就好 */
 const box = (b) => { const c = Math.abs(Math.cos((b.turn || 0) * D)), s = Math.abs(Math.sin((b.turn || 0) * D)); return [(b.size[0] * c + b.size[1] * s) / 2, (b.size[0] * s + b.size[1] * c) / 2, b.size[2] / 2]; };
 const dug = (a, b) => { const p = box(a), q = box(b); return Math.min(...[0, 1, 2].map((i) => p[i] + q[i] - Math.abs(a.at[i] - b.at[i]))); };
 
+const { allow, not } = SD_SETS.cloth, used = new Set();
+for (const [k, why] of Object.entries(allow)) must(why.length > 6, "cloth 的「" + k + "」要寫為什麼非放不可");
 const ids = new Set([SD_STUDIO.id]);
 for (const set of ST.all()) {
   now = set.id + " " + set.name + "："; const start = bad, solid = ST.open(set), out = [];
@@ -29,6 +33,8 @@ for (const set of ST.all()) {
   for (const k of ["cams", "marks", "lights", "rooms"]) must(new Set(set[k].map((x) => x.id)).size === set[k].length, k + " 有重複的編號");
   must(set.cams[0].id === "A" && set.lights.map((l) => l.id).join() === ST.LIGHTS.join(), "第一個機位要是 A，燈光要是 L1 到 L3（程式的預設值）");
   for (const b of solid) { if (!(b.size.every((n) => n > 0) && b.at.every(Number.isFinite))) no(b.name + " 的尺寸不對 " + b.size); if ([b.tone, b.glow].every((t) => t === undefined)) no(b.name + " 沒有深淺"); }
+
+  for (const p of set.parts) for (const n of new Set([p.name, p.kind])) if (n && CLOTH.test(n) && !not.includes(n)) { if (allow[n]) used.add(n); else no("「" + n + "」像是布。場景裡盡量不放布，換成硬的東西；真的非放不可，在 specs/sets.js 的 cloth 寫清楚為什麼"); }
 
   /* 站位：站的地方要空，椅子和桌面要真的在那裡 */
   for (const m of set.marks) {
@@ -87,4 +93,5 @@ for (const set of ST.all()) {
   }
   console.log((bad === start ? "✓ " : "✗ ") + now + set.rooms.length + " 間、" + solid.length + " 塊、" + set.marks.length + " 個站位、" + set.cams.length + " 個機位" + (bad === start ? "" : "，" + (bad - start) + " 個問題")); out.forEach((t) => console.log(t));
 }
+now = "cloth："; for (const k of Object.keys(allow)) must(used.has(k), "「" + k + "」已經沒有場景在用了，從名單拿掉");
 console.log(bad ? bad + " 個問題" : "全部通過"); process.exit(bad ? 1 : 0);

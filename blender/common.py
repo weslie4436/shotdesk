@@ -11,9 +11,10 @@ import kit
 import officeware as ow
 import rooms
 import things
-from kit import box, group, kelvin, lathe, new, put, rod, slab, surface, tube
-from rooms import lit, place, stamp
-from things import M, TAU, cloth_mat, plastic
+import traces
+from kit import box, group, lathe, put, slab, surface
+from rooms import place, stamp
+from things import M
 
 DO = {}
 
@@ -86,13 +87,6 @@ def hose(p, at, turn, k):
     return stamp("水管捲", lambda: things.coil_hose("#3f7d63", 0.17, 5, tail=[(0.26, 0.1, 0.01), (0.36, 0.22, 0.02), (0.44, 0.27, 0.12), (0.46, 0.28, 0.4)]), at, turn)
 
 
-@common("抹布")
-def rags(p, at, turn, k):
-    c = p.get("color", "#9aa7b3")
-    w, f, b = p.get("cloth", [0.24, 0.24, 0.16])
-    return stamp(("抹布", c, w, f, b), lambda: [things.hung("抹布", w, f, b, p.get("bar", 0.03), cloth_mat("抹布" + c, c, "Fabric039", 0.14, dirt=0.5, bump=0.0009), 7 + k + len(c), 0.02, 0.0035)], at, turn)
-
-
 @common("肥皂（網袋）")
 def soap(p, at, turn, k):
     return stamp("肥皂網袋", things.soap_net, at, turn)
@@ -162,7 +156,7 @@ def books_on_desk(p, at, turn, k):
     q = lambda x, y: spot(at, turn, x, y, 0.7512)
     out = stamp(("桌上的書", k % 5), lambda: desk.books(2 + k % 3, 11 + k % 5), q(-0.1, 0.03), turn + (k * 7) % 11 - 5)
     c = ("#4a5a66", "#7a5148", "#6b6f52", "#2f3440")[k % 4]
-    out += stamp(("筆袋", c), lambda: desk.pencil_case(c, 3 + k % 4), q(0.15, 0.13), turn + 8 - (k * 13) % 30)
+    out += stamp(("鐵鉛筆盒", c, k % 2), lambda: traces.tinbox(c, 3 + k % 4, k % 2 == 0), q(0.13, 0.11), turn + 8 - (k * 13) % 30)
     return out
 
 
@@ -186,16 +180,16 @@ def test_paper(p, at, turn, k):
     c = ("#22262e", "#8a2a2a", "#2f4f86", "#c9b25a")[k % 4]
     out += stamp(("筆", c), lambda: [group("筆", desk.pen(c, 0.142, "鉛筆" if k % 4 == 3 else "原子筆"))], q(0.13, -0.05, 0.001), turn + 25 - (k * 17) % 60)
     c = ("#5a4a58", "#3f5a55", "#8a6a45", "#30343b")[k % 4]
-    out += stamp(("筆袋", c), lambda: desk.pencil_case(c, 5 + k % 4), q(-0.17, 0.13), turn + 6 - (k * 11) % 22)
+    out += stamp(("鐵鉛筆盒", c, k % 2), lambda: traces.tinbox(c, 5 + k % 4, k % 2 == 0), q(-0.15, 0.11), turn + 6 - (k * 11) % 22)
     if k % 2:
         out += stamp("橡皮擦", desk.eraser, q(0.16, 0.08), turn + 40 + k * 20)
     return out
 
 
-@common("筆袋")
-def pencilcases(p, at, turn, k):
-    c = ("#3a4f66", "#8a5560", "#55604a", "#2d2f33", "#9a7f55")[k % 5]
-    return stamp(("筆袋", c), lambda: desk.pencil_case(c, 7 + k % 5), at, turn - 6)
+@common("鐵鉛筆盒")
+def pencilboxes(p, at, turn, k):
+    c = ("#3a4f66", "#8a5560", "#55604a", "#8b8d8a", "#9a7f55")[k % 5]
+    return stamp(("鐵鉛筆盒", c, k % 2), lambda: traces.tinbox(c, 7 + k % 5, k % 2 == 0), at, turn - 6)
 
 
 @common("水壺")
@@ -228,12 +222,6 @@ def pets(p, at, turn, k):
 def tissues(p, at, turn, k):
     c, bx = p.get("color", "#8fa7a0"), p.get("name") != "面紙包"
     return stamp(("面紙", c, bx), lambda: desk.tissue(c, bx), at, turn)
-
-
-@common("午睡枕")
-def naps(p, at, turn, k):
-    c = p.get("color", "#8d99a8")
-    return stamp(("午睡枕", c), lambda: fu.pillow(c), at, turn)
 
 
 @common("一疊作業本")
@@ -289,24 +277,75 @@ def backpacks(p, at, turn, k):
     return stamp(("後背包", c), lambda: fu.backpack(c, a, k % 5 + 1), (x, y, z), turn, tilt=(4, (k * 7) % 9 - 4))
 
 
-@common("披在椅背的外套")
-def jackets(p, at, turn, k):
-    import school
-    kind = k % 3
-    make = (lambda: things.coat_on_chair("椅背%d" % kind, *school.sport(), seed=kind + 2, top=0.0, L=0.54)) if kind < 2 else (lambda: things.coat_on_chair("椅背2", cloth_mat("連帽外套灰", "#6d6f70", "cotton_jersey", 0.18, dirt=0.1, sheen=0.25), seed=5, top=0.0, L=0.56))
-    x, y, z = spot(at, turn, 0.012 * (k % 3 - 1), -0.208, 0.832)
-    return stamp(("椅背外套", kind), make, (x, y, z), turn + 180, tilt=(3, (k * 5) % 7 - 3))
+# ---------- 用過的痕跡、硬的雜物（不用布的，見 traces.py） ----------
+def onwall(p, at):
+    """貼在牆上、玻璃上的扁東西：(多寬, 多高, 轉幾度)。照尺寸看是哪個方向的牆，一律朝房間裡面"""
+    w, d, h = p["size"]
+    return (d, h, 90 if at[0] < 0 else -90) if w < d else (w, h, 0 if at[1] > 3 else 180)
 
 
-@common("運動提袋")
-def gymbags(p, at, turn, k):
-    c = p.get("color", "#33383d")
-    return stamp(("運動提袋", c), lambda: fu.gymbag(c), at, turn)
+@common("擋太陽的紙")
+def sunpapers(p, at, turn, k):
+    w, h, t = onwall(p, at)
+    c, n, s = p.get("color", "#c9b98f"), p.get("sheets", 1), p.get("seed", 1)
+    return stamp(("擋太陽的紙", c, w, h, n, s), lambda: traces.sunpaper(w, h, c, s, n), at, t)
+
+
+@common("撕掉海報的印子")
+def ghosts(p, at, turn, k):
+    w, h, t = onwall(p, at)
+    s = p.get("seed", 1)
+    return stamp(("海報印子", w, h, s, p.get("color")), lambda: traces.ghost(w, h, s, p.get("color", "#dcd7c8"), s % 3 == 0), at, t)
+
+
+@common("裱框的獎狀（留白）")
+def awards(p, at, turn, k):
+    w, h, t = onwall(p, at)
+    c = p.get("color", "#6f5a34")
+    return stamp(("獎狀", w, h, c), lambda: traces.award(w, h, len(c) + int(w * 100), c), at, t, tilt=(0, ((int(at[1] * 50) * 7) % 5 - 2) * 0.35))
+
+
+@common("手機架（留白）")
+def phoneracks(p, at, turn, k):
+    return stamp("手機架", traces.phonerack, at, turn)
+
+
+@common("安全帽")
+def helmets(p, at, turn, k):
+    c, b = p.get("color", "#bfbab0"), p.get("band", "#4a4f55")
+    return stamp(("安全帽", c, b), lambda: traces.helmet(c, b), at, turn)
+
+
+@common("籃球")
+def basketballs(p, at, turn, k):
+    return stamp(("籃球", k % 2), lambda: traces.basketball(seed=k + 1), at, turn)
+
+
+@common("鐵便當盒")
+def bentos(p, at, turn, k):
+    return stamp("鐵便當盒", traces.bento, at, turn + (k * 23) % 31 - 15)
+
+
+@common("紙袋")
+def paperbags(p, at, turn, k):
+    c, s = p.get("color", "#a98f6a"), p.get("bag", (0.26, 0.105, 0.33))
+    return stamp(("紙袋", c, tuple(s)), lambda: traces.paperbag(c, *s, seed=len(c) + int(s[2] * 100)), at, turn)
+
+
+@common("推桿和高爾夫球")
+def putters(p, at, turn, k):
+    return stamp("推桿", traces.putter, at, turn)
+
+
+@common("椅子上疊的書")
+def chairbooks(p, at, turn, k):
+    """有人把書整疊放在椅子上：座位沒人坐，書先佔著"""
+    return stamp(("椅子上的書", k % 4), lambda: desk.books(5 + k % 3, 41 + k % 4, loose=1.5), spot(at, turn, 0.01, 0.0, 0.447), turn + (k * 13) % 25 - 12)
 
 
 @common("靠牆的雨傘")
 def leaning_umbrella(p, at, turn, k):
-    c = p.get("color", "#262c38")
+    c = p.get("color", "#8d999b")
     return stamp(("靠牆的傘", c), lambda: fu.umbrella(c, 0.86, k + 1), at, turn, tilt=p.get("lean", (6, 3)))
 
 
@@ -352,14 +391,6 @@ def aircons(p, at, turn, k):
     return stamp(("冷氣", p.get("pipe", 0.0)), lambda: fu.aircon(pipe=p.get("pipe", 0.0)), at, turn)
 
 
-@common("教室窗簾", "收在旁邊的窗簾")
-def curtains(p, at, turn, k):
-    c = p.get("color", "#9fb0b3")
-    h = 1.77 if p.get("kind") == "教室窗簾" else 1.95
-    x, y, z = spot(at, turn, 0, 0.09)
-    return stamp(("窗簾", c, h, int(abs(at[1]) * 7) % 3), lambda: fu.drape(0.33, h, 6, 0.05, fu.curtain_mat("窗簾布" + c, c, 0.42), 1.13 if h < 1.9 else 1.22, int(abs(at[1]) * 7) % 3 + 1), (x, y, z), turn)
-
-
 @common("小盆栽")
 def smallplants(p, at, turn, k):
     n = (k + int(abs(at[1]) * 10)) % 3
@@ -397,16 +428,6 @@ def cans(p, at, turn, k):
 @common("無線麥克風")
 def mics(p, at, turn, k):
     return stamp("無線麥克風", fu.microphone, at, turn)
-
-
-@common("手機袋（留白）")
-def phonebags(p, at, turn, k):
-    return stamp("手機袋", fu.phonebag, at, turn)
-
-
-@common("倒掛的拖把")
-def dryingmops(p, at, turn, k):
-    return stamp(("晾拖把", k % 2), lambda: things.mop("晾", 1.2, False, ("木柄", "鋁")[k % 2], 11 + k), at, turn, tilt=p.get("lean", (4, 0)))
 
 
 # ---------- 辦公家具 ----------
@@ -451,7 +472,7 @@ def officechairs(p, at, turn, k):
     c = p.get("color", "#39424c")
     if p.get("look") == "網":
         return stamp(("網椅", c), lambda: ow.meshchair(True, c), at, turn)
-    return stamp(("布椅", c), lambda: ow.taskchair(c), at, turn)
+    return stamp(("皮椅", c), lambda: ow.taskchair(c), at, turn)
 
 
 @common("會議椅")
@@ -463,29 +484,6 @@ def stackchairs(p, at, turn, k):
 @common("主管椅")
 def bosschairs(p, at, turn, k):
     return stamp("主管椅", ow.bosschair, at, turn)
-
-
-def chaircoat(c, net=False):
-    """掛在辦公椅背上的毛衣、薄外套、西裝。跟椅子同一個原點"""
-    from mathutils import Matrix
-    s = kind_of(c, 3)
-    tex = (("cotton_jersey", 0.2), ("poly_wool_herringbone", 0.3), ("Fabric039", 0.3))[s]
-    o = things.coat_on_chair("辦公%d" % s, cloth_mat("外套 " + c, c, tex[0], tex[1], dirt=0.12, sheen=0.2), seed=12 + s, sw=0.205, L=0.62, wide=0.045, bow=0.6, clear=0.0, zipper=None if s == 0 else "鐵灰")[0]
-    o.matrix_world = Matrix.Translation((0.012 * (s - 1), -0.309 if net else -0.285, 1.108 if net else 1.004)) @ Matrix.Rotation(math.radians(180 + (s * 5) % 7 - 3), 4, "Z") @ Matrix.Rotation(math.radians(4), 4, "X") @ o.matrix_world
-    return [things.wear(o, [things.real(q) if q.type != "MESH" or q.modifiers else q for q in (ow.meshchair(True) if net else ow.taskchair())])]
-
-
-@common("披在辦公椅的外套")
-def officecoats(p, at, turn, k):
-    c, net = p.get("color", "#4b4650"), p.get("look") == "網"
-    return stamp(("辦公椅外套", c, net), lambda: chaircoat(c, net), at, turn)
-
-
-@common("辦公椅上的坐墊")
-def seatpads(p, at, turn, k):
-    c = p.get("color", "#8a6f6a")
-    x, y, z = spot(at, turn, 0.0, 0.0, 0.466 if p.get("look") == "網" else 0.473)
-    return stamp(("坐墊", c), lambda: [ow.cushion("辦公椅上的坐墊", 0.4, 0.38, 0.045, cloth_mat("坐墊 " + c, c, "Fabric036", 0.25, dirt=0.3, sheen=0.2, bump=0.001), e=0.42, dip=0.012, wave=0.004, seed=len(c))], (x, y, z), turn + 4)
 
 
 @common("三人沙發")
@@ -553,13 +551,8 @@ def bigplants(p, at, turn, k):
     def pot():
         r, h = 0.165, 0.31
         q = [lathe("大花盆", [(0, 0.012), (0.118, 0.012), (0.122, 0.016), (0.158, h - 0.03), (r + 0.006, h - 0.026), (r + 0.006, h), (r - 0.006, h), (0.12, 0.03), (0, 0.03)], (0, 0, 0), surface("大花盆 " + c, c, rough=(0.3, 0.5), dirt=0.35, coat=0.15, low=0.3), 56), lathe("盆底盤", [(0, 0), (0.165, 0), (0.185, 0.022), (0.18, 0.022), (0.162, 0.006), (0, 0.006)], (0, 0, 0), surface("盆底盤", "#4d4a44", rough=(0.4, 0.6), dirt=0.4), 48), lathe("土", [(r - 0.01, h - 0.035), (0.08, h - 0.022), (0, h - 0.026)], (0, 0, 0), surface("土", "#33281d", rough=(0.9, 1.0), dirt=0.4, grain=4.0), 36)]
-        if p.get("ribbon"):                                      # 開幕送的，紅緞帶還綁著
-            r_ = surface("紅緞帶", "#8f2a26", "Fabric039", 0.12, rough=(0.3, 0.45), sheen=0.3, dirt=0.1)
-            q.append(lathe("紅緞帶", [(0.147, 0.17), (0.1495, 0.17), (0.156, 0.212), (0.1535, 0.212)], (0, 0, 0), r_, 56))
-            for s in (-1, 1):
-                q += [fu.ribbon("紅緞帶", [(0, -0.153, 0.195), (s * 0.05, -0.175, 0.225), (s * 0.085, -0.17, 0.2), (s * 0.05, -0.168, 0.178), (0, -0.154, 0.19)], (0, 0.3, 1), 0.034, 0.001, r_, res=6), fu.ribbon("紅緞帶", [(0, -0.153, 0.19), (s * 0.03, -0.168, 0.14), (s * 0.05, -0.16, 0.08)], (1, 0, 0.2), 0.032, 0.001, r_, res=6)]
         return [group("大花盆", q)]
-    return out + stamp(("大花盆", c, bool(p.get("ribbon"))), pot, (at[0], at[1], 0), turn)
+    return out + stamp(("大花盆", c), pot, (at[0], at[1], 0), turn)
 
 
 # ---------- 辦公室裡的雜物 ----------
@@ -629,12 +622,6 @@ def horns(p, at, turn, k):
     return place("Megaphone_01", at, turn, blank=True)
 
 
-@common("抱枕")
-def pillows(p, at, turn, k):
-    c = p.get("color")
-    return place("throw_pillows_01", at, turn, 0.8, part="_pillow01", tint=(c, 0.0, 1.5) if c else None)
-
-
 @common("茶具")
 def teasets(p, at, turn, k):
     def tray():
@@ -672,7 +659,7 @@ def simple(name, make, key=None):
     return f
 
 
-for _n, _f in (("拖鞋", cl.slippers), ("耳機", cl.headset), ("名片座", cl.cardholder), ("報紙", cl.newspaper), ("熱水壺", cl.kettle), ("碗盤架", cl.dishrack), ("微波爐", cl.microwave), ("小冰箱", cl.fridge), ("碎紙機", cl.shredder), ("吸塵器", cl.vacuum), ("礦泉水箱", cl.watercase), ("禮盒", cl.giftbox), ("交通錐", cl.cone), ("急救箱", cl.firstaid), ("酒精噴瓶", cl.spray), ("糖果盤", cl.candydish), ("小蜜蜂", cl.voiceamp), ("血壓計", cl.bpmachine), ("手機充電", cl.phone_flat), ("托特包", cl.tote)):
+for _n, _f in (("拖鞋", cl.slippers), ("耳機", cl.headset), ("名片座", cl.cardholder), ("報紙", cl.newspaper), ("熱水壺", cl.kettle), ("碗盤架", cl.dishrack), ("微波爐", cl.microwave), ("小冰箱", cl.fridge), ("碎紙機", cl.shredder), ("吸塵器", cl.vacuum), ("礦泉水箱", cl.watercase), ("禮盒", cl.giftbox), ("交通錐", cl.cone), ("急救箱", cl.firstaid), ("酒精噴瓶", cl.spray), ("糖果盤", cl.candydish), ("小蜜蜂", cl.voiceamp), ("血壓計", cl.bpmachine), ("手機充電", cl.phone_flat)):
     simple(_n, _f)
 
 

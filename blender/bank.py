@@ -12,10 +12,11 @@ import kit
 import officeware as ow
 import rooms
 import things
+import traces
 from kit import box, group, kelvin, lathe, loft, new, put, rod, slab, surface, tube
 from rooms import lit, place, stamp
 from school import stall_door
-from things import M, TAU, Wave, cloth_mat, plastic
+from things import M, TAU, Wave, plastic
 
 DO = {"SET21": {}}
 
@@ -35,7 +36,7 @@ def wood(turn=True):
 
 
 def granite():
-    return surface("櫃檯石", "#5f584e", "Granite002A", 0.5, keep=0.35, detail=0.9, rough=(0.09, 0.22), dirt=0.1, smudge=("Fingerprints003", 0.45, 0.45), coat=0.15)
+    return surface("櫃檯石", "#5f584e", "Granite002A", 0.5, keep=0.35, detail=0.9, rough=(0.1, 0.17), dirt=0.1, smudge=("Fingerprints003", 0.45, 0.1), coat=0.15)      # 磨亮的石頭，髒污要淡：太重的話反光會破成一塊一塊，像灑了粉
 
 
 def brushed():
@@ -227,9 +228,7 @@ def scooter(color="#8f9496", seed=1, helmet=None):
     out += [lathe("排氣管", [(0, -0.2), (0.03, -0.2), (0.045, -0.185), (0.05, -0.12), (0.05, 0.13), (0.038, 0.19), (0.018, 0.21)], (0.175, -0.04, 0.27), surface("排氣管", "#4d4f50", rough=(0.35, 0.55), metal=0.6, dirt=0.4), 28, tilt=(-86, 0)), slab("排氣管護片", (0.226, -0.03, 0.29), (0.008, 0.24, 0.06), st, 0.02, 0.003, face="x"), slab("傳動箱", (-0.135, 0.16, 0.26), (0.08, 0.46, 0.13), surface("傳動箱", "#77797a", rough=(0.4, 0.6), metal=0.5, dirt=0.5), 0.05, 0.012, face="x")]
     out += [rod("中柱", (s * 0.08, 0.32, 0.22), (s * 0.14, 0.26, 0.012), 0.011, M("鐵灰"), 12) for s in (-1, 1)]
     if helmet:                                                  # 安全帽掛在後照鏡上，或扣在坐墊上
-        h = surface("安全帽 " + helmet, helmet, rough=(0.14, 0.3), coat=0.4, dirt=0.2, scratch=("Scratches002", 0.4, 0.3))
-        q = [lathe("安全帽", [(0.118, 0.0), (0.126, 0.03), (0.124, 0.075), (0.106, 0.118), (0.07, 0.145), (0.03, 0.154), (0, 0.155)], (0, 0, 0), h, 40), lathe("安全帽裡", [(0.112, 0.004), (0.11, 0.08), (0.07, 0.12), (0, 0.13)], (0, 0, 0), bk, 32), lathe("安全帽邊", [(0.119, -0.004), (0.127, 0.0), (0.122, 0.006)], (0, 0, 0), bk, 40), slab("帽舌", (0, 0.13, 0.045), (0.17, 0.07, 0.008), bk, 0.03, 0.003, tilt=(-12, 0))]
-        o = group("安全帽", q)
+        o = traces.helmet(helmet)[0]
         out.append(put(o, (0.268, 0.925, 1.142), 40, (9, 11)) if seed % 2 else put(o, (0.0, 0.05, 0.846), 170))
     q = group("停在騎樓外的機車", [things.real(o) if o.type != "MESH" else o for o in out])
     return [q]
@@ -560,9 +559,17 @@ def signpen(p, at, turn, k):
 
 @part("兩張保險桌中間的屏風")
 def bigscreen(p, at, turn, k):
+    """下半截跟櫃檯同一種木皮，上半截霧面壓克力，鋁框。上面用膠帶貼了幾張空白的紙"""
     w, d, h = p["size"]
-    N = ((-0.55, 1.25, 0.21, 0.297, -1), (-0.28, 1.28, 0.148, 0.21, -1), (0.5, 1.22, 0.21, 0.148, 1), (0.2, 1.3, 0.1, 0.15, 1))
-    return [put(ow.deskscreen(w, h - 0.05, "#80786a", 0.05, False, 0.0, 0.045, N, "兩張保險桌中間的屏風", 3)[0], (at[0], at[1], 0), turn)] + [slab("屏風腳", (at[0] + s * (w / 2 - 0.15), at[1], 0.025), (0.05, 0.36, 0.05), M("鋁"), 0.012, 0.004) for s in (-1, 1)]
+    a, mid = M("鋁"), 0.955
+    out = [box("屏風下半", (0, 0, 0.51), (w - 0.05, 0.026, 0.87), wood(), r=0.001)]
+    out += [box("屏風霧面板", (x, 0, (mid + h) / 2), (w / 2 - 0.035, 0.006, h - mid - 0.04), traces.frost(), r=0) for x in (-w / 4 + 0.002, w / 4 - 0.002)]
+    out += [slab("屏風直料", (x, 0, 0.05 + (h - 0.05) / 2), (0.03, d, h - 0.05), a, 0.004, 0.002, face="z") for x in (-w / 2 + 0.015, w / 2 - 0.015)]
+    out += [box("屏風橫料", (0, 0, z), (w - 0.06, d - 0.012, 0.03), a, r=0.002) for z in (0.065, mid, h - 0.015)] + [box("屏風中料", (0, 0, (mid + h) / 2), (0.022, d - 0.016, h - mid - 0.04), a, r=0.002)]
+    out += [slab("屏風腳", (s * (w / 2 - 0.15), 0, 0.012), (0.05, 0.36, 0.024), a, 0.012, 0.004) for s in (-1, 1)] + [box("屏風腳", (s * (w / 2 - 0.15), 0, 0.04), (0.03, 0.03, 0.05), a, r=0.002) for s in (-1, 1)]
+    for i, (x, z, b, c, s) in enumerate(((-0.58, 1.27, 0.21, 0.297, -1), (-0.3, 1.32, 0.148, 0.21, -1), (0.52, 1.24, 0.21, 0.148, 1), (0.22, 1.33, 0.1, 0.15, 1))):
+        out += [put(o, (x, s * 0.0055, z), 0 if s < 0 else 180, (0, (1.6, -2.2, 0.8, 2.4)[i])) for o in fu.pinned(b, c, ("表格", None, "橫線", None)[i], 31 + i, color=("#d5d1c4", "#d3c78f", "#cfd6d2", "#dcd8cf")[i], pins=False, tape=True)]
+    return [put(group("兩張保險桌中間的屏風", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out]), (at[0], at[1], 0), turn)]
 
 
 # ---------- 等候區 ----------
@@ -702,8 +709,14 @@ def guardbook(p, at, turn, k):
 @part("門口地墊")
 def mat(p, at, turn, k):
     (w, d, h) = p["size"]
-    m = surface("地墊毛", "#3b3d3e", "Carpet016", 0.6, detail=1.0, rough=(0.92, 1.0), bump=0.004, dirt=0.6, spec=0.1)
-    return [slab("門口地墊", (at[0], at[1], 0.004), (w, d, 0.008), M("橡膠黑"), 0.02, 0.003), slab("門口地墊", (at[0], at[1], 0.0095), (w - 0.09, d - 0.09, 0.007), m, 0.01, 0.002)]
+    # 刮泥墊：一條一條的鋁條夾著橡膠，踩久了鋁條磨亮、縫裡卡灰
+    al, rb = surface("刮泥墊鋁條", "#8f9190", rough=(0.3, 0.5), metal=1, dirt=0.45, scratch=("Scratches002", 0.4, 0.5)), surface("刮泥墊橡膠", "#2b2c2c", rough=(0.7, 0.9), dirt=0.6, spots=0.8, grain=0.5)
+    out = [slab("門口地墊", (at[0], at[1], 0.004), (w, d, 0.008), M("橡膠黑"), 0.02, 0.003)]
+    n = int((d - 0.07) / 0.032)
+    for i in range(n):
+        y = at[1] - (n - 1) * 0.016 + 0.032 * i
+        out += [box("門口地墊", (at[0], y, 0.0098), (w - 0.07, 0.0085, 0.0045), al, r=0.0008), box("門口地墊", (at[0], y + 0.016, 0.0092), (w - 0.075, 0.019, 0.004), rb, r=0.0015)]
+    return [group("門口地墊", out)]
 
 
 # ---------- 提款區 ----------
@@ -772,13 +785,13 @@ def vault(p, at, turn, k):
 
 @part("運鈔的手推車")
 def cashcart(p, at, turn, k):
-    """不鏽鋼推車，上面一個上鎖的鐵箱、幾個空的帆布袋"""
+    """不鏽鋼推車，上面一個上鎖的鐵箱，下面一個裝零錢的塑膠箱"""
     x, y = at[0], at[1]
     st, bx = brushed(), surface("運鈔箱", "#4c5a5e", "Plastic004", 0.4, detail=0.3, rough=(0.36, 0.52), dirt=0.3, low=0.2, scratch=("Scratches002", 0.5, 0.45))
     out = [slab("推車板", (0, 0, z), (0.48, 0.7, 0.02), st, 0.02, 0.004) for z in (0.16, 0.5)] + [rod("推車柱", (a * 0.215, b * 0.32, 0.1), (a * 0.215, b * 0.32, 0.52 if b < 0 else 0.86), 0.0125, st, 20) for a in (-1, 1) for b in (-1, 1)] + [tube("推車把手", [(-0.215, 0.32, 0.85), (-0.215, 0.36, 0.9), (-0.17, 0.385, 0.92), (0.17, 0.385, 0.92), (0.215, 0.36, 0.9), (0.215, 0.32, 0.85)], 0.0125, st)]
     out += [lathe("推車輪", [(0, -0.013), (0.047, -0.013), (0.05, -0.006), (0.05, 0.006), (0.047, 0.013), (0, 0.013)], (a * 0.2, b * 0.29, 0.05), M("橡膠黑"), 32, tilt=(0, 90), turn=(a * 9 + b * 14)) for a in (-1, 1) for b in (-1, 1)]
     out += [slab("運鈔箱", (0, -0.04, 0.62), (0.36, 0.46, 0.21), bx, 0.012, 0.005), box("運鈔箱蓋縫", (0, -0.04, 0.685), (0.364, 0.464, 0.003), M("鐵灰"), r=0.0005), tube("運鈔箱提把", [(-0.05, -0.272, 0.65), (-0.05, -0.296, 0.65), (0.05, -0.296, 0.65), (0.05, -0.272, 0.65)], 0.006, st, smooth=False), slab("運鈔箱鎖", (0.1, -0.273, 0.66), (0.03, 0.012, 0.04), M("鍍鉻"), 0.004, 0.002, face="y")]
-    out += [put(ow.cushion("帆布袋", 0.4, 0.5, 0.09, cloth_mat("運鈔帆布", "#7d745f", "Fabric030", 0.3, dirt=0.4, bump=0.001), e=0.5, bulge=0.03, dip=0.02, wave=0.012, seed=4), (0, 0, 0.17))]
+    out.append(put(traces.cashcrate()[0], (0, 0, 0.17), 2))
     return [put(group("運鈔的手推車", [things.real(o) if o.type != "MESH" else o for o in out]), (x, y, 0), turn + 6)]
 
 
@@ -793,7 +806,7 @@ def nightscreens(p, at, turn, k):
 def wcstone(p, at, turn, k):
     """人造石檯面挖一個盆，下面木皮門櫃"""
     (x, y, z), (w, d, h) = at, p["size"]
-    m = surface("廁所檯面石", "#b9b2a2", "Granite001A", 0.5, keep=0.25, detail=0.6, rough=(0.12, 0.28), dirt=0.25, smudge=("SurfaceImperfections016", 0.6, 0.5))
+    m = surface("廁所檯面石", "#b9b2a2", "Granite001A", 0.5, keep=0.25, detail=0.6, rough=(0.13, 0.24), dirt=0.25, smudge=("SurfaceImperfections016", 0.6, 0.2))
     o = box("廁所洗手台檯面", (0, 0, 0), (w, d, 0.04), m, r=0.006)
     c = lathe("挖洞", [(0, -0.2), (0.187, -0.2), (0.187, 0.2), (0, 0.2)], (0.03, 0, 0), m, 48)
     b = o.modifiers.new("洞", "BOOLEAN")

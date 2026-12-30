@@ -4,7 +4,7 @@ import math
 import random
 
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
 import desk
 import furniture as fu
@@ -12,10 +12,10 @@ import kit
 import rooms
 import things
 from desk import bent
-from furniture import panel, ribbon
+from furniture import ribbon
 from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
 from rooms import join
-from things import M, TAU, Wave, cloth_mat, plastic, sheet, strands
+from things import M, TAU, Wave, plastic, strands
 
 PF = ("Fingerprints006", 0.5, 0.25)
 
@@ -74,6 +74,11 @@ def leather(color="#2f2925"):
     return surface("皮 " + color, color, "Plastic012A", 0.16, detail=0.5, rough=(0.3, 0.5), bump=0.0005, dirt=0.25, smudge=("SurfaceImperfections016", 0.5, 0.35), scratch=("Scratches002", 0.5, 0.3), spec=0.45)
 
 
+def vinyl(color="#2b2c2e"):
+    """人造皮的椅面：繃緊的，不會皺。常坐的地方磨亮，有細刮痕"""
+    return surface("人造皮 " + color, color, "Plastic012A", 0.11, detail=0.35, rough=(0.34, 0.55), bump=0.0003, dirt=0.3, smudge=("Fingerprints003", 0.7, 0.18), scratch=("Scratches002", 0.5, 0.2), spec=0.4)
+
+
 def steel(color="#9a9c98"):
     return surface("烤漆鐵 " + color, color, "Plastic012A", 0.14, detail=0.25, rough=(0.34, 0.52), bump=0.00012, dirt=0.18, low=0.3, smudge=PF, scratch=("Scratches002", 0.6, 0.3))
 
@@ -105,8 +110,8 @@ def officedesk(top="#b7b0a0", body="#9a9c98", w=1.2, d=0.7, right=True, seed=0):
 
 
 def deskscreen(w=1.2, h=0.4, color="#7d8a8c", z0=0.74, foot=True, cap=0.0, t=0.028, notes=(), name="桌上隔板", seed=1):
-    """布面屏風：鋁框包一圈，兩面都是布。notes：貼在上面的小紙 (x, z, 寬, 高, 哪一面)"""
-    f = surface("屏風布 " + color, color, "Fabric036", 0.4, detail=0.9, rough=(0.86, 0.96), bump=0.0009, dirt=0.25, sheen=0.15, spec=0.25)
+    """鋼板屏風：鋁框包一圈，兩面烤漆，有刮痕和手印。notes：用磁鐵或膠帶貼在上面的小紙 (x, z, 寬, 高, 哪一面)"""
+    f = surface("屏風鋼板 " + color, color, "Plastic012A", 0.14, detail=0.3, rough=(0.4, 0.6), bump=0.00014, dirt=0.28, smudge=("SurfaceImperfections016", 0.6, 0.3), scratch=("Scratches002", 0.7, 0.35), spec=0.4)
     a = M("鋁")
     out = [box(name, (0, 0, z0 + h / 2), (w - 0.03, t - 0.004, h - 0.03), f, r=0.004)]
     out += [slab(name + "框", (x, 0, z0 + h / 2), (0.02, t, h), a, 0.003, 0.002, face="x") for x in (-w / 2 + 0.01, w / 2 - 0.01)]
@@ -117,7 +122,11 @@ def deskscreen(w=1.2, h=0.4, color="#7d8a8c", z0=0.74, foot=True, cap=0.0, t=0.0
         out.append(box(name + "蓋", (0, 0, z0 + h + cap / 2), (w + 0.01, t + 0.014, cap), surface("屏風蓋", "#6b665c", rough=(0.4, 0.55), dirt=0.2), r=0.004))
     g = random.Random(seed)
     for i, (x, z, a_, b_, s) in enumerate(notes):
-        q = fu.pinned(a_, b_, ("表格", "橫線", "課本", None)[i % 4], seed + i, color=("#d5d1c4", "#d8cf9e", "#cfd6d2", "#dcd8cf")[i % 4], pins=i % 2 == 0, tape=i % 2 == 1)
+        q = fu.pinned(a_, b_, ("表格", "橫線", "課本", None)[i % 4], seed + i, color=("#d5d1c4", "#d8cf9e", "#cfd6d2", "#dcd8cf")[i % 4], pins=False, tape=i % 2 == 1)
+        if i % 2 == 0:
+            c = g.choice(("#a5443c", "#3f6f9a", "#c2a03f", "#3b3c3e"))
+            q = q + [lathe("磁鐵", [(0.011, 0), (0.011, 0.005), (0.009, 0.007), (0, 0.007)], (g.uniform(-0.01, 0.01), -0.0032, b_ / 2 - 0.018), surface("磁鐵" + c, c, rough=(0.25, 0.4), dirt=0.2), 20, tilt=(90, 0))]
+            q = [group("貼著的紙", q)]
         out += [put(o, (x, s * (t / 2 + 0.002), z), 0 if s < 0 else 180, (0, g.uniform(-3, 3))) for o in (q if isinstance(q, list) else [q])]
     return [group(name, out)]
 
@@ -176,8 +185,8 @@ def bow(ob, k, axis=0, along=1):
 
 
 def taskchair(color="#39424c", arms=True, seat=0.455, seed=1):
-    """布面打字椅：坐墊、椅背都是泡棉包布，後面黑色塑膠殼，圈圈扶手。椅背上緣大約 1.0 公尺高"""
-    f, bk = cloth_mat("椅子布 " + color, color, "Fabric039", 0.35, sheen=0.25, dirt=0.35, bump=0.0009, spots=0.25), M("黑塑膠")
+    """皮面打字椅：坐墊、椅背都是泡棉包人造皮，後面黑色塑膠殼，圈圈扶手。椅背上緣大約 1.0 公尺高"""
+    f, bk = vinyl(color), M("黑塑膠")
     s = stand(cushion("椅子坐墊", 0.475, 0.455, 0.078, f, e=0.42, rr=0.03, bulge=0.006, dip=0.012, seed=seed, wave=0.002), (0, 0, seat - 0.062))
     out = [s, slab("椅子底殼", (0, 0, seat - 0.066), (0.44, 0.42, 0.018), bk, 0.09, 0.008), slab("椅子機構", (0, -0.02, seat - 0.1), (0.17, 0.24, 0.05), bk, 0.025, 0.008)]
     b = stand(cushion("椅子靠背", 0.43, 0.4, 0.062, f, e=0.4, rr=0.026, bulge=0.012, seed=seed + 5, wave=0.002), (0, -0.262, seat + 0.33), 97)
@@ -195,12 +204,12 @@ def taskchair(color="#39424c", arms=True, seat=0.455, seed=1):
     return [group("辦公椅", out)]
 
 
-def meshchair(arms=True, cloth_="#2e3033"):
+def meshchair(arms=True, seat="#2e3033"):
     """網背椅：沿用攝影棚的椅子，加扶手。回傳兩件（椅子、椅背的網）"""
     import hall
     from kit import MATS
     N = {k: M(k) for k in ("黑塑膠", "鍍鉻", "鐵灰", "深灰塑膠")}
-    N["坐墊布"] = cloth_mat("網椅坐墊 " + cloth_, cloth_, "Fabric039", 0.35, sheen=0.25, dirt=0.3, bump=0.0009, spots=0.25)
+    N["坐墊布"] = vinyl(seat)                                     # hall.chair 用這個名字找椅面的材質
     N["椅背網"] = MATS.get("椅背網") or surface("椅背網", "#232427", rough=(0.6, 0.75), alpha=hall.mesh_holes, spec=0.3)
     ob, net = hall.chair({}, N, (0, 0), 0)
     if not arms:
@@ -212,8 +221,8 @@ def meshchair(arms=True, cloth_="#2e3033"):
 
 
 def stackchair(color="#4a5258"):
-    """會議椅、客椅：鍍鉻圓管腳，布坐墊、布椅背"""
-    f, c = cloth_mat("客椅布 " + color, color, "Fabric036", 0.4, sheen=0.2, dirt=0.35, bump=0.0009, spots=0.2), M("舊鍍鉻")
+    """會議椅、客椅：鍍鉻圓管腳，人造皮的坐墊和椅背"""
+    f, c = vinyl(color), M("舊鍍鉻")
     out = []
     for x in (-1, 1):
         out.append(bent("客椅腳", [(x * 0.215, 0.215, 0.012), (x * 0.215, 0.2, 0.425), (x * 0.215, -0.17, 0.425), (x * 0.205, -0.275, 0.84)], 0.0115, c, 0.05))

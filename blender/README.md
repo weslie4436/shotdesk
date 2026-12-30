@@ -41,7 +41,7 @@
 
 ```
 1. python get.py --to 材質資料夾                             攝影棚的材質，這裡也會用到
-2. python get.py --to 材質資料夾 --list stuff_sets.json      再加 61 MB
+2. python get.py --to 材質資料夾 --list stuff_sets.json      再加 55 MB
 3. python sets.py --set SET21 --stuff 材質資料夾 --raw 光 --out 成品     蓋起來、每個機位拍三種時段、洗成手機照片
 ```
 
@@ -56,9 +56,10 @@
 | `school.py`、`bank.py`、`office.py` | 只有那個場景才有的東西 |
 | `common.py` | 好幾個場景都有的東西，用尺寸表裡的名字去找 |
 | `things.py`、`desk.py`、`furniture.py`、`officeware.py`、`clutter.py` | 一件一件的道具：掃具、桌上小物、家具、辦公設備、雜物 |
+| `traces.py` | 不靠布的生活感：窗上擋太陽的紙、撕掉海報的膠帶、牆上的走線、安全帽、籃球、便當盒、紙袋 |
 | `stuff_sets.json` | 多用到的現成物件和材質，全部是 CC0 |
 
-`python tests/test_places.py` 會檢查尺寸表裡每一樣東西都有人教怎麼做。漏掉的話，照片裡會出現一塊桃紅色。
+`python tests/test_places.py` 會檢查尺寸表裡每一樣東西都有人教怎麼做。漏掉的話，照片裡會出現一塊桃紅色。它也會擋布：這五個場景只有書包能用布的材質。
 
 ## 不能進 GitHub 的
 

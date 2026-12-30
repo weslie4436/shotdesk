@@ -3,7 +3,6 @@
 import math
 import random
 
-import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
@@ -11,9 +10,10 @@ import desk
 import kit
 import rooms
 import things
+import traces
 from desk import bent
-from kit import Nodes, box, group, lathe, lin, loft, new, put, rod, slab, surface, tube
-from rooms import join, stamp
+from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
+from rooms import join
 from things import M, TAU, Wave, cloth_mat, plastic, sheet, strands
 
 
@@ -60,61 +60,6 @@ def panel(name, w, d, corner, z, mat, t=0.012, n=22, edge=None, flip=None):
         o.data.materials.append(edge)
         s.material_offset_rim = 1
     return o
-
-
-def curtain_mat(name, color, through=0.45, stripe=None):
-    """窗簾布：擋光但透一點亮"""
-    if name in kit.MATS:
-        return kit.MATS[name]
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    t = m.node_tree
-    t.nodes.clear()
-    kit.MATS[name] = m
-    N = Nodes(t)
-    out = N.add("ShaderNodeOutputMaterial")
-    df, tl, mx = N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeMixShader")
-    v = N.add("ShaderNodeTexCoord").outputs["Object"]
-    c = N.mix(N.ramp(N.noise(v, 2.2, 4, 0.6), 0.35, 0.75, 0.0, 0.3), lin(color), tuple(q * 0.72 for q in lin(color)))
-    weave = N.ramp(N.noise(v, 420, 2, 0.6), 0.25, 0.75, 0.86, 1.06)
-    g = N.add("ShaderNodeCombineColor")
-    for i in range(3):
-        N.link(weave, g.inputs[i])
-    c = N.mix(1.0, c, g.outputs[0], "MULTIPLY")
-    N.link(c, df.inputs[0])
-    N.link(c, tl.inputs[0])
-    mx.inputs[0].default_value = through
-    N.link(df.outputs[0], mx.inputs[1])
-    N.link(tl.outputs[0], mx.inputs[2])
-    N.link(mx.outputs[0], out.inputs[0])
-    return m
-
-
-def drape(w, h, folds, depth=0.05, mat=None, tie=None, seed=1, squeeze=0.55, name="窗簾", low=1.0):
-    """垂下來的窗簾：沿著 y 走，原點在中心。tie 是離上緣多遠綁起來，squeeze 綁起來剩多寬"""
-    g = random.Random(seed)
-    a, b, c = Wave(seed, lo=0.5, hi=2.0), Wave(seed + 1, lo=0.5, hi=1.6), Wave(seed + 2, lo=1.0, hi=3.0)
-    n = folds * 14
-
-    def f(u, v):
-        z = h / 2 - v * h
-        k = 1.0
-        if tie:
-            t = v * h / tie
-            k = 1 - (1 - squeeze) * (math.sin(math.pi / 2 * min(1, t)) ** 2.2 if t <= 1 else max(0.0, 1 - ((v * h - tie) / (h - tie)) ** 0.7 * 0.62))
-        q = u * folds * TAU + 0.9 * a(u * 1.3) + 0.35 * v * c(u * 3)
-        dp = depth * (0.75 + 0.35 * b(u * 2 + v * 0.4)) * (0.55 + 0.45 * k) * (0.45 + 0.55 * min(1, v * 9))
-        x = dp * math.sin(q) + 0.012 * a(v * 2 + u)
-        y = (u - 0.5) * w * k + 0.25 * dp * math.sin(2 * q) + 0.01 * b(v * 1.5)
-        return x, y, z + (0.006 * math.sin(q * 0.5) if v > 0.97 else 0)
-    out = [sheet(name, f, n, 46, mat, 0.0)]
-    if tie:
-        ww = w * squeeze / 2 + 0.012
-        rows = [[(0.055 * math.cos(q) * (1 + 0.08 * math.sin(3 * q)), ww * math.sin(q), h / 2 - tie + z + 0.012 * math.sin(q)) for q in np.linspace(0, TAU, 40, endpoint=False)] for z in (-0.024, 0.0, 0.024)]
-        o = loft(name + "綁帶", rows, mat, cap=(False, False), sharp=180)
-        o.modifiers.new("t", "SOLIDIFY").thickness = 0.003
-        out.append(o)
-    return out
 
 
 def scratch_ink(k=0.3, scale=0.45, seed=0.0):
@@ -273,40 +218,6 @@ def backpack(color="#2b2e33", accent="#2b2e33", seed=1, w=0.3, h=0.42, d=0.15, s
     return [join(name, [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
 
 
-def gymbag(color="#33383d", accent="#8a8f93", seed=1, w=0.5, h=0.26, d=0.24, name="運動提袋"):
-    """圓筒運動提袋，扁扁的放在地上，提把倒向一邊"""
-    m, ac = cloth_mat("提袋" + color, color, "Fabric039", 0.16, bump=0.0009, dirt=0.25), cloth_mat("提袋襯" + accent, accent, "Fabric039", 0.16, bump=0.0009, dirt=0.25)
-    a, b = Wave(seed), Wave(seed + 2)
-    rows = []
-    for t in np.linspace(0, 1, 23):
-        e = min(1, math.sin(math.pi * (0.03 + 0.94 * t)) / 0.35) ** 0.4
-        rows.append([((t - 0.5) * w, d / 2 * e * math.copysign(abs(math.cos(q)) ** 0.75, math.cos(q)) * (1 + 0.06 * a(t * 3 + q / TAU)), max(0.002, h / 2 + h / 2 * e * math.copysign(abs(math.sin(q)) ** 0.8, math.sin(q)) * (1 + 0.1 * b(t * 2 + q / TAU * 2)) - 0.03 * (math.sin(q) > 0) * math.sin(math.pi * t) * (0.6 + 0.6 * a(t * 2)))) for q in np.linspace(0, TAU, 40, endpoint=False)])
-    out = [loft(name, rows, m, sharp=180)]
-    top = lambda t: max(p[2] for p in rows[int(t * 22)])
-    out.append(tube(name + "拉鍊", [((t - 0.5) * w, 0.004 * a(t * 2), top(t) + 0.001) for t in np.linspace(0.08, 0.92, 15)], 0.0034, M("黑布")))
-    for s in (-1, 1):
-        y = s * d * 0.3
-        fall = -0.06 if s < 0 else -0.02
-        P = [(-w * 0.2, s * d * 0.5, h * 0.4), (-w * 0.2, y * 1.25, h * 0.86), (-w * 0.14, y + fall, h + 0.045), (0, y + fall * 1.7, h + 0.055), (w * 0.14, y + fall, h + 0.045), (w * 0.2, y * 1.25, h * 0.86), (w * 0.2, s * d * 0.5, h * 0.4)]
-        out.append(ribbon(name + "提把", P, [(1, 0, 0), (1, 0, 0), (0.7, 0.7, 0), (0, 1, 0), (-0.7, 0.7, 0), (-1, 0, 0), (-1, 0, 0)], 0.032, 0.003, ac))
-    return [join(name, [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
-
-
-def pillow(color="#8d99a8", w=0.34, d=0.24, h=0.11, seed=1, name="午睡枕"):
-    """午睡枕、抱枕、坐墊：中間鼓、四角尖尖的"""
-    m = cloth_mat("枕頭" + color, color, "cotton_jersey", 0.18, bump=0.0008, dirt=0.18, sheen=0.3)
-    a = Wave(seed)
-    out = []
-    for s in (1, -1):
-        def f(u, v, s=s):
-            x, y = 2 * u - 1, 2 * v - 1
-            e = max(0.0, (1 - abs(x) ** 2.6) * (1 - abs(y) ** 2.6)) ** 0.42
-            px, py = x * (1 - 0.07 * (1 - y * y)), y * (1 - 0.07 * (1 - x * x))
-            return px * w / 2, py * d / 2, h * 0.46 + s * h * 0.5 * e * (1 + 0.12 * a(u * 1.6 + v)) * (0.86 if s < 0 else 1)
-        out.append(sheet(name, f, 30, 24, m, 0.0))
-    return [join(name, out)]
-
-
 # ---------- 櫃子 ----------
 def steelbox(name, w, d, h, m, inside, t=0.012, foot=0.05, shelves=()):
     """鐵櫃的殼：背靠 +y、開口朝 -y"""
@@ -353,8 +264,7 @@ def lockers(seed=1, w=0.9, d=0.4, h=0.9, colors=("#8fa39c",), cols=3, rows=3):
                 for n in range(3):
                     b = group("櫃裡的書", desk.book(0.17, 0.24, g.uniform(0.012, 0.024), g.choice(desk.BOOK), seed + n))
                     out.append(put(b, (x + g.uniform(-0.01, 0.01), -0.03, z0 + 0.024 * n), g.uniform(-8, 8)))
-                t = things.crumple("櫃裡的毛巾", 0.075, cloth_mat("毛巾", "#9fb0b4", "cotton_jersey", 0.1), seed, 0.6)
-                out.append(put(t, (x + 0.03, -0.09, z0 + 0.13)))
+                out.append(put(traces.bento(seed=seed)[0], (x + 0.01, -0.06, z0 + 0.074), 12))
     return [join("學生置物櫃", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
 
 
@@ -469,7 +379,7 @@ def projector():
 
 def speaker(w=0.34, d=0.18, h=0.24):
     bx = surface("喇叭木箱", "#7d6a50", "ash_veneer", 0.5, keep=0.25, rough=(0.4, 0.6), dirt=0.3)
-    cl = surface("喇叭網布", "#2f2e2b", "Fabric039", 0.12, rough=(0.85, 0.95), bump=0.0009, dirt=0.4)
+    cl = surface("喇叭鐵網", "#2f2e2b", rough=(0.5, 0.7), grain=0.9, bump=0.0006, dirt=0.4)
     return [group("廣播喇叭", [box("廣播喇叭", (0, 0, 0), (w, d, h), bx, r=0.004), box("喇叭網", (0, -d / 2 - 0.003, 0), (w - 0.03, 0.01, h - 0.03), cl, r=0.004), tube("喇叭線", [(w / 2 - 0.03, d / 2 - 0.02, h / 2), (w / 2, d / 2 - 0.012, h / 2 + 0.12), (w / 2 - 0.02, d / 2 - 0.012, h / 2 + 0.33)], 0.0028, M("灰線"))])]
 
 
@@ -527,8 +437,8 @@ def extinguisher(h=0.5, r=0.07):
 
 
 def umbrella(color="#1f2430", L=0.84, seed=1, wet=False, hook=True):
-    """收起來的雨傘：傘尖在原點、直立"""
-    m = surface("傘布" + color, color, "Fabric039", 0.2, rough=(0.45, 0.7) if not wet else (0.15, 0.35), bump=0.0006, dirt=0.15)
+    """收起來的塑膠傘（便利商店那種，傘面是膠膜，不是布）：傘尖在原點、直立"""
+    m = surface("傘的膠膜" + color, color, rough=(0.1, 0.24), coat=0.35, dirt=0.14, smudge=("SurfaceImperfections016", 0.3, 0.2), alpha=lambda N, v: N.ramp(N.noise(v, 14, 3), 0.3, 0.7, 0.62, 0.86))
     a = Wave(seed)
     rows = []
     for t, r in ((0.05, 0.006), (0.12, 0.017), (0.3, 0.026), (0.5, 0.03), (0.64, 0.027), (0.7, 0.018), (0.72, 0.01)):
@@ -543,7 +453,7 @@ def umbrella(color="#1f2430", L=0.84, seed=1, wet=False, hook=True):
     return [group("雨傘", out)]
 
 
-def umbrella_stand(colors=("#1f2430", "#6d2f36", "#4a5a4e", "#8a93a0"), h=0.5, r=0.13, seed=1, mat=None):
+def umbrella_stand(colors=("#aeb8ba", "#3a3f45", "#b9c0bd", "#6f8590"), h=0.5, r=0.13, seed=1, mat=None):
     """雨傘桶：塞幾把傘，每把倒向不同邊"""
     g = random.Random(seed)
     m = mat or plastic("#5f6a70")
@@ -577,7 +487,7 @@ def basket(w=0.5, d=0.36, h=0.24, color="#8fa0a8", seed=1, stuff=True):
         for i in range(5):
             b = group("籃裡的書", desk.book(0.18, 0.25, g.uniform(0.01, 0.025), g.choice(desk.BOOK), seed + i))
             out.append(put(b, (-w * 0.27 + 0.03 * i, 0.01, 0.13), 0, (0, -76 + 4 * i)))
-        out.append(put(things.crumple("籃裡的布", 0.085, cloth_mat("籃裡的布", "#a89a86", "cotton_jersey", 0.12), seed, 0.7), (w * 0.24, 0.03, 0.12)))
+        out.append(put(box("籃裡的紙盒", (0, 0, 0), (0.11, 0.15, 0.09), M("紙箱"), r=0.003), (w * 0.24, 0.0, 0.055), 17))
         out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.42), 0.022, desk.paper(None, "#cfcabb", 3), 24), (w * 0.05, 0.1, 0.02), 0, (4, 8)))
         out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.36), 0.017, desk.paper(None, "#c5bda5", 4), 24), (w * 0.12, 0.08, 0.02), 0, (-6, 14)))
     return [join("收納籃", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
@@ -591,8 +501,6 @@ def trophy(tall=1.0, seed=1):
     out = [box("獎盃座", (0, 0, 0.02), (0.1, 0.1, 0.04), bk, r=0.003), box("獎盃座", (0, 0, 0.048), (0.075, 0.075, 0.018), bk, r=0.003), box("獎盃名牌（留白）", (0, -0.0504, 0.02), (0.06, 0.001, 0.022), gd, r=0)]
     out.append(lathe("獎盃", [(0, 0.057), (0.028, 0.057), (0.03, 0.062), (0.012, 0.075), (0.008, 0.1), (0.013, 0.11), (0.01, 0.122), (0.03, 0.14), (0.044, 0.18), (0.047, 0.057 + h * 0.8), (0.052, 0.06 + h * 0.8), (0.048, 0.06 + h * 0.8), (0.04, 0.18), (0, 0.145)], (0, 0, 0), gd, 44))
     out += [tube("獎盃耳", [(s * 0.042, 0, 0.165), (s * 0.075, 0, 0.17), (s * 0.085, 0, 0.215), (s * 0.066, 0, 0.245), (s * 0.046, 0, 0.225)], 0.0034, gd) for s in (-1, 1)]
-    if tall >= 1:
-        out.append(ribbon("獎盃緞帶", [(0.03, -0.035, 0.15), (0.045, -0.045, 0.12), (0.05, -0.052, 0.06), (0.058, -0.056, 0.01)], (0.7, 0.7, 0), 0.02, 0.0008, surface("緞帶紅", "#8f2a28", rough=(0.35, 0.5))))
     return [group("獎盃", out)]
 
 
@@ -606,23 +514,3 @@ def microphone():
     k = M("黑塑膠")
     return [group("無線麥克風", [lathe("無線麥克風", [(0, -0.12), (0.013, -0.12), (0.015, -0.116), (0.0165, 0.05), (0.02, 0.066), (0.021, 0.07), (0.0205, 0.074)], (0, 0, 0.022), k, 32, tilt=(90, 0)), lathe("麥克風頭", [(0.02, 0.074), (0.0235, 0.082), (0.0245, 0.095), (0.021, 0.113), (0.011, 0.122), (0, 0.124)], (0, 0, 0.022), surface("麥克風網", "#6d6e70", rough=(0.35, 0.5), metal=0.9, grain=0.6), 32, tilt=(90, 0)), lathe("麥克風環", [(0.0212, 0.066), (0.0235, 0.07), (0.0212, 0.074)], (0, 0, 0.022), M("舊鍍鉻"), 32, tilt=(90, 0))])]
 
-
-def phonebag(w=0.6, h=0.9, cols=5, rows=6, seed=1):
-    """手機袋：掛在牆上的一格一格透明口袋，插了幾支手機。號碼留白，面朝 -y"""
-    g = random.Random(seed)
-    m = cloth_mat("手機袋布", "#3f5166", "Fabric039", 0.2, bump=0.0008, dirt=0.2)
-    clear = rooms.glass("手機袋透明", 0.05, (0.95, 0.96, 0.96), "Smear004")
-    out = [things.real(sheet("手機袋", lambda u, v: ((u - 0.5) * w, -0.004 - 0.004 * math.sin(math.pi * u * 2.3) * (1 - v), (v - 0.5) * h), 20, 20, m, 0.003))]
-    tag = surface("手機袋號碼牌（留白）", "#c9c5b6", rough=(0.5, 0.7), dirt=0.2)
-    pw, ph = w / cols, (h - 0.06) / rows
-    for i in range(cols):
-        for j in range(rows):
-            x, z = -w / 2 + pw * (i + 0.5), -h / 2 + 0.02 + ph * j
-            out.append(things.real(sheet("手機袋口袋", lambda u, v: (x + (u - 0.5) * pw * 0.9, -0.009 - 0.009 * math.sin(math.pi * u) * (0.4 + 0.6 * v), z + v * ph * 0.62), 8, 5, clear, 0.0)))
-            out.append(box("手機袋號碼牌（留白）", (x, -0.0085, z + ph * 0.75), (0.03, 0.001, 0.016), tag, r=0))
-            if g.random() < 0.62:
-                c = g.choice(("#1b1c1f", "#c5c2ba", "#4a5a6a", "#8a6f6a", "#2f3b36"))
-                out.append(put(slab("袋裡的手機", (0, 0, 0), (0.07, 0.008, 0.145), surface("手機殼" + c, c, rough=(0.15, 0.35), dirt=0.1), 0.009, 0.002, face="y"), (x, -0.0135, z + 0.078), 0, (0, g.uniform(-4, 4))))
-    out += [rod("手機袋桿", (-w / 2 - 0.02, -0.006, h / 2), (w / 2 + 0.02, -0.006, h / 2), 0.006, M("木柄"), 14)]
-    out += [tube("手機袋繩", [(-w / 2, -0.004, h / 2), (0, -0.002, h / 2 + 0.09), (w / 2, -0.004, h / 2)], 0.002, M("白線"), smooth=False)]
-    return [join("手機袋", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]

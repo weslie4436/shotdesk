@@ -72,6 +72,16 @@ class Recipes(unittest.TestCase):
             self.assertEqual(miss, [], s["id"] + "：尺寸表有、但沒人教怎麼做")
 
 
+class Cloth(unittest.TestCase):
+    def test_only_the_bags(self):
+        """場景裡盡量不放布（AGENTS.md「場景要像真的」）。會用到布料材質的，只剩他點名要的書包和背包。"""
+        ok = {"satchel", "backpack"}
+        for f in ("bank", "clutter", "common", "desk", "furniture", "office", "officeware", "rooms", "school", "traces"):
+            for n in code(f + ".py").body:
+                hit = [c for c in ast.walk(n) if isinstance(c, ast.Call) and getattr(c.func, "attr", getattr(c.func, "id", "")) == "cloth_mat"]
+                self.assertTrue(not hit or getattr(n, "name", "") in ok, f"{f}.py 的 {getattr(n, 'name', '?')} 用了布")
+
+
 class Cams(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "沒有 node")
     def test_same_as_the_page(self):

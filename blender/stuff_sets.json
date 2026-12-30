@@ -7,7 +7,6 @@
   "ambientcg-atlases": "1e7b01d26d85826f562a70e8de57afcf7142a4fb",
   "ambientcg-decals": "6634a94cd1fef8ecbc6e6a9137ee0b9460775ae8",
   "ambientcg-materials-asphalt-2": "019e31db1313260af65cdeb7e44fd32815ab4141",
-  "ambientcg-materials-carpet": "3b19ea9f7dce47798e5509607966ee95d531f368",
   "ambientcg-materials-facade": "3379c73c79c241d52e3a25355356186125d53acc",
   "ambientcg-materials-granite": "7f7c611ed71721d5b0ebd0519d8ef745918e4064",
   "ambientcg-materials-marble": "1cec05955df9504efbce8d2522bbfddea63abb6a",
@@ -15,7 +14,6 @@
   "ambientcg-materials-more-7": "f940563ad0879a3ce3f59560c84e1aaab46503a0",
   "polyhaven-models-apparel-and-personal-items": "e132c1ce3b42cdb7c7bad1689b437b49c214784b",
   "polyhaven-models-containers-and-storage": "d89e0a55fbf5f46f4991ac72221ac9cef963e1aa",
-  "polyhaven-models-decor-and-art": "3f9d80e2759c8f0940d39aef55d6408c13c379e7",
   "polyhaven-models-electronics-and-appliances": "95bfc12e621076280c23c01a852cec6b6af43b9e",
   "polyhaven-models-food-and-kitchen": "33cd0a1a44cb29ec77ebee0b752dbea59383dbcc",
   "polyhaven-models-industrial-and-infrastructure": "776f9d5712af8b4dd8244cf9b6006f5d42157de8",
@@ -418,42 +416,6 @@
      "as": "textures/tea_set_01_nor_gl_1k.jpg",
      "bytes": 255598,
      "sha256": "0b3d5998d1d60a46a9807ccdbc8245464de4ba479bbca3eda6257575dc25b342"
-    }
-   ]
-  },
-  {
-   "name": "throw_pillows_01",
-   "repo": "polyhaven-models-decor-and-art",
-   "files": [
-    {
-     "path": "throw_pillows_01/1k/textures/throw_pillows_01_diff_1k.jpg",
-     "as": "textures/throw_pillows_01_diff_1k.jpg",
-     "bytes": 299887,
-     "sha256": "1d52fb47f06b88b5079f20a99309ae1e94547e778a5f89614d70f842c0696412"
-    },
-    {
-     "path": "throw_pillows_01/1k/textures/throw_pillows_01_nor_gl_1k.jpg",
-     "as": "textures/throw_pillows_01_nor_gl_1k.jpg",
-     "bytes": 404720,
-     "sha256": "074da9df1286aecf0d107bdd0839f0ec382fa99b16313626c7f6690d2765b4d7"
-    },
-    {
-     "path": "throw_pillows_01/1k/textures/throw_pillows_01_rough_1k.jpg",
-     "as": "textures/throw_pillows_01_rough_1k.jpg",
-     "bytes": 339241,
-     "sha256": "05518d80893cd4b0a1390ccf1330e94ecae7f386b60e2b55761a1e9856e29f9b"
-    },
-    {
-     "path": "throw_pillows_01/1k/throw_pillows_01.bin",
-     "as": "throw_pillows_01.bin",
-     "bytes": 146012,
-     "sha256": "cac134c38612894a301d265a0b2ad4ddbe57d15d7473d57592c397d445366476"
-    },
-    {
-     "path": "throw_pillows_01/1k/throw_pillows_01_1k.gltf",
-     "as": "throw_pillows_01_1k.gltf",
-     "bytes": 4548,
-     "sha256": "dd3f985a4446c82035028392ae905b9d996b8be10316a4572a870561a57f76fa"
     }
    ]
   },
@@ -940,42 +902,6 @@
      "as": "Roughness.jpg",
      "bytes": 505885,
      "sha256": "e8659f3aadf73f84cb25b8fd2c3304d9c9468218864b8883a69104fe899a84ad"
-    }
-   ]
-  },
-  {
-   "name": "Carpet012",
-   "repo": "ambientcg-materials-carpet",
-   "files": [
-    {
-     "path": "Carpet012/1K-JPG/Carpet012_1K-JPG_Color.jpg",
-     "as": "Color.jpg",
-     "bytes": 1765438,
-     "sha256": "3c4af04d67ad6803be57c82ba4ee2939c24b437dae903061ec3dd1082d0563c5"
-    },
-    {
-     "path": "Carpet012/1K-JPG/Carpet012_1K-JPG_Displacement.jpg",
-     "as": "Displacement.jpg",
-     "bytes": 820243,
-     "sha256": "1a3dbfd137274f269da4caf48ba4b02552517be4f8c21ae66bb3696169b3ee60"
-    }
-   ]
-  },
-  {
-   "name": "Carpet016",
-   "repo": "ambientcg-materials-carpet",
-   "files": [
-    {
-     "path": "Carpet016/1K-JPG/Carpet016_1K-JPG_Color.jpg",
-     "as": "Color.jpg",
-     "bytes": 1207660,
-     "sha256": "c6fca66d1d570d27a921d7cb35b1963e83844e2b8ceec70f0193db5e99e04123"
-    },
-    {
-     "path": "Carpet016/1K-JPG/Carpet016_1K-JPG_Displacement.jpg",
-     "as": "Displacement.jpg",
-     "bytes": 736301,
-     "sha256": "af726f88cdade3677ec46548bb0f2e8c5c12b8143cd87bd37d082015052b173a"
     }
    ]
   },

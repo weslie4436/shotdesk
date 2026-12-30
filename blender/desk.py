@@ -1,17 +1,17 @@
-"""桌上的東西：書、考卷、筆袋、杯子、瓶子、面紙、電腦、電話、檔案夾、計算機。學校、銀行、辦公室共用。
+"""桌上的東西：書、考卷、杯子、瓶子、面紙、電腦、電話、檔案夾、計算機。學校、銀行、辦公室共用。
 每一件都做在原點，底貼著桌面；人坐在 -y 那邊，東西的正面朝 -y。紙上、螢幕上都不放字，只有灰灰的線，字後製才貼。"""
 import math
 import random
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import kit
 import rooms
 import things
-from kit import box, group, lathe, lin, loft, new, put, rod, slab, surface, tube
-from things import M, TAU, Wave, cloth_mat, crumple, plastic, sheet, strands
+from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
+from things import M, TAU, Wave, plastic, sheet
 
 # 書皮、筆記本的顏色：舊舊的，沒有一本是全新的
 BOOK = ("#5b7a86", "#a86b4c", "#c2b07a", "#6f7f5c", "#8a5560", "#b9b3a4", "#4f5f78", "#c08f6a", "#7d8f99", "#96a07a", "#d0c8b4", "#6a5a72")
@@ -236,27 +236,6 @@ def pen(color="#2b2f3a", L=0.14, style="原子筆"):
     return out
 
 
-def pencil_case(color="#4a5a66", seed=1, full=True):
-    """拉鍊筆袋，拉開一半，筆露出來"""
-    m = cloth_mat("筆袋" + color, color, "Fabric039", 0.15, bump=0.0006, dirt=0.25)
-    w = Wave(seed)
-    rows = []
-    for t in np.linspace(0, 1, 13):
-        k = math.sin(math.pi * min(1, max(0, 0.04 + t * 0.92))) ** 0.28
-        rows.append([((t - 0.5) * 0.205, 0.034 * k * math.copysign(abs(math.cos(q)) ** 0.75, math.cos(q)) * (1 + 0.05 * w(t + q / TAU)), 0.0215 + 0.0215 * k * math.copysign(abs(math.sin(q)) ** 0.8, math.sin(q)) * (1 - 0.1 * w(t * 2))) for q in np.linspace(0, TAU, 26, endpoint=False)])
-    out = [loft("筆袋", rows, m, sharp=180)]
-    out.append(tube("筆袋拉鍊", [((t - 0.5) * 0.19, -0.004 + 0.002 * w(t), 0.0435 - 0.004 * abs(t - 0.5) * 2) for t in np.linspace(0, 1, 9)], 0.0022, M("黑布")))
-    out.append(box("筆袋拉鍊頭", (0.03, -0.004, 0.0465), (0.008, 0.005, 0.003), M("舊鍍鉻"), r=0.001))
-    out.append(box("筆袋拉鍊頭", (0.045, -0.006, 0.046), (0.022, 0.004, 0.0012), M("舊鍍鉻"), r=0.0005, tilt=(0, 8)))
-    if full:
-        g = random.Random(seed)
-        for i in range(3):
-            p = group("筆", pen(g.choice(("#2b2f3a", "#7a2a2a", "#2f4f86", "#c9b25a")), 0.14, "鉛筆" if g.random() < 0.3 else "原子筆"))
-            put(p, (0.09 + 0.012 * i, -0.01 + 0.009 * i, 0.02 + 0.004 * i), -96 + 7 * i, (6 + 2 * i, 0))
-            out.append(p)
-    return out
-
-
 def eraser(seed=1):
     g = random.Random(seed)
     crumbs = surface("橡皮擦屑", "#5a5652", rough=(0.9, 1.0))
@@ -472,7 +451,7 @@ def computer(on=None, seed=0, color="黑塑膠", cable_=True):
     g = random.Random(seed)
     out = [put(group("電腦螢幕", monitor(on, seed=seed)), (0, 0.17, 0.0), g.uniform(-3, 3))]
     out.append(put(group("鍵盤", keyboard(color)), (-0.02, -0.12, 0), g.uniform(-4, 4)))
-    out += [slab("滑鼠墊", (0.285, -0.12, 0.0012), (0.21, 0.18, 0.0024), surface("滑鼠墊", "#2b3138", "Fabric039", 0.1, rough=(0.7, 0.9), dirt=0.25), 0.012, 0.0006, turn=g.uniform(-5, 5)), put(group("滑鼠", mouse(color)), (0.28, -0.11, 0.0024), g.uniform(-18, 8))]
+    out += [slab("滑鼠墊", (0.285, -0.12, 0.0012), (0.21, 0.18, 0.0024), surface("滑鼠墊", "#2b3138", rough=(0.42, 0.6), grain=0.4, dirt=0.3, smudge=("Fingerprints006", 0.5, 0.25), scratch=("Scratches002", 0.25, 0.2)), 0.012, 0.0006, turn=g.uniform(-5, 5)), put(group("滑鼠", mouse(color)), (0.28, -0.11, 0.0024), g.uniform(-18, 8))]
     if cable_:
         out += [tube("滑鼠線", [(0.28, -0.055, 0.012), (0.285, 0.0, 0.004), (0.24, 0.08, 0.003), (0.27, 0.2, 0.003), (0.2, 0.3, 0.003)], 0.0016, M("黑線")), tube("鍵盤線", [(-0.05, -0.05, 0.012), (-0.06, 0.02, 0.004), (0.02, 0.1, 0.003), (-0.09, 0.22, 0.003), (-0.03, 0.31, 0.003)], 0.0018, M("黑線")), tube("螢幕線", [(0.03, 0.215, 0.24), (0.04, 0.27, 0.12), (0.07, 0.31, 0.02), (0.06, 0.34, 0.004)], 0.0034, M("黑線"))]
     return out

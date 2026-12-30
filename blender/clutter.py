@@ -4,54 +4,22 @@ import math
 import random
 
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
 import desk
+import furniture
 import kit
-import rooms
 import things
-from desk import bent
+import traces
 from furniture import ribbon
 from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
-from officeware import cushion, stand
-from rooms import join, place
-from things import M, TAU, Wave, cloth_mat, plastic, sheet
+from rooms import join
+from things import M, TAU, plastic, sheet
 
 PF = ("Fingerprints006", 0.5, 0.25)
 
 
 # ---------- 隨身的東西 ----------
-def tote(color="#6f6a5a", w=0.36, d=0.13, h=0.32, seed=1, full=0.6):
-    """帆布袋：站不太直，袋口塌下來，兩條提帶一條倒、一條站"""
-    m, a, b = cloth_mat("帆布 " + color, color, "Fabric036", 0.3, dirt=0.35, bump=0.0009, spots=0.2), Wave(seed), Wave(seed + 9)
-    rings, n = [], 56
-    for t in np.linspace(0, 1, 13):
-        z = h * t * (1 - 0.05 * t * t)
-        k = d * (0.92 + 0.35 * full * math.sin(math.pi * min(1, t * 1.15)) - 0.45 * t ** 3)
-        R = []
-        for i in range(n):
-            q = TAU * i / n
-            q += 0.17 * math.sin(4 * q)
-            c, s = math.cos(q), math.sin(q)
-            x, y = math.copysign(abs(c) ** 0.34, c) * w / 2 * (1 - 0.05 * (1 - t)), math.copysign(abs(s) ** 0.34, s) * k / 2
-            R.append((x + 0.006 * a(t * 2 + q / TAU), y + 0.013 * t * b(q / TAU * 2 + t) + 0.02 * t * t, z - 0.02 * t ** 4 * (0.5 + 0.5 * a(q / TAU * 3))))
-        rings.append(R)
-    o = loft("托特包", rings, m, cap=(True, False), sharp=180)
-    so = o.modifiers.new("t", "SOLIDIFY")
-    so.thickness, so.offset = 0.0028, 0
-    out = [things.real(o)]
-    out.append(cushion("袋子裡的東西", w * 0.7, d * 0.5, 0.04, cloth_mat("袋裡", "#4b4744", dirt=0.3), seed=seed, wave=0.008))
-    out[-1].matrix_world = Matrix.Translation((0, 0.01, h * 0.56)) @ out[-1].matrix_world
-    for s, up in ((-1, 0.17), (1, -0.02)):
-        y = s * d * 0.33 + 0.012
-        if up > 0:
-            P = [(-w * 0.2, y, h * 0.8), (-w * 0.2, y, h * 0.97), (-w * 0.15, y + 0.012, h + up * 0.75), (0, y + 0.02, h + up), (w * 0.15, y + 0.012, h + up * 0.72), (w * 0.2, y, h * 0.97), (w * 0.2, y, h * 0.8)]
-        else:
-            P = [(-w * 0.2, y + 0.008, h * 0.8), (-w * 0.2, y + 0.012, h * 0.98), (-w * 0.15, y + 0.05, h * 0.9), (0, y + 0.062, h * 0.62), (w * 0.15, y + 0.05, h * 0.88), (w * 0.2, y + 0.012, h * 0.98), (w * 0.2, y + 0.008, h * 0.8)]
-        out.append(ribbon("提帶", P, (0, 1, 0.02), 0.026, 0.0035, m, res=7))
-    return [group("托特包", [things.real(o) if o.type != "MESH" else o for o in out])]
-
-
 def slippers(color="#5a6f80", seed=1):
     """室內拖：兩隻沒擺好"""
     m, sole = plastic(color, rough=(0.5, 0.68)), surface("拖鞋底", "#3a3b3a", rough=(0.7, 0.85), dirt=0.4)
@@ -88,7 +56,7 @@ def phone_flat(cable=True, seed=1, color="#1a1a1c"):
 
 def headset(color="#232326", mic=True):
     """平放的耳機：頭帶、兩個耳罩、一支小麥克風"""
-    bk, pad = plastic(color), cloth_mat("耳罩", "#1c1c1e", "cotton_jersey", 0.1)
+    bk, pad = plastic(color), surface("耳罩", "#1c1c1e", "Leather011", 0.1, detail=0.3, rough=(0.45, 0.65), dirt=0.15)
     out = [ribbon("耳機頭帶", [(-0.078, 0.0, 0.03), (-0.085, 0.05, 0.027), (-0.055, 0.105, 0.022), (0, 0.125, 0.02), (0.055, 0.105, 0.022), (0.085, 0.05, 0.027), (0.078, 0.0, 0.03)], (0, 0, 1), 0.026, 0.006, bk, res=8)]
     for s in (-1, 1):
         q = [lathe("耳罩", [(0, 0), (0.03, 0.001), (0.036, 0.007), (0.036, 0.016), (0.03, 0.021), (0, 0.021)], (0, 0, 0), bk, 40), lathe("耳罩", [(0.034, 0.018), (0.038, 0.026), (0.034, 0.036), (0.024, 0.038), (0.018, 0.03), (0, 0.028)], (0, 0, 0), pad, 40)]
@@ -130,43 +98,25 @@ def newspaper(seed=1, w=0.4, d=0.29):
     return [group("報紙", [things.real(o) if o.type != "MESH" else o for o in out])]
 
 
-def hooked(o):
-    """掛在鉤子上的外套：只有領子勾著，肩膀塌下來，整件收窄、擠出直的皺褶。背面朝 +y。
-    皺褶擠過之後要再細分，不然一道皺褶只有一排點撐著，稜線會反出一條一條的白線"""
-    a = np.zeros(len(o.data.vertices) * 3)
-    o.data.vertices.foreach_get("co", a)
-    P = a.reshape(-1, 3)
-    x, y, z = P[:, 0].copy(), P[:, 1].copy(), P[:, 2].copy()
-    s, low = np.abs(x), np.clip(-z / 0.25, 0, 1)
-    P[:, 0] = x * (0.5 + 0.12 * np.clip(-z / 0.7, 0, 1)) + 0.012 * np.sin(z * 7)
-    fold = 0.62 * np.sin(x * 39 + z * 2.2 + 0.7) + 0.38 * np.sin(x * 64 - z * 3.1 + 2.1) + 0.25 * np.sin(x * 17 + z * 6)
-    P[:, 1] = y * (1.0 + 0.55 * low) - 1.6 * x * x + 0.011 * low * fold
-    P[:, 2] = z - 0.5 * s - 0.35 * s * s
-    o.data.vertices.foreach_set("co", P.ravel())
-    o.data.update()
-    s = o.modifiers.new("細分", "SUBSURF")
-    s.levels = s.render_levels = 2
-    return things.real(o)
-
-
-def coatrack(coat=True, bag=True, seed=1, color="#3b2c22", wood=True):
-    """衣帽架：圓底座、一根桿子、上面一圈彎鉤，掛一件外套、一把傘"""
+def coatrack(seed=1, color="#3b2c22", wood=True):
+    """衣帽架：圓底座、一根桿子、上面一圈彎鉤。不掛衣服，掛安全帽、塑膠傘、紙袋"""
     m = surface("衣帽架木", color, "oak_veneer_01", 0.6, keep=0.2, rough=(0.28, 0.45), dirt=0.2, coat=0.1, turn=(math.pi / 2, 0, 0)) if wood else M("黑烤漆")
     out = [lathe("衣帽架", [(0, 0), (0.19, 0), (0.195, 0.01), (0.185, 0.026), (0.05, 0.04), (0.03, 0.07), (0.021, 0.12), (0.019, 0.9), (0.021, 1.6), (0.026, 1.72), (0.018, 1.76), (0.024, 1.79), (0.018, 1.815), (0, 1.82)], (0, 0, 0), m, 44)]
+    hook = []
     for i in range(6):
         a = TAU * i / 6 + 0.3
         c, s = math.cos(a), math.sin(a)
         z = 1.7 if i % 2 else 1.6
         out.append(tube("衣帽架鉤", [(0.015 * c, 0.015 * s, z), (0.07 * c, 0.07 * s, z - 0.01), (0.12 * c, 0.12 * s, z + 0.02), (0.135 * c, 0.135 * s, z + 0.075)], 0.0085, m))
         out.append(lathe("衣帽架鉤", [(0, -0.011), (0.009, -0.006), (0.0115, 0.0), (0.009, 0.007), (0, 0.011)], (0.136 * c, 0.136 * s, z + 0.083), m, 16))
+        hook.append((c, s, z, math.degrees(a)))
     out = [group("衣帽架", out)]
-    if coat:
-        c = ("#2b3340", "#4a4238", "#55575a")[seed % 3]
-        w = cloth_mat("架上的外套 " + c, c, "Fabric039", 0.3, dirt=0.12, sheen=0.15)
-        o = hooked(things.coat_on_chair("架上%d" % seed, w, seed=seed + 3, sw=0.205, L=0.72, wide=0.03, bow=0, clear=0)[0])
-        a = 0.3 + TAU * 4 / 6
-        o.matrix_world = Matrix.Translation((0.15 * math.cos(a), 0.15 * math.sin(a), 1.66)) @ Matrix.Rotation(a - math.radians(90), 4, "Z") @ o.matrix_world
-        out.append(o)
+    c, s, z, a = hook[(seed * 2 + 3) % 6]                        # 安全帽：裡面頂著鉤子的圓頭
+    out.append(put(traces.helmet(*(("#bfbab0", "#4a4f55"), ("#2b2d30", "#8a8d8c"), ("#6d2f2c", "#c4bfb2"))[seed % 3], seed)[0], (0.172 * c, 0.172 * s, z - 0.118), a + 90, (-7, 0)))
+    c, s, z, a = hook[(seed * 2 + 1) % 6]                        # 塑膠傘：用傘把勾著
+    out.append(put(furniture.umbrella(("#b4bcbc", "#3a3f45", "#8fa3ad")[seed % 3], 0.84, seed)[0], (0.104 * c, 0.104 * s, z - 0.775), a, (0, 1.5)))
+    c, s, z, a = hook[(seed * 2 + 6) % 6]                        # 紙袋：掛在對面低一圈的鉤子，兩條紙繩勾著
+    out.append(put(traces.paperbag(("#a98f6a", "#c3beb2", "#7f8a80")[seed % 3], 0.23, 0.09, 0.28, seed, True)[0], (0.108 * c, 0.108 * s, z - 0.352), a + 90, (2, 2)))
     return out
 
 
@@ -278,13 +228,12 @@ def watercase(seed=1):
     return [group("礦泉水箱", out)]
 
 
-def giftbox(color="#7a4a44", w=0.34, d=0.26, h=0.1, ribbon_="#b49a5c", seed=1):
-    """禮盒：盒蓋、緞帶、蝴蝶結"""
-    m, r = surface("禮盒 " + color, color, "Paper001", 0.4, detail=0.4, rough=(0.35, 0.5), dirt=0.12), surface("緞帶 " + ribbon_, ribbon_, "Fabric039", 0.1, rough=(0.3, 0.45), sheen=0.3)
-    out = [box("禮盒", (0, 0, h * 0.36), (w - 0.006, d - 0.006, h * 0.72), m, r=0.002), box("禮盒蓋", (0, 0, h * 0.74), (w, d, h * 0.52), m, r=0.003), box("緞帶", (0, 0, h * 0.5 + 0.0008), (0.024, d + 0.0016, h + 0.0016), r, r=0.0005), box("緞帶", (0, 0, h * 0.5 + 0.0008), (w + 0.0016, 0.024, h + 0.0016), r, r=0.0005)]
-    for s in (-1, 1):
-        out.append(ribbon("蝴蝶結", [(0, 0, h + 0.003), (s * 0.03, 0.006, h + 0.026), (s * 0.062, 0.008, h + 0.02), (s * 0.055, 0.0, h + 0.006), (0, -0.002, h + 0.006)], (0, 1, 0), 0.022, 0.0008, r, res=7))
-        out.append(ribbon("蝴蝶結", [(0, 0, h + 0.004), (s * 0.03, -0.022, h + 0.008), (s * 0.05, -0.05, h + 0.004)], (1, 0.3 * s, 0), 0.02, 0.0008, r, res=6))
+def giftbox(color="#7a4a44", w=0.34, d=0.26, h=0.1, band="#b9a77c"):
+    """禮盒：盒蓋、一圈紙腰封、一張圓貼紙（留白）"""
+    m, r = surface("禮盒 " + color, color, "Paper001", 0.4, detail=0.4, rough=(0.35, 0.5), dirt=0.12), surface("紙腰封 " + band, band, "Paper001", 0.2, detail=0.35, rough=(0.5, 0.68), dirt=0.15)
+    out = [box("禮盒", (0, 0, h * 0.36), (w - 0.006, d - 0.006, h * 0.72), m, r=0.002), box("禮盒蓋", (0, 0, h * 0.74), (w, d, h * 0.52), m, r=0.003)]
+    out.append(box("紙腰封", (-w * 0.12, 0, h * 0.5 + 0.0004), (0.085, d + 0.0014, h + 0.0012), r, r=0.0004))
+    out.append(lathe("貼紙（留白）", [(0.021, 0), (0.021, 0.0004), (0, 0.0004)], (-w * 0.12, 0.012, h + 0.001), surface("金貼紙", "#a58a4c", rough=(0.28, 0.42), metal=0.5, dirt=0.15), 40))
     return [group("禮盒", out)]
 
 
@@ -335,7 +284,7 @@ def voiceamp():
     bk = M("黑塑膠")
     out = [slab("小蜜蜂", (0, 0, 0.0255), (0.095, 0.112, 0.05), bk, 0.016, 0.008), slab("小蜜蜂喇叭", (0, -0.004, 0.0508), (0.078, 0.07, 0.003), M("鐵灰"), 0.012, 0.001), rod("小蜜蜂轉鈕", (0.026, 0.05, 0.03), (0.026, 0.062, 0.03), 0.009, M("深灰塑膠"), 18), box("小蜜蜂燈", (-0.02, 0.0565, 0.03), (0.004, 0.001, 0.004), plastic("#a8413a"), r=0)]
     P = [(-0.02, 0.058, 0.02), (-0.06, 0.09, 0.004)] + [(-0.13 + 0.045 * math.cos(q), 0.03 + 0.055 * math.sin(q), 0.003 + 0.0012 * i) for i, q in enumerate(np.linspace(1.2, 12.5, 15))] + [(-0.09, -0.07, 0.004)]
-    out += [tube("小蜜蜂線", P, 0.0016, M("黑線"), res=8), rod("小蜜蜂麥", (-0.09, -0.07, 0.007), (-0.075, -0.086, 0.007), 0.006, cloth_mat("麥克風棉", "#1c1c1e", "cotton_jersey", 0.06), 14)]
+    out += [tube("小蜜蜂線", P, 0.0016, M("黑線"), res=8), rod("小蜜蜂麥", (-0.09, -0.07, 0.007), (-0.075, -0.086, 0.007), 0.006, surface("麥克風棉", "#1c1c1e", rough=(0.9, 1.0), grain=0.6), 14)]
     return [group("小蜜蜂", [things.real(o) if o.type != "MESH" else o for o in out])]
 
 
@@ -349,6 +298,6 @@ def bpmachine():
         k = 0.96 if y in (-0.14, 0.11) else 1.0
         R.append([(0.0 + 0.115 * k * math.cos(q), y, 0.87 + 0.115 * k * math.sin(q)) for q in np.linspace(0, TAU, 48, endpoint=False)])
     I = [[(0.075 * math.cos(q), y, 0.87 + 0.075 * math.sin(q)) for q in np.linspace(0, TAU, 48, endpoint=False)] for y in (-0.14, 0.11)]
-    out += [loft("血壓計", [I[0]] + R + [I[1]], w, cap=(False, False), sharp=50), loft("血壓計袖套", [I[0], [(x * 0.94, y + 0.02, 0.87 + (z - 0.87) * 0.94) for x, y, z in I[0]], [(x * 0.94, y - 0.02, 0.87 + (z - 0.87) * 0.94) for x, y, z in I[1]], I[1]], cloth_mat("血壓計布", "#4b5a66", "Fabric039", 0.2), cap=(False, False), sharp=180), slab("血壓計底", (0, -0.01, 0.745), (0.29, 0.36, 0.055), w, 0.03, 0.01), slab("血壓計面板", (0.0, 0.0, 0.995), (0.2, 0.17, 0.03), g, 0.016, 0.008, tilt=(18, 0)), box("血壓計螢幕", (0, 0.0, 1.0125), (0.13, 0.09, 0.001), M("亮黑"), r=0, tilt=(18, 0)), slab("血壓計手墊", (0, -0.2, 0.735), (0.12, 0.1, 0.03), cloth_mat("血壓計布", "#4b5a66", "Fabric039", 0.2), 0.02, 0.008)]
+    out += [loft("血壓計", [I[0]] + R + [I[1]], w, cap=(False, False), sharp=50), loft("血壓計袖套", [I[0], [(x * 0.94, y + 0.02, 0.87 + (z - 0.87) * 0.94) for x, y, z in I[0]], [(x * 0.94, y - 0.02, 0.87 + (z - 0.87) * 0.94) for x, y, z in I[1]], I[1]], surface("血壓計內圈", "#4b5a66", rough=(0.5, 0.7), dirt=0.2), cap=(False, False), sharp=180), slab("血壓計底", (0, -0.01, 0.745), (0.29, 0.36, 0.055), w, 0.03, 0.01), slab("血壓計面板", (0.0, 0.0, 0.995), (0.2, 0.17, 0.03), g, 0.016, 0.008, tilt=(18, 0)), box("血壓計螢幕", (0, 0.0, 1.0125), (0.13, 0.09, 0.001), M("亮黑"), r=0, tilt=(18, 0)), slab("血壓計手墊", (0, -0.2, 0.735), (0.12, 0.1, 0.03), surface("血壓計內圈", "#4b5a66", rough=(0.5, 0.7), dirt=0.2), 0.02, 0.008)]
     out += [lathe("血壓計鈕", [(0.017, 0), (0.016, 0.006), (0, 0.007)], (0.08, -0.165, 0.773), plastic("#3f7f8a"), 26), lathe("血壓計鈕", [(0.013, 0), (0.012, 0.007), (0, 0.008)], (-0.08, -0.165, 0.773), plastic("#a8413a"), 26)]
     return [group("血壓計", out)]

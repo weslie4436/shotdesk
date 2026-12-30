@@ -5,12 +5,11 @@ import random
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 import kit
 import rooms
-from kit import box, glow, group, lathe, lin, loft, new, put, rod, slab, surface, tube
-from rooms import join, place, stamp
+from kit import box, group, lathe, loft, new, put, rod, slab, surface, tube
 
 TAU = 2 * math.pi
 
@@ -65,7 +64,6 @@ def M(name):
         "灰線": lambda n: S(n, "#6a6a68", rough=(0.5, 0.65)),
         "白線": lambda n: S(n, "#c2bfb5", rough=(0.45, 0.6), dirt=0.25),
         "黑布": lambda n: S(n, "#19191b", "Fabric039", 0.3, rough=(0.85, 0.95), bump=0.0008, soft=0.006, spec=0.2),
-        "坐墊布": lambda n: S(n, "#2e3033", "Fabric039", 0.35, rough=(0.85, 0.95), bump=0.0009, spots=0.3, sheen=0.25, spec=0.2),
         "釉": lambda n: S(n, "#26303c", rough=(0.12, 0.22), coat=0.4, smudge=("Fingerprints003", 0.12, 0.2)),
         "白釉": lambda n: S(n, "#d6d2c7", rough=(0.1, 0.2), coat=0.4, dirt=0.1, smudge=("Fingerprints003", 0.12, 0.2)),
         "茶": lambda n: S(n, "#3a2413", rough=(0.02, 0.05)),
@@ -128,34 +126,6 @@ class Wave:
         return sum(w * math.sin(TAU * f * t + p) for f, p, w in self.k) / self.s
 
 
-def hung(name, w, front, back, r, mat, seed=1, amp=0.02, thick=0.003, nu=40, nv=44, taper=0.0, lean=0.0):
-    """一塊布搭在一根橫桿或門板上，前面垂 front、後面垂 back。r 是桿子的粗細（門板就是一半的厚度）。
-    原點在桿子的正中間，布沿著 x 方向攤開，+y 那面是前面"""
-    a, b, c = Wave(seed), Wave(seed + 50), Wave(seed + 99, lo=0.5, hi=2.0)
-    arc = math.pi * r
-    T = back + arc + front
-
-    def f(u, v):
-        s = v * T
-        x = (u - 0.5) * w
-        if s < back:
-            y, z, d = -r, -(back - s), (back - s) / max(back, 1e-3)
-            side = -1
-        elif s < back + arc:
-            q = (s - back) / arc * math.pi
-            y, z, d, side = -r * math.cos(q), r * math.sin(q), 0, 0
-        else:
-            y, z, d = r, -(s - back - arc), (s - back - arc) / max(front, 1e-3)
-            side = 1
-        k = min(1, d * 1.8) ** 0.8
-        fold = (a if side >= 0 else b)(u) * amp * k
-        y += side * (abs(fold) * 0.9 + 0.004) + (0.0035 * c(u * 1.3 + v) if side else 0)
-        x += (c(v * 1.7 + 0.3) * 0.012 - (u - 0.5) * taper * k * w) + lean * d
-        z += 0.012 * c(u * 2.1 + 4) * k if side else 0.0022 * a(u)
-        return x, y, z
-    return sheet(name, f, nu, nv, mat, thick)
-
-
 def crumple(name, r, mat, seed=1, squash=0.8, n=3):
     """揉掉的紙、皺皺的一團"""
     import bmesh
@@ -214,12 +184,6 @@ def mop(kind="站", L=1.28, wet=False, handle="木柄", seed=1, n=170):
     else:
         out += [rod("拖把柄", (0, 0, base), (0, 0, L), 0.0125, h, 18), rod("拖把頭", (0, 0, base - 0.008), (0, 0, base + 0.07), 0.022, M("鐵灰"), 18, r2=0.015)]
         out.append(tube("拖把吊繩", [(0, 0.006, L - 0.02), (0.012, 0.01, L + 0.02), (0.0, 0.012, L + 0.06), (-0.012, 0.01, L + 0.02), (0, 0.006, L - 0.02)], 0.0014, M("白線")))
-    return out
-
-
-def flatmop(L=1.25, color="#3d6f9a", seed=2):
-    """平板拖把"""
-    out = [slab("平板拖把", (0, 0, 0.018), (0.36, 0.1, 0.012), M("淺灰塑膠"), 0.012, 0.003), slab("平板拖把布", (0, 0, 0.008), (0.38, 0.12, 0.014), cloth_mat("拖把布" + color, color, "Fabric048", 0.2, bump=0.003, dirt=0.4), 0.02, 0.006), box("平板拖把", (0, 0, 0.045), (0.05, 0.03, 0.04), M("淺灰塑膠"), r=0.006), rod("拖把柄", (0, 0, 0.05), (0, 0.02, L), 0.011, M("鋁"), 18), rod("拖把柄", (0, 0.017, L - 0.14), (0, 0.0205, L + 0.01), 0.0135, plastic(color), 18)]
     return out
 
 
@@ -555,120 +519,6 @@ def pothos(jar="瓶", seed=1, n=11, trail=3, size=0.085):
 
 
 # ---------- 衣服 ----------
-class Coat:
-    """外套。布料模擬沿用攝影棚的 cloth.py：先掛在衣架上垂好，再套到椅背上"""
-
-    def __init__(self, key, seed=1, sw=0.2, L=0.62, wide=0.05, sl=0.56, **kw):
-        import cloth
-        cloth.CACHE = cloth.CACHE or bpy.path.abspath("//cloth")
-        self.J = cloth.Top("coat" + key, L=L, sw=sw, cw=sw * 0.99, ww=sw * 0.96, hw=sw * 0.98, sl=sl, cuff=0.042, arm=0.062, vd=0.12, pad=True, seed=seed, half=wide, puff=0.5, **kw)
-
-    def make(self, body, sleeve=None, trim=None, hood=False, zipper=None):
-        """body 身體的布，sleeve 袖子的布（學校運動外套常常不同色），trim 領子和袖口的羅紋"""
-        J, sleeve, trim = self.J, sleeve or body, trim or body
-        ob = J.mesh("外套", body, 0.003)
-        cut = set()
-        for R in J.sleeve.values():
-            cut |= {int(i) for i in R[1:].ravel()}
-        used = sorted({i for f in J.F for i in f})
-        ob.data.materials.append(sleeve)
-        for p in ob.data.polygons:
-            if all(used[i] in cut for i in p.vertices):
-                p.material_index = 1
-        out = [ob]
-        nw = J.p["nw"]
-
-        def front(s):
-            for t in np.linspace(0.95, 0.05, 6):
-                yield J.at("f", s * nw * (1 - t), J.p["vd"] * t)[0], (0, s * 0.6, 0.35), 0.03, 0.045
-        out.append(J.collar("外套", trim, front, 0.03, 0.05))
-        out += J.cuffs("外套", trim, 0.04, 0.001)
-        if zipper:
-            out.append(J.strip("外套", "f", -0.006, 0.006, J.p["vd"], J.p["L"] - 0.01, zipper, 0.004, 0.0015))
-        return out
-
-
-def coat_on_chair(key, body, sleeve=None, trim=None, seed=1, top=0.0, zipper="鐵灰", bow=1.1, clear=0.013, **kw):
-    """披在椅背上的外套。原點在椅背上緣的正中間，背面朝 +y（椅子後面）。
-    bow：椅背是彎的，兩邊比中間往前多少（每公尺平方）；clear：前襟再往前讓一點，椅背才不會從衣服裡穿出來"""
-    c = Coat(key, seed, **kw)
-    out = c.make(body, sleeve, trim, zipper=M(zipper) if zipper else None)
-    for o in out:
-        o.matrix_world = Matrix.Translation((0, 0, top)) @ Matrix.Rotation(math.radians(90), 4, "Z") @ o.matrix_world
-    ob = join("椅背上的外套", [real(o) for o in out])
-    W = np.array(ob.matrix_world)
-    n = len(ob.data.vertices)
-    a = np.zeros(n * 3)
-    ob.data.vertices.foreach_get("co", a)
-    P = a.reshape(-1, 3) @ W[:3, :3].T + W[:3, 3]
-    side = ob.data.attributes.new("前襟", "FLOAT", "POINT")
-    side.data.foreach_set("value", (P[:, 1] < 0).astype(np.float32))
-    P[:, 1] -= bow * np.minimum(P[:, 0] ** 2, 0.045) + clear * np.clip(-P[:, 1] / 0.015, 0, 1)
-    ob.data.vertices.foreach_set("co", ((P - W[:3, 3]) @ np.linalg.inv(W[:3, :3]).T).ravel())
-    ob.data.update()
-    return [ob]
-
-
-def wear(coat, chair, gap=0.007):
-    """讓外套真的套在椅背外面：椅背有厚度、有弧度，衣服的前後兩片都推到椅背外面，椅背才不會從衣服裡穿出來。
-    兩個都要擺在同一個位置上（椅背在 -y 那邊，人坐著朝 +y）。做好就回傳外套，椅子丟掉"""
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-    V, F = [], []
-    for c in chair:
-        W, n = np.array(c.matrix_world), len(V)
-        V += [tuple(W[:3, :3] @ np.array(v.co) + W[:3, 3]) for v in c.data.vertices]
-        F += [tuple(n + i for i in p.vertices) for p in c.data.polygons]
-    tree = BVHTree.FromPolygons(V, F)
-    X, Z = np.arange(-0.36, 0.361, 0.012), np.arange(0.5, 1.16, 0.012)
-    near, far = np.full((len(X), len(Z)), np.nan), np.full((len(X), len(Z)), np.nan)
-    for i, x in enumerate(X):
-        for j, z in enumerate(Z):
-            a, b = tree.ray_cast(Vector((x, 0.02, z)), Vector((0, -1, 0)), 0.7)[0], tree.ray_cast(Vector((x, -0.8, z)), Vector((0, 1, 0)), 0.75)[0]
-            if a and b and a.y < -0.12:                          # 扶手、坐墊不算，只看椅背
-                near[i, j], far[i, j] = a.y, b.y
-
-    def spread(q, f):
-        """椅背旁邊那一圈跟著椅背走，越遠越不管，邊緣才不會折一條線"""
-        q = q.copy()
-        for _ in range(9):
-            p = np.pad(q, 1, constant_values=np.nan)
-            s = np.stack([p[2:, 1:-1], p[:-2, 1:-1], p[1:-1, 2:], p[1:-1, :-2]])
-            with np.errstate(all="ignore"):
-                m = np.where(np.isnan(s).all(0), np.nan, f(np.where(np.isnan(s), -f(np.array([np.inf, -np.inf])), s), axis=0))
-            q = np.where(np.isnan(q), m, q)
-        return q
-    top = float(Z[np.where(~np.isnan(near).all(0))[0].max()]) + 0.02
-    near, far = spread(near, np.max), spread(far, np.min)
-
-    def fat(q, f, no):
-        """椅背邊緣是圓的，往外多算 2 公分，衣服的面才不會切過去"""
-        p = np.pad(np.where(np.isnan(q), no, q), 2, constant_values=no)
-        m = f(np.stack([p[2 + a:p.shape[0] - 2 + a, 2 + b:p.shape[1] - 2 + b] for a in range(-2, 3) for b in range(-2, 3)]), axis=0)
-        return np.where(np.isnan(q), np.nan, m)
-    near, far = fat(near, np.max, -9.0), fat(far, np.min, 9.0)
-    M4 = np.array(coat.matrix_world)
-    a = np.zeros(len(coat.data.vertices) * 3)
-    coat.data.vertices.foreach_get("co", a)
-    P = a.reshape(-1, 3) @ M4[:3, :3].T + M4[:3, 3]
-    i, j = np.clip(np.rint((P[:, 0] - X[0]) / 0.012).astype(int), 0, len(X) - 1), np.clip(np.rint((P[:, 2] - Z[0]) / 0.012).astype(int), 0, len(Z) - 1)
-    n, f, y = near[i, j], far[i, j], P[:, 1].copy()
-    front = np.zeros(len(P))
-    coat.data.attributes["前襟"].data.foreach_get("value", front)
-    go = np.where(front > 0.5, np.where(np.isnan(n), y, np.maximum(y, n + gap)), np.where(np.isnan(f), y, np.minimum(y, f - gap)))
-    P[:, 1] = y + (go - y) * np.clip((top - P[:, 2]) / 0.03, 0, 1)
-    zip_ = [k for k, s in enumerate(coat.material_slots) if s.material and s.material.name.startswith("鐵灰")]
-    zip_ = sorted({v for q in coat.data.polygons if q.material_index in zip_ for v in q.vertices})
-    P[zip_, 1] += 0.0025
-    coat.data.vertices.foreach_set("co", ((P - M4[:3, 3]) @ np.linalg.inv(M4[:3, :3]).T).ravel())
-    coat.data.update()
-    s = coat.modifiers.new("順", "SMOOTH")
-    s.factor, s.iterations = 0.5, 4
-    for c in chair:
-        bpy.data.objects.remove(c)
-    return real(coat)
-
-
 def real(o):
     """把修飾（圓滑、厚度）算進去，變成單純的面"""
     dep = bpy.context.evaluated_depsgraph_get()
@@ -678,26 +528,6 @@ def real(o):
     bpy.context.scene.collection.objects.link(n)
     bpy.data.objects.remove(o)
     return n
-
-
-def thrown(body, sleeve=None, trim=None, w=0.46, front=0.5, back=0.4, r=0.012, seed=21):
-    """隨手甩在門板、欄杆上的外套：身體對折搭著，兩隻袖子垂下來"""
-    sleeve, trim = sleeve or body, trim or body
-    out = [hung("甩著的外套", w, front, back, r, body, seed, 0.04, 0.006, nu=60, nv=60, taper=-0.06)]
-    out.append(sheet("甩著的外套", lambda u, v: ((u - 0.5) * w * 0.97, r + 0.022 + 0.012 * math.sin(9 * u + 2 * v), -front - 0.012 - v * 0.045), 40, 4, trim, 0.007))
-    for k, s in enumerate((-1, 1)):
-        a, b = Wave(seed + 7 * k + 1), Wave(seed + 7 * k + 2)
-        L, rings = 0.5 - 0.07 * k, []
-        for t in np.linspace(0, 1, 15):
-            cx = s * (w * 0.42 - 0.06 * t) + 0.02 * a(t * 0.6)
-            cy = r + 0.05 + 0.014 * b(t * 0.8)
-            rx, ry = 0.07 * (1 - t) + 0.05 * t, 0.03 * (1 - t) + 0.022 * t
-            rings.append([(cx + rx * math.cos(q) * (1 + 0.1 * a(t * 2 + q / TAU)), cy + ry * math.sin(q) * (1 + 0.25 * b(t * 3 + q / TAU * 2)), -0.02 - L * t + 0.01 * a(q / TAU * 2 + t)) for q in np.linspace(0, TAU, 26, endpoint=False)])
-        out.append(loft("甩著的袖子", rings, sleeve, cap=(True, False), sharp=180))
-        c = rings[-1]
-        m = np.mean(np.array(c), 0)
-        out.append(loft("甩著的袖口", [[tuple(m + (np.array(p) - m) * f + np.array((0, 0, -z))) for p in c] for f, z in ((1.0, -0.002), (0.86, 0.012), (0.84, 0.05), (0.78, 0.052))], trim, cap=(False, False), sharp=180))
-    return out
 
 
 def drops(name="水珠"):
