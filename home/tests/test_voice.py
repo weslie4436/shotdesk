@@ -317,6 +317,26 @@ class Takes(unittest.TestCase):
         self.v.listen = lambda items, split=None: None                                      # 沒裝耳朵：照樣唸，不說「都對」
         self.assertTrue(all("off" not in m for _, m in self.v.line(l, None)))
 
+    def test_easier_spelling(self):
+        """有些繁體字表演聲音每次都唸錯，寫成簡體給它看就對。固定那幾個一開始就換，其他的唸錯了才換，稿子上的字不變。"""
+        self.assertEqual(voice.easy("提醒民眾到櫃檯，電費調漲。"), "提醒民众到柜台，電費調漲。")
+        self.assertEqual(voice.easy("電費調漲。", ["漲"]), "電費調涨。")
+        self.assertEqual(voice.easy("(whispering) 天氣很好。", ["好"]), "(whispering) 天氣很好。")       # 沒有簡體寫法的字、標記都不動
+        self.assertTrue(voice.LOOK <= set(voice.SIMPLE) and all(len(k) == len(v) == 1 and k != v for k, v in voice.SIMPLE.items()))
+        sent, V = [], voice.Voices
+        self.v.send = lambda path, f, files: sent.append(f["text"]) or talk(8)
+        V.ask_acting(self.v, "各位觀眾。", "", 1, None, 7), V.ask_swap(self.v, talk(8), "各位觀眾。", {"text": "", "wav": b""})
+        self.assertEqual(sent, ["各位觀众。"] * 2)                                          # 不管誰叫它唸、叫它換聲音，送出去的都換過
+        ok, bad = {"miss": [], "more": [], "heard": ""}, {"miss": [3], "more": [], "heard": ""}
+        rows = [ok, bad, ok, ok]                                                            # 先替她編聲音；第一個版本唸錯「漲」，再唸一次就對；第二個版本一次就對
+        self.v.listen = lambda items, split=None: {"rows": [rows.pop(0)]}
+        got = [m["off"] for _, m in self.v.line(self.line(text="電費調漲。", how="chat"), {"id": "ACT01", "sex": "F", "age": 31})]
+        self.assertEqual((got, rows, [a[1] for a in self.asked[1:]]), (["", ""], [], ["電費調漲。", "電費調涨。", "電費調漲。"]))
+        self.asked.clear()                                                                  # 只有聲調怪：也換寫法再唸一次，但是不說它唸錯
+        rows += [{**ok, "tone": [2]}, ok, ok]
+        got = [m["off"] for _, m in self.v.line(self.line(text="電費調漲。", how="chat"), {"id": "ACT01", "sex": "F", "age": 31})]
+        self.assertEqual((got, rows, [a[1] for a in self.asked]), (["", ""], [], ["電費調漲。", "電費调漲。", "電費調漲。"]))
+
     def test_no_breath_says_so(self):
         self.breaths = [False] * 6
         with self.assertRaisesRegex(RuntimeError, "沒有呼吸聲"):
@@ -426,6 +446,13 @@ class Ear(unittest.TestCase):
         for text, heard in [("對，那份合約你先不要送。", "对那份合约你先不要送"), ("那改天……再約，嗯，謝謝你。", "呃那改天再月谢谢你"), ("今天倒垃圾，和昨天一樣。", "今天到乐色寒昨天一样"),
                             ("水公司說，最快要到半夜才修得好。", "水公司所最快要到半夜才修的好"), ("行長說銀行不行。", "航长说银行不行")]:
             self.assertEqual(self.off(text, heard), (0, ""), text)
+
+    def test_wrong_tone(self):
+        """音對、聲調像別的字：不算錯，另外記。兩個三聲連著、輕聲、同音同調的字不記。"""
+        low = lambda text, heard: (self.off(text, heard)[0], "".join(alike.slips(text, ear.compare(text, heard))))
+        self.assertEqual(low("提醒民眾，出門記得帶傘。", "提醒名钟出门记得带伞"), (0, "眾"))
+        for text, heard in (("山區要注意豪雨。", "山区要注意好雨"), ("婦人排隊排到馬路上。", "富人排队排到马路上"), ("她把垃圾倒了。", "他把乐色倒了"), ("東西放著就好。", "东西放着就好"), ("姊姊說服我攜帶雨傘。", "姐姐睡服我西带雨伞")):
+            self.assertEqual(low(text, heard), (0, ""), text)
 
     def test_what_went_wrong(self):
         self.assertEqual(self.off("你剛剛看到的事，最好忘掉。", "你刚干到的事最好忘掉"), (2, "剛看"))

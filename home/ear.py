@@ -3,7 +3,7 @@
 
 聽寫的是 SenseVoice（阿里開源），只用處理器。只比「音」：
   不比字        稿子是繁體，它寫出來是簡體，同音字也會寫錯
-  不比聲調      它聽不準
+  聲調另外記    它聽不太準，不算錯。可是音一樣、字變成別的聲調（「民眾」聽成「名鐘」），多半真的唸歪了，記在 tone，拿來決定要不要再唸一次
   台灣腔不分的  ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄣㄥ 當一樣
   破音字        任一個唸法對上就算對
   語助詞        嗯、啊、欸多一個少一個不算
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 FILES = ("model.int8.onnx", "tokens.txt")
 FILL = set("啊呃欸诶誒嗯哦喔噢哎唉哈嘿呵嗨哼唔咦耶")
-TAIWAN = {"垃": "le", "圾": "se", "和": "han", "液": "yi", "堤": "ti"}      # 字典沒收的台灣唸法
+TAIWAN = {"垃": "le", "圾": "se", "和": "han", "液": "yi", "堤": "ti", "姊": "jie", "攜": "xi", "剎": "cha", "艘": "sao", "酵": "xiao", "蝸": "gua", "說": "shui"}      # 字典沒收的台灣唸法
 
 
 def plain(text):
@@ -37,7 +37,22 @@ def flat(p):
 def sounds(text):
     """每個字可能的唸法。"""
     from pypinyin import Style, pinyin
-    return [{flat(p) for p in pinyin(c, style=Style.NORMAL, heteronym=True)[0]} | ({TAIWAN[c]} if c in TAIWAN else set()) for c in plain(text)]
+    return [{flat(p) for p in pinyin(c, style=Style.NORMAL, heteronym=True)[0]} | ({flat(TAIWAN[c])} if c in TAIWAN else set()) for c in plain(text)]
+
+
+def tones(c):
+    """每個字可能的唸法，連聲調。"""
+    from pypinyin import Style, pinyin
+    return {flat(p.rstrip("12345")) + (p[-1] if p[-1] in "12345" else "5") for p in pinyin(c, style=Style.TONE3, heteronym=True)[0]}
+
+
+def slip(a, b, then):
+    """音一樣，聲調是不是不同。then 是聽到的下一個字：兩個三聲連著，前面那個本來就唸成二聲（好雨、豪雨聽起來一樣）。輕聲不管。"""
+    x, y = tones(a), tones(b)
+    if a in TAIWAN or x & y or any(t[-1] == "5" for t in x | y):
+        return False
+    third = bool(then) and any(t[-1] == "3" for t in tones(then))
+    return not (third and any({p[-1], q[-1]} == {"2", "3"} for p in x for q in y))
 
 
 def match(a, b):
@@ -62,15 +77,17 @@ def match(a, b):
 
 
 def compare(text, heard):
-    """稿子跟聽到的對一遍。miss：第幾個字沒聽到或聽成別的；more：第幾個字後面多唸了東西（-1 是一開頭）。"""
-    miss, more, last = [], [], -1
+    """稿子跟聽到的對一遍。miss：第幾個字沒聽到或聽成別的；more：第幾個字後面多唸了東西（-1 是一開頭）；tone：音對，聲調像別的字。"""
+    miss, more, tone, last, a, b = [], [], [], -1, plain(text), plain(heard)
     for i, j, same in match(sounds(text), sounds(heard)):
         last = last if i is None else i
         if j is None or i is not None and not same:
             miss.append(i)
         elif i is None:
             more.append(last)
-    return {"miss": miss, "more": more, "heard": heard}
+        elif slip(a[i], b[j], (b[j + 1:] or [""])[0]):
+            tone.append(i)
+    return {"miss": miss, "more": more, "tone": tone, "heard": heard}
 
 
 def share(text, heard):

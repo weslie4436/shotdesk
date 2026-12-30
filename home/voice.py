@@ -34,6 +34,9 @@ HOW = core.table("how")
 SR = 24000
 TRIES = 6                                             # 換聲音最多換幾次
 MARK = re.compile(r"\[:[^\]]*\]")                     # 注音記號，例：長[:ㄓㄤ3]
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "simple.txt"), encoding="utf-8") as _f:
+    SIMPLE = dict(zip(*_f.read().split("\n")[1:3]))      # 繁體字 → 同一個字的簡體寫法
+LOOK = set("眾櫃檯颱販畫廠")                          # 換幾次種子都唸錯、寫成簡體就對的。怎麼量的寫在 knowledge/voice.md
 NUM = "零一二三四五六七八九"
 PAIR = "個位名人次天年隻張支件家台輛車艘架部杯碗公噸坪倍成分小塊元萬千百億兆點週季層間棟戶條根片顆朵包盒瓶罐箱袋句步趟遍場口度秒組排圈邊側旁岸國縣市校者手眼腳死傷"      # 這些字前面的 2 要唸「兩」
 
@@ -320,7 +323,7 @@ class Voices:
         return vid
 
     def ask_acting(self, text, say, cfg, ref, seed):
-        f = {"text": text, "cfg_scale": cfg, "seed": seed}
+        f = {"text": easy(text), "cfg_scale": cfg, "seed": seed}
         if say:
             f["instruction"] = say
         if ref:
@@ -331,7 +334,7 @@ class Voices:
         """x 是別人演的那段：字、停頓、快慢照它，聲音換成 ref 這個人。
 
         第一次用它的預設，聲音最不會混到原本那個人，但是每次做出來都一樣。again 是第幾次重做：放寬一點才會換一個版本，掉字、重複字的時候作者也建議這樣調。"""
-        return self.send("/v1/audio/convert", {**({"text": text} if text else {}), "ref_text": ref["text"], **({"temperature": 0.6, "top_k": 20, "seed": 42 + again} if again else {})},
+        return self.send("/v1/audio/convert", {**({"text": easy(text)} if text else {}), "ref_text": ref["text"], **({"temperature": 0.6, "top_k": 20, "seed": 42 + again} if again else {})},
                          {"source": ("me.wav", pack(x)), "ref_audio": ("ref.wav", ref["wav"])})
 
     def send(self, path, fields, files):
@@ -387,7 +390,7 @@ class Voices:
         """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。沒填年齡就不講幾歲。"""
         text = HOW["chat"]["read"]
         say = "A Taiwanese %s%s speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", ", about %d years old," % age if age else "")
-        x, _ = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
+        x, _ = self.sane(lambda again, off: self.ask_acting(easy(text, off), say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
         if x is None:
             raise RuntimeError("編出來是空的，再按一次試試")
         return x
@@ -407,8 +410,8 @@ class Voices:
             return
         for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
             seed = 7 + 13 * (start + k)
-            x, off = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
-                          (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), say, act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
+            x, off = self.sane((lambda again, off: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
+                          (lambda again, off: self.ask_acting((act["tag"] + " " + easy(plain, off)).strip(), say, act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
             if x is not None and how.get("shake"):           # 坐在按摩椅上：唸完再加椅子的震動
                 x = tidy(shake(x, seed, how["shake"]), how["db"])
             if x is not None:
@@ -433,16 +436,18 @@ class Voices:
 
         導演說像的那段，嘆氣很輕：開口前漏一口氣，第一個字拖長往下掉。寫成又長又大聲的嘆氣，他說不像。所以指令只寫累，不寫嘆氣多大聲。"""
         import prompt
-        b, n, last = prompt.breath(l["lead"]), 0, None
+        b, n, last, off = prompt.breath(l["lead"]), 0, None, []
         say = b["first"] if how["key"] in ("chat", "tired", "pant") else say + " " + b["first"]
         for k in range(6):
-            x = tidy(self.ask_acting(b["tag"][0] + " " + plain, say, 2.5, ref, 7 + 13 * k + 1009 * start), how["db"])
+            x = tidy(self.ask_acting(b["tag"][0] + " " + easy(plain, off), say, 2.5, ref, 7 + 13 * k + 1009 * start), how["db"])
             if x is None:
                 continue
             last = x
             if breath_of(x, how["db"], len(re.sub(r"\W", "", plain)), True) is not None:
                 got = self.listen([(x, plain)])
-                yield x, {"by": "acting", "nc": True, **told(got and alike.names(plain, got["rows"][0]))}
+                bad = got and alike.names(plain, got["rows"][0])
+                yield x, {"by": "acting", "nc": True, **told(bad)}
+                off = off + (bad or [])
                 n += 1
                 if n == 2:
                     return
@@ -477,27 +482,37 @@ class Voices:
             raise RuntimeError("試了 6 次都沒有呼吸聲。換個寫法，或按「自己演一次」錄一段")
 
     def sane(self, ask, db, text, rate):
-        """唸一次，長度不合理（唸到一半就停、或一直拖）或字不對就換一次，最多三次，留最好的。回傳 (聲音, 還不對的字)。"""
-        want, top = max(0.4, len(re.sub(r"\W", "", text)) / rate), (None, None, 99)
+        """唸一次，長度不合理（唸到一半就停、或一直拖）或字不對就換一次，最多三次，留最好的。回傳 (聲音, 還不對的字)。
+
+        ask(第幾次, 前面幾次唸錯過的字)：表演聲音再唸的時候，那幾個字會換一種寫法給它看（easy）。"""
+        want, top, bad = max(0.4, len(re.sub(r"\W", "", text)) / rate), (None, None, 99), []
         for again in range(3):
-            x = tidy(ask(again), db)
+            x = tidy(ask(again, bad), db)
             if x is None:
                 continue
             if not want * 0.45 < len(x) / SR < want * 2.6 + 1:
                 top = (x, None, 98) if top[2] >= 98 else top
                 continue
             got = self.listen([(x, text)])
-            off = alike.names(text, got["rows"][0]) if got else None
-            if off is None or len(off) < top[2]:
-                top = (x, off, len(off or []))
-            if not off:
+            off, low = (alike.names(text, got["rows"][0]), alike.slips(text, got["rows"][0])) if got else (None, [])
+            if len(off or []) + len(low) / 99 < top[2]:
+                top = (x, off, len(off or []) + len(low) / 99)
+            if not off and not low:
                 break
+            bad = bad + (off or []) + low
         return top[:2]
 
 
 def told(off):
     """跟著聲音一起記下來的：耳朵聽起來不對的字。沒裝耳朵就不記，才不會變成「都對」。"""
     return {} if off is None else {"off": "".join(off)[:12]}
+
+
+def easy(text, off=()):
+    """只給表演聲音看的寫法。有些繁體字它換幾次種子都唸成別的音（「民眾」變「林村」，「櫃檯」變「控台」），同一個字寫成簡體就對。
+
+    LOOK 那幾個一開始就換。其他的，前面被耳朵聽出不對（off）才換那幾個字。稿子和畫面上的字都不動，整句都換怕腔調跑掉。"""
+    return "".join(SIMPLE.get(c, c) if c in LOOK or c in off else c for c in text)
 
 
 def said(l):

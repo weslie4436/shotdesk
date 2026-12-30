@@ -66,6 +66,12 @@ def names(text, row):
     return list(dict.fromkeys(chars[max(0, i)] for i in sorted(row["miss"] + row["more"]))) if chars else []
 
 
+def slips(text, row):
+    """音對、聲調像別的字：「民眾」唸成「名鐘」。只拿來決定要不要再唸一次，不跟他報錯，因為耳朵聽聲調沒那麼準。"""
+    chars = ear.plain(text)
+    return list(dict.fromkeys(chars[i] for i in row.get("tone") or []))
+
+
 def best(x, text, make, listen, tries=6):
     """x 是你演的那段，make(k) 是換第 k 次，listen 是耳朵。字都對就停，最多換 tries 次。
 
