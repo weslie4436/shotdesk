@@ -533,7 +533,7 @@ class Script:
             if w not in had and body and not own:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
             elif w not in had:                       # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫。定案了、這場換一套的：全身照只看身材
-                add(4, body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])
+                add(4, None if room else body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])      # 只畫人站的地方是從灰模開始畫的，體型已經在裡面。再給身材照，他身上那件的袖長、顏色會跑到這場的衣服上（實測過：西裝變短袖）
                 add(3, (own or {}).get("img"), GARMENT % (" of " + name[w]))
             bodies[w] = (p, body, own)
         if not before and not room:                  # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
@@ -837,6 +837,18 @@ def facing(r, head=True):
     if abs(around(b - a)) <= 20 or turned(a) == turned(b):
         return turned(a)
     return turned(a) + ", the head turned " + look if head else "the body " + turned(a)
+
+
+def head(p, h):
+    """把一顆頭放大重畫要說的話。h 是 heads.carve 裁下來、量好的：第 1 張是裁下來的那塊，後面 refs 是這個人核准的頭。"""
+    turn, tilt, look, lips = h["turn"], h["tilt"], h["look"], {"closed": "the lips closed", "parted": "the lips slightly parted", "open": "the mouth open"}[h["lips"]]
+    side, see = lambda left: "left" if left else "right", join(["Image %d" % (k + 2) for k in range(len(h["refs"]))])
+    way = "facing the camera" if abs(turn) < 8 else "turned about %d degrees to the %s of the frame" % (max(10, round(abs(turn) / 5) * 5), side(turn > 0))
+    eyes = "at the camera" if 0.4 <= look <= 0.6 else "past the camera to the {0} side of the frame, the irises close to the {0} corners of the eyes, not at the camera".format(side(look < 0.4))
+    return ("Image 1 is an enlarged crop from a film still. Redraw only the head in Image 1 so that it is unmistakably the same %s as in %s: the same face shape and jaw line, the same eyes, eyelids and eyebrows, "
+            "the same nose, the same mouth, the same skin and age, moles only where they are in %s. Keep everything else of Image 1 exactly as it is: the head at the same position and size, %s%s, the eyes looking %s, %s, %s, "
+            "the same hairstyle and hair length, the same clothes, the same light, colours and background. Sharp, natural skin texture, a real photograph. No text."
+            % ("man" if p.get("sex") == "M" else "woman", see, see, way, ", tilted slightly down" if tilt < -8 else ", tilted slightly up" if tilt > 8 else "", eyes, lips, "smiling" if h["smile"] else "not smiling"))
 
 
 def stance(b, hall=True, cam=None, head=True):

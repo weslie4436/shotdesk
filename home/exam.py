@@ -152,10 +152,10 @@ class Sitting:
         """一張成品搬到這一輪的資料夾，記下分數。"""
         to = name + os.path.splitext(m["path"])[1]
         shutil.copyfile(self.store.media_path(m["id"]), os.path.join(self.folder, to))
-        return {"pic": to, "like": m.get("like") or {}, **({"why": m["why"]} if m.get("why") else {}), **({"back": self.shot(name + "b", back)} if back else {})}
+        return {"pic": to, "like": m.get("like") or {}, **{k: m[k] for k in ("why", "drawn", "moved", "smooth") if m.get(k)}, **({"back": self.shot(name + "b", back)} if back else {})}
 
     def redo(self, q, row):
-        """以前考的，用現在的 heads.py 重比、重貼。機器畫的那張不動。本來有分數、現在卻比不成，就丟 RuntimeError。"""
+        """以前考的，用現在的 heads.py 重比、重貼。機器畫的不動，出圖的模型修過的那張（頭重畫過、貼完修順）也是，只重新量。本來有分數、現在卻比不成，就丟 RuntimeError。"""
         job, n = {"id": "exam-" + q["key"], **q["job"]}, itertools.count()
         made = [(os.path.splitext(s["pic"])[0], os.path.join(self.folder, s["pic"]), {}) for s in row["shots"]]
         back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)))}
@@ -163,12 +163,16 @@ class Sitting:
             raise RuntimeError("臉比不成")
         for s, (name, _, m) in zip(row["shots"], made):
             s.pop("why", None)
-            s.pop("back", None)
+            had = s.pop("back", None)
             s.update(m)
-            if name in back:
+            if had and (had.get("drawn") or had.get("smooth")):
+                s["back"] = had
+                if name in back:
+                    os.remove(back[name][0])
+            elif name in back:
                 path, b = back[name]
                 os.replace(path, os.path.join(self.folder, name + "b.png"))
-                s["back"] = {"pic": name + "b.png", "like": b["like"], **({"why": b["why"]} if b.get("why") else {})}
+                s["back"] = {"pic": name + "b.png", "like": b["like"], **{k: b[k] for k in ("why", "moved") if b.get(k)}}
         self.gauge(job, [x for s in row["shots"] for x in (s, s.get("back")) if x])
 
     def gauge(self, job, shots):
@@ -176,6 +180,8 @@ class Sitting:
         got = self.crew.heads.measure([os.path.join(self.folder, s["pic"]) for s in shots], *self.crew.faces(job)) or []
         for s, g in zip(shots, got):
             s["round"], s["faces"] = {n: x["round"] for n, x in g.items()}, {}
+            if s.get("drawn") or s.get("smooth"):
+                s["like"] = {n: x["like"] for n, x in g.items()}
             with Image.open(os.path.join(self.folder, s["pic"])) as im:
                 for k, (n, x) in enumerate(g.items()):
                     a, b, w, h = x["box"]
@@ -320,7 +326,7 @@ def page(top, d):
 
     def faces(s, at, say):
         """這張圖上每個人的臉，下面寫幾分。"""
-        one = lambda n, v: "%s<b class=\"%s\">%s 分</b>" % (e(names.get(n, n)) + " " if len(s["like"]) > 1 else "", "good" if v >= min(heads.LIMIT["like"], self_.get(n, 1)) else "bad", num(v))
+        one = lambda n, v: "%s<b class=\"%s\">%s 分</b>%s" % (e(names.get(n, n)) + " " if len(s["like"]) > 1 else "", "good" if v >= min(heads.LIMIT["like"], self_.get(n, 1)) else "bad", num(v), "，表情變了" if n in (s.get("moved") or []) else "")
         pics = "".join("<div>%s</div>" % pic(at((s.get("faces") or {})[n]), (say if not k else "") + " " + one(n, v), at(s["pic"])) for k, (n, v) in enumerate(s["like"].items()) if n in (s.get("faces") or {}))
         return "<div class=\"row\">%s</div>" % pics if pics else "<figcaption>%s %s</figcaption>" % (say, "、".join(one(n, v) for n, v in s["like"].items()) or "找不到臉")
     for q in asks:
@@ -344,7 +350,7 @@ def page(top, d):
                 b, side = s.get("back"), "" if k else "gap"
                 cell("figure", 2, col + k, pic(at(s["pic"]), ""), side)
                 cell("figure", 3, col + k, faces(s, at, "機器畫的"), side)
-                cell("figure", 4, col + k, faces(b, at, "臉換回本人") if b else "<figcaption>%s</figcaption>" % e("、".join(dict.fromkeys((s.get("why") or {}).values())) or ("夠像，不用換" if s["like"] else "")), side)
+                cell("figure", 4, col + k, faces(b, at, "頭重畫過" if b.get("drawn") else "臉換回本人") if b else "<figcaption>%s</figcaption>" % e("、".join(dict.fromkeys((s.get("why") or {}).values())) or ("夠像，不用換" if s["like"] else "")), side)
             if shots:
                 cell("details", 5, span_, "<summary>給它看了 %d 張圖，寫了什麼</summary><p>%s</p><p lang=\"en\">%s</p>" % (len(row["pics"]), e("、".join(row["pics"])), e(row["text"])), "gap")
             col += max(1, len(shots))

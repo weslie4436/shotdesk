@@ -319,12 +319,13 @@ step("選角：候選放大跟臉、體型並排，用這張才換上去，復�
   await app(p, () => SD.undo()); assert.deepEqual(await at(), [null, false, []]); await app(p, () => SD.redo());
   await app(p, () => SD.go({ view: "outfit" })); await p.locator(".views .slot").first().click(); await p.click("dialog >> text=加進衣服狀態"); assert.deepEqual(await at(), ["ACT01_S02", true, ["外套脫一半"]]);
 });
-step("選角：臉換回本人的那張標得出來，跟換之前對得起來；換不回去的講原因", async (p) => {
-  await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id, more = [{ like: { [id]: 0.58 } }, { like: { [id]: 0.55 }, why: { [id]: "沒有這個角度的核准照片" } }, { like: { [id]: 0.81 } }, { like: { [id]: 0.724 }, face: id + "_S11" }, {}]; for (const [k, x] of more.entries()) await SD.putMedia({ id: `${id}_S1${k + 1}`, kind: "still", w: 88, h: 118, view: "expr_2", ...x }, blob); SD.go({ board: "people", tab: "people", person: id, view: "expr_2" }); }, makePng(88, 118).toString("base64"));
-  await waitDraw(p); assert.deepEqual(await app(p, () => [...document.querySelectorAll(".views .slot .pic")].map((x) => x.innerText)), ["臉不像", "臉不像", "", "臉換回本人", ""]);
+step("選角：臉修過的那張標得出來，跟原本的對得起來；修不了的講原因", async (p) => {
+  await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id, more = [{ like: { [id]: 0.58 } }, { like: { [id]: 0.55 }, why: { [id]: "沒有這個角度的核准照片" } }, { like: { [id]: 0.81 } }, { like: { [id]: 0.724 }, face: id + "_S11" }, {}, { like: { [id]: 0.5 } }, { like: { [id]: 0.66 }, face: id + "_S16", drawn: [id], moved: [id] }]; for (const [k, x] of more.entries()) await SD.putMedia({ id: `${id}_S1${k + 1}`, kind: "still", w: 88, h: 118, view: "expr_2", ...x }, blob); SD.go({ board: "people", tab: "people", person: id, view: "expr_2" }); }, makePng(88, 118).toString("base64"));
+  await waitDraw(p); assert.deepEqual(await app(p, () => [...document.querySelectorAll(".views .slot .pic")].map((x) => x.innerText)), ["臉不像", "臉不像", "", "臉換回本人", "", "臉不像", "頭重畫過"]);
   const open = async (k) => { await p.locator(".views .slot").nth(k).click(); await p.waitForSelector("dialog .beside img"); return p.innerText("dialog"); }, shut = async () => { await p.click("dialog >> text=關掉"); await waitDraw(p); };
-  assert.match(await open(0), /跟核准的臉比，58 分。/); await p.click("dialog >> text=看換回本人的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。跟核准的臉比，72 分（換之前 58 分）。/); await p.click("dialog >> text=看換之前"); await waitDraw(p); assert.match(await p.innerText("dialog"), /1 \/ 5/); await shut();
-  assert.match(await open(1), /的臉不像，換不回去：沒有這個角度的核准照片。跟核准的臉比，55 分。/); assert.equal(await p.locator("dialog >> text=看換").count(), 0); await shut();
+  assert.match(await open(0), /跟核准的臉比，58 分。/); await p.click("dialog >> text=看修過的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。跟核准的臉比，72 分（原本 58 分）。/); await p.click("dialog >> text=看原本的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /1 \/ 7/); await shut();
+  assert.match(await open(1), /的臉不像，修不了：沒有這個角度的核准照片。跟核准的臉比，55 分。/); assert.equal(await p.locator("dialog >> text=/看(原本|修過)/").count(), 0); await shut();
+  assert.match(await open(6), /頭是照核准的照片放大重畫的，身體和衣服沒有動。眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。跟核准的臉比，66 分（原本 50 分）。/); await shut();
   assert.doesNotMatch(await open(4), /核准的臉比/, "沒比過的不要寫"); await shut(); await app(p, () => SD.go({ view: "view_front" }));
 });
 step("選角：女角多胸部大小和形狀，男角沒有；身材類型一次帶好再細調；建議的身材按了才套用", async (p) => {

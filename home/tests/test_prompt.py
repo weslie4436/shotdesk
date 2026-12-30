@@ -141,6 +141,12 @@ class PromptTest(unittest.TestCase):
         self.assertRegex(text, r"Image %d shows the body of [^.]*\. Keep this build and height, but not these clothes\." % n)
         self.assertNotIn("Keep this build and these clothes", text)
         self.assertIn("whatever is worn on the head or neck", text)
+        # 從灰模開始畫的，體型已經在裡面：不給換了衣服那個人的身材照，他身上那件的袖長會跑過來。穿自己那件的照給
+        s = self.suited([a, b], {"ACT01": "W05", "ACT02": "W03"})
+        text, pics = s.still("first", layout="G1", real=True, room=True)
+        self.assertEqual(sorted(pics), sorted(["G1", "ACT01_anchor_head", "ACT02_anchor_head", "W05_pic", "W03_pic"]))
+        self.assertNotIn("shows the body", text)
+        self.assertIn("ACT02_view_front", self.suited([a, b], {}).still("first", layout="G1", real=True, room=True)[1])
         # 沒挑的人照舊；挑的那套後來從服裝庫拿掉了，也照舊
         for wear in ({}, {"ACT02": "W99"}, {"ACT09": "W03"}):
             text, pics = self.suited([a, b], wear).still("first")

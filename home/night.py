@@ -474,9 +474,20 @@ class Night:
             shutil.move(f, path)
             keep(mid, path, {})
             made.append((mid, path, {}))
-        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"))       # 臉不像的多放一張換回本人的；出什麼問題，上面那幾張都已經收好了
+        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed))       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
+
+    def redraw(self, h, use, seed):
+        """一顆頭（heads.carve 裁好放大的），請同一顆模型照核准的照片重畫，或只輕輕修一遍（light）。回傳畫好的圖在哪。
+        做到一半他開始用電腦，就不重畫了：原本那幾張已經可以挑。"""
+        if not self.force and not self.free():
+            raise proc.Dead("顯示卡有別的程式在用，頭就不重畫了")
+        who, h = next(p for p in self.store.library()[1].get("people") or [] if p["id"] == h["id"]), {**h, "refs": h["refs"][:self.most() - 1]}
+        refs = [self.engine.put(x, "head%d.png" % k) for k, x in enumerate([h["base"]] + h["refs"])]
+        room = {"base": refs[0], "room": refs[0], "mask": self.engine.put(h["mask"], "head_mask.png"), "soft": self.engine.put(h["soft"], "head_soft.png")}
+        order, _ = graph.still(use, {"prompt": prompt.head(who, h), "size": h["size"], "refs": refs, "seed": seed, "count": 1, "prefix": "head", "room": room, "light": h.get("light")})
+        return next(iter(self.engine.run(order)))
 
     def plate(self, j):
         """只畫人站的地方的話，背景要用哪張空景。背景不是真的空景、空景不在或跟站位圖對不上、或這個 cut 會動到桌上的東西（尾幀），就回 None，整張畫。"""

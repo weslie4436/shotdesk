@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """跑一整個假的夜晚：假引擎、假時鐘、假的「你在不在電腦前」，其他全部是真的（排程、資料庫、剪接、備份）。"""
+import contextlib
 import datetime
+import io
 import os
 import shutil
 import sys
@@ -688,6 +690,58 @@ class NightTest(unittest.TestCase):
             self.assertEqual([m[more[0]] for m in got], more[1])
             self.assertTrue(all(self.s.media_path(m["id"]) and m["w"] for m in got))
         self.assertEqual([(m["id"], m.get("like")) for m in self.s.media("ACT01_S") if m["view"] == "view_back"], [("ACT01_S04", None)])
+
+    def test_head_redrawn(self):
+        """沒有合的照片可以貼：把頭裁大張，請同一顆模型照核准的照片重畫一次，多放一張。
+        畫到一半他開始玩遊戲、或引擎剛好當掉，就不重畫，原本那張照樣給他挑。"""
+        self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "img": {"anchor_head": "ACT01_anchor_head", "face_front": "ACT01_anchor_head"}, "local": True})
+        told = []
+
+        def ask(jobs, who, order):
+            told.append(jobs[0])
+            if "cut" in jobs[0]:
+                os.makedirs(jobs[0]["cut"], exist_ok=True)
+                h = {k: os.path.join(jobs[0]["cut"], k + ".png") for k in ("base", "mask", "soft", "one", "two", "new")}
+                for k in ("base", "mask", "soft", "one", "two"):
+                    Image.new("RGB", (640, 640), "gray").save(h[k])
+                return [[{"id": "ACT01", "size": [640, 640], "turn": -22, "tilt": 0, "look": 0.5, "lips": "parted", "smile": False, "light": False, "refs": [h.pop("one"), h.pop("two")], **h}]]
+            if "put" in jobs[0]:
+                self.assertTrue(os.path.isfile(jobs[0]["put"][0]["new"]), "畫好的頭要先收起來")
+                shutil.copy(jobs[0]["pic"], jobs[0]["to"])
+                return [{"now": {"ACT01": 0.7}, "drawn": ["ACT01"], "smooth": [], "moved": []}]
+            return [{"like": {"ACT01": 0.5}, "now": {}, "why": {"ACT01": "沒有這個角度的核准照片"}}]
+        self.n.heads.lost, self.n.heads.ask = lambda: [], ask
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.s.add_job("", "still", "p1", person="ACT01", view="view_front", count=1)
+        self.go()
+        self.assertEqual([(m["id"], m["like"], m.get("face"), m.get("drawn"), m.get("why")) for m in self.s.media("ACT01_S")],
+                         [("ACT01_S01", {"ACT01": 0.5}, None, None, None), ("ACT01_S02", {"ACT01": 0.7}, "ACT01_S01", ["ACT01"], None)])
+        self.assertEqual(len(self.e.sheets), 2)
+        sheet = list(self.e.sheets[1].values())
+        text = next(x["inputs"]["text"] for x in sheet if x["class_type"] == "CLIPTextEncode")
+        self.assertIn("the same woman as in Image 2 and Image 3", text)
+        self.assertIn("turned about 20 degrees to the right of the frame, the eyes looking at the camera, the lips slightly parted, not smiling, the same hairstyle", text)
+        self.assertEqual(sum(x["class_type"] == "SaveImage" for x in sheet), 1)
+        self.assertIn("ImageCompositeMasked", {x["class_type"] for x in sheet}, "頭以外的地方蓋回原圖")
+        head = os.path.join(self.tmp.name, "head.png")
+        Image.new("RGB", (1024, 1024), "gray").save(head)
+        h = {"id": "ACT01", "size": [1024, 1024], "turn": 0, "tilt": 0, "look": 0.5, "lips": "closed", "smile": False, "refs": [head] * 3, **{k: head for k in ("base", "mask", "soft")}}
+        for light, steps in ((False, 1), (True, 3)):
+            self.n.redraw({**h, "light": light}, models.names(self.cfg), 7)
+            self.assertEqual([x["inputs"]["step"] for x in self.e.sheets.pop().values() if x["class_type"] == "SplitSigmas"], [steps], "輕輕修一遍的，只畫最後一步")
+        self.e.hook = lambda: setattr(self.see, "gpu", True)
+        self.s.add_job("", "still", "p2", person="ACT01", view="view_front", count=1)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.go()
+        self.assertEqual((len(self.e.sheets), [m["id"] for m in self.s.media("ACT01_S")][2:]), (3, ["ACT01_S03"]))
+        self.e.hook, self.see.gpu = None, False
+        told.clear()
+        run = self.e.run
+        self.e.run = lambda graph, on=None: run(graph, on) if not told else self.fail("第二次就當掉")
+        self.s.add_job("", "still", "p3", person="ACT01", view="view_front", count=1)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.go()
+        self.assertEqual(([(m["id"], m.get("why")) for m in self.s.media("ACT01_S")][3:], self.s.jobs()), ([("ACT01_S04", {"ACT01": "沒有這個角度的核准照片"})], []))
 
     def test_room_stays(self):
         """背景是真的空景：只讓模型畫人站的那一塊，其他地方蓋回空景。空景不在、換過燈光、或尾幀有人會去動東西，就整張畫。"""

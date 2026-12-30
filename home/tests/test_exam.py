@@ -164,6 +164,25 @@ class ExamTest(unittest.TestCase):
         self.assertIn("先留著舊的分數", out)
         self.assertEqual([r["ruler"] for r in exam.runs(self.top)], ["new", "new", "new", "newer"])
 
+    def test_new_ruler_keeps_redrawn_heads(self):
+        """頭放大重畫過的那張也是機器畫的：重量的時候圖不能動，也不能換成貼照片的，只重新打分數。"""
+        self.go(self.pack)
+        at = os.path.join(self.top, exam.runs(self.top)[0]["at"])
+        name = next(n for n in os.listdir(at) if n.endswith(".json"))
+        with open(os.path.join(at, name), encoding="utf-8") as f:
+            old = json.load(f)
+        old["rows"][0]["shots"][1]["back"]["drawn"] = ["ACT01"]
+        with open(os.path.join(at, name), "w", encoding="utf-8") as f:
+            json.dump(old, f, ensure_ascii=False)
+        Image.new("RGB", (60, 90), "red").save(os.path.join(at, "A-2b.png"))
+        with mock.patch.object(exam, "ruler", lambda: "new"):
+            self.assertEqual(self.go()[0], 0)
+        back = exam.runs(self.top)[0]["rows"][0]["shots"][1]["back"]
+        self.assertEqual((back["pic"], back["like"], back["drawn"]), ("A-2b.png", {"ACT01": 0.55}, ["ACT01"]))
+        with Image.open(os.path.join(at, "A-2b.png")) as im:
+            self.assertEqual(im.convert("RGB").getpixel((5, 5)), (255, 0, 0))
+        self.assertFalse([n for n in os.listdir(at) if "again" in n], "暫存的要收掉")
+
     def test_try_once_more(self):
         self.die = 1
         code, out = self.go(self.pack)

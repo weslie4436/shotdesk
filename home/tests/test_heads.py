@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -182,6 +183,148 @@ class Back(unittest.TestCase):
                 self.assertEqual(heads.pick(self.eye, self.eye.mesh(im, self.eye.faces(im)[0]), a)[0], want)
                 self.assertGreater(heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"]["丙"], 0.99, "翻過來還是他")
 
+    def test_head_out_and_back(self):
+        """沒有合的照片：頭裁出來放大，畫好再縮回去。比原本像才留，頭以外的地方不能動。"""
+        a, b = self.person("甲", face_front={"turn": 40}, face_3q={"turn": 60}), self.person("乙", face_front={})
+        pic = self.eye.draw(self.at("x.png"), {"box": (60, 150, 90, 112), "seem": (0.5, 0.1, 0.8)}, {"box": (260, 130, 100, 124), "seem": (0.1, 0.5, 0.8)}, size=(420, 760))
+        got = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": "貼了也沒有比較像"}, "from": {}}, [a, b])
+        self.assertEqual([(h["id"], h["turn"], len(h["refs"])) for h in got], [("甲", 0, 2)])
+        h = got[0]
+        x, y, k = h["box"]
+        s = heads.HEAD / k
+        self.assertTrue(0 <= x and 0 <= y and x + s <= 420, "靠邊的頭往裡面挪，不補假的邊")
+        base, mask, soft = (heads.read(h[k]) for k in ("base", "mask", "soft"))
+        self.assertEqual({im.shape for im in (base, mask, soft)}, {(heads.HEAD, heads.HEAD, 3)})
+        to = lambda px, py: (int((px - x) * k), int((py - y) * k))
+        mid, far = to(105, 206), to(x + 3, y + s - 4)
+        self.assertEqual([mask[mid[::-1]][0], mask[far[::-1]][0], soft[mid[::-1]][0], soft[far[::-1]][0]], [255, 0, 255, 0], "只放開頭那一圈")
+        self.assertEqual(sorted(set(np.unique(mask).tolist())), [0, 204, 240, 255], "愈外面愈晚放開")
+        for dot, worth in ((None, False), (to(60 + 90 * 0.25, 150 + 112 * 0.62), True)):                      # 畫得更不像的、畫對的（左臉頰有黑點）
+            new = base.copy()
+            if dot:
+                cv2.circle(new, dot, int(90 * 0.07 * k), (30, 30, 34), -1)
+            heads.write(h["new"], new)
+            to_ = self.at("好%d.png" % worth)
+            res = heads.settle(self.eye, {"pic": pic, "to": to_, "put": [h]}, [a, b])
+            self.assertEqual((sorted(res["now"]), res["drawn"], res["moved"], os.path.exists(to_)), (["甲"], ["甲"], [], True) if worth else ([], [], [], False))
+        self.assertGreater(res["now"]["甲"], 0.99)
+        was, new = heads.read(pic).astype(int), heads.read(to_).astype(int)
+        diff = np.abs(was - new).max(2)
+        self.assertEqual(diff[:, 220:].max(), 0, "旁邊那個人一點都不能動")
+        self.assertEqual(diff[400:].max(), 0)
+
+    def test_close_up_keeps_its_size(self):
+        """特寫的臉已經很大：整張照原來的大小重畫，不縮小再放大，頭以外的地方還是不動。"""
+        a = self.person("甲", face_front={"turn": 40})
+        pic = self.eye.draw(self.at("特寫.png"), {"box": (110, 200, 200, 250), "seem": (0.5, 0.1, 0.8)}, size=(420, 760))
+        h = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": "貼了也沒有比較像"}, "from": {}}, [a])[0]
+        base = heads.read(h["base"])
+        self.assertEqual((h["box"], h["size"], np.abs(base.astype(int) - heads.read(pic)).max()), ([0, 0, 1], [420, 760], 0))
+        cv2.circle(base, (int(110 + 200 * 0.25), int(200 + 250 * 0.62)), 14, (30, 30, 34), -1)
+        base[700:] = 0                                                         # 模型連衣服都動了
+        heads.write(h["new"], base)
+        self.assertEqual(sorted(heads.settle(self.eye, {"pic": pic, "to": self.at("好.png"), "put": [h]}, [a])["now"]), ["甲"])
+        diff = np.abs(heads.read(pic).astype(int) - heads.read(self.at("好.png")).astype(int)).max(2)
+        self.assertTrue(diff[340:370, 145:175].max() > 80 and diff[700:].max() == 0)
+
+    def after_paste(self, **was):
+        """貼好的一張圖，還有裁出來的那顆頭。was 是貼之前頭朝哪、眼睛看哪。"""
+        a = self.person("甲", face_front={}, anchor_face={}, face_3q={"turn": 40})
+        pic = self.eye.draw(self.at("貼好.png"), {"box": (160, 150, 90, 112), "mark": "甲", "seem": (0.5, 0.1, 0.8)}, size=(520, 760))
+        was = {"pic": "face_front", "turn": 0, "tilt": 0, "look": 0.5, "lips": "closed", "smile": False, **was}
+        h = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {}, "from": {"甲": was}}, [a])[0]
+        self.assertEqual((h["id"], h["from"]), ("甲", "face_front"))
+
+        def settle(name, new, **after):
+            heads.write(h["new"], new)
+            now = heads.pose(self.eye.mesh(heads.read(pic), self.eye.faces(heads.read(pic))[0]))
+            with mock.patch.object(heads, "pose", side_effect=lambda p, k=iter(({**now, **after}, now)): next(k)):                   # 先問修完的，再問修之前的
+                got = heads.settle(self.eye, {"pic": pic, "to": self.at(name), "put": [h]}, [a])
+            self.assertEqual(bool(got["now"]), os.path.exists(self.at(name)))
+            return got
+        return h, heads.read(h["base"]), settle
+
+    def test_smooth_after_paste(self):
+        """貼好照片，眼神也沒變：輕輕修一遍，一樣像才留。變得不像、或眼神跑掉，就用貼好的那張，不能愈修愈糟。"""
+        h, base, settle = self.after_paste()
+        self.assertTrue(h["light"])
+        none = {"now": {}, "drawn": [], "smooth": [], "moved": []}
+        self.assertEqual(settle("好.png", base), {**none, "now": {"甲": 1.0}, "smooth": ["甲"]})
+        gone, (x, y, k) = base.copy(), h["box"]
+        cv2.circle(gone, (int((160 + 90 * 0.25 - x) * k), int((150 + 112 * 0.62 - y) * k)), int(90 * 0.1 * k), (165, 190, 225), -1)
+        self.assertEqual(settle("差.png", gone), none, "修完不像了")
+        self.assertEqual(settle("歪.png", base, look=0.2), none, "眼神跑掉")
+
+    def test_skin_not_redder(self):
+        """重畫過的皮膚會偏紅，要拉回原本的色調。頭髮、背景不能跟著被染。"""
+        h, base, settle = self.after_paste()
+        red = base.astype(int)
+        red[(base > 150).all(2) & (base[..., 2] > 205)] += (-14, -8, 12)                          # 只有皮膚變紅
+        self.assertEqual(settle("紅.png", red.clip(0, 255).astype(np.uint8))["smooth"], ["甲"])
+        was, now = (heads.read(self.at(n)).astype(int) for n in ("貼好.png", "紅.png"))
+        for name, at in (("皮膚", (205, 215)), ("頭髮", (205, 146)), ("背景", (140, 120))):
+            self.assertLessEqual(np.abs(was[at[1], at[0]] - now[at[1], at[0]]).max(), 4, name)
+        # 頭旁邊的牆暗了一階：也拉回來，不然看得出一圈印子。重畫範圍以外一個點都不動
+        self.assertEqual(settle("暗.png", (base.astype(int) - 9).clip(0, 255).astype(np.uint8))["smooth"], ["甲"])
+        now = heads.read(self.at("暗.png")).astype(int)
+        self.assertLessEqual(np.abs(was[100:300, 118:140] - now[100:300, 118:140]).max(), 3)
+        x, y, k = h["box"]
+        far = np.ones(was.shape[:2], bool)
+        far[int(y):int(y + 1024 / k) + 1, int(x):int(x + 1024 / k) + 1] = False
+        self.assertTrue((was[far] == now[far]).all())
+
+    def test_eyes_pulled_back_after_paste(self):
+        """核准的照片看著鏡頭，貼上去戲就變了：貼好的當底，照貼之前的眼神重畫。眼神有拉回來才留。"""
+        h, base, settle = self.after_paste(look=0.25, lips="parted", smile=True)
+        self.assertEqual((h["light"], h["look"], h["lips"], h["smile"]), (False, 0.25, "parted", True), "要講的是貼之前的樣子")
+        self.assertEqual({k: v for k, v in settle("好.png", base, look=0.3).items() if k != "now"}, {"drawn": ["甲"], "smooth": [], "moved": []})
+        self.assertEqual(settle("近一點.png", base, look=0.42)["moved"], ["甲"], "近了一點，還是看得出不一樣，要講")
+        self.assertEqual(settle("沒動.png", base)["now"], {}, "還是看著鏡頭，就用貼好的那張")
+        # 眼神沒變，可是原本抿著的嘴，貼完張開了：一樣要重畫，閉回去才留
+        h, base, settle = self.after_paste(lips="open")
+        self.assertEqual((h["light"], h["lips"]), (False, "open"))
+        self.assertEqual({k: v for k, v in settle("張開.png", base, lips="open").items() if k != "now"}, {"drawn": ["甲"], "smooth": [], "moved": []})
+        self.assertEqual(settle("還是閉著.png", base)["now"], {})
+        self.assertTrue(self.after_paste(lips="parted")[0]["light"], "抿著和微張差不多，不用重畫")
+
+    def test_paste_under_redraw(self):
+        """有這個角度、沒有這個表情：貼上去不能直接用，拿來當底再重畫，模型底下看到的才是本人。原本那張圖不動。"""
+        a = self.person("甲", face_front={"grin": 0.09})
+        pic = self.eye.draw(self.at("x.png"), {"box": (160, 150, 90, 112), "seem": (0.5, 0.1, 0.8)}, size=(520, 760))
+        im = heads.read(pic)
+        f = self.eye.faces(im)[0]
+        self.assertEqual(heads.graft(self.eye, im, f, a), "角度有，但沒有這個表情的核准照片")
+        dark = {}
+        for why in ("角度有，但沒有這個表情的核准照片", "貼了也沒有比較像"):
+            h = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": why}, "from": {}}, [a])[0]
+            x, y, k = h["box"]
+            dark[why] = int(heads.read(h["base"])[int((150 + 112 * 0.62 - y) * k), int((160 + 90 * 0.25 - x) * k)].mean())
+            self.assertEqual((h["from"], h["light"], h["turn"], h["lips"], h["smile"]), (None, False, 0, "closed", False))
+        self.assertTrue(dark["角度有，但沒有這個表情的核准照片"] < 90 < 150 < dark["貼了也沒有比較像"], dark)
+        pic = self.eye.draw(self.at("手.png"), {"box": (160, 150, 90, 112)}, size=(520, 760), over=((160, 209), (250, 276)))
+        self.assertEqual(heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": "角度有，但沒有這個表情的核准照片"}, "from": {}}, [a]), [], "前面有手的不重畫，手會被畫掉")
+
+    def test_mouth(self):
+        """嘴巴怎樣要講得出來：抿著、微張、張開、在笑。"""
+        p = self.eye.mesh(heads.read(self.eye.draw(self.at("x.png"), {"box": (100, 100, 200, 250)})), (100, 100, 200, 250))
+        for gap, lift, want in ((0, 0, ("closed", False)), (3, 0, ("parted", False)), (7, 0, ("open", False)), (0, 2, ("closed", True))):
+            q = p.copy()
+            q[13, :2], q[14, :2] = (200, 290 - gap * 1.25), (200, 290 + gap * 1.25)
+            q[61, :2], q[291, :2] = (200 - 40 - 5 * lift, 290 - lift * 2.5), (200 + 40 + 5 * lift, 290 - lift * 2.5)
+            got = heads.pose(q)
+            self.assertEqual((got["lips"], got["smile"]), want)
+
+    def test_neighbour_stays(self):
+        """咬耳朵那種，兩顆頭靠在一起：重畫一個，旁邊那張臉不能放開。"""
+        a, b = self.person("甲", face_front={}), self.person("乙", face_front={})
+        pic = self.eye.draw(self.at("x.png"), {"box": (160, 150, 90, 112), "seem": (0.5, 0.1, 0.8)}, {"box": (262, 150, 90, 112), "seem": (0.1, 0.5, 0.8)}, size=(520, 760))
+        h = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": "貼了也沒有比較像"}, "from": {}}, [a, b])[0]
+        x, y, k = h["box"]
+        for name, want in (("mask", 0), ("soft", 0)):
+            m = heads.read(h[name])[..., 0]
+            self.assertEqual(m[int((206 - y) * k), int((307 - x) * k)], want, "旁邊那個人的臉")
+            self.assertEqual(m[int((206 - y) * k), int((205 - x) * k)], 255, "要重畫的那張臉")
+
     def test_two_people(self):
         a, b = self.person("甲", face_front={}), self.person("乙", face_front={})
         pic = self.eye.draw(self.at("x.png"), {"box": (60, 150, 90, 112), "seem": (0.1, 0.5, 0.8)}, {"box": (250, 130, 100, 124), "seem": (0.5, 0.1, 0.8)})
@@ -299,6 +442,43 @@ class Host(unittest.TestCase):
         with open(more[0][1], "rb") as f, open(made[1][1], "rb") as g:
             self.assertEqual((f.read(), g.read()), (b"new", b"old1"), "原本那張留著")
         self.assertEqual(sorted(x for x in os.listdir(self.tmp.name) if x.startswith("tmp")), [], "暫存要清掉")
+
+    def test_redraw_when_no_photo_fits(self):
+        """貼不了的，請模型把頭放大重畫一次；手擋住臉的不重畫，會把手畫掉。引擎中途死掉，貼好的那張照樣有。"""
+        self.stock()
+        near, hand, front = "沒有這個角度的核准照片", "臉前面有東西擋住", {"pic": "face_front", "turn": 0, "look": 0.5}
+        cut = lambda k: {"id": "ACT02", "base": "b", "new": os.path.join(self.tmp.name, "new%d.png" % k)}
+
+        def run(first, draw):
+            told, made = [], self.made(len(first))
+
+            def ask(jobs, who, order):
+                told.append(jobs)
+                if "cut" in jobs[0]:
+                    return [[cut(k)] for k in range(len(jobs))]
+                for j, a in zip(jobs, first if "put" not in jobs[0] else [{"now": 1}] * 9):
+                    if a["now"]:
+                        with open(j["to"], "wb") as f:
+                            f.write(b"new")
+                return first if len(told) == 1 else [{"now": {"ACT02": 0.72}, "drawn": ["ACT02"], "smooth": [], "moved": ["ACT02"]} for _ in jobs]
+            self.heads.ask = ask
+            return told, self.heads.after(made, lambda: (self.people, None), lambda: next(self.next), draw)
+
+        def draw(h):
+            with open(self.media_path("out"), "wb") as f:
+                f.write(b"head")
+            return self.media_path("out")
+        told, more = run([{"like": {"ACT01": 0.5, "ACT02": 0.4}, "now": {"ACT01": 0.7}, "why": {"ACT02": near}, "from": {"ACT01": front}, "moved": ["ACT01"]}, {"like": {"ACT02": 0.5}, "now": {}, "why": {"ACT02": near}}, {"like": {"ACT02": 0.5}, "now": {}, "why": {"ACT02": hand}}], draw)
+        self.assertEqual([n for _, _, n in more], [{"like": {"ACT01": 0.7, "ACT02": 0.72}, "face": "s0", "drawn": ["ACT02"], "moved": ["ACT01", "ACT02"]}, {"like": {"ACT02": 0.72}, "face": "s1", "drawn": ["ACT02"], "moved": ["ACT02"]}])
+        self.assertEqual([(j["ids"], j["from"]) for j in told[1]], [({"ACT02": near}, {"ACT01": front}), ({"ACT02": near}, {})], "貼好的輕輕修一遍；手擋住的那張不重畫")
+        self.assertEqual([os.path.basename(j["pic"]) for j in told[1]], ["0.png", "s1.png"], "前面貼好的人要留著，從貼好的那張接著裁")
+
+        def dead(h):
+            raise RuntimeError("引擎死了")
+        with contextlib.redirect_stderr(io.StringIO()):
+            _, more = run([{"like": {"ACT01": 0.5, "ACT02": 0.4}, "now": {"ACT01": 0.7}, "why": {"ACT02": near}}], dead)
+        self.assertEqual([n for _, _, n in more], [{"like": {"ACT01": 0.7, "ACT02": 0.4}, "face": "s0", "why": {"ACT02": near}}])
+        self.assertEqual(len(run([{"like": {"ACT02": 0.4}, "now": {}, "why": {"ACT02": near}}], None)[0]), 1, "沒給畫的人，就只貼照片")
 
     def test_says_why(self):
         self.stock()
