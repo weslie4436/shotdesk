@@ -267,6 +267,8 @@ step("匯出再匯入，變成另一支片，圖也在", async (p) => {
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
   const was = await app(p, () => SD.app.out.length); await nav(p, "挑首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
   await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), was + 1);
+  const row = p.locator("tr", { hasText: "出靜圖" }).first(); assert.match(await row.innerText(), /約 6 分鐘/); /* 沒出過圖，先粗估 */
+  await app(p, () => { SD.app.home.still = 0.5; SD.draw(); }); await waitDraw(p); assert.match(await row.innerText(), /約 2 分鐘/); await app(p, () => { SD.app.home.still = 0; }); /* 出過就照這台電腦的紀錄 */
 });
 step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
   await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
@@ -341,6 +343,10 @@ step("選角：女角多胸部大小和形狀，男角沒有；身材類型一�
   const nag = async (id) => { await app(p, (k) => SD.go({ person: k }), id); await waitDraw(p); return /體型跟 .*太像/.test(await p.innerText(".body")); }; assert.equal(await nag("ACT01"), true); await app(p, () => SD.editLib("定案", (l) => { l.people[0].local = true; })); assert.deepEqual([await nag("ACT01"), await nag("ACT02")], [false, true]); await app(p, () => SD.undo()); assert.equal(await nag("ACT01"), true);
   await p.click("text=看建議的身材"); await see(p, "dialog .types .slot"); assert.deepEqual(await of("ACT01"), {}, "還沒按，什麼都不能改"); assert.match(await p.innerText("dialog .types"), /丙\s+160，很瘦、骨感/); await p.locator("dialog .types .slot", { hasText: "乙" }).click(); await waitDraw(p); await p.click("dialog >> text=套用這 3 位");
   const now = await app(p, () => SD.app.lib.people.map((x) => JSON.stringify(x.build))); assert.equal(now[1], "{}", "點掉的不能動"); assert.notEqual(now[0], now[2]); assert(now[0] !== "{}" && now[3] !== "{}"); await app(p, () => SD.undo()); assert(await app(p, () => SD.app.lib.people.every((x) => !Object.keys(x.build).length)));
+  /* 還沒定案的一次都出：要多久，沒出過圖先粗估，出過就照這台電腦的紀錄 */
+  await app(p, async (b) => { await SD.putMedia({ id: "ACT01_H1", kind: "still", w: 88, h: 118 }, new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" })); SD.editLib("頭", (l) => { for (const x of l.people) x.img = { anchor_head: "ACT01_H1" }; }); }, makePng(88, 118).toString("base64")); await waitDraw(p);
+  const long = async () => (await p.locator(".note", { hasText: "身材沒定案" }).innerText()).match(/還有 (\d+) 位.*每位 4 張，全部大概 (\d+) 分鐘/).slice(1).map(Number), [n, rough] = await long(); assert(n > 1); assert.equal(rough, n * 4 * 1.5);
+  await app(p, () => { SD.app.home.still = 0.5; SD.draw(); }); await waitDraw(p); assert.deepEqual(await long(), [n, n * 4 * 0.5]); await app(p, () => { SD.app.home.still = 0; });
 });
 step("選角：特徵裡寫了衣服會講清楚，那幾句出圖時不帶進去", async (p) => {
   const says = async (wear) => { await app(p, (w) => { SD.editLib("特徵", (l) => { Object.assign(l.people[0], { marks: "圓臉；深藍西裝", wear: w }); }); SD.go({ board: "people", tab: "people", person: SD.app.lib.people[0].id }); }, wear); await waitDraw(p); const t = await p.innerText(".insp"); await app(p, () => SD.undo()); return t; };

@@ -414,6 +414,16 @@ class Store:
                 self._pace = (seq, round(a[len(a) // 2], 2) if len(a) > 2 else 0)
             return self._pace[1] or (self.get("trial") or {}).get("per") or 0
 
+    def still_pace(self, model, took=None):
+        """出一張靜圖大約幾分鐘，補臉的時間也算在裡面。做完一批用 took 記一筆，看最近 12 批的中位數；還沒出過回 0。每顆模型分開記，換模型就重新量。"""
+        with self.lock:
+            was = self.get("stills") or {}
+            a = was.get(model) or []
+            if took is not None:
+                a = (a + [round(took, 3)])[-12:]
+                self.set("stills", {**was, model: a})
+            return round(sorted(a)[len(a) // 2], 2) if a else 0
+
     def next_media(self, owner, letter):
         """機器做的東西下一個號碼：F001_SC01_C010_S01、_S02 …。用過的號碼不回收。"""
         with self.lock:

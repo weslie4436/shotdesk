@@ -223,10 +223,19 @@ function Save-Progress([string]$Name, [double]$Got, [double]$Bytes, [double]$Spe
     # 網頁靠這個檔看進度。剛好被別人開著寫不進去就算了，不能因為它把下載停掉。
     try { Write-Json (Get-Place 'logs' 'download.json') ([pscustomobject]@{ name = $Name; got = $Got; bytes = $Bytes; speed = [Math]::Round($Speed); at = (Get-Date -Format 's') }) } catch { Add-Note '進度檔這次沒寫進去' }
 }
+function Wait-Turn([string]$Url, [int]$Times) {
+    # 對方說抓太快（429）。這不是斷線，等一分鐘就會再理我們；等了八次都這樣才放棄。
+    $who = ([Uri]$Url).Host
+    if ($Times -gt 8) { throw "$who 一直說抓太快。過半小時再執行一次，抓好的都還在。" }
+    Show-Line "  $who 說抓太快了，等一分鐘再繼續…"
+    Start-Sleep -Seconds $BusyWait
+    Show-Line ''
+}
 function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name, [string]$Page = '') {
     # 斷線就從斷掉的地方接著抓。連續六次都沒有前進才放棄。
     Wait-Part $Part
     $stuck = 0
+    $busy = 0
     while ($true) {
         $had = Get-Size $Part
         if ($Bytes -and $had -gt $Bytes) { Remove-Item -LiteralPath $Part; $had = 0 }
@@ -259,6 +268,7 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name, 
             throw "「$Name」要登入才能抓。用瀏覽器打開 $(if ($Page) { $Page } else { $Url })，登入、看過條款按同意，把 $file 抓下來放進 $(Split-Path -Parent $Part)，再執行一次就會核對它。"
         }
         if ($http -eq '404') { throw "「$Name」的網址不見了：$Url" }
+        if ($http -eq '429') { $busy++; Wait-Turn $Url $busy; continue }
         if ($p.ExitCode -eq 33) { Remove-Item -LiteralPath $Part; $now = 0 }      # 對方不給接續，只能重抓
         if ($now -gt $had) { $stuck = 0 } else { $stuck++ }
         if ($stuck -ge 6) { throw "「$Name」一直連不上。檢查網路後再執行一次，會從這裡接著抓。" }
@@ -266,6 +276,7 @@ function Receive-Part([string]$Url, [string]$Part, [long]$Bytes, [string]$Name, 
     }
 }
 $RetryWait = 3
+$BusyWait = 60
 function Get-File([string]$Url, [string]$To, [long]$Bytes, [string]$Sha, [string]$Name, [string]$Page = '') {
     # 回傳 had＝本來就有，new＝剛抓好。檢查碼對不上的檔案不會留下來。
     if (Test-Done $To $Bytes $Sha) { return 'had' }

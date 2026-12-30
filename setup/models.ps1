@@ -41,7 +41,9 @@ function Get-Part([string]$Path) { @($Path -split '/' | ForEach-Object { [Uri]::
 function Get-Tree([string]$Repo, [string]$Rev, [string]$Folder) {
     # 問 Hugging Face 這個資料夾裡每個檔的確切大小和檢查碼。
     $url = "$HubSite/api/models/$Repo/tree/$(Get-Part $Rev)" + $(if ($Folder) { '/' + (Get-Part $Folder) } else { '' })
-    foreach ($try in 1, 2, 3) {
+    $bad = 0
+    $busy = 0
+    while ($bad -lt 3) {
         $r = Invoke-Quiet $Curl @('-sSL', '-m', '60', '-w', "`n%{http_code}", $url)
         $cut = $r.Out.LastIndexOf("`n")
         $http = if ($cut -ge 0) { $r.Out.Substring($cut + 1).Trim() } else { '' }
@@ -49,7 +51,9 @@ function Get-Tree([string]$Repo, [string]$Rev, [string]$Folder) {
         Add-Note "查 $url 失敗：curl=$($r.Code) http=$http $($r.Err.Trim())"
         if ($http -eq '401' -or $http -eq '403') { throw "要先登入 Hugging Face 才看得到：$HubSite/$Repo" }
         if ($http -eq '404') { throw "來源頁不見了：$HubSite/$Repo" }
-        Start-Sleep -Seconds ($RetryWait * $try)
+        if ($http -eq '429') { $busy++; Wait-Turn $url $busy; continue }
+        $bad++
+        Start-Sleep -Seconds ($RetryWait * $bad)
     }
     throw "問不到 $Repo 的檔案清單，檢查網路後再執行一次。"
 }

@@ -110,7 +110,7 @@ class Night:
     def status(self, film=""):
         s, b = self.settings(), self.store.get("backup") or {}
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "hint": self.hint if self.hint and not self.store.takes() else "", "night": s, "fast": self.quicks(), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
+        return {"run": self.run, "info": self.info, "hint": self.hint if self.hint and not self.store.takes() else "", "night": s, "fast": self.quicks(), "still": self.store.still_pace(self.cfg.fresh().get("still") or ""), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
 
     def quicks(self):
         """快速預覽有哪幾種可以用，先用的排前面。都還沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
@@ -460,6 +460,7 @@ class Night:
         use = models.names(self.cfg)
         self.only("engine")
         self.engine.start()
+        began = time.time()
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
@@ -477,6 +478,8 @@ class Night:
         extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed))       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
+        if made:
+            self.store.still_pace(self.cfg.fresh().get("still") or "", (time.time() - began) / 60 / len(made))      # 佇列那頁算「今晚幾點拍完」用
 
     def redraw(self, h, use, seed):
         """一顆頭（heads.carve 裁好放大的），請同一顆模型照核准的照片重畫，或只輕輕修一遍（light）。回傳畫好的圖在哪。
