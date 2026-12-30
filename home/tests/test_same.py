@@ -36,7 +36,7 @@ def film(rng):
         t += d
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
-                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"])})
+                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}])})
     f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
     return {"film": f, "takes": takes}
@@ -59,6 +59,19 @@ class Same(unittest.TestCase):
             self.assertEqual(home, web["cuts"][0])
             self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"])], web["tonight"])
 
+    def test_sigh_is_told_to_the_picture_too(self):
+        """嘆氣跟台詞連著：畫面的指令要寫到嘆氣，而且台詞開口的時間要往後讓。"""
+        import graph
+        import prompt
+        sc = {"id": "SC01", "place": None, "lines": [{"id": "L010", "kind": "say", "who": "ACT01", "text": "好，等我五分鐘。", "how": "tired", "face": "cam", "at": 0.5, "dur": 3.0}],
+              "cuts": [{"id": "C010", "in": 0, "out": 5, "act": "", "cam": "A", "move": "still", "who": ["ACT01"], "link": "none", "first": None, "last": None, "refs": {}, "route": "fl", "lock": True, "note": "", "block": None}]}
+        lib = {"people": [{"id": "ACT01", "name": "女主播", "sex": "F", "age": 30, "height": 163}], "places": []}
+        said = lambda: prompt.Script({"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}, sc, 0, lib, graph.clip(sc, 0), say=lambda t: t).text()
+        without = said()
+        sc["lines"][0]["lead"] = "嘆氣"
+        self.assertNotIn("sigh", without)
+        self.assertIn("lets out a long sigh, then starts speaking", said())
+
     def test_every_pose_and_place_can_be_described(self):
         """網頁上選得到的站位和姿勢，主機都要講得出英文；更衣室裡不能講成主播桌。"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);
@@ -79,6 +92,47 @@ const S = SD_STUDIO; console.log(JSON.stringify({ marks: S.marks.map((m) => [m.i
             self.assertEqual({rooms[m] for m in marks}, {prompt.CAMS[cam].get("room", "")}, cam)
             self.assertEqual(bool(prompt.open_desk({"cam": cam}, False)), bool(prompt.CAMS[cam].get("legs")), cam)
         self.assertEqual(prompt.open_desk({"cam": "A"}, True), "")
+
+    def test_every_tone_is_understood(self):
+        """副導只會寫語氣的名字，網頁要認得每一個。情境先比：「小聲威脅」是威脅，不是氣音。"""
+        js = """global.window = global; for (const f of ["app/rules.js", "app/core.js"]) require(process.argv[1] + "/" + f);
+const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60\u597d\u3002").find((x) => x.kind === "say").how; console.log(JSON.stringify([SD_RULES.how.map((h) => [h.key, how(h.label)]), process.argv.slice(2).map(how)]));"""
+        hints = ["小聲威脅", "小聲", "尷尬地笑", "在按摩椅上講電話", "肚子痛，硬撐", "播報，一直分心", "硬撐", "累"]
+        out = subprocess.run(["node", "-e", js, core.ROOT] + hints, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        pairs, got = json.loads(out.stdout)
+        self.assertTrue(all(a == b for a, b in pairs), pairs)
+        self.assertEqual(got, ["threat", "whisper", "polite", "jolt", "ache", "stray", "forced", "tired"])
+        import writer
+        for h in core.R["how"]:
+            self.assertTrue(h["act"]["say"].isascii() and h["en"].isascii(), h["key"])
+            self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
+            self.assertTrue(h.get("scene") or h["read"], h["key"])
+        self.assertEqual(writer.SCRIPT.count("%s"), 2)
+
+    def test_room_photos(self):
+        """空景圖的名字，網頁和主機要認同一套。兩個人同框、沒特別擺位置的話，第二個人坐副位：那張椅子不在空景圖裡，也要講。"""
+        js = """const fs = require("fs"), vm = require("vm"), no = () => {}, w = { addEventListener: no, matchMedia: () => ({ addEventListener: no }), location: { hash: "", href: "http://x/" }, navigator: {}, localStorage: { getItem: () => null, setItem: no },
+  document: { addEventListener: no, createElement: () => ({ getContext: () => null, style: {} }), documentElement: { style: {}, dataset: {} }, querySelector: () => null }, setInterval: no, setTimeout, clearTimeout, console, URL, Blob };
+w.window = w.self = w; vm.createContext(w); for (const f of ["specs/studio.js", "app/rules.js", "app/core.js", "app/previz.js", "app/dom.js", "app/data.js"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f, "utf8"), w, { filename: f });
+const list = w.SD.plateList(), two = ["A", "F"].map((cam) => w.SD.fitPeople(cam, ["ACT01", "ACT02"].map((who) => ({ who, pose: "sit_read" }))).map((p) => p.mark));
+console.log(JSON.stringify({ list, two, keys: ["A_L1.jpg", "f_l2_x.960.PNG", "A_L1.480.jpg", "A_open.depth.960.png", "A.front.960.png", "F_L1.jpg", "H_L1.jpg", "\u8c93.png"].map(w.SD.plateKey) }));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        import prompt
+        import seeds
+        web = json.loads(out.stdout)
+        self.assertEqual(web["list"], seeds.plate_list())
+        self.assertEqual(web["keys"], ["A_L1", "F_L2_x", "A_L1", "", "", "", "", ""])
+        self.assertEqual(web["two"], [["seat", "seat2"], ["vanity", "rail"]])
+
+        def chair(cam, block=None, who=("ACT01", "ACT02")):
+            s = prompt.Script.__new__(prompt.Script)
+            s.cut, s.photo = {"cam": cam, "who": list(who), "block": block}, None
+            return bool(s.spare("first"))
+        self.assertEqual([chair("A"), chair("F"), chair("A", who=["ACT01"])], [True, False, False])
+        spot = lambda mark, pose: {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit"}, {"who": "ACT02", "mark": mark, "pose": pose}]}
+        self.assertEqual([chair("A", spot("seat2", "sit_read")), chair("A", spot("seat2", "stand")), chair("A", spot("deskR", "stand"))], [True, False, False])
 
 
 if __name__ == "__main__":

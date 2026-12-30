@@ -10,7 +10,7 @@
 
 ## 做事
 - 直接在 `main` 上做，不開 PR。測過的自己 commit、自己 push，不用問。
-- 可以自己決定的就決定，並說一聲。這幾件要先問：攝影棚建模（規格他點頭才建）、花錢、對外公開、刪他的東西。
+- 可以自己決定的就決定，並說一聲。這幾件要先問：改攝影棚的規格（尺寸、機位、燈光、放什麼。現在這份他點過頭，已經建好）、花錢、對外公開、刪他的東西。
 - 工作流的順序不能改：劇本 → 聲音含呼吸 → 照聲音分鏡 → 角色 → 場景 → 首尾幀他親挑 → 整夜拍 → 隔天只重跑失敗的 → 前 cut 尾幀接下 cut。
 - 粗活用便宜的小幫手，不要在聊天裡等長工作。
 - 查外部網站一次一個、慢慢來，不要用他的登入去繞封鎖。
@@ -38,6 +38,7 @@
 | `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，自動檢查 `qa.py`，算法 `core.py` 要跟 `app/core.js` 一致 |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格、驗證階梯的標準 |
+| `blender/` | 照規格蓋攝影棚、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |
 | `docs/` | 給他看的說明頁 |
 | `tests/`、`home/tests/` | 測試 |
 | `knowledge/` | 踩過的坑。動手前先翻，踩到新的寫進去 |
@@ -51,6 +52,7 @@ node tests/ui.js                      網頁自己
 node tests/together.js                網頁和主機一起排演一整天（約 4 分鐘，要 playwright 和 ffmpeg）
 python tests/safari.py                用 Safari 同一家的核心走一遍（只能在 Linux 跑，要先裝的寫在檔頭）
 python tests/test_setup.py            安裝、啟動、停止的腳本
+python tests/test_studio.py           空景圖：機位跟網頁對得上、材料清單、手機照片的效果
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```
 `test_check.py` 要用引擎自帶的 Python 跑，因為它要 torch 和 cv2。

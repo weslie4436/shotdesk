@@ -10,6 +10,7 @@ import numpy as np  # noqa: E402
 from PIL import Image  # noqa: E402
 
 import engine as eng  # noqa: E402
+import media  # noqa: E402
 import proc  # noqa: E402
 
 
@@ -113,6 +114,11 @@ class Voices:
         self.up, self.last = True, (l, person)
         for by in ["acting", "acting"] + ["basic"] * ("[:" in (l.get("spell") or "")):
             yield np.zeros(24000, np.float32) + 0.1, {"by": by, "nc": by == "acting"}
+
+    def alike(self, l, person, path, again=0):
+        """照他自己演的那段換聲音：長度跟他錄的一樣。"""
+        self.up, self.last = True, (l, person, path, again)
+        yield media.load(path, 24000)[:, 0], {"by": "alike", "nc": True}
 
 
 class Writer:

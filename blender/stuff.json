@@ -1,0 +1,124 @@
+{
+ "checked": "2026-12-30",
+ "license": "CC0",
+ "note": "全部是 CC0：可以商用，不用標出處。檔案從 GitHub 上的整理庫抓，版本固定，每個檔案都有檢查碼。",
+ "from": "https://raw.githubusercontent.com/zuujis-cc0/{repo}/{commit}/{path}",
+ "commits": {
+  "ambientcg-materials-fabric-2": "558ad21c9a7204f88ad98650f6c2b01c19117206",
+  "ambientcg-materials-leather": "424dd18a8f2ae7505f1059bb915ae13967f8cc3c",
+  "ambientcg-materials-more-3": "94e612aa6d4b2def353344b4862fbb009baa3996",
+  "ambientcg-materials-more-4": "5f1176ae484af8723601443b54d71692f8baca92",
+  "ambientcg-materials-more-5": "368d60d24befd96c962fa6d8f8185cc4d2639fcd",
+  "ambientcg-materials-more-6": "b3782a3e5d275f350b12ea2b4323457d8f7e9b77",
+  "ambientcg-materials-plastic": "8ac6c87f154ba9428b1d4deaa81bd7354a197ad5",
+  "ambientcg-materials-surface-imperfections": "5b5eed7df964d7ab3a06222396dd6bd84a504b80",
+  "polyhaven-textures-concrete": "aec5170acc4bcfe672a09f5103e2bb5f016db73d",
+  "polyhaven-textures-concrete-2": "649af73ea794f276f17806c7ba4a4cd8b3021fe4",
+  "polyhaven-textures-textiles-and-leather": "2dd8f809852102bc16d85956adedb52b5bf7c4b7",
+  "polyhaven-textures-textiles-and-leather-2": "027e0b7af6b56f78c4516e8b707412aecb42b146",
+  "polyhaven-textures-wood": "f05c7edfe1f7c7a88ede052ad82093f87498b760",
+  "polyhaven-textures-wood-2": "a6394e320168c8dc6dd5b69386483dc3645e7da5",
+  "polyhaven-textures-wood-3": "208f39d27b7abf79417849e0a599b229f82e6198"
+ },
+ "stuff": [
+  {"name": "ash_veneer", "use": "主播桌面", "by": "Poly Haven", "page": "https://polyhaven.com/a/ash_veneer", "repo": "polyhaven-textures-wood", "files": [
+   {"as": "Color.jpg", "path": "ash_veneer/2k/ash_veneer_diff_2k.jpg", "bytes": 2479757, "sha256": "00abb70f86bdfe49aa6e09f350af9e8e1605ccf13171f9be46ceb6018846c06b"},
+   {"as": "Roughness.jpg", "path": "ash_veneer/2k/ash_veneer_rough_2k.jpg", "bytes": 3297524, "sha256": "3e6b077f6af6ba7725668b438bfc523f1342d0fb4bd497f1c9668663ad189ef0"}
+  ]},
+  {"name": "concrete_floor_worn_001", "use": "棚的地板", "by": "Poly Haven", "page": "https://polyhaven.com/a/concrete_floor_worn_001", "repo": "polyhaven-textures-concrete", "files": [
+   {"as": "Color.jpg", "path": "concrete_floor_worn_001/2k/concrete_floor_worn_001_diff_2k.jpg", "bytes": 482906, "sha256": "e29b45cdcd6d02fae3c087c456196ffa750779a9b62e7071aa3831dc322a0cc4"},
+   {"as": "Roughness.jpg", "path": "concrete_floor_worn_001/2k/concrete_floor_worn_001_rough_2k.jpg", "bytes": 735249, "sha256": "b904992f0d75da2c41edf832bbb838622cca076f48f7913065a152c3b640690e"},
+   {"as": "Displacement.jpg", "path": "concrete_floor_worn_001/2k/concrete_floor_worn_001_disp_2k.jpg", "bytes": 666150, "sha256": "793a833047c28b17344ca7543c32de39fb5d86d17e33ab380cf8639040d3a637"}
+  ]},
+  {"name": "cotton_jersey", "use": "襯衫布", "by": "Poly Haven", "page": "https://polyhaven.com/a/cotton_jersey", "repo": "polyhaven-textures-textiles-and-leather", "files": [
+   {"as": "Color.jpg", "path": "cotton_jersey/1k/cotton_jersey_diff_1k.jpg", "bytes": 581360, "sha256": "0f1b790e4087223275aaa6fdffdd46a556a26d2af72cd811acf72ba9c21ec1f6"},
+   {"as": "Displacement.jpg", "path": "cotton_jersey/1k/cotton_jersey_disp_1k.jpg", "bytes": 877257, "sha256": "9a7811526bcf2c55ff4fc5ce3e3d4a1ee0ad2c6885197a1b823660fb63e17fb7"}
+  ]},
+  {"name": "Fabric030", "use": "大衣", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric030", "repo": "ambientcg-materials-fabric-2", "files": [
+   {"as": "Color.jpg", "path": "Fabric030/1K-JPG/Fabric030_1K-JPG_Color.jpg", "bytes": 1681447, "sha256": "6388762708722de48cdbdfb4878b9ae6d8012de5948d564006067b629f0b84ef"},
+   {"as": "Displacement.jpg", "path": "Fabric030/1K-JPG/Fabric030_1K-JPG_Displacement.jpg", "bytes": 831560, "sha256": "6d1ac26fe23f4f4a54ebb29c03051e8597d1f1159582ada708715575c74316c3"}
+  ]},
+  {"name": "Fabric036", "use": "中間背景板的布", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric036", "repo": "ambientcg-materials-fabric-2", "files": [
+   {"as": "Color.jpg", "path": "Fabric036/2K-JPG/Fabric036_2K-JPG_Color.jpg", "bytes": 2490497, "sha256": "19036967b9e84de9e089779c13b0dab5c0a5b68d55a269b73e131032012ea941"},
+   {"as": "Displacement.jpg", "path": "Fabric036/2K-JPG/Fabric036_2K-JPG_Displacement.jpg", "bytes": 3389096, "sha256": "723ec363bd00d8776281201611b33a223dcb0f37c70d9962f9c5d62f70b3484d"}
+  ]},
+  {"name": "Fabric039", "use": "辦公椅坐墊", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric039", "repo": "ambientcg-materials-fabric-2", "files": [
+   {"as": "Color.jpg", "path": "Fabric039/2K-JPG/Fabric039_2K-JPG_Color.jpg", "bytes": 2868669, "sha256": "074b091b75cef2a757e0f51b6bc8fd92c03c06dd35ae497523484d0c90b6edab"},
+   {"as": "Displacement.jpg", "path": "Fabric039/2K-JPG/Fabric039_2K-JPG_Displacement.jpg", "bytes": 3593948, "sha256": "6a6e1184adfccea4b217059a52ac70a5b3bf0cd00b3cec0010aab4187a44f15c"}
+  ]},
+  {"name": "Fabric048", "use": "化妝包", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric048", "repo": "ambientcg-materials-fabric-2", "files": [
+   {"as": "Color.jpg", "path": "Fabric048/1K-JPG/Fabric048_1K-JPG_Color.jpg", "bytes": 535131, "sha256": "8d69eed812a4ba416ac24024056c4ee3e7ef5ea09d5c07d0bc7d064d09dcba91"},
+   {"as": "Displacement.jpg", "path": "Fabric048/1K-JPG/Fabric048_1K-JPG_Displacement.jpg", "bytes": 337789, "sha256": "75834586557138361766f4dbd8a90ecf105c5b2f17ffd3891c37409494bd4735"}
+  ]},
+  {"name": "Fingerprints003", "use": "指紋", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fingerprints003", "repo": "ambientcg-materials-more-3", "files": [
+   {"as": "Roughness.jpg", "path": "Fingerprints003/2K-JPG/Fingerprints003_2K-JPG_Roughness.jpg", "bytes": 1285147, "sha256": "31a68028b8c24c47708a520746e42d5221a0915f61e624ae242380c91b52d8ac"}
+  ]},
+  {"name": "Fingerprints006", "use": "指紋", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fingerprints006", "repo": "ambientcg-materials-more-3", "files": [
+   {"as": "Roughness.jpg", "path": "Fingerprints006/2K-JPG/Fingerprints006_2K-JPG_Roughness.jpg", "bytes": 625628, "sha256": "00ecc7440097e4ef5cae00cb71784e012e88f54dfd8ddc4d2bc58b0e9398e812"}
+  ]},
+  {"name": "laminate_floor_02", "use": "更衣室地板", "by": "Poly Haven", "page": "https://polyhaven.com/a/laminate_floor_02", "repo": "polyhaven-textures-wood-2", "files": [
+   {"as": "Color.jpg", "path": "laminate_floor_02/2k/laminate_floor_02_diff_2k.jpg", "bytes": 3225117, "sha256": "2a1e6519309b369f749f06aaf241ac67ea762c686b6a848c1a79331b18a30521"},
+   {"as": "Roughness.jpg", "path": "laminate_floor_02/2k/laminate_floor_02_rough_2k.jpg", "bytes": 2545321, "sha256": "f547988692d1b53274b3023e9ed89d8280087a5ff1018cd64f83e77440ab54c4"},
+   {"as": "Displacement.jpg", "path": "laminate_floor_02/2k/laminate_floor_02_disp_2k.jpg", "bytes": 2051856, "sha256": "9e0abd8ebb3b536bcfaab65c71ebbe62cef0616088210858ccc62875ad9afc1e"}
+  ]},
+  {"name": "Leather011", "use": "皮", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Leather011", "repo": "ambientcg-materials-leather", "files": [
+   {"as": "Color.jpg", "path": "Leather011/1K-JPG/Leather011_1K-JPG_Color.jpg", "bytes": 750357, "sha256": "8a1c24a984dae5b8fdaf280f18f493e9cf12553ad07dcafbe32fe55da95fae42"},
+   {"as": "Roughness.jpg", "path": "Leather011/1K-JPG/Leather011_1K-JPG_Roughness.jpg", "bytes": 526603, "sha256": "5a431d6dc3cb25d8c87737ec25ab8181b64c24e2ef7d6985a8a609a344edaa2e"},
+   {"as": "Displacement.jpg", "path": "Leather011/1K-JPG/Leather011_1K-JPG_Displacement.jpg", "bytes": 279800, "sha256": "96eeec9ed1681ff3cbe1325d00cfadf016baac94b2f66e4857b9fdc5d2093c15"}
+  ]},
+  {"name": "oak_veneer_01", "use": "木條、椅凳", "by": "Poly Haven", "page": "https://polyhaven.com/a/oak_veneer_01", "repo": "polyhaven-textures-wood-2", "files": [
+   {"as": "Color.jpg", "path": "oak_veneer_01/2k/oak_veneer_01_diff_2k.jpg", "bytes": 2831117, "sha256": "0718c2e1a209afe6138ccb41d70e1a18cd825d1e73db33ad7cf80806fa9ce5a4"},
+   {"as": "Roughness.jpg", "path": "oak_veneer_01/2k/oak_veneer_01_rough_2k.jpg", "bytes": 3968436, "sha256": "5c81718ee172299c44e0754fadbe652758b6feed05a8fd88be6efff5aa70ca1e"}
+  ]},
+  {"name": "OfficeCeiling001", "use": "更衣室天花板", "by": "ambientCG", "page": "https://ambientcg.com/view?id=OfficeCeiling001", "repo": "ambientcg-materials-more-4", "files": [
+   {"as": "Color.jpg", "path": "OfficeCeiling001/2K-JPG/OfficeCeiling001_2K-JPG_Color.jpg", "bytes": 405322, "sha256": "4c91beabdc532fa6c334be3093f8116a91b907425ae967558fea7a96de5cc05e"},
+   {"as": "Roughness.jpg", "path": "OfficeCeiling001/2K-JPG/OfficeCeiling001_2K-JPG_Roughness.jpg", "bytes": 1048224, "sha256": "b52a4f3af0ebe4a2e94e261ffbd32b83ff331b31214d1a700eb1439ede849723"},
+   {"as": "Displacement.jpg", "path": "OfficeCeiling001/2K-JPG/OfficeCeiling001_2K-JPG_Displacement.jpg", "bytes": 2963236, "sha256": "cd8da1273493888bde1e63571ad1b8db041aa051024c7567eff3184425d73577"}
+  ]},
+  {"name": "painted_plaster_wall", "use": "牆", "by": "Poly Haven", "page": "https://polyhaven.com/a/painted_plaster_wall", "repo": "polyhaven-textures-concrete-2", "files": [
+   {"as": "Color.jpg", "path": "painted_plaster_wall/2k/painted_plaster_wall_diff_2k.jpg", "bytes": 3132937, "sha256": "6fd812ed8dd5be1873c29aeef38ce9bf1fb30a22c6d4b3a12db725e98c26a1be"},
+   {"as": "Roughness.jpg", "path": "painted_plaster_wall/2k/painted_plaster_wall_rough_2k.jpg", "bytes": 1595466, "sha256": "35aad595469533cc3b7cc209cc6c7e065d660211f02c867f4492d3b371b1fee1"},
+   {"as": "Displacement.jpg", "path": "painted_plaster_wall/2k/painted_plaster_wall_disp_2k.jpg", "bytes": 1565195, "sha256": "80859875e00fde2c883d37a4eb47728bece60f9eb7c8a907ce40b20d8faf5ed1"}
+  ]},
+  {"name": "Paper001", "use": "紙", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Paper001", "repo": "ambientcg-materials-more-5", "files": [
+   {"as": "Color.jpg", "path": "Paper001/1K-JPG/Paper001_1K-JPG_Color.jpg", "bytes": 398173, "sha256": "e8db6f5b91f7882f4711ab5b2dc5c2e91f822d4f80a7d0081991532cf5cd9b9a"},
+   {"as": "Displacement.jpg", "path": "Paper001/1K-JPG/Paper001_1K-JPG_Displacement.jpg", "bytes": 489073, "sha256": "b84db2a627401482fc471ea4df8038ca7da34b2b05e096c12c3728fa311ae8e2"}
+  ]},
+  {"name": "Plastic004", "use": "背景板的細顆粒", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Plastic004", "repo": "ambientcg-materials-plastic", "files": [
+   {"as": "Color.jpg", "path": "Plastic004/1K-JPG/Plastic004_1K-JPG_Color.jpg", "bytes": 253473, "sha256": "908d8730075510709f069a83ea4da0006ffbd707b4cfb475094f1b07a77fef4f"},
+   {"as": "Roughness.jpg", "path": "Plastic004/1K-JPG/Plastic004_1K-JPG_Roughness.jpg", "bytes": 558262, "sha256": "953d398babdfae0e074bfcf54921d2d0f626bd192d4b2bad3c6b1c6f0c2472bb"},
+   {"as": "Displacement.jpg", "path": "Plastic004/1K-JPG/Plastic004_1K-JPG_Displacement.jpg", "bytes": 727195, "sha256": "d1f2d57fe8afb7b484ec68ddefb25f869a308503ea37b4ff78938de2d0d1d895"}
+  ]},
+  {"name": "Plastic012A", "use": "黑色塑膠、烤漆", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Plastic012A", "repo": "ambientcg-materials-plastic", "files": [
+   {"as": "Color.jpg", "path": "Plastic012A/1K-JPG/Plastic012A_1K-JPG_Color.jpg", "bytes": 426356, "sha256": "d7d0eeea69c5deb0bd0eb773622c0691fe07679597ef429e2a4249ab42203978"},
+   {"as": "Roughness.jpg", "path": "Plastic012A/1K-JPG/Plastic012A_1K-JPG_Roughness.jpg", "bytes": 576935, "sha256": "43aacffa8bdb331102b69d8e120d2c921dfca83939500f135a2d3c50bebe9f92"},
+   {"as": "Displacement.jpg", "path": "Plastic012A/1K-JPG/Plastic012A_1K-JPG_Displacement.jpg", "bytes": 775641, "sha256": "014779ec52197a81450add5c77a7d423c5ab806ef360f45199415c172485053e"}
+  ]},
+  {"name": "plywood", "use": "露出來的木條、夾板", "by": "Poly Haven", "page": "https://polyhaven.com/a/plywood", "repo": "polyhaven-textures-wood-3", "files": [
+   {"as": "Color.jpg", "path": "plywood/2k/plywood_diff_2k.jpg", "bytes": 4009658, "sha256": "050a15a796413b91c9cd5ca026dd3c4df83746bb1103ae14ae91503577dead8c"},
+   {"as": "Roughness.jpg", "path": "plywood/2k/plywood_rough_2k.jpg", "bytes": 3316046, "sha256": "bfd6947bca45a306f8c29add227c5eb9c7903d0cf1e72ce114483eb75305aa74"}
+  ]},
+  {"name": "poly_wool_herringbone", "use": "西裝布", "by": "Poly Haven", "page": "https://polyhaven.com/a/poly_wool_herringbone", "repo": "polyhaven-textures-textiles-and-leather-2", "files": [
+   {"as": "Color.jpg", "path": "poly_wool_herringbone/1k/poly_wool_herringbone_diff_1k.jpg", "bytes": 942966, "sha256": "fd889a46f617efd331e522e36b8ad2548e16e1cb018c001872f17537d7666af5"},
+   {"as": "Displacement.jpg", "path": "poly_wool_herringbone/1k/poly_wool_herringbone_disp_1k.jpg", "bytes": 955851, "sha256": "25b1d66d55f917c9100cb19a097c0d57931f95f902ab79ffc5e5ebb5bb03b80d"}
+  ]},
+  {"name": "Scratches002", "use": "刮痕", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Scratches002", "repo": "ambientcg-materials-more-6", "files": [
+   {"as": "Opacity.jpg", "path": "Scratches002/2K-JPG/Scratches002_2K-JPG_Opacity.jpg", "bytes": 1319288, "sha256": "1110e1d57de695158126add0db6fbf59386654a6a73713638652ae64831a4c6a"}
+  ]},
+  {"name": "Scratches005", "use": "刮痕", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Scratches005", "repo": "ambientcg-materials-more-6", "files": [
+   {"as": "Opacity.jpg", "path": "Scratches005/2K-JPG/Scratches005_2K-JPG_Opacity.jpg", "bytes": 2603279, "sha256": "d05cd9cd66f16284ca60a82caa63ad612dcb94c2fa9096a50b1954c35deb509a"}
+  ]},
+  {"name": "SurfaceImperfections005", "use": "杯底印", "by": "ambientCG", "page": "https://ambientcg.com/view?id=SurfaceImperfections005", "repo": "ambientcg-materials-surface-imperfections", "files": [
+   {"as": "Opacity.jpg", "path": "SurfaceImperfections005/2K-JPG/SurfaceImperfections005_2K-JPG_Opacity.jpg", "bytes": 841489, "sha256": "d7cc04da3f5f169e5f95eea5dbfc61fabf060aaf5c3f759e328e22864b12068c"}
+  ]},
+  {"name": "SurfaceImperfections007", "use": "灰塵點", "by": "ambientCG", "page": "https://ambientcg.com/view?id=SurfaceImperfections007", "repo": "ambientcg-materials-surface-imperfections", "files": [
+   {"as": "Opacity.jpg", "path": "SurfaceImperfections007/2K-JPG/SurfaceImperfections007_2K-JPG_Opacity.jpg", "bytes": 1127689, "sha256": "be0d5632f386e1f98abf57339575237387e99987fb4de01773b8bac58e781d6e"}
+  ]},
+  {"name": "SurfaceImperfections014", "use": "髒污", "by": "ambientCG", "page": "https://ambientcg.com/view?id=SurfaceImperfections014", "repo": "ambientcg-materials-surface-imperfections", "files": [
+   {"as": "Roughness.jpg", "path": "SurfaceImperfections014/2K-JPG/SurfaceImperfections014_2K-JPG_Roughness.jpg", "bytes": 2329266, "sha256": "439226bd3f54262290a0c205d993564093913251a20326c9e028cfaa6973e066"}
+  ]},
+  {"name": "SurfaceImperfections016", "use": "髒污", "by": "ambientCG", "page": "https://ambientcg.com/view?id=SurfaceImperfections016", "repo": "ambientcg-materials-surface-imperfections", "files": [
+   {"as": "Roughness.jpg", "path": "SurfaceImperfections016/2K-JPG/SurfaceImperfections016_2K-JPG_Roughness.jpg", "bytes": 2393935, "sha256": "550e60c999a91f1a546f7dfac1320b7013d93e48f34c9aeb160b82a3b613e222"}
+  ]}
+ ]
+}

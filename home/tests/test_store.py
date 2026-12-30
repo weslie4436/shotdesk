@@ -301,5 +301,64 @@ class SeedTest(unittest.TestCase):
         s.db.close()
 
 
+class RoomTest(unittest.TestCase):
+    """整包空景：放對地方、缺哪張要講、你自己換過的不動。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = os.path.join(self.tmp.name, "pack")
+        os.makedirs(os.path.join(self.dir, "小張"))
+        self.note(core.studio()["ver"])
+        for k in seeds.plate_list():
+            png(os.path.join(self.dir, k + ".960.png"), 54, 96)
+        for n in ("A_L1.480.png", "A.front.960.png", "A_open.depth.960.png", os.path.join("小張", "B_L1.480.png")):
+            png(os.path.join(self.dir, n), 27, 48)
+        self.s = Store(os.path.join(self.tmp.name, "data"))
+
+    def tearDown(self):
+        self.s.db.close()
+        self.tmp.cleanup()
+
+    def note(self, ver):
+        with open(os.path.join(self.dir, "cams.json"), "w", encoding="utf-8") as f:
+            f.write('{"set": "SET01", "ver": %d}' % ver)
+
+    def test_whole_set(self):
+        plates, rest, problems = seeds.scan_set(self.dir)
+        self.assertEqual((sorted(plates), problems), (sorted(seeds.plate_list()), []))
+        self.assertEqual(len(plates), 29)
+        self.assertEqual(sorted(os.path.basename(f) for f in rest), ["A.front.960.png", "A_L1.480.png", "A_open.depth.960.png", "B_L1.480.png", "cams.json"])
+        for _ in range(2):
+            self.assertEqual(seeds.bring_in_set(self.s, plates, rest), [])
+        img = self.s.library()[1]["places"][0]["img"]
+        self.assertEqual((len(img), img["F_L3_x"]), (29, "SET01_F_L3_x"))
+        m = next(x for x in self.s.media("SET01_") if x["id"] == "SET01_A_L1")
+        self.assertEqual((m["w"], m["view"], m["kind"]), (54, "A_L1", "still"))            # 大的那張
+        self.assertTrue(os.path.isfile(os.path.join(self.s.path("library", "SET01"), "A.front.960.png")))
+
+    def test_yours_stay(self):
+        """你自己放過的那張不換；那張的檔案不見了才補上。"""
+        mine = os.path.join(self.s.path("library"), "mine.png")
+        png(mine, 54, 96)
+        self.s.add_media("SET01_U1", "still", mine)
+        self.s.save_library({"v": 1, "people": [], "places": [{"id": "SET01", "name": "棚", "img": {"A_L1": "SET01_U1", "A_L2": "SET01_U2"}}]}, 0)
+        plates, rest, _ = seeds.scan_set(self.dir)
+        self.assertEqual(seeds.bring_in_set(self.s, plates, rest), ["A_L1"])
+        img = self.s.library()[1]["places"][0]["img"]
+        self.assertEqual((img["A_L1"], img["A_L2"], len(img)), ("SET01_U1", "SET01_A_L2", 29))
+
+    def test_missing_old_and_empty(self):
+        os.remove(os.path.join(self.dir, "C_L2.960.png"))
+        self.note(1)
+        text = "\n".join(t for k, t in seeds.scan_set(self.dir)[2] if k == "提醒")
+        self.assertIn("還缺 C_L2", text)
+        self.assertIn("第 1 版", text)
+        for f in os.listdir(self.dir):
+            if f[0] in "ABCDEFG":
+                os.remove(os.path.join(self.dir, f))
+        os.remove(os.path.join(self.dir, "小張", "B_L1.480.png"))
+        self.assertTrue(any(k == "擋" for k, _ in seeds.scan_set(self.dir)[2]))
+
+
 if __name__ == "__main__":
     unittest.main()

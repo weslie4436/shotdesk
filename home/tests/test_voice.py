@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
@@ -143,6 +144,24 @@ class Breath(unittest.TestCase):
         self.assertTrue(0.3 < len(x) / SR < 0.7, seconds(x))
 
 
+class Shake(unittest.TestCase):
+    def test_shake(self):
+        """坐在按摩椅上：一秒抖十來下，每一下都不一樣；字沒有掉，只會變長一點。"""
+        t = np.arange(SR * 6) / SR
+        x = join(np.sin(2 * np.pi * 200 * t).astype(np.float32) * 0.3, hush(0.05), talk(12))
+        y = voice.shake(x, 1)
+        self.assertTrue(np.isfinite(y).all() and np.abs(y).max() <= np.abs(x).max() * 1.05)
+        self.assertTrue(len(x) <= len(y) < len(x) * 1.25, (seconds(x), seconds(y)))
+        self.assertTrue(np.array_equal(y, voice.shake(x, 1)))
+        self.assertNotEqual(len(y), len(voice.shake(x, 2)))
+        e = np.abs(y[SR:SR * 5]).reshape(-1, 120).max(1)                                    # 平平的一個長音，抖完要看得出一秒幾下
+        f = np.abs(np.fft.rfft((e - e.mean()) * np.hanning(len(e))))
+        at = np.fft.rfftfreq(len(e), 120 / SR)[f.argmax()]
+        self.assertTrue(9 < at < 14, at)
+        beats = [k for k in range(1, len(e) - 1) if e[k - 1] < e[k] >= e[k + 1] and e[k] > e.mean()]
+        self.assertGreater(np.std(np.diff(beats)), 0.5)                                     # 太整齊就變成機器的顫音
+
+
 class Takes(unittest.TestCase):
     """一句話叫哪顆模型唸幾次、呼吸跟誰一起生。"""
 
@@ -193,6 +212,24 @@ class Takes(unittest.TestCase):
         ref, same = self.v.ref({**who, "voice": {"anchor": "ACT02_anchor_Rabc", "chat": "ACT02_M02"}}, "anchor")
         self.assertEqual((ref["key"], ref["nc"], same), ("ACT02_anchor_Rabc", False, True))
 
+    def test_situations(self):
+        """按摩椅上：唸完要加震動，別種不加。情境沒有自己的錄音，播報分神照播報那段學，其他照講話那段學。"""
+        who = {"id": "ACT03", "sex": "F", "age": 31, "voice": {}}
+        for k in ("anchor", "chat"):
+            p = os.path.join(self.tmp.name, "data", "library", "ACT03", "ACT03_%s_Rabc.wav" % k)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            voice.media.save(p, talk(12), SR)
+            self.store.add_media("ACT03_%s_Rabc" % k, "voice", p)
+            who["voice"][k] = "ACT03_%s_Rabc" % k
+        self.assertEqual({k: self.v.ref(who, k)[0]["key"].split("_")[1] for k in ("stray", "polite", "threat", "jolt", "ache", "whisper")},
+                         {"stray": "anchor", "polite": "chat", "threat": "chat", "jolt": "chat", "ache": "chat", "whisper": "anchor"})
+        with mock.patch.object(voice, "shake", wraps=voice.shake) as s:
+            for how in ("chat", "ache", "jolt"):
+                got = list(self.v.line(self.line(how=how), who))
+                self.assertEqual([m["by"] for _, m in got], ["acting", "acting"] + ["basic"] * (how == "chat"), how)      # 情境沒有自己的錄音，不多唸基本聲音
+                self.assertEqual(s.call_count, 2 if how == "jolt" else 0, how)
+        self.assertNotEqual(*[c.args[1] for c in s.call_args_list])                         # 兩個版本震得不一樣
+
     def test_marks_go_to_basic(self):
         got = list(self.v.line(self.line(text="校長說好。", spell="校長[:ㄓㄤ3]說好。"), {"id": "ACT01", "sex": "F", "age": 31}))
         self.assertEqual([m["by"] for _, m in got], ["acting", "acting", "basic"])
@@ -208,6 +245,41 @@ class Takes(unittest.TestCase):
         said = [a[1] for a in self.asked[1:]]
         self.assertEqual(said, ["(inhales) 水公司說最快要到半夜才修得好。", "[深吸一口气] 水公司說最快要到半夜才修得好。"] * 2)
         self.assertTrue(all(len(x) / SR < 1 for x, _ in got))
+
+    def test_sigh_stays_with_its_line(self):
+        """嘆氣跟台詞一口氣演完，不切：切開再接，導演兩段都說不像。沒嘆到氣的不算，換一次。"""
+        self.breaths = [False, True, False, True]
+        l = self.line(text="好，等我五分鐘。", how="tired", lead="嘆氣")
+        got = list(self.v.line(l, {"id": "ACT01", "sex": "F", "age": 31}))
+        self.assertEqual([m["by"] for _, m in got], ["acting", "acting"])
+        self.assertEqual([a[1] for a in self.asked[1:]], ["(sigh) 好，等我五分鐘。"] * 4)
+        self.assertEqual(len({a[2] for a in self.asked[1:]}), 4)
+        self.assertTrue(all(len(x) / SR > 2 for x, _ in got), [seconds(x) for x, _ in got])      # 話還在，沒被切掉
+        self.assertEqual(core.said_text(l), "（嘆氣）好，等我五分鐘。")
+        self.assertEqual(core.said_text({**l, "kind": "breath"}), "好，等我五分鐘。")
+        self.breaths = [False] * 6
+        self.assertEqual(len(list(self.v.line(l, {"id": "ACT01", "sex": "F", "age": 31}))), 1)      # 六次都直接開口，給最後那次
+
+    def test_follow_his_own_acting(self):
+        """AI 演得不自然，他自己演一次：整段錄音交出去，換成角色的聲音。頭尾的空白不要，中間的停頓要留著。"""
+        sent, me = [], os.path.join(self.tmp.name, "me.wav")
+        self.v.send = lambda path, f, files: sent.append((path, f, files)) or talk(10)
+        media.save(me, join(hush(1), talk(4), hush(0.6), talk(4), hush(1)), SR)
+        (x, m), = self.v.alike(self.line(text="清潔隊今天調整2次。"), {"id": "ACT01", "sex": "F", "age": 31}, me)
+        self.assertEqual((m["by"], m["nc"]), ("alike", True))
+        path, f, files = sent[0]
+        self.assertEqual((path, f["text"], f["ref_text"]), ("/v1/audio/convert", "清潔隊今天調整兩次。", voice.HOW["chat"]["read"]))
+        self.assertTrue(2.2 < len(files["source"][1]) / 2 / SR < 2.5)
+        self.assertNotEqual(files["source"][1], files["ref_audio"][1])
+        self.assertNotIn("seed", f)
+        for again in (1, 2):
+            list(self.v.alike(self.line(text="好"), None, me, again))
+        self.assertEqual([(s[1]["seed"], s[1]["top_k"]) for s in sent[1:]], [(43, 20), (44, 20)])  # 再按一次才會不一樣
+        media.save(me, hush(2), SR)
+        with self.assertRaisesRegex(RuntimeError, "聽不到聲音"):
+            list(self.v.alike(self.line(), None, me))
+        list(self.v.alike(self.line(kind="breath", text="嘆氣"), None, self.store.media_path("ACT01_M01")))
+        self.assertNotIn("text", sent[-1][1])                                              # 呼吸沒有字，不要叫它唸「嘆氣」
 
     def test_no_breath_says_so(self):
         self.breaths = [False] * 6

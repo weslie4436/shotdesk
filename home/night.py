@@ -332,13 +332,17 @@ class Night:
         p = next((x for x in lib.get("people", []) if x["id"] == l.get("who")), None)
         self.only("voice")
         own, n = core.full(film, sc, l), 0
+        mine = str(j.get("like") or "")                      # 照他自己演的那段換聲音
+        if mine and not (mine.startswith(own + "_") and self.store.media_path(mine)):
+            raise NotReady("你錄的那段還沒從手機傳回來", mine)
         start = self.store.get("last:%s_V" % own, 0)
-        for x, more in self.voices.line(l, p, start):
+        again = sum(m.get("of") == mine for m in self.store.media(own + "_V", "voice")) if mine else 0
+        for x, more in self.voices.alike(l, p, self.store.media_path(mine), again) if mine else self.voices.line(l, p, start):
             mid = self.store.next_media(own, "V")
             path = os.path.join(self.store.scene_dir(film["id"], sc["id"], "sound"), mid + ".wav")
             media.save(path, x, 24000)
             n += 1
-            self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / 24000, 2), text=l.get("text") or "", how=l.get("how") or "", **more)
+            self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / 24000, 2), text=core.said_text(l), how=l.get("how") or "", **more, **({"of": mine} if mine else {}))
         if not n:
             raise RuntimeError("唸出來是空的，換個寫法再試")
 
@@ -440,7 +444,7 @@ class Night:
         which = "last" if j.get("which") == "last" else "first"
         before = self.first_id(film, sc, i)[0] if which == "last" else None
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
-        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None)
+        text, pics = s.still(which, layout=j.get("layout"), before=before if before and self.store.media_path(before) else None, real=bool(j.get("real")))
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which}
 

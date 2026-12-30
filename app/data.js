@@ -272,6 +272,21 @@
     });
   };
   const eye = (scene, cam) => { const l = SD.placeOf(scene).cams; if (!l) return { cam: cam || "A" }; const k = l.find((x) => x.id === cam) || l[0] || {}; return { cam: k.id || "", photo: true, pic: k.pic || "" }; };
+  /* 攝影棚的空景圖，名字是「機位_燈光」。更衣室的播出中和開播前是同一張（燈泡都亮著），上鏡外套還掛在衣桿上的另外一張，尾巴是 _x。
+     people 是這一刻在場的人：有人脫了外套，外套就在衣桿上 */
+  SD.plateOf = (pl, cam, light, people) => {
+    const img = (pl || {}).img || {}, side = ((studio().cams.find((c) => c.id === cam) || {}).room || "") !== "", off = side && (people || []).some((p) => p.top);
+    for (const l of side && light === "L1" ? ["L1", "L2"] : [light || "L1"]) { const k = cam + "_" + l, id = (off && img[k + "_x"]) || img[k]; if (id) return id; }
+    return "";
+  };
+  /* 攝影棚全部要有哪幾張空景：棚裡一種燈光一張；更衣室燈泡亮和不亮各一張，外套還掛著的再各一張 */
+  SD.plateList = () => studio().cams.flatMap((c) => (c.room ? ["L2", "L2_x", "L3", "L3_x"] : ["L1", "L2", "L3"]).map((k) => c.id + "_" + k));
+  SD.plateName = (key) => { const [cam, light, x] = key.split("_"), S = studio(), c = S.cams.find((q) => q.id === cam) || {}, l = S.states.find((q) => q.id === light) || {}; return `${c.name || cam}，${c.room ? (light === "L3" ? "燈泡關" : "燈泡亮") : l.name || light}${x ? "，外套還掛著" : ""}`; };
+  /* 整包空景一次放：檔名是 A_L1.jpg、F_L2_x.960.png 這種，自己認得出是哪個機位、哪種燈光 */
+  SD.plateKey = (name) => { const m = /^([A-Z]\d?)_(L\d)(_x)?(?:\.\d+)?\.(?:png|jpe?g|webp)$/i.exec(name || ""), k = m && m[1].toUpperCase() + "_" + m[2].toUpperCase() + (m[3] ? "_x" : ""); return k && SD.plateList().includes(k) ? k : ""; };
+  /* 這個站位能不能直接貼在空景圖上。空景圖是直的；主播站起來椅子要往後滑，圖裡的不會滑，那種還是看灰模 */
+  SD.realOf = (spec) => { const id = !spec.photo && spec.ratio !== "16:9" && SD.PV.fitsPlate(studio(), spec.people || []) && SD.plateOf(SD.placeOf(spec), spec.cam, spec.light, spec.people); return id && A.media.has(id) && !(lost.get(id) > Date.now()) ? id : ""; };
+  const lost = new Map();                                    /* 這台現在拿不到的空景圖：先看灰模，過一陣子再試 */
   const yawOf = (p) => (R.turns.find((t) => t.key === p.turn) || R.turns[0]).yaw;
   /* 還沒擺過的先給個位置，一個人也不放正中間 */
   const spread = [[0.42], [0.3, 0.7], [0.2, 0.5, 0.8]];
@@ -287,10 +302,16 @@
     if (plates.size > 3) plates.delete(plates.keys().next().value);
     return p;
   };
+  /* 攝影棚的空景圖上要貼的人：機位跟灰模是同一組數字，桌子、螢幕擋到的地方自己會擋。一樣排隊畫，畫面才不會卡 */
+  const standIns = (set, cast, w, h) => new Promise((ok, no) => {
+    (h < 260 ? small : todo).push(() => { try { ok(paint(SD.PV.render(SD.PV.scene(studio(), cast, set.cam, set.light, true), set.cam, w, h, { ss: w > 300 ? 1 : 2, light: set.light, only: true }))); } catch (e) { no(e); } });
+    pump();
+  });
   /* 你拍的空景當底，灰模照你擺的位置和大小貼上去，大的（比較近的）在前面 */
-  const compose = async (pic, cast, w, h) => {
+  const compose = async (pic, cast, w, h, set) => {
     const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = w; c.height = h; g.fillStyle = "#8c8c8c"; g.fillRect(0, 0, w, h);
     if (pic) { const im = await plate(pic), k = Math.max(w / im.width, h / im.height); g.drawImage(im, (w - im.width * k) / 2, (h - im.height * k) / 2, im.width * k, im.height * k); }
+    if (set) { if (cast.length) g.drawImage(await standIns(set, cast, w, h), 0, 0); return c; }
     for (const p of [...cast].sort((a, b) => a.m - b.m)) g.drawImage(paint(SD.PV.solo(p.who, { ...p, yaw: yawOf(p) }, w, h).draw(w > 300 ? 1 : 2)), 0, 0);
     return c;
   };
@@ -302,11 +323,12 @@
     const S = studio(), cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], wide = spec.ratio === "16:9";
     const h = wide ? Math.round((size * 9) / 16 / 8) * 8 : Math.round(size / 8) * 8, w = wide ? Math.round(size / 8) * 8 : Math.round((size * 9) / 16 / 8) * 8;
     const cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
-    if (spec.photo) {
-      const key = SD.hash(JSON.stringify([spec.pic, cast, w, h]));
+    const real = SD.realOf(spec);
+    if (spec.photo || real) {
+      const pic = real || spec.pic, set = real && { cam, light: spec.light || "L1" }, key = SD.hash(JSON.stringify([pic, set, cast, w, h]));
       if (grays.has(key)) return grays.get(key);
-      grays.set(key, "");                                     /* 照片還沒載到就先空著，過幾秒再試 */
-      compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")).then((b) => { grays.set(key, URL.createObjectURL(b)); SD.draw(); }).catch(() => setTimeout(() => { grays.delete(key); SD.draw(); }, 5000));
+      grays.set(key, "");                                     /* 照片還沒載到就先空著，過幾秒再試。攝影棚有灰模可以頂，就先看灰模 */
+      compose(pic, cast, w, h, set).then((c) => toFile(c, "image/jpeg")).then((b) => { grays.set(key, URL.createObjectURL(b)); SD.draw(); }).catch(() => { if (real) { lost.set(real, Date.now() + 60000); grays.delete(key); SD.draw(); } else setTimeout(() => { grays.delete(key); SD.draw(); }, 5000); });
       return "";
     }
     const key = SD.hash(JSON.stringify([S.ver, cam, spec.light || "L1", cast, w, h]));
@@ -315,10 +337,12 @@
   /* 站位灰模圖跟著工作單一起回家，出圖的模型照它擺位置。同一個站位只存一次 */
   SD.grayPicture = async (owner, spec) => {
     const S = studio(), cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
-    const id = owner + "_G" + SD.hash(JSON.stringify(spec.photo ? [spec.pic, cast, w, h] : [S.ver, cam, spec.light || "L1", cast, w, h])).slice(0, 8);
+    const real = SD.realOf(spec), light = spec.light || "L1", set = real && { cam, light }, pic = real || spec.pic;
+    if (real) try { await plate(real); } catch (e) { lost.set(real, Date.now() + 60000); return SD.grayPicture(owner, spec); }      /* 空景圖拿不到，就送灰模 */
+    const id = owner + "_G" + SD.hash(JSON.stringify(set || spec.photo ? [pic, set, cast, w, h] : [S.ver, cam, light, cast, w, h])).slice(0, 8);
     if (A.media.has(id)) return id;
-    const blob = await (spec.photo ? compose(spec.pic, cast, w, h).then((c) => toFile(c, "image/jpeg")) : toFile(paint(SD.PV.render(SD.PV.scene(S, cast, cam, spec.light || "L1"), cam, w, h, { ss: 1, light: spec.light || "L1" })), "image/png"));
-    return SD.putMedia({ id, kind: "layout", w, h }, blob);
+    const blob = await (set || spec.photo ? compose(pic, cast, w, h, set).then((c) => toFile(c, "image/jpeg")) : toFile(paint(SD.PV.render(SD.PV.scene(S, cast, cam, spec.light || "L1"), cam, w, h, { ss: 1, light: spec.light || "L1" })), "image/png"));
+    return SD.putMedia({ id, kind: "layout", w, h, ...(set ? { real: true } : {}) }, blob);
   };
   /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠 */
   SD.bodyPicture = async (p, view) => {
@@ -348,7 +372,7 @@
   /* 這個 cut 的站位 → 灰模。沒設定站位就用「主角坐在主播位」頂著，在更衣室就坐在化妝台前 */
   SD.block = (film, scene, i, which) => {
     const c = scene.cuts[i], at = eye(scene, c.cam), people = (c.block || {})[which] || c.who.slice(0, 2).map((who) => ({ who, pose: "sit_read" }));
-    return { ...at, light: scene.light || "L1", ratio: film.ratio, people: at.photo ? people.map((p, k) => onPhoto(p, k, people.length)) : SD.fitPeople(at.cam, people) };
+    return { ...at, place: SD.placeOf(scene).id, light: scene.light || "L1", ratio: film.ratio, people: at.photo ? people.map((p, k) => onPhoto(p, k, people.length)) : SD.fitPeople(at.cam, people) };
   };
   /* 首幀或尾幀要顯示哪張：有選好的圖就用圖，沒有就用灰模（回傳會註明是哪一種） */
   SD.frameOf = (scene, i, which, size) => {
@@ -363,7 +387,7 @@
     const f = SD.firstOf(scene, i);
     const from = which === "first" && f.prev ? SD.block(A.film, scene, i - 1, "last") : SD.block(A.film, scene, i, which);
     if (which === "first" && f.prev && scene.cuts[i].cam) Object.assign(from, eye(scene, scene.cuts[i].cam));
-    return { id: "", src: SD.gray(from, size), gray: true, set: false };
+    return { id: "", src: SD.gray(from, size), gray: true, real: !!SD.realOf(from), set: false };
   };
 
   /* ---------- 判定和工作單：先在這台記下，再送回家 ---------- */

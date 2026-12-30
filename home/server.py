@@ -129,7 +129,7 @@ class App:
                 good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film)
             if not good or not re.match(r"^[A-Za-z0-9]{3,40}$", str(j.get("id"))):
                 raise Say("這件事主機不會做")
-            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "person", "view", "text") if k in j}
+            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "real", "like", "person", "view", "text") if k in j}
             s.add_job(film, j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
             self.drop_doc(str(b.get("film")), b)

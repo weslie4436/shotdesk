@@ -31,6 +31,7 @@ SCRIPT = """你是台灣短片的副導。導演會用平常講話的方式說�
 - 照導演講的寫，不要自己加劇情，不要寫心情、旁白、場景標題、鏡頭術語、編號。
 - 全長大約 20 到 60 秒，除非導演有說。
 - 有聲音從旁邊進來的，用畫面外。
+- 用到 %s 這幾種語氣的時候，要演的東西直接寫進台詞：結巴寫「影響三……三萬戶」，停一下寫「……」，乾笑寫「哈哈」，忍痛就把句子拆短。
 
 例子：
 △ 女主播把稿子對齊，抬頭看鏡頭。
@@ -86,7 +87,7 @@ class Writer:
         ask = "導演說：\n%s\n" % idea.strip() + ("\n有這些角色可以用，名字照寫：%s\n" % names if names else "") + ("這場叫「%s」。\n" % title if title else "")
         best, least = "", 1e9
         for warm in (0.6, 0.8, 0.5):                 # 格式不對、夾了亂碼或中國用詞就重寫，三次裡挑毛病最少的
-            got = clean(self.ask(SCRIPT % "、".join(h["label"] for h in R["how"] if h["key"] != "chat"), ask, warm))
+            got = clean(self.ask(SCRIPT % ("、".join(h["label"] for h in R["how"] if h["key"] != "chat"), "、".join(h["label"] for h in R["how"] if h.get("scene"))), ask, warm))
             bad = len(odd(got, ask)) + (0 if usable(got) else 100)
             if got and bad < least:
                 best, least = got, bad

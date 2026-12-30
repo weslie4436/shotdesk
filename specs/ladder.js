@@ -358,7 +358,7 @@ window.SD_LADDER = {
     {
      "key": "B",
      "label": "首尾幀＋深度影片",
-     "note": "深度影片是攝影棚算出來的遠近圖，讓模型照著走位。攝影棚還沒建好的話，這晚先只跑 A",
+     "note": "深度影片是攝影棚算出來的遠近圖，讓模型照著走位。棚已經建好，走位的深度影片還沒接，這晚先只跑 A",
      "route": "win",
      "takes": 4,
      "depth": true
@@ -745,12 +745,12 @@ window.SD_LADDER = {
      ]
     },
     {
-     "key": "sigh",
-     "label": "第二段：聽完嘆氣",
+     "key": "answer",
+     "label": "第二段：聽完回答",
      "sec": 5,
      "cam": "B",
      "move": "hand",
-     "act": "主播聽完回答，轉回來，嘆一口氣，靠到椅背上。",
+     "act": "主播聽完回答，轉回來，靠到椅背上。",
      "first": [
       [
        "lead",
@@ -772,22 +772,16 @@ window.SD_LADDER = {
        "face": "offr",
        "text": "到了，放在化妝間。",
        "at": 0.4
-      },
-      {
-       "who": "lead",
-       "kind": "breath",
-       "text": "嘆一口氣",
-       "at": 3.2
       }
      ]
     },
     {
      "key": "stack",
-     "label": "第三段：收稿子",
+     "label": "第三段：嘆氣收稿子",
      "sec": 5,
      "cam": "B",
      "move": "hand",
-     "act": "主播坐直，低頭把剩下的稿子疊好。",
+     "act": "主播坐直，嘆一口氣，低頭把剩下的稿子疊好。",
      "first": [
       [
        "lead",
@@ -807,6 +801,7 @@ window.SD_LADDER = {
        "who": "lead",
        "how": "tired",
        "face": "down",
+       "lead": "嘆氣",
        "text": "好，等我五分鐘。",
        "at": 0.4
       }

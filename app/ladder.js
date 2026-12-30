@@ -12,7 +12,7 @@
   const place = (list, cast) => (list || []).map(([who, mark, pose, top]) => ({ who: cast[who] || "", mark, pose, ...(top ? { top } : {}) }));
   T.scenes = (film, id, lib, scout) => {
     const y = layerOf(id), { cast, win } = film.ladder, used = new Set(film.scenes.map((s) => s.id)), out = [];
-    /* 深度影片要有攝影棚才做得出來，那種拍法等棚建好再開 */
+    /* 棚建好了，走位的深度影片還沒接，那種拍法之後再開 */
     for (const w of scout ? y.ways.slice(0, 1) : y.ways.filter((x) => !x.depth)) for (let r = 1; r <= (y.chain ? w.takes : 1); r++) {
       let k = y.n * 10 + (scout ? 9 : 0);
       while (used.has("SC" + String(k).padStart(2, "0"))) k++;
@@ -29,7 +29,7 @@
             route: scout ? "fl" : routeOf(y, w, win), link, auto: link === "take" || link === "motion", takes: scout ? y.scout : y.chain ? 1 : w.takes, all: y.score, ...(w.hear ? { hear: true } : {})
           }));
         });
-        for (const l of x.lines) s.lines.push({ id: "L" + String((s.lines.length + 1) * 10).padStart(3, "0"), kind: l.kind || "say", who: cast[l.who] || "", name: cast[l.who] ? "" : (L.cast.find((c) => c.key === l.who) || {}).label || "", text: l.text, how: l.how || "chat", face: l.face || "cam", at: SD.r2(t + l.at), dur: SD.speakSec(l.text, l.how, l.kind), src: "est", audio: null, ...(l.spell ? { spell: l.spell } : {}) });
+        for (const l of x.lines) s.lines.push({ id: "L" + String((s.lines.length + 1) * 10).padStart(3, "0"), kind: l.kind || "say", who: cast[l.who] || "", name: cast[l.who] ? "" : (L.cast.find((c) => c.key === l.who) || {}).label || "", text: l.text, how: l.how || "chat", face: l.face || "cam", at: SD.r2(t + l.at), dur: SD.lineSec({ kind: "say", ...l }), src: "est", audio: null, ...(l.lead ? { lead: l.lead } : {}), ...(l.spell ? { spell: l.spell } : {}) });
         t += x.sec;
       }
       for (const c of s.cuts) for (const q of R.refs) c.refs[q.key] = T.guess(s, c, q.key, lib);
@@ -39,7 +39,7 @@
   };
 
   /* 比拍法要公平：同機位、同燈光、同站位的地方一律用同一張圖；同一個人用同樣語氣講同一句話，一律用同一段聲音 */
-  const slot = (s, c, which) => [c.cam, s.light, JSON.stringify((c.block || {})[which] || [])].join("|"), words = (l) => [l.kind, l.who, l.name || "", l.how, l.text, l.spell || ""].join("|");
+  const slot = (s, c, which) => [c.cam, s.light, JSON.stringify((c.block || {})[which] || [])].join("|"), words = (l) => [l.kind, l.who, l.name || "", l.how, SD.saidText(l), l.spell || ""].join("|");
   const ends = (s) => s.cuts.flatMap((c) => [["first", c], ["last", c]]).filter(([w, c]) => w === "last" || c.link === "none");
   T.samePic = (film, s, c, which) => {
     if (!film.ladder) return 0;
@@ -61,7 +61,7 @@
   T.guess = (s, c, key, lib) => {
     const p = lib.people.find((x) => x.id === c.who[0]), pl = lib.places.find((x) => x.id === s.place) || lib.places[0];
     if (key === "plate" && pl && pl.cams) return (pl.cams.find((x) => x.id === c.cam) || pl.cams[0] || {}).pic || null;
-    if (key === "plate") return (pl && pl.img && pl.img[(c.cam || "A") + "_" + (s.light || "L1")]) || null;
+    if (key === "plate") return (pl && SD.plateOf(pl, c.cam || "A", s.light, (c.block || {}).first)) || null;
     return (p && { face: p.img.face_front || p.img.anchor_face, body: p.img.view_front, expr: p.img.expr_1 }[key]) || null;
   };
 
@@ -154,7 +154,7 @@
       const y = x.layer, over = x.state === "fail" || x.state === "weak";
       return h("section", { key: y.id, class: "col layer" }, h("div", { class: "row wrap" }, h("h2", { class: "grow" }, nth(y) + (y.n ? "　" + y.title : "")), x.round > 1 && h("span", { class: "dim" }, `第 ${x.round} 輪`), mark(x.state === "wait" && !x.shot ? "none" : x.state)), h("p", { class: "dim" }, y.ask),
         x.ways.length > 0 && !y.each && table(y, x), y.each && list(x),
-        x.ways.length > 0 && x.later.length > 0 && h("p", { class: "sm dim" }, x.later.map((w) => w.label).join("、") + "要等攝影棚建好才能試。"),
+        x.ways.length > 0 && x.later.length > 0 && h("p", { class: "sm dim" }, x.later.map((w) => w.label).join("、") + "還沒接好，之後才能試。"),
         over && [h("h3", null, x.round >= L.rule.rounds ? `修了 ${x.round} 輪還不過，改這樣做` : "照順序修"), x.round >= L.rule.rounds ? h("p", null, y.quit) : h("ol", null, y.fix.map((t) => h("li", { key: t }, t)))]);
     };
     const step = next && h("section", { class: "col layer", key: "next" }, h("h2", null, "下一步"), h("p", null, last.state === "pass" ? `${nth(last.layer)}過了，可以開${nth(next)}：${next.title}。` : `${nth(last.layer)}還沒過。先把上面看完、修好，再往上疊。`),

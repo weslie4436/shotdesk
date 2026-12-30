@@ -139,6 +139,9 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.ask("POST", "/api/op", {"key": "k2", "op": "job", "job": {"id": "jx1", "kind": "video", "film": "F001"}})[0], 400)
         self.ask("POST", "/api/op", {"key": "k3", "op": "drop", "job": "jabc"})
         self.assertEqual(self.s.jobs(), [])
+        for key, job in (("k4", {"id": "jv1", "kind": "voice", "scene": "SC01", "line": "L010", "like": "F001_SC01_L010_R01"}), ("k5", {"id": "js1", "kind": "still", "scene": "SC01", "cut": "C010", "which": "first", "real": True})):
+            self.assertEqual(self.ask("POST", "/api/op", {"key": key, "op": "job", "job": {"film": "F001", **job}})[0], 200)
+        self.assertEqual([(j.get("like"), j.get("real")) for j in sorted(self.s.jobs(), key=lambda j: j["id"])], [(None, True), ("F001_SC01_L010_R01", None)])      # 照他演的換聲音、站位圖的背景是真的空景：這兩個記號要傳到夜班
 
     def test_casting_order(self):
         """選角的單子：只收認得的人和角度，錨點不能叫機器出。"""

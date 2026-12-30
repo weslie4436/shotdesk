@@ -9,7 +9,7 @@
   const setCut = (label, v, key) => edit(label, (s, c) => Object.assign(c, v), key ? key + A.ui.cut : "");
   const wide = () => A.film.ratio === "16:9";
   const says = (s, c) => SD.linesIn(s.lines, c.in, c.out).filter((l) => l.kind !== "room");
-  const lineText = (l) => (l.kind === "say" ? l.text : `（${l.text || "呼吸"}）`);
+  const lineText = (l) => (l.kind === "say" ? SD.saidText(l) : `（${l.text || "呼吸"}）`);
   const nameOf = (l) => l.name || (l.who ? SD.nameOf(l.who) : "");
   SD.linesOf = says;
 
@@ -60,7 +60,7 @@
 
   /* ---------- 場景和機位：整場一個場景，每個 cut 選機位 ---------- */
   /* 換場景、機位、燈光，空場景參考圖跟著換。你自己另外選的那張不動 */
-  const follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (SD.placeOf(sc).cams && !x.refs.plate)) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
+  const follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (!x.refs.plate && (SD.placeOf(sc).cams || Object.keys(SD.placeOf(sc).img || {}).length))) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
   const setPlace = (id) => edit("換場景", (sc) => { sc.place = id; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; follow(sc, x); } });
   const move = (sc, x) => { if (x.block && !SD.placeOf(sc).cams) for (const k of ["first", "last"]) if (x.block[k]) x.block[k] = SD.fitPeople(x.cam || "A", x.block[k]); };
   SD.placePick = (s) => h("div", { class: "pair" }, SD.field("場景（整場）", SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace)), !SD.placeOf(s).cams && SD.field("燈光（整場）", SD.pickOne(s.light || "L1", window.SD_STUDIO.states.map((x) => ({ key: x.id, label: x.name })), (v) => edit("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }))));
@@ -96,7 +96,7 @@
       b.people.map((p, k) => h("div", { key: k, class: "col g4" }, h("div", { class: "row g4" }, SD.pickOne(p.who, A.lib.people.map((x) => ({ key: x.id, label: x.name + " " + (x.height || "") })), (v) => put("換人", (l) => { l[k].who = v; }), { label: "誰" }), SD.btn("", () => put("拿掉一個人", (l) => l.splice(k, 1)), { icon: "x", bare: true, title: "這個人不在畫面裡" })), h("div", { class: "pair", style: "gap:4px" }, !b.photo && SD.pickOne(p.mark, marks.map((m) => ({ key: m.id, label: m.name })), (v) => put("換位置", (l) => stand(l[k], v)), { label: "站在哪" }), SD.pickOne(p.pose, poses(p), (v) => put("換姿勢", (l) => { l[k].pose = v; }), { label: "姿勢" }), b.photo && SD.pickOne(p.turn, R.turns, (v) => put("換方向", (l) => { l[k].turn = v; }), { label: "朝哪邊" })),
         b.photo && h("label", { class: "slide" }, h("span", null, "遠近"), h("small", null, "遠"), h("input", { type: "range", min: 0.12, max: 1.8, step: 0.01, value: live(p, k).m, oninput: (e) => { mv = { k, ...nearer(p, +e.target.value) }; SD.draw(); }, onchange: (e) => { const to = nearer(p, +e.target.value); mv = null; put("拉近拉遠", (l) => Object.assign(l[k], to)); } }), h("small", null, "近")))),
       h("div", { class: "row wrap" }, SD.btn("加一個人", () => put("加一個人", (l) => { const used = l.map((x) => x.who), q = A.lib.people.find((x) => !used.includes(x.id)); if (q) l.push(b.photo ? { who: q.id, pose: "stand", turn: "front", x: 0.74, y: (l[0] || {}).y || 0.94, m: (l[0] || {}).m || 0.4 } : { who: q.id, mark: marks[0].room ? "rail" : "deskR", pose: "stand" }); }), { icon: "plus", off: b.people.length > 2 || !A.lib.people.length })),
-      h("p", { class: "sm dim3" }, b.photo ? "拖灰模到人要站的地方，遠近一樣的話，身高差就是真的。出首尾幀的時候會照這個擺。" : "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
+      h("p", { class: "sm dim3" }, b.photo ? "拖灰模到人要站的地方，遠近一樣的話，身高差就是真的。出首尾幀的時候會照這個擺。" : SD.realOf(b) ? "背景是攝影棚的空景圖，人先用灰模站著，照真實身高算的。出首尾幀的時候會照這個擺。" : SD.plateOf(SD.placeOf(s), b.cam, b.light, b.people) && !wide() && !SD.PV.fitsPlate(S, b.people) ? "主播站起來，椅子會往後滑，空景圖裡的椅子不會動，所以這張用灰模看。" : "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
   };
   const side = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];

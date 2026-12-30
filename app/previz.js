@@ -15,8 +15,8 @@
 
   /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
   class Mesh {
-    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.z = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣
-    tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); }
+    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：1 是人和人帶來的椅子，0 是棚本來就有的
+    tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); this.own.push(this.o); }
     quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
     /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑 */
     loft(rings, tone, n = 14, sq = 2, cap = true) {
@@ -96,9 +96,10 @@
         this.quad(q[0], q[1], q[2], q[3], tone, flat);
       }
     }
-    can(at, size, tone) {
-      const [w, , h] = size, r = w / 2, up = (z) => ({ c: [at[0], at[1], at[2] + z], x: [r, 0, 0], y: [0, r, 0] });
-      this.loft([up(-h / 2), up(h / 2)], tone, 14);
+    /* neck：瓶子才有，[從多高開始收, 收到剩幾成寬]。不收的話，人站在瓶子後面會多一塊方方的缺口 */
+    can(at, size, tone, neck) {
+      const [w, , h] = size, up = (t, k = 1) => ({ c: [at[0], at[1], at[2] + h * (t - 0.5)], x: [(w / 2) * k, 0, 0], y: [0, (w / 2) * k, 0] });
+      this.loft(neck ? [up(0), up(neck[0]), up(mix(neck[0], 1, 0.6), neck[1]), up(1, neck[1])] : [up(0), up(1)], tone, 14);
     }
   }
 
@@ -274,8 +275,12 @@
     }
   };
 
-  /* 場景：棚、旁邊的更衣室、人。people: [{who, mark, pose, yaw, at}]。light 是哪一種燈光，更衣室的門開不開、哪盞燈亮跟著它 */
-  PV.scene = (set, people = [], cam = null, light = "L1") => {
+  /* 空景圖裡主播那張椅子是固定的：照 165 公分調的高度，轉開一點。站起來的時候椅子要往後滑，空景圖裡的不會滑，那種只能看灰模 */
+  const EMPTY = { height: 165, turn: -24 };
+  PV.fitsPlate = (set, people) => people.every((q) => { const m = set.marks.find((x) => x.id === q.mark) || set.marks[0], p = POSE[q.pose] || POSE.stand; return m.id !== "seat" || p.sit > 0.5; });
+  /* 場景：棚、旁邊的更衣室、人。people: [{who, mark, pose, yaw, at}]。light 是哪一種燈光，更衣室的門開不開、哪盞燈亮跟著它。
+     real：人要貼到空景圖上，主播的椅子照圖裡那張擺，只拿來擋人 */
+  PV.scene = (set, people = [], cam = null, light = "L1", real = false) => {
     const M = new Mesh(), hole = set.side && set.gap, v = (x, y, z, n) => [x, y, z, ...n], grid = 0.9;
     M.spots = [];
     /* 一間房：地板切小塊，近的地方才不會算歪。open 是門洞開在左牆（0）還是右牆（1） */
@@ -303,9 +308,12 @@
     for (const p of set.parts) {
       if (p.extra || (cam && p.hide && p.hide.includes(cam.id)) || (p.only && !p.only.includes(light))) continue;
       M.z = hole && p.at[0] < set.side.x[1] ? 1 : 0;
-      if (p.round) M.can(p.at, p.size, p.tone); else M.box(p.at, p.size, p.tone, p.turn || 0, p.light === true || (p.light || []).includes(light) ? 1 : 0);
+      if (p.round) M.can(p.at, p.size, p.tone, p.neck); else M.box(p.at, p.size, p.tone, p.turn || 0, p.light === true || (p.light || []).includes(light) ? 1 : 0);
     }
-    const seated = new Set();
+    const seated = new Set(real ? ["seat"] : []), main = set.marks.find((x) => x.id === "seat");
+    M.z = 0;
+    if (main && real) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
+    M.o = 1;
     for (const q of people) {
       const m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0];
       const pose = typeof q.pose === "string" ? POSE[q.pose] || POSE.stand : q.pose || POSE.stand;
@@ -314,12 +322,11 @@
       const here = m.seat ? { ...set, seat: { min: m.seat, max: m.seat }, desk: { ...set.desk, top: m.top || set.desk.top } } : set;
       M.z = m.room || (hole && m.at[0] < set.side.x[1]) ? 1 : 0;
       const up = m.sit ? 1 - pose.sit : 0, k = up * 0.42, to = m.up || [m.at[0], m.at[1] + 0.1];      // 站起來的時候人往後讓一點，椅子往後滑
-      if (m.sit && !m.seat) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
+      if (m.sit && !m.seat && !(real && m.id === "seat")) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
       M.spots.push(PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, pose, [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], yaw, here));
     }
-    M.z = 0;
-    const main = set.marks.find((x) => x.id === "seat");
-    if (main && !seated.has("seat")) PV.chair(M, set, { height: 165 }, main.at, main.yaw - 24);
+    M.z = 0; M.o = 0;
+    if (main && !seated.has("seat")) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
     return M;
   };
 
@@ -337,10 +344,10 @@
     return { x: w / 2 + (dot(q, B.r) / z) * F, y: h / 2 - (dot(q, B.u) / z) * F, z };
   };
 
-  /* ---------- 畫出來。回傳灰階畫面和深度 ---------- */
+  /* ---------- 畫出來。回傳灰階畫面和深度。only：只留人，被棚裡東西擋住的地方也是透明的，拿去貼在空景圖上 ---------- */
   PV.render = (M, cam, w, h, opt = {}) => {
     const ss = opt.ss || 2, W = w * ss, Hh = h * ss, F = PV.scale(cam, W, Hh), B = PV.basis(cam, opt.shake);
-    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), near = 0.06;
+    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), own = opt.only ? new Uint8Array(W * Hh) : null, near = 0.06;
     const L1 = unit([-0.62, -0.62, 0.62]), L2 = unit([0.7, -0.6, 0.35]), L3 = unit([0.1, 0.85, 0.5]);
     const lit = opt.light === "L3" ? [0.12, 0.3, 0.1, 0.32] : opt.light === "L2" ? [0.34, 0.26, 0.14, 0.44] : [0.56, 0.2, 0.18, 0.36];
     /* 更衣室：頭上一片平板燈，鏡子旁一排燈泡。不跟著棚燈變，只有收工的時候燈泡關掉 */
@@ -352,7 +359,7 @@
       return Math.min(0.97, t * (0.16 + d * 1.04));
     };
     const vv = M.v, cam3 = (p) => { const q = [p[0] - B.pos[0], p[1] - B.pos[1], p[2] - B.pos[2]]; return [dot(q, B.r), dot(q, B.u), dot(q, B.f)]; };
-    const draw = (a, b, c) => {
+    const draw = (a, b, c, mine) => {
       const ax = W / 2 + (a[0] / a[2]) * F, ay = Hh / 2 - (a[1] / a[2]) * F, bx = W / 2 + (b[0] / b[2]) * F, by = Hh / 2 - (b[1] / b[2]) * F, cx = W / 2 + (c[0] / c[2]) * F, cy = Hh / 2 - (c[1] / c[2]) * F;
       const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
       if (Math.abs(area) < 1e-6) return;
@@ -368,6 +375,7 @@
           const iz = wa * ia + wb * ib + wc * ic, i = y * W + x;
           if (iz <= zb[i]) continue;
           zb[i] = iz; lum[i] = (wa * ia * a[3] + wb * ib * b[3] + wc * ic * c[3]) / iz;
+          if (own) own[i] = mine;
         }
       }
     };
@@ -381,14 +389,14 @@
         q.push(shade(n, tone, flat, M.zone[t])); if (q[2] < near) out++; P.push(q);
       }
       if (out === 3) continue;
-      if (!out) { draw(P[0], P[1], P[2]); continue; }
+      if (!out) { draw(P[0], P[1], P[2], M.own[t]); continue; }
       const C = [];
       for (let j = 0; j < 3; j++) {
         const a = P[j], b = P[(j + 1) % 3];
         if (a[2] >= near) C.push(a);
         if (a[2] >= near !== b[2] >= near) { const k = (near - a[2]) / (b[2] - a[2]); C.push(a.map((v2, n) => mix(v2, b[n], k))); }
       }
-      for (let j = 1; j + 1 < C.length; j++) draw(C[0], C[j], C[j + 1]);
+      for (let j = 1; j + 1 < C.length; j++) draw(C[0], C[j], C[j + 1], M.own[t]);
     }
     /* 縫隙變暗（看得出東西有貼在一起），邊緣加細線（縮圖也看得清楚） */
     const out = new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = new Float32Array(w * h);
@@ -412,7 +420,7 @@
     }
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       let s = 0, zi = 0, hit = 0, o = 0, m = 0;
-      for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) { const k = (y * ss + j) * W + x * ss + i; if (zb[k]) { s += lum[k]; hit++; } zi += zb[k]; }
+      for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) { const k = (y * ss + j) * W + x * ss + i; if (zb[k] && (!own || own[k])) { s += lum[k]; hit++; } zi += zb[k]; }
       s = hit ? s / hit : 0; zi /= ss * ss;
       if (depth) depth[y * w + x] = zi ? 1 / zi : 99;
       for (let j = -2; j < 2; j++) for (let i = -2; i < 2; i++) { const X = x + i, Y = y + j; if (X >= 0 && Y >= 0 && X < w && Y < h) { o += ao[Y * w + X]; m++; } }
@@ -420,7 +428,7 @@
       const e = (Math.abs(g(-1, 0) + g(1, 0) - 2 * zb[c]) + Math.abs(g(0, -1) + g(0, 1) - 2 * zb[c])) * z;
       const line = Math.min(0.38, Math.max(0, e - 0.022) * 5);
       const q = Math.pow(Math.max(0, s * (1 - Math.min(0.5, (o / m) * 0.115)) * (1 - line)), 0.92) * 255, i4 = (y * w + x) * 4;
-      out[i4] = q; out[i4 + 1] = q; out[i4 + 2] = q * 1.004; out[i4 + 3] = opt.clear ? (255 * hit) / (ss * ss) : 255;
+      out[i4] = q; out[i4 + 1] = q; out[i4 + 2] = q * 1.004; out[i4 + 3] = opt.clear || own ? (255 * hit) / (ss * ss) : 255;
     }
     return { w, h, data: out, depth };
   };

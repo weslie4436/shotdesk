@@ -21,7 +21,9 @@ def breath(text):
 def heard(line, a, b):
     """這句話在 a 到 b 秒之間聽得到的那一段。照字數比例切，切點靠到最近的標點。回傳 (文字, 前面被切掉, 後面被切掉)。"""
     text, n = line.get("text") or "", len(line.get("text") or "")
-    lo, hi = (a - line["at"]) / line["dur"] if line["dur"] else 0, (b - line["at"]) / line["dur"] if line["dur"] else 1
+    sigh = min(1.2, line["dur"] * 0.5) if core.lead(line) else 0         # 開口前那聲嘆氣，不算在字裡
+    at, dur = line["at"] + sigh, line["dur"] - sigh
+    lo, hi = (a - at) / dur if dur else 0, (b - at) / dur if dur else 1
     i, j = 0 if lo <= 0.04 else round(n * lo), n if hi >= 0.96 else round(n * hi)
 
     def near(k):
@@ -116,6 +118,8 @@ class Script:
             if not text:
                 continue
             who, new = self.speaker(l)
+            if core.lead(l) and not off and l["at"] >= self.t0 - 0.05:
+                out.append("%s %s, then starts speaking." % (cap(who), breath(l["lead"])["en"]))
             how = HOW.get(l.get("how") or "chat", HOW["chat"])["en"]
             face = FACE.get(l.get("face") or "cam", FACE["cam"])["en"]
             words = "<d>[Chinese] %s%s</d>" % (text, "<cutoff>" if cut_b else "")
@@ -195,9 +199,9 @@ class Script:
             "non_diegetic_music: N/A"])
 
     # ------------------------------------------------------------ 出首尾幀靜圖
-    def still(self, which, layout=None, before=None):
+    def still(self, which, layout=None, before=None, real=False):
         """靜圖的提示詞和要給它看的圖。回傳 (提示詞, [圖的編號])。
-        layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。"""
+        layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。"""
         c, who = self.cut, (self.cut.get("who") or [])[:2]
         refs, pics, say = c.get("refs") or {}, [], []
 
@@ -208,7 +212,7 @@ class Script:
         name = {w: "the " + person(self.people.get(w)) for w in who}
         add(before, "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
         add(layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
-                    "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." if self.photo else
+                    "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if self.photo or real else
             "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
         for j, w in enumerate(who):
             img = (self.people.get(w) or {}).get("img") or {}
@@ -233,6 +237,14 @@ class Script:
         note = self.en((self.film.get("look") or {}).get("note"))
         return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + pose
                         + [x for x in (open_desk(c, self.photo),) if x] + ["Screens, papers and signs are blank."]), pics
+
+    def spare(self, which):
+        """副位的椅子不在空景圖裡，圖上那張是灰模，也要講。沒特別擺的話，第二個人就是坐副位（跟 app/data.js 的 SD.fitPeople 一樣）。更衣室沒有副位。"""
+        cam, at = self.cut.get("cam") or "A", (self.cut.get("block") or {}).get(which)
+        if CAMS.get(cam, {}).get("room"):
+            return ""
+        sat = len(self.cut.get("who") or []) > 1 if at is None else any(b.get("mark") == "seat2" and (b.get("pose") or "").startswith("sit") for b in at)
+        return " The plain grey chair under the second mannequin is a stand-in as well: make it the same black mesh office chair as the one at the desk." if sat and not self.photo else ""
 
     def places(self):
         """看參考圖的拍法沒有首幀可以照，站位要寫進去。"""

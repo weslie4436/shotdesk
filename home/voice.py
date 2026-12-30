@@ -5,7 +5,8 @@
   基本聲音（BreezyVoice）      讀音可以用注音指定。聽不懂「小聲一點」這種指示，語氣完全跟著參考錄音走。試聽五段只有一段像。
 
 每句用表演聲音唸兩個版本。標了注音的、或角色正好有這種語氣的錄音，再加一個基本聲音的版本。版本都留著給你挑。
-呼吸不單獨生（試聽過，不像真人），跟旁邊那句話一起生，再把話切掉。
+呼吸不單獨生（試聽過，不像真人），跟旁邊那句話一起生，再把話切掉。嘆氣連切都不能切：切開再接，導演兩段都說不像；
+跟台詞一口氣演完的那段說像。所以嘆氣記在台詞上（lead），整句一起出。
 """
 import hashlib
 import json
@@ -116,6 +117,52 @@ def tidy(x, db):
     x *= 10 ** ((db - loud) / 20)
     top = np.abs(x).max()
     return x * (0.89 / top) if top > 0.89 else x
+
+
+def shake(x, seed=0, strong=1.0):
+    """坐在按摩椅上講話。表演聲音自己抖不出來，所以唸完再算。strong 是椅子開多強，1 是最強那一段。
+
+    椅子一秒敲十一二下，每敲一下胸口的氣被擠一下：聲音變大、變高一點，再掉下來。滾輪大約 1.3 秒推上來一次，
+    那幾下最重，字和字中間會被頂斷。每一下的輕重和間隔都不一樣，太整齊就變成機器的顫音。"""
+    r = np.random.default_rng(seed)
+
+    def wave(sec):
+        """每個取樣點：推多重（0～1）、這一下擠到哪裡（大約 -0.4～0.6）。"""
+        n, gaps = int(SR * sec), np.clip(r.normal(1, 0.07, int(sec * 12) + 9), 0.7, 1.3) / 11.5
+        at = np.cumsum(gaps) - gaps[0]
+        t, k = np.arange(n) / SR, np.arange(0, sec + 2, 0.26)
+        i = np.searchsorted(at, t, side="right") - 1
+        f = (t - at[i]) / gaps[i + 1]                     # 這一下走到哪裡：前五分之一衝上去，後面慢慢掉
+        hit = np.where(f < 0.2, f / 0.2, np.clip((1 - f) / 0.8, 0, 1) ** 1.4) * r.uniform(0.7, 1.0, len(at))[i]
+        hit -= hit.mean()                                 # 擠的時候大聲、放的時候小聲，平均起來不變
+        roll = np.interp(t, k, np.clip(0.62 + 0.38 * np.sin(2 * np.pi * k / 1.3 + r.uniform(0, 6)) + r.normal(0, 0.1, len(k)), 0.2, 1))
+        return roll, hit
+    roll, _ = wave(len(x) / SR + 0.01)
+    level, _ = look(x)
+    quiet = np.convolve(np.pad(level, 1, mode="edge"), np.ones(3) / 3, "valid")
+    cuts, i, last = [], 30, 0
+    while i < len(quiet) - 40:                            # 滾輪頂上來的時候，挑最近的字縫停一下
+        j = i + int(np.argmin(quiet[i:i + 16]))
+        if roll[j * SR // 100] > 0.86 and j - last > 60:
+            cuts.append(j * SR // 100)
+            last, i = j, j + 60
+        else:
+            i += 8
+    parts, a, k = [], 0, SR // 125
+    for c in cuts:
+        p = x[a:c].copy()
+        p[-k:] *= np.linspace(1, 0, k)
+        parts += [p, np.zeros(int(SR * r.uniform(0.06, 0.15)), np.float32)]
+        a = c
+    x = np.concatenate(parts + [x[a:]])
+    roll, hit = wave(len(x) / SR + 0.01)
+    roll, hit, n = roll[:len(x)], hit[:len(x)], len(x)
+    roll = roll * strong
+    d = np.cumsum(0.11 * roll * hit)                      # 開到最強，音高上下大約一個半音
+    c = np.cumsum(np.pad(d, (SR // 4 + 1, SR // 4), mode="edge"))
+    d -= (c[SR // 2:] - c[:-(SR // 2)])[:n] / (SR // 2)      # 減掉半秒的平均：快慢只在原地晃，不要愈走愈偏
+    y = np.interp(np.arange(n) + d, np.arange(n), x)
+    return (y * (1 + 1.25 * roll * hit) / (1 + 0.75 * strong)).astype(np.float32)
 
 
 def look(x):
@@ -237,16 +284,26 @@ class Voices:
         return vid
 
     def ask_acting(self, text, say, cfg, ref, seed):
-        self.acting.start()
         f = {"text": text, "cfg_scale": cfg, "seed": seed}
         if say:
             f["instruction"] = say
         if ref:
             f["ref_text"] = ref["text"]
-        b, h = form(f, {"ref_audio": ("ref.wav", ref["wav"])} if ref else {})
+        return self.send("/v1/audio/speech", f, {"ref_audio": ("ref.wav", ref["wav"])} if ref else {})
+
+    def ask_swap(self, x, text, ref, again=0):
+        """x 是別人演的那段：字、停頓、快慢照它，聲音換成 ref 這個人。
+
+        第一次用它的預設，聲音最不會混到原本那個人，但是每次做出來都一樣。again 是第幾次重做：放寬一點才會換一個版本，掉字、重複字的時候作者也建議這樣調。"""
+        return self.send("/v1/audio/convert", {**({"text": text} if text else {}), "ref_text": ref["text"], **({"temperature": 0.6, "top_k": 20, "seed": 42 + again} if again else {})},
+                         {"source": ("me.wav", pack(x)), "ref_audio": ("ref.wav", ref["wav"])})
+
+    def send(self, path, fields, files):
+        self.acting.start()
+        b, h = form(fields, files)
         for _ in range(60):
             try:
-                r = proc.call(self.at2 + "/v1/audio/speech", b, head=h, wait=900, raw=True)
+                r = proc.call(self.at2 + path, b, head=h, wait=900, raw=True)
                 return np.frombuffer(r[:len(r) // 2 * 2], "<i2").astype(np.float32) / 32768
             except urllib.error.HTTPError as e:
                 if e.code != 409:                     # 409 是還在忙上一句
@@ -256,9 +313,9 @@ class Voices:
 
     # ------------------------------------------------------------ 用誰的聲音當底
     def ref(self, person, how, name=""):
-        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的；一段都沒有就用編的。回傳 (錄音, 是不是真的錄了這種語氣)。"""
+        """參考錄音。有這種語氣的就用這種，沒有就用播報或講話的（情境的 base 寫哪一種比較近）；一段都沒有就用編的。回傳 (錄音, 是不是真的錄了這種語氣)。"""
         mine = (person or {}).get("voice") or {}
-        for k in [how, "anchor", "chat"] + list(mine):
+        for k in [how, HOW.get(how, {}).get("base") or "anchor", "anchor", "chat"] + list(mine):
             p = self.store.media_path(mine.get(k)) if mine.get(k) else None
             if p:
                 text = ((person.get("said") or {}).get(k) or "").strip() or HOW[k]["read"]
@@ -308,12 +365,48 @@ class Voices:
         how = HOW.get(l.get("how") or "chat", HOW["chat"])
         plain, marked, act = said(l), aloud(l.get("spell") or l.get("text")), how["act"]
         ref, same = self.ref(person, how["key"], l.get("name"))
+        if core.lead(l):
+            yield from self.sigh(l, plain, how, ref, start)
+            return
         for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
             seed = 7 + 13 * (start + k)
             x = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
                           (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), act["say"], act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
+            if x is not None and how.get("shake"):           # 坐在按摩椅上：唸完再加椅子的震動
+                x = tidy(shake(x, seed, how["shake"]), how["db"])
             if x is not None:
                 yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc"))}
+
+    def alike(self, l, person, path, again=0):
+        """你自己演的那段，換成他的聲音。AI 演得不自然就用這個：戲是你的，聲音是他的。同一段再換一次，again 就加 1。"""
+        how = HOW.get(l.get("how") or "chat", HOW["chat"])
+        x = tidy(media.load(path, SR)[:SR * 60, 0], -23)
+        if x is None:
+            raise RuntimeError("你錄的那段聽不到聲音，再錄一次")
+        y = tidy(self.ask_swap(x, said(l) if l["kind"] == "say" else "", self.ref(person, how["key"], l.get("name"))[0], again), how["db"])
+        if y is None:
+            raise RuntimeError("換出來是空的，再按一次試試")
+        yield y, {"by": "alike", "nc": True}
+
+    def sigh(self, l, plain, how, ref, start):
+        """先嘆一口氣再講：整句一口氣演完，不切。做兩個版本，聽得到那口氣的才算。
+
+        導演說像的那段，嘆氣很輕：開口前漏一口氣，第一個字拖長往下掉。寫成又長又大聲的嘆氣，他說不像。所以指令只寫累，不寫嘆氣多大聲。"""
+        import prompt
+        b, n, last = prompt.breath(l["lead"]), 0, None
+        say = b["first"] if how["key"] in ("chat", "tired", "pant") else how["act"]["say"] + " " + b["first"]
+        for k in range(6):
+            x = tidy(self.ask_acting(b["tag"][0] + " " + plain, say, 2.5, ref, 7 + 13 * k + 1009 * start), how["db"])
+            if x is None:
+                continue
+            last = x
+            if breath_of(x, how["db"], len(re.sub(r"\W", "", plain)), True) is not None:
+                yield x, {"by": "acting", "nc": True}
+                n += 1
+                if n == 2:
+                    return
+        if not n and last is not None:                # 六次都直接開口：給他聽最後那次，總比沒有好
+            yield last, {"by": "acting", "nc": True}
 
     def breathe(self, l, person, start):
         """呼吸跟旁邊那句話（beside）一起生，再把話切掉。旁邊沒有人講話，就借這種語氣的稿子。

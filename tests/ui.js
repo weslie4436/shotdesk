@@ -128,8 +128,22 @@ step("開新片：寫劇本，排時間，切成 3 到 5 秒", async (p) => {
   await p.fill('.script textarea', "△ 她把門推開，探頭看了一下。\n小美（小聲）：有人在嗎？我是來拿昨天忘記的外套。\n老闆（畫面外左邊）：在後面，自己進來拿就好。\n（嘆一口氣）\n小美（累）：好，謝謝，那我自己找喔。");
   await p.click("text=照劇本排時間"); await waitDraw(p);
   const s = await app(p, () => { const x = SD.scene(); return { lines: x.lines.length, cuts: x.cuts.map((c) => c.out - c.in), face: x.lines[1].face, how: x.lines[0].how }; });
-  assert.equal(s.lines, 4); assert.equal(s.face, "offl"); assert.equal(s.how, "whisper");
+  assert.equal(s.lines, 3, "嘆氣要併進下一句"); assert.equal(s.face, "offl"); assert.equal(s.how, "whisper");
   assert(s.cuts.every((d) => d >= 2 && d <= 5.3), "切點不對：" + s.cuts);
+});
+step("嘆氣跟台詞是同一句：看得到、會多算時間，勾掉就沒有", async (p) => {
+  const last = () => app(p, () => { const l = SD.scene().lines[2]; return [l.lead || "", SD.saidText(l), l.dur]; }), was = await last(); assert.deepEqual(was.slice(0, 2), ["嘆氣", "（嘆氣）好，謝謝，那我自己找喔。"]);
+  await p.click(".lines tbody tr:nth-child(3)"); const box = p.locator(".insp label", { hasText: "開口前先嘆一口氣" }).locator("input"); assert(await box.isChecked()); await box.uncheck(); await waitDraw(p);
+  const now = await last(); assert.equal(now[0], ""); assert(now[2] < was[2] - 0.4, "沒嘆氣，時間要變短"); await p.click('.topbar button[title^="復原"]'); await waitDraw(p); assert.deepEqual(await last(), was);
+});
+step("機器演得不自然：自己演一次，再換成角色的聲音", async (p) => {
+  await app(p, () => SD.editLib("加人", (l) => { if (!l.people.some((x) => x.id === "ACT01")) l.people.push({ id: "ACT01", name: "小美", sex: "F", age: 30, height: 160, hair: "long", build: {}, img: {}, outfits: [], voice: {} }); })); await p.click(".lines tbody tr:nth-child(1)"); await waitDraw(p);
+  assert.match(await p.innerText(".insp"), /機器演得不自然，就自己演一次，再換成「小美」的聲音/); assert.equal(await p.locator("text=/把你演的換成/").count(), 0);
+  const was = await app(p, () => SD.scene().lines[0].dur), [f] = await Promise.all([p.waitForEvent("filechooser"), p.click(".insp >> text=傳檔案")]); await f.setFiles({ name: "我演的.wav", mimeType: "audio/wav", buffer: makeWav(2.5) }); await p.waitForFunction(() => SD.scene().lines[0].audio);
+  await p.click("text=把你演的換成「小美」的聲音"); await waitDraw(p);
+  const j = await app(p, () => { const l = SD.scene().lines[0], x = SD.app.jobs.filter((y) => y.kind === "voice").pop(); return [x.line === l.id, x.like === l.audio, l.dur]; }); assert.deepEqual(j, [true, true, 2.5]); assert(await p.locator("button", { hasText: "把你演的換成" }).isDisabled(), "排著隊就不能再按");
+  await app(p, () => { for (const x of SD.app.jobs.filter((y) => y.kind === "voice")) SD.dropJob(x.id); const l = SD.scene().lines[0]; SD.app.media.set(SD.full(SD.app.film.id, SD.scene().id, l.id) + "_V01", { id: SD.full(SD.app.film.id, SD.scene().id, l.id) + "_V01", kind: "voice", by: "alike", nc: true, dur: 2.4, text: l.text, made: Date.now() }); SD.draw(); }); await waitDraw(p); assert.match(await p.innerText(".insp"), /照你演的/);
+  await app(p, () => { for (const k of [...SD.app.media.keys()].filter((x) => /_V01$/.test(x))) SD.app.media.delete(k); SD.edit("拿掉", (x) => { const l = x.scenes[0].lines[0]; l.audio = null; l.src = "est"; SD.setDur(x.scenes[0], l.id, SD.lineSec(l)); }); }); assert(Math.abs((await app(p, () => SD.scene().lines[0].dur)) - was) < 0.05);
 });
 step("改台詞會重估秒數，後面的跟著移；復原回得來", async (p) => {
   const was = await app(p, () => SD.scene().lines.map((l) => l.at));
@@ -173,8 +187,8 @@ step("匯出再匯入，變成另一支片，圖也在", async (p) => {
   assert.equal(id.id, "F002"); assert(id.m.startsWith("F002_")); assert(id.has);
 });
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
-  await nav(p, "首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
-  await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), 1);
+  const was = await app(p, () => SD.app.out.length); await nav(p, "首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
+  await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), was + 1);
 });
 step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
   await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
@@ -230,6 +244,20 @@ step("程式加人加到一半、你剛好也在改選角，兩邊都留著；�
   const kept = await app(p, async () => { const now = SD.app.film.id, d = await SD.box.get("doc", now); await SD.box.put("doc", "F900", { ...d, id: "F900", rev: 3, dirty: true, doc: { ...d.doc, id: "F900" } }); await SD.dropFilm("F900", true); const a = !!(await SD.box.get("doc", "F900")); await SD.box.put("doc", "F900", { ...d, id: "F900", rev: 3, dirty: false, doc: { ...d.doc, id: "F900" } }); await SD.dropFilm("F900", true); return [a, !!(await SD.box.get("doc", "F900")), SD.app.film.id === now]; });
   assert.deepEqual(kept, [true, false, true]);
 });
+step("攝影棚：整包空景一次放，檔名認得出機位和燈光；站位圖換成空景加灰模，檔案不見就退回灰模", async (p) => {
+  await app(p, () => SD.go({ board: "people", tab: "places" })); await waitDraw(p); const all = await app(p, () => SD.plateList()); assert.equal(all.length, 29); assert.match(await p.innerText(".body"), /空景圖還沒放進來/);
+  const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=一次放進整包空景")]); const one = (name, w = 54) => ({ name, mimeType: "image/png", buffer: makePng(w, (w * 16) / 9) });
+  await f.setFiles([...all.slice(0, 28).map((k) => one(k + ".480.png")), one("A_L1.960.png", 108), one("貓.png")]); await p.waitForFunction(() => /放好 28 張，1 張認不出來先跳過，還缺 1 張/.test((SD.app.toast || {}).text), null, { timeout: 15000 });
+  const img = await app(p, () => { const x = SD.app.lib.places.find((y) => y.id === "SET01").img; return [Object.keys(x).length, SD.app.media.get(x.A_L1).w, x.G_L3_x || "", SD.plateOf(SD.app.lib.places[0], "F", "L1", []) === x.F_L2, SD.plateOf(SD.app.lib.places[0], "F", "L3", [{ top: "coat" }]) === x.F_L3_x]; }); assert.deepEqual(img, [28, 108, "", true, true], "大的蓋過小的；更衣室播出中跟開播前同一張；脫了外套，外套要在衣桿上");
+  await app(p, () => SD.edit("一個 cut", (f) => { const s = f.scenes[0]; s.place = "SET01"; s.light = "L1"; s.cuts = [SD.newCut("C010", 0, 4, { cam: "A", act: "坐著", who: ["ACT01"] })]; })); const look = (k) => app(p, (n) => { const x = SD.frameOf(SD.scene(), 0, "first", 480); return n ? x.src : [!!x.real, x.gray]; }, k); assert.deepEqual(await look(), [true, true]);
+  await p.waitForFunction(() => /^blob:/.test(SD.frameOf(SD.scene(), 0, "first", 480).src || ""), null, { timeout: 15000 }); const spot = (u) => app(p, async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement("canvas"); c.width = i.naturalWidth; c.height = i.naturalHeight; const g = c.getContext("2d"); g.drawImage(i, 0, 0); const at = (x, y) => g.getImageData(c.width * x, c.height * y, 1, 1).data[0]; return [at(0.05, 0.05), at(0.95, 0.5), at(0.5, 0.45)]; }, u);
+  const a = await spot(await look(1)); assert(Math.abs(a[0] - 120) < 6 && Math.abs(a[1] - 120) < 6, "背景要是空景圖：" + a); assert(Math.abs(a[2] - 120) > 8, "中間要有人：" + a);
+  const j = await app(p, async () => { const id = await SD.grayPicture("F003_SC01_C010", SD.block(SD.app.film, SD.scene(), 0, "first")); return SD.app.media.get(id).real; }); assert.equal(j, true, "送回家的站位圖要說明背景是真的");
+  await app(p, () => SD.edit("站起來", (f) => { f.scenes[0].cuts[0].block = { first: [{ who: "ACT01", mark: "seat", pose: "stand" }] }; })); assert.deepEqual(await look(), [false, true], "站起來椅子會動，空景裡的不會，要退回灰模"); await app(p, () => SD.undo()); assert.deepEqual(await look(), [true, true]);
+  /* 記錄說有這張圖，但是手機和家裡都拿不到：先用灰模頂著，不能一片空白 */
+  const g = await app(p, async () => { SD.app.media.set("SET01_A_L1", { id: "SET01_A_L1", kind: "still", type: "image/png", made: 1 }); SD.editLib("換一張", (l) => { l.places.find((y) => y.id === "SET01").img.A_L1 = "SET01_A_L1"; }); const id = await SD.grayPicture("F003_SC01_C010", SD.block(SD.app.film, SD.scene(), 0, "first")); return [!!SD.app.media.get(id).real, !!SD.frameOf(SD.scene(), 0, "first", 480).real]; }); assert.deepEqual(g, [false, false]);
+  await app(p, () => { SD.app.media.delete("SET01_A_L1"); SD.editLib("收掉", (l) => { l.places.find((y) => y.id === "SET01").img = {}; }); });
+});
 step("場景：加自己拍的空景；還在用的不能拿掉；拿掉的號碼不再發", async (p) => {
   await app(p, () => SD.go({ board: "people", tab: "places" })); await p.click("text=加場景"); await p.fill('input[aria-label="場景名稱"]', "我的房間");
   const add = async () => { const n = await p.locator(".body figure img").count(), [f] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=加空景照片")]); await f.setFiles({ name: "房間.png", mimeType: "image/png", buffer: makePng(270, 480) }); await p.waitForFunction((k) => document.querySelectorAll(".body figure img").length === k + 1, n); };
@@ -281,7 +309,7 @@ step("iPhone：匯出走「分享」，手指按下去那一刻才叫；匯入�
 (async () => {
   await new Promise((ok) => srv.listen(0, ok));
   const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] }), c = await b.newContext({ viewport: { width: 1440, height: 860 }, locale: "zh-TW" }), p = await c.newPage(), bad = [];
-  p.on("pageerror", (e) => bad.push(e.message)); p.on("console", (m) => m.type() === "error" && bad.push(m.text()));
+  p.on("pageerror", (e) => bad.push(e.message)); p.on("console", (m) => m.type() === "error" && !/\/media\/SET01_A_L1\?/.test(m.location().url) && bad.push(m.text() + " " + m.location().url));      /* 那張是故意弄丟的 */
   await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".nav button"));
   let fail = 0;
   for (const [name, f] of steps) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 4).join("\n    ")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }

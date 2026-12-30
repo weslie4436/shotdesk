@@ -65,6 +65,16 @@ def lines_in(lines, a, b):
     return sorted(hit, key=lambda l: l["at"])
 
 
+def lead(l):
+    """開口前先做的事（現在只有嘆氣）。只有台詞才有。"""
+    return l.get("lead") if l["kind"] == "say" else None
+
+
+def said_text(l):
+    """這句話連同開口前那聲嘆氣（lead）。算設定有沒有改過、聲音是不是舊的詞，都看這個。"""
+    return ("（%s）" % l["lead"] if lead(l) else "") + (l.get("text") or "")
+
+
 def beside(sc, l):
     """這口氣是接著哪句話的。先看後面（吸氣是為了講話），隔超過 1.5 秒才看前面；寫明是誰的，就只找他講的。"""
     say = [x for x in sc.get("lines") or [] if x["kind"] == "say" and (x.get("text") or "").strip() and (not (l.get("who") or l.get("name")) or (x.get("who") or "", x.get("name") or "") == (l.get("who") or "", l.get("name") or ""))]
@@ -173,7 +183,7 @@ def fingerprint(film, scene, i):
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
     bag += [fr(c["out"] - c["in"]), _where(scene), _block_text(c)]
     for l in lines_in(scene.get("lines"), c["in"], c["out"]):
-        bag += [l["kind"], l.get("who") or "", l.get("text") or "", l.get("how") or "", l.get("face") or "",
+        bag += [l["kind"], l.get("who") or "", said_text(l), l.get("how") or "", l.get("face") or "",
                 l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]
     return hash16("\x01".join(bag))
 

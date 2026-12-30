@@ -51,6 +51,10 @@
     const hard = (text.replace(/[。！？!?.…]+\s*$/, "").match(/[。！？!?]|…+|——/g) || []).length * 0.42;
     return r2(Math.max(0.5, count(text) / rate + soft + hard));
   };
+  /* 嘆氣跟台詞一口氣演完，不另外接（切開再接，導演聽過說不像）。lead 記在台詞上：開口前先嘆一口氣 */
+  const lead = (l) => (l.kind === "say" && l.lead) || "";
+  SD.lineSec = (l) => r2(SD.speakSec(l.text, l.how, l.kind) + (lead(l) ? SD.speakSec(lead(l), "", "breath") : 0));
+  SD.saidText = (l) => (lead(l) ? `（${lead(l)}）` : "") + (l.text || "");
 
   /* ---------- 劇本 → 動作和台詞 ---------- */
   const BREATH = /吸(一口)?氣|喘|嘆|呼(一口|出)|深呼吸|清.{0,2}喉嚨|咳|吞口水|吐(一口)?氣/;
@@ -60,7 +64,8 @@
     const m = /停(?:頓|了|個)?\s*(\d+(?:\.\d+)?|[半一兩二三四五])\s*秒/.exec(s || "");
     return m ? (NUMS[m[1]] || parseFloat(m[1])) : 0;
   };
-  const howOf = (hint, dflt) => (R.how.find((h) => h.words.some((w) => hint.includes(w))) || { key: dflt }).key;
+  /* 情境先比：「小聲威脅」是威脅，不是普通的氣音 */
+  const howOf = (hint, dflt) => { const hit = (h) => h.words.some((w) => hint.includes(w)); return (R.how.find((h) => h.scene && hit(h)) || R.how.find(hit) || { key: dflt }).key; };
   const faceOf = (hint) => {
     const right = /右/.test(hint);
     if (/畫面外|畫外|旁白|\bOS\b|\bO\.S|\bVO\b|\bV\.O/i.test(hint)) return right ? "offr" : "offl";
@@ -87,13 +92,13 @@
         else out.push({ type: "act", text: only[1] });
         continue;
       }
-      const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.+)$/.exec(s);
+      const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s);
       if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
         const name = m[1].trim(), hint = m[2] || "";
         let body = m[3].trim(), inner = "";
         body = body.replace(/[（(]([^）)]*)[）)]/g, (_, x) => { inner += " " + x; return ""; }).trim();
         const all = hint + inner;
-        if (BREATH.test(inner) || BREATH.test(hint)) out.push({ type: "line", kind: "breath", who: idOf(name), name, how: "chat", face: faceOf(all), text: (all.match(BREATH) || ["吸氣"])[0] });
+        if (BREATH.test(inner) || BREATH.test(hint)) out.push({ type: "line", kind: "breath", who: idOf(name), name, how: "chat", face: faceOf(all), text: { 嘆: "嘆氣", 咳: "咳嗽" }[all.match(BREATH)[0]] || all.match(BREATH)[0] });
         if (body) out.push({ type: "line", kind: "say", who: idOf(name), name, how: howOf(all, "chat"), face: faceOf(all), text: body });
         continue;
       }
@@ -102,7 +107,13 @@
       if (last && last.type === "line" && last.kind === "say") last.text += s;
       else out.push({ type: "act", text: s });
     }
-    return out;
+    /* 後面緊接著同一個人的台詞，就併進那句 */
+    return out.filter((x, i) => {
+      const b = x.kind === "breath" && R.breaths.find((q) => q.words.some((w) => x.text.includes(w))), y = out[i + 1];
+      if (!b || !b.join || !y || y.kind !== "say" || (x.name && x.name !== y.name)) return true;
+      y.lead = b.join;
+      return false;
+    });
   };
 
   /* 照劇本順序排時間。回傳 { lines, acts, total } */
@@ -119,8 +130,8 @@
         t += sec;
         return;
       }
-      const dur = SD.speakSec(it.text, it.how, it.kind);
-      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, face: it.face, at: r2(t), dur, src: "est", audio: null });
+      const dur = SD.lineSec(it);
+      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, face: it.face, at: r2(t), dur, src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) });
       t += dur + (it.kind === "breath" ? 0.1 : /[。！？!?]$/.test(it.text) ? 0.4 : 0.25);
     });
     return { lines, acts, total: r2(t + 0.4) };
@@ -138,10 +149,10 @@
       if (next && next.at >= end - 0.01) put((end + next.at) / 2, l.kind === "breath" ? 0.8 : 0);
       if (!next) put(end + 0.2, 0);
       if (l.kind !== "say") return;
-      const all = Math.max(1, count(l.text));
+      const all = Math.max(1, count(l.text)), from = lead(l) ? Math.min(0.5, SD.speakSec(l.lead, "", "breath") / SD.lineSec(l)) : 0;      /* 前面那口氣佔幾成 */
       for (const m of l.text.matchAll(/[。！？!?，、；,;]/g)) {
         if (m.index >= l.text.length - 1) continue;
-        put(l.at + l.dur * (count(l.text.slice(0, m.index)) / all), /[。！？!?]/.test(m[0]) ? 0.5 : 1.3);
+        put(l.at + l.dur * (from + (1 - from) * (count(l.text.slice(0, m.index)) / all)), /[。！？!?]/.test(m[0]) ? 0.5 : 1.3);
       }
     });
     for (const a of acts) { put(a.at, 0.2); put(a.at + a.dur, 0.2); }
@@ -300,7 +311,7 @@
     const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
     const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : c.hear ? "hear" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
       ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), where(scene), blockText(c)];
-    for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", l.text, l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
+    for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", SD.saidText(l), l.how, l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
     return SD.hash(bag.join("\u0001"));
   };
 

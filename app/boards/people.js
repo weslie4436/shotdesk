@@ -93,7 +93,7 @@
   };
   const voices = (p) => h("div", { class: "col" }, h("h3", null, "聲音參考"), h("p", { class: "dim sm" }, "每句台詞都照這裡的聲音學。請機器編幾個來挑，或自己錄。都沒有的話，機器會自己編一個來用。"), made(p),
     h("p", { class: "dim sm" }, "要錄就錄一段「播報」或「講話」，5 到 10 秒，每種語氣都會用它當底。哪種語氣機器演不像，再補錄那一種。用你自己的聲音，或同意的人的。"),
-    h("ul", { class: "voices" }, R.how.map((x) => {
+    h("ul", { class: "voices" }, R.how.filter((x) => !x.scene).map((x) => {
       const id = p.voice && p.voice[x.key], on = SD.sound.recording === tagOf(p, x), text = ((p.said || {})[x.key]) || x.read, sec = ((A.media.get(id) || {}).dur) || 0;
       return h("li", { key: x.key }, h("b", null, x.label), h("div", { class: "col g4 grow" }, id ? h("input", { type: "text", value: text, "aria-label": x.label + "這段錄音講的字", oninput: (e) => put("改錄音的字", (y) => { y.said = { ...(y.said || {}), [x.key]: e.target.value }; }, "said" + x.key) }) : h("p", { class: "dim" }, "照著唸：「" + x.read + "」"), id && sec > 0 && !fits(sec, text) && h("p", { class: "sm warn" }, "字數跟錄音長度對不起來，看一下是不是漏字")),
         h("span", { class: "row g4" }, id && [h("span", { class: "dim sm nw" }, sec.toFixed(1) + " 秒"), SD.btn("", () => SD.guard(SD.sound.one({ id, audio: id, face: "cam" })), { icon: "play", bare: true, title: "聽" })], SD.btn(on ? `停止 ${SD.sound.recSec().toFixed(1)}` : "", () => SD.guard(say1(p, x)), { icon: on ? "stop" : "mic", pri: on, title: id ? "重錄" : "錄音" }), SD.btn("", () => SD.file("audio/*", false, ([f]) => SD.guard(SD.addSound(p.id + "_" + x.key, f).then((r) => keepVoice(p, x, r)))), { icon: "upload", title: "傳錄音檔" })));
@@ -121,13 +121,27 @@
     h("p", { class: "warn" }, "放上來之前先看一眼：不要有家人、路人，也不要有看得清楚的門牌、信件、車牌。"),
     h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, pl.cams.map((c, k) => h("figure", { key: c.id, class: "col g4" }, h("div", { onclick: () => SD.look(c.pic, c.name) }, SD.pic(SD.url(c.pic, 500), { alt: c.name, style: `width:100%;aspect-ratio:${A.film.ratio.replace(":", "/")}` })), h("figcaption", { class: "row g4" }, h("input", { type: "text", value: c.name, "aria-label": "機位名稱", class: "grow", style: "border-color:transparent;padding:0;background:none", oninput: (e) => putPlace("改機位名字", (x) => { x.cams[k].name = e.target.value; }, "cam" + c.id, pl.id) }), SD.btn("", () => putPlace("拿掉空景照片", (x) => x.cams.splice(k, 1), "", pl.id), { icon: "x", bare: true, title: "拿掉這張" })))),
       h("figure", { key: "add" }, h("button", { type: "button", class: "pic none", style: `width:100%;height:auto;aspect-ratio:${A.film.ratio.replace(":", "/")}`, onclick: () => addShots(pl) }, "加空景照片")))));
+  /* 整包空景一次放：檔名認得出是哪個機位、哪種燈光。認不出來的說一聲，不要亂放 */
+  const pack = (pl) => SD.file("image/*", true, (fs) => SD.guard((async () => {
+    const best = new Map(), got = {};
+    let odd = 0;
+    for (const f of fs) { const k = SD.plateKey(f.name); if (!k) odd++; else if (!best.has(k) || best.get(k).size < f.size) best.set(k, f); }      /* 同一張有大小兩種就留大的 */
+    if (!best.size) return SD.say("檔名認不出來。要像 A_L1.jpg：機位、底線、燈光");
+    for (const [k, f] of best) { SD.say(`放空景 ${Object.keys(got).length + 1} / ${best.size}`); got[k] = await SD.addPicture(pl.id, f, { view: k }); }
+    putPlace("放整包空景", (x) => { x.img = { ...(x.img || {}), ...got }; }, "", pl.id);
+    const lack = SD.plateList().filter((k) => !((where().img || {})[k])).length;
+    SD.say(`放好 ${Object.keys(got).length} 張${odd ? `，${odd} 張認不出來先跳過` : ""}${lack ? `，還缺 ${lack} 張` : "，全部到齊"}`);
+  })()));
   const places = () => {
-    const S = window.SD_STUDIO, light = A.ui.light || "L1", pl = where();
+    const S = window.SD_STUDIO, light = A.ui.light || "L1", pl = where(), have = SD.plateList().filter((k) => (pl.img || {})[k]).length;
     if (pl.cams) return photos(pl);
-    return h("div", { class: "body", key: pl.id }, h("div", { class: "pad col", style: "gap:16px" }, chooser(), h("div", { class: "row wrap" }, h("h2", { class: "grow" }, pl.name), SD.seg(light, S.states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.go({ light: v }))), h("p", { class: "dim" }, S.states.find((x) => x.id === light).desc + " 下面是照規格尺寸算的灰模，還沒進 Blender。等你點頭才建。"),
-      h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, S.cams.map((c) => {
-        const key = c.id + "_" + light, id = (pl.img || {})[key], src = id ? SD.url(id, 500) : SD.gray({ cam: c.id, light, ratio: A.film.ratio, people: [] }, 480);
-        return h("figure", { key: c.id, class: "col g4" }, SD.pic(src, { alt: c.name, tag: id ? "你的空景圖" : "灰模", style: `width:100%;aspect-ratio:${A.film.ratio.replace(":", "/")}` }), h("figcaption", null, h("b", null, c.id + " " + c.name), h("span", { class: "dim" }, ` ${c.mm}mm`), h("div", { class: "sm dim" }, c.use), SD.btn(id ? "換空景圖" : "放空景圖", () => SD.file("image/*", false, ([f]) => SD.guard(SD.addPicture(pl.id, f, { view: key }).then((m) => putPlace("放空景圖", (x) => { x.img = { ...(x.img || {}), [key]: m }; }, "", pl.id)))), { txt: true, cls: "sm" })));
+    /* 更衣室的播出中和開播前是同一張。外套還掛在衣桿上的另外一張 */
+    const shots = S.cams.flatMap((c) => { const k = c.id + "_" + (c.room && light === "L1" && !(pl.img || {})[c.id + "_L1"] ? "L2" : light); return c.room && (pl.img || {})[k + "_x"] ? [[c, k], [c, k + "_x"]] : [[c, k]]; });
+    return h("div", { class: "body", key: pl.id }, h("div", { class: "pad col", style: "gap:16px" }, chooser(), h("div", { class: "row wrap" }, h("h2", { class: "grow" }, pl.name), SD.seg(light, S.states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.go({ light: v }))), h("p", { class: "dim" }, S.states.find((x) => x.id === light).desc),
+      h("div", { class: "row wrap" }, SD.btn("一次放進整包空景", () => pack(pl), { icon: "upload" }), h("span", { class: "dim sm" }, have ? `空景圖 ${have} / ${SD.plateList().length} 張` : "棚建好了，空景圖還沒放進來。先看照尺寸算的灰模。")),
+      h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, shots.map(([c, key]) => {
+        const id = (pl.img || {})[key], src = id ? SD.url(id, 500) : SD.gray({ cam: c.id, light, ratio: A.film.ratio, people: [] }, 480);
+        return h("figure", { key, class: "col g4" }, h("div", { onclick: id ? () => SD.look(id, SD.plateName(key)) : null }, SD.pic(src, { alt: SD.plateName(key), tag: id ? "" : "灰模", style: `width:100%;aspect-ratio:${id ? "9/16" : A.film.ratio.replace(":", "/")}` })), h("figcaption", null, h("b", null, c.id + " " + c.name), h("span", { class: "dim" }, ` ${c.mm}mm`), h("div", { class: "sm dim" }, key.endsWith("_x") ? "上鏡外套還掛在衣桿上，人沒穿外套的時候用這張。" : c.use), SD.btn(id ? "換一張" : "放空景圖", () => SD.file("image/*", false, ([f]) => SD.guard(SD.addPicture(pl.id, f, { view: key }).then((m) => putPlace("放空景圖", (x) => { x.img = { ...(x.img || {}), [key]: m }; }, "", pl.id)))), { txt: true, cls: "sm" })));
       }))));
   };
 

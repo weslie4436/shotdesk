@@ -12,6 +12,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 try:
+    import numpy as np
     from PIL import Image
     import media
     READY = bool(shutil.which("ffmpeg") or media.tool("ffmpeg"))
@@ -442,6 +443,32 @@ class NightTest(unittest.TestCase):
         self.s.add_job("", "voice", "v2", person="ACT09", count=3)
         self.go()
         self.assertEqual((self.v.made, [j["id"] for j in self.s.jobs()]), (["ACT02"] * 3, ["p2"]))     # 編三個聲音給他挑；不在的人直接收掉
+
+    def test_follow_his_acting(self):
+        """自己演一次再換聲音：檔案還在手機上就等，到了才做；別句的錄音不能拿來用。"""
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        rev, d = self.s.film("F001")
+        d["scenes"][0]["lines"] = [{"id": "L010", "kind": "say", "who": "ACT01", "text": "好", "how": "chat", "face": "cam", "at": 0.2, "dur": 1}]
+        self.s.save_film(d, rev)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        mine = "F001_SC01_L010_R01"
+        self.s.add_job("F001", "voice", "v1", scene="SC01", line="L010", like=mine)
+        self.go()
+        j = self.s.jobs()[0]
+        self.assertEqual((j["state"], j["need"], "手機" in j["say"]), ("queued", mine, True))
+        p = os.path.join(self.s.scene_dir("F001", "SC01", "sound"), mine + ".wav")
+        media.save(p, np.zeros(36000, np.float32) + 0.1, 24000)
+        self.s.add_media(mine, "voice", p, type="audio/wav", dur=1.5, by="you")
+        self.s.patch_job("v1", after=0)
+        self.go()
+        m = next(x for x in self.s.media("F001_") if x["id"] == "F001_SC01_L010_V01")
+        self.assertEqual((m["by"], m["dur"], self.v.last[2:]), ("alike", 1.5, (p, 0)))
+        self.s.add_job("F001", "voice", "v3", scene="SC01", line="L010", like=mine)
+        self.go()
+        self.assertEqual(self.v.last[2:], (p, 1))                                                  # 同一段再換一次，要換一個版本
+        self.s.add_job("F001", "voice", "v2", scene="SC01", line="L010", like="F001_SC01_L020_R01")
+        self.go()
+        self.assertEqual([(j["id"], j["state"]) for j in self.s.jobs()], [("v2", "queued")])
 
     def test_one_heavy_program_at_a_time(self):
         self.film(self.cut(1, takes=1))
