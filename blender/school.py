@@ -303,7 +303,7 @@ def classroom_shell(S):
     def hole(w, h):
         n = h.get("name") or ""
         if "門框" in n:
-            return dict(frame=dict(mat=wood, wide=0.055, deep=0.15))
+            return dict(frame=dict(mat=wood, wide=0.055, deep=0.15, sill=surface("門檻石", "#6f6b62", rough=(0.25, 0.45), dirt=0.4)))    # 牆有厚度，兩邊的地板接不起來，沒有門檻就看得到樓下
         if n == "樓梯口":
             return {}
         if w["name"] == "靠外面的窗牆":
@@ -765,7 +765,7 @@ def staff_shell(S):
 
     def hole(w, h):
         if "門框" in (h.get("name") or ""):
-            return dict(frame=dict(mat=wood, wide=0.055, deep=0.15))
+            return dict(frame=dict(mat=wood, wide=0.055, deep=0.15, sill=surface("門檻石", "#6f6b62", rough=(0.25, 0.45), dirt=0.4)))    # 牆有厚度，兩邊的地板接不起來，沒有門檻就看得到樓下
         a = h["span"][0] < 0
         if w["name"] == "有窗戶的牆":
             return dict(window=dict(frame=alu, gl=gl, slid={1: 0.7} if a else {2: 0.55}, latch=M("舊鍍鉻"), screen=0 if a else 3, side=-1), portal=(0.12, (0, -1, 0)))

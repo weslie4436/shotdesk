@@ -1,4 +1,4 @@
-"""蓋好之後查一遍：有沒有東西浮在半空中、有沒有線拉到一半就斷掉。
+"""蓋好之後查一遍：有沒有東西浮在半空中、有沒有東西快掉下去、有沒有線拉到一半就斷掉。
 
 照片縮小看不出來，放大就很假：水瓶離桌面半公分、燈架的腳沒踩到地、延長線的插頭拉出一條線，二十公分後斷在地板上。
 
@@ -6,6 +6,7 @@
 
 浮著的：碰得到的東西一件一件連起來，最後沒有連到房子的，就是浮著的。差 2.5 公釐以內算有碰到。同樣的寫成一行，離得最遠的排最前面。
 貼在牆上、天花板上的差一公分以內多半看不出來；放在桌上、架上、地上的，差五公釐就看得出來。窗外的房子離鏡頭遠，不查。
+快掉下去的：站在桌上、架上，可是重心不在撐得住的地方。例如杯子有一半懸在桌子外面。斜斜靠著東西的不算。
 斷掉的線：每一條用 tube()、cable() 做的線看頭尾兩端，旁邊沒有東西可以接的就列出來，後面寫哪些機位看得到（960×1728 的位置）。
 衣架的鉤子、鞋帶本來就有一頭是空的，看一眼知道就好。沒有機位看得到的不列，要看加 --all。
 """
@@ -47,7 +48,7 @@ def solids(box=None):
             if box and ((V[:, :2].max(0) < box[0]) | (V[:, :2].min(0) > box[1])).any():
                 e.to_mesh_clear()
                 continue
-            out.append((o.name.split(".")[0], r.name.split(".")[0], V, [tuple(p.vertices) for p in m.polygons], ed.reshape(-1, 2), o.get("only") or ""))
+            out.append((o.name.split(".")[0], r.name.split(".")[0], V, [tuple(p.vertices) for p in m.polygons], ed.reshape(-1, 2), o.get("only") or "", o.get("part") or ""))
         e.to_mesh_clear()
     return out
 
@@ -58,10 +59,10 @@ def tree(V, F):
     return BVHTree.FromPolygons([Vector(v) for v in V], F)
 
 
-def floating(L):
+def floating(L, T):
     """碰得到的連成一串，沒連到最大那一串（房子）的回傳出來"""
     from mathutils import Vector
-    T, up = [tree(x[2], x[3]) for x in L], list(range(len(L)))
+    up = list(range(len(L)))
     lo, hi = np.array([x[2].min(0) for x in L]), np.array([x[2].max(0) for x in L])
 
     def top(i):
@@ -97,6 +98,73 @@ def floating(L):
     return out
 
 
+def rim(p):
+    """一堆點最外圈的那幾個，照逆時針排"""
+    p = sorted({(round(float(x), 5), round(float(y), 5)) for x, y in p})
+
+    def half(q):
+        o = []
+        for a in q:
+            while len(o) > 1 and (o[-1][0] - o[-2][0]) * (a[1] - o[-2][1]) - (o[-1][1] - o[-2][1]) * (a[0] - o[-2][0]) <= 0:
+                o.pop()
+            o.append(a)
+        return o[:-1]
+    return p if len(p) < 3 else half(p) + half(p[::-1])
+
+
+def inner(h, q, slack=0.0):
+    """q 這些點在不在那一圈裡面，slack 是容許超出去多少"""
+    a, b = np.array(h), np.roll(np.array(h), -1, 0)
+    d = b - a
+    s = d[:, 0] * (q[:, None, 1] - a[:, 1]) - d[:, 1] * (q[:, None, 0] - a[:, 0])
+    return (s / np.maximum(np.linalg.norm(d, axis=1), 1e-9) >= -slack).all(1)
+
+
+def tipping(L, T):
+    """站在別的東西上面，可是重心不在撐得住的地方。同一樣東西的零件先併成一件；底下每一點都踩得到的（斜斜靠著的書、雨傘）不算"""
+    from mathutils import Vector
+    lo, hi, up, G, out = np.array([x[2].min(0) for x in L]), np.array([x[2].max(0) for x in L]), list(range(len(L))), {}, []
+
+    def top(i):
+        while up[i] != i:
+            up[i] = up[up[i]]
+            i = up[i]
+        return i
+    for i in range(len(L)):
+        for j in np.nonzero(((lo[i] < hi[i + 1:] + 0.002) & (lo[i + 1:] < hi[i] + 0.002)).all(1))[0] + i + 1:
+            if L[i][6] and L[i][6] == L[j][6]:
+                up[top(i)] = top(j)
+    for i in range(len(L)):
+        G.setdefault(top(i), []).append(i)
+    for g in G.values():
+        part, z = L[g[0]][6], lo[g, 2].min()
+        if part in ("房子", "外面"):
+            continue
+        h = rim(np.concatenate([L[i][2][L[i][2][:, 2] < z + 0.003] for i in g])[:, :2])
+        if len(h) < 3:
+            continue
+        a, b = np.min(h, 0), np.max(h, 0)
+        near = [j for j in np.nonzero(((lo[:, :2] < b) & (hi[:, :2] > a)).all(1) & (lo[:, 2] < z + 0.003) & (hi[:, 2] > z - 0.006))[0] if j not in g]
+        if not near:
+            continue
+        q = np.stack(np.meshgrid(*[np.linspace(a[k], b[k], 11) for k in (0, 1)]), -1).reshape(-1, 2)
+        q = np.concatenate([q[inner(h, q)], np.array(h)])
+        hit = [next((j for j in near if T[j].ray_cast(Vector((x, y, z + 0.003)), Vector((0, 0, -1)), 0.009)[0] is not None), None) for x, y in q]
+        ok = np.array([j is not None for j in hit])
+        if ok.all() or ok.mean() < 0.04:                           # 只是剛好擦到一點，本來就掛在別的地方
+            continue
+        A, C = 0.0, np.zeros(3)
+        for i in g:                                                # 重心用表面積算，薄殼的東西差不多就是這樣
+            for f in L[i][3]:
+                v = L[i][2][list(f)]
+                s = float(np.linalg.norm(sum(np.cross(v[k] - v[0], v[k + 1] - v[0]) for k in range(1, len(v) - 1)))) if len(v) > 2 else 0.0
+                A, C = A + s, C + s * v.mean(0)
+        C, r = C / max(A, 1e-12), rim(q[ok])
+        if len(r) < 3 or not inner(r, C[None, :2], 0.002)[0]:
+            out.append((part or L[g[0]][1], (lo[g].min(0) + hi[g].max(0)) / 2, float(ok.mean()), "、".join(sorted({L[j][6] or L[j][1] for j in hit if j is not None})), L[g[0]][5]))
+    return out
+
+
 def pieces(V, F, E):
     """同一件裡面不相連的拆開，回傳每一塊的（點的號碼、面的號碼）"""
     n = np.arange(len(V))
@@ -119,7 +187,7 @@ def ends(L):
     """線的頭尾：tube() 做的線，兩頭各有一片十個點的小圓片。旁邊（線的粗細再多 4 公釐）沒有東西的回傳出來"""
     from mathutils import Vector
     P, C = [], []
-    for name, _root, V, F, E, _only in L:
+    for name, _root, V, F, E, _only, _part in L:
         for vs, fs in pieces(V, F, E):
             q = V[vs]
             if len(vs) == 10 and len(fs) == 8 and all(len(F[i]) == 3 for i in fs):
@@ -196,7 +264,8 @@ def main():
             sets.build(S, B, A.stuff)
             state = lambda cam, l, S=S: sets.state(S, cam, l)
         L = solids(around(S))
-        up = floating(L)
+        T = [tree(x[2], x[3]) for x in L]
+        up = floating(L, T)
         bad += len(up)
         print(f"{S['id']} {S['name']}：" + (f"有 {len(up)} 樣浮著" if up else "沒有東西浮在半空中"), flush=True)
         same = {}
@@ -205,6 +274,12 @@ def main():
         for (n, m, only), l in sorted(same.items(), key=lambda x: -max(q[0] for q in x[1])):
             d, at = max(l, key=lambda q: q[0])
             print(f"   {n}  {len(l)} 個，" + (f"離{m}大約 {d * 1000:.0f} 公釐" if m else "6 公分內沒有東西") + f"  在 {say(at)}" + (f"，只在 {only}" if only else ""), flush=True)
+        tip = tipping(L, T)
+        bad += len(tip)
+        if tip:
+            print(f"   {len(tip)} 樣快掉下去，重心不在撐得住的地方：", flush=True)
+        for n, at, share, on, only in sorted(tip, key=lambda x: x[2]):
+            print(f"      {n}  在 {say(at)}，底下只有 {share * 100:.0f}% 踩在{on}上" + (f"，只在 {only}" if only else ""), flush=True)
         rows = ends(L)
         who = seen(S, rows, state)
         rows = [(i, r) for i, r in enumerate(rows) if A.all or i in who]

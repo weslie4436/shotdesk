@@ -1,6 +1,6 @@
 /* 檢查 specs/sets.js：很多間房的場景，尺寸有沒有自相矛盾、機位拍不拍得到、人走不走得過去。
    node tests/sets.js          每個場景一行，有問題才列出來
-   node tests/sets.js -v       連每個機位的臉有多大都列出來 */
+   node tests/sets.js -v       連每個機位的臉有多大、哪些站位沒有機位拍得到臉，都列出來 */
 const fs = require("fs"), path = require("path"), R = path.join(__dirname, "..");
 global.window = global;
 for (const f of ["app/rules.js", "app/previz.js", "specs/studio.js", "specs/sets.js", "app/sets.js"]) require(path.join(R, f));
@@ -79,6 +79,9 @@ for (const set of ST.all()) {
   /* 機位：機器要在房間裡、不能卡在東西裡；人要拍得到、不切頭、臉夠大、不能背對，也不能被前面的人擋住 */
   for (const c of set.cams) {
     const tag = "機位 " + c.id + " " + c.name + "："; must(inside(set, ...c.pos), tag + "機器不在房間裡");
+    /* 副導和分鏡頁只看得到機位的名字，說明裡寫「跟 A 一來一回」沒有人知道是哪一台 */
+    must(!/[A-Z]\d?(?![A-Za-z])/.test(c.use || ""), tag + "說明裡要寫別台機位的名字，不要寫代號");
+    for (const m of (c.use || "").matchAll(/「([^」]+)」/g)) must(set.cams.some((q) => q.name === m[1]), tag + "說明提到「" + m[1] + "」，這個場景沒有這個名字的機位");
     for (const l of ST.LIGHTS) for (const b of solid) if (ST.shown(b, c, l) && c.pos[2] > low(b) - 0.06 && c.pos[2] < high(b) + 0.06 && away(b, c.pos[0], c.pos[1]) < 0.07) { no(tag + "機器卡在 " + b.name + " 裡（" + l + "）"); break; }
     must((c.show || []).length > 0, tag + "沒有示範站位");
     /* 一來一回的兩個機位（pair）：機器要在兩個人連線的同一邊，不然兩個人會看同一個方向，接不起來 */
@@ -96,6 +99,16 @@ for (const set of ST.all()) {
       if (n || c.hands) return;
       must(k.in, tag + "主角沒入鏡"); must(!k.cut, tag + "主角切頭"); if (k.by) no(tag + "主角被「" + k.by.name + "」擋住"); if (!c.wide) must(k.face >= 43, tag + "主角的臉只有 " + Math.round(k.face) + " 點寬，自動檢查判不準"); if (!c.wide) must(f >= 0, tag + "主角背對鏡頭，不能講話");
     });
+  }
+  /* 反過來查：站在每個站位的人，有沒有哪一台拍得到。只拿來進出的可以沒有，所以不算錯，-v 才列 */
+  if (loud) {
+    const none = [], back = [];
+    for (const m of set.marks) {
+      const q = { who: SD_SETS.who.m172, mark: m.id, pose: m.sit ? "sit" : "stand" }, sees = set.cams.filter((c) => { const k = ST.look(set, c, "L1", q, W, H); return k.in && !k.by; });
+      if (!sees.length) none.push(m.name); else if (!sees.some((c) => ST.facing(set, c, q) >= 0)) back.push(m.name);
+    }
+    if (none.length) out.push("   沒有一台拍得到的站位（要在那裡演戲，得先加機位）：" + none.join("、"));
+    if (back.length) out.push("   照原本的方向只拍得到背面的站位（要講話得先轉身）：" + back.join("、"));
   }
   console.log((bad === start ? "✓ " : "✗ ") + now + set.rooms.length + " 間、" + solid.length + " 塊、" + set.marks.length + " 個站位、" + set.cams.length + " 個機位" + (bad === start ? "" : "，" + (bad - start) + " 個問題")); out.forEach((t) => console.log(t));
 }

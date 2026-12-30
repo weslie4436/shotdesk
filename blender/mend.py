@@ -8,6 +8,7 @@
 改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。
 --keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
 補壞了就把那一份蓋回去。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
+最後會說哪幾張「對不起來」：補的那一塊，沒動到的邊緣也比舊照片亮或暗，表示舊照片是燈光改掉以前拍的，那一張要整張重拍。
 """
 import argparse
 import json
@@ -139,6 +140,15 @@ def paste(full, a, x, y):
     full[y:y + h, x:x + w] = full[y:y + h, x:x + w] * (1 - k) + a * k
 
 
+def level(new, old):
+    """補的那一塊最外圈（沒動到的地方）是舊照片的幾倍亮。1 是一樣"""
+    w = np.array([0.2126, 0.7152, 0.0722], np.float32)
+    ring = np.ones(new.shape[:2], bool)
+    ring[EDGE // 2:-EDGE // 2, EDGE // 2:-EDGE // 2] = False
+    a, b = (float(np.nanmedian((np.nan_to_num(x[..., :3]) @ w)[ring])) for x in (new, old))
+    return (a + 1e-6) / (b + 1e-6)
+
+
 def main():
     import bpy
 
@@ -160,7 +170,7 @@ def main():
     c = bpy.context.scene.cycles
     c.max_bounces, c.diffuse_bounces, c.transparent_max_bounces, c.sampling_pattern = 10, 6, 24, "TABULATED_SOBOL"
     shoot.ids()
-    r = bpy.context.scene.render
+    r, odd = bpy.context.scene.render, []
     for q in S["cams"]:
         sets.state(S, q["id"], "L1")
         bpy.context.view_layer.update()
@@ -173,7 +183,7 @@ def main():
                 continue
             os.makedirs(A.keep, exist_ok=True)
             shutil.copy2(f, A.keep)
-            full, t = np.load(f).astype(np.float32), time.time()
+            full, t, far = np.load(f).astype(np.float32), time.time(), []
             for n, x0, x1, y0, y1 in now:
                 r.use_border = r.use_crop_to_border = True
                 r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = (x0 + 0.02) / W, (x1 + 0.02) / W, (H - y1 + 0.02) / H, (H - y0 + 0.02) / H
@@ -181,12 +191,18 @@ def main():
                 shoot.camera(q).data.clip_end = 300
                 p = shoot.shoot(os.path.join(A.keep, "piece.light")).astype(np.float32)
                 assert p.shape[:2] == (y1 - y0, x1 - x0), "補拍的大小跟要的不一樣"
+                far.append(level(p, full[y0:y1, x0:x1]))
                 paste(full, p, x0, y0)
+            k = float(np.exp2(np.median(np.log2(far))))
+            if not 0.87 < k < 1.15:
+                odd.append(f"{q['id']}_{l}（補的地方是舊照片的 {k:.2f} 倍亮）")
             np.save(f + ".part.npy", full.astype(np.float16))
             os.replace(f + ".part.npy", f)
             print(f"  {q['id']} {l} 補好，{len(now)} 塊，{time.time() - t:.0f} 秒", flush=True)
     if os.path.exists(os.path.join(A.keep, "piece.light.npy")):
         os.remove(os.path.join(A.keep, "piece.light.npy"))
+    if odd:
+        print("這幾張跟舊照片的亮度對不起來，要整張重拍：" + "、".join(odd), flush=True)
     print("補完了" if not A.look else "只是看看，沒有動到照片", flush=True)
 
 
