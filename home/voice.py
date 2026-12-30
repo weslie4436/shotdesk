@@ -400,14 +400,15 @@ class Voices:
             return
         how = HOW.get(l.get("how") or "chat", HOW["chat"])
         plain, marked, act = said(l), aloud(l.get("spell") or l.get("text")), how["act"]
+        say = (person or {}).get("sex") == "M" and act.get("him") or act["say"]      # 指令裡寫到「她」的，男生有自己的一句
         ref, same = self.ref(person, how["key"], l.get("name"))
         if core.lead(l):
-            yield from self.sigh(l, plain, how, ref, start)
+            yield from self.sigh(l, plain, how, say, ref, start)
             return
         for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
             seed = 7 + 13 * (start + k)
             x, off = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
-                          (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), act["say"], act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
+                          (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), say, act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
             if x is not None and how.get("shake"):           # 坐在按摩椅上：唸完再加椅子的震動
                 x = tidy(shake(x, seed, how["shake"]), how["db"])
             if x is not None:
@@ -427,13 +428,13 @@ class Voices:
             raise RuntimeError("換出來是空的，再按一次試試")
         yield y, {"by": "alike", "nc": True, **told(off)}
 
-    def sigh(self, l, plain, how, ref, start):
+    def sigh(self, l, plain, how, say, ref, start):
         """先嘆一口氣再講：整句一口氣演完，不切。做兩個版本，聽得到那口氣的才算。
 
         導演說像的那段，嘆氣很輕：開口前漏一口氣，第一個字拖長往下掉。寫成又長又大聲的嘆氣，他說不像。所以指令只寫累，不寫嘆氣多大聲。"""
         import prompt
         b, n, last = prompt.breath(l["lead"]), 0, None
-        say = b["first"] if how["key"] in ("chat", "tired", "pant") else how["act"]["say"] + " " + b["first"]
+        say = b["first"] if how["key"] in ("chat", "tired", "pant") else say + " " + b["first"]
         for k in range(6):
             x = tidy(self.ask_acting(b["tag"][0] + " " + plain, say, 2.5, ref, 7 + 13 * k + 1009 * start), how["db"])
             if x is None:

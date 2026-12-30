@@ -233,6 +233,17 @@ class Takes(unittest.TestCase):
                 self.assertEqual(s.call_count, 2 if how == "jolt" else 0, how)
         self.assertNotEqual(*[c.args[1] for c in s.call_args_list])                         # 兩個版本震得不一樣
 
+    def test_he_or_she(self):
+        """播報分神的指令寫到「她」。男主播要換成「他」那句，不然聲音會被拉往女生。先嘆氣再講的也一樣。"""
+        told = []
+        self.v.ask_acting = lambda text, say, cfg_, ref, seed: told.append(say) or join(air(0.6), hush(0.2), talk(8))
+        for sex, yes, no in (("F", " she steadies herself", " he steadies"), ("M", " he steadies himself", " she steadies")):
+            for lead in (None, "嘆氣"):
+                told.clear()
+                list(self.v.line(self.line(how="stray", lead=lead), {"id": "ACT0%d" % (1 + (sex == "M")), "sex": sex, "age": 40, "voice": {}}))
+                mine = [t for t in told if "news anchor reading" in t]
+                self.assertTrue(mine and all(yes in t and no not in t for t in mine), (sex, lead, told))
+
     def test_marks_go_to_basic(self):
         got = list(self.v.line(self.line(text="校長說好。", spell="校長[:ㄓㄤ3]說好。"), {"id": "ACT01", "sex": "F", "age": 31}))
         self.assertEqual([m["by"] for _, m in got], ["acting", "acting", "basic"])

@@ -138,7 +138,7 @@ step("嘆氣跟台詞是同一句：看得到、會多算時間，勾掉就沒�
 });
 step("機器演得不自然：自己演一次，再換成角色的聲音", async (p) => {
   await app(p, () => SD.editLib("加人", (l) => { if (!l.people.some((x) => x.id === "ACT01")) l.people.push({ id: "ACT01", name: "小美", sex: "F", age: 30, height: 160, hair: "long", build: {}, img: {}, outfits: [], voice: {} }); })); await p.click(".lines tbody tr:nth-child(1)"); await waitDraw(p);
-  assert.match(await p.innerText(".insp"), /機器演得不自然，就自己演一次，再換成「小美」的聲音/); assert.equal(await p.locator("text=/把你演的換成/").count(), 0);
+  assert.match(await p.innerText(".insp"), /都不像，再自己演一次，換成「小美」的聲音/); assert.equal(await p.locator("text=/把你演的換成/").count(), 0);
   const was = await app(p, () => SD.scene().lines[0].dur), [f] = await Promise.all([p.waitForEvent("filechooser"), p.click(".insp >> text=傳檔案")]); await f.setFiles({ name: "我演的.wav", mimeType: "audio/wav", buffer: makeWav(2.5) }); await p.waitForFunction(() => SD.scene().lines[0].audio);
   await p.click("text=把你演的換成「小美」的聲音"); await waitDraw(p);
   const j = await app(p, () => { const l = SD.scene().lines[0], x = SD.app.jobs.filter((y) => y.kind === "voice").pop(); return [x.line === l.id, x.like === l.audio, l.dur]; }); assert.deepEqual(j, [true, true, 2.5]); assert(await p.locator("button", { hasText: "把你演的換成" }).isDisabled(), "排著隊就不能再按");

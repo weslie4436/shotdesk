@@ -3,6 +3,7 @@
 import json
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,7 @@ const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60
         import writer
         for h in core.R["how"]:
             self.assertTrue(h["act"]["say"].isascii() and h["en"].isascii(), h["key"])
+            self.assertEqual(bool(re.search(r"\b(she|her)\b", h["act"]["say"])), bool(re.search(r"\b(he|his)\b", h["act"].get("him", ""))), h["key"])       # 寫到「她」的，男生要有自己的一句
             self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
             self.assertTrue(h.get("scene") or h["read"], h["key"])
         self.assertEqual(writer.SCRIPT.count("%s"), 2)
