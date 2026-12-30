@@ -1,8 +1,11 @@
-"""更衣室：衣桿和衣服、化妝台、置物櫃、鞋子、包包。位置和大小從 specs/studio.js 來。"""
+"""更衣室：化妝台、衣桿和空衣架、置物櫃、紙箱、抽屜櫃、鞋子、包包。位置和大小從 specs/studio.js 來。
+
+布只留一件：今天要穿的外套，「穿上之前」那組空景要用。其他掛著的衣服 2026-12-30 拿掉了，電腦做的布近看會假。"""
 import math
 import random
 
 import numpy as np
+from mathutils import Matrix
 
 import cloth
 import hall
@@ -23,20 +26,16 @@ def mats():
         "白烤漆": S("白烤漆", "#c3c0b7", rough=(0.35, 0.5), dirt=0.15, low=0.4),
         "黑皮": S("黑皮", "#201f20", "Leather011", 0.35, detail=0.35, rough=(0.34, 0.52), bump=0.0009, smudge=("Fingerprints006", 0.35, 0.25), soft=0.004),
         "鏡面": S("鏡面", "#dfe3e2", rough=(0.01, 0.03), metal=1, smudge=("Fingerprints003", 0.5, 0.12)),
-        "西裝布": None,
-        "襯衣": None,
         "內裡": S("內裡", "#3a3338", rough=(0.4, 0.55), uv=True),
         "釦子": S("釦子", "#1a1a1b", rough=(0.25, 0.4)),
-        "白釦": S("白釦", "#cfccc2", rough=(0.2, 0.35)),
         "木衣架": S("木衣架", "#8b6038", "oak_veneer_01", 0.5, keep=0.3, rough=(0.28, 0.42), coat=0.25),
         "黑衣架": S("黑衣架", "#202022", rough=(0.4, 0.55)),
         "白膠鞋": S("白膠鞋", "#cbc7bc", rough=(0.45, 0.6), dirt=0.3),
         "膠邊的線": S("膠邊的線", "#6f6a62", rough=(0.5, 0.65), dirt=0.2),
-        "帆布": S("帆布", "#cfcabd", "cotton_jersey", 0.18, rough=(0.85, 0.95), bump=0.0006, dirt=0.25, spec=0.2),
+        "白皮": S("白皮", "#cfcbc1", "Leather011", 0.22, detail=0.3, rough=(0.36, 0.52), bump=0.0005, dirt=0.28, smudge=("Fingerprints006", 0.3, 0.2)),
         "鞋裡": S("鞋裡", "#8d857a", rough=(0.8, 0.95)),
         "黑漆皮": S("黑漆皮", "#141314", rough=(0.16, 0.28), coat=0.5, smudge=("Fingerprints003", 0.18, 0.25)),
         "棕皮": S("棕皮", "#6f4a30", "Leather011", 0.3, detail=0.5, rough=(0.38, 0.56), bump=0.0008, dirt=0.15),
-        "絎縫": S("絎縫", "#8a6a6c", "Fabric048", 0.32, detail=0.8, rough=(0.55, 0.75), bump=0.004, sheen=0.2),
         "金": S("金", "#b08d4f", rough=(0.2, 0.32), metal=1),
         "薄塑膠": S("薄塑膠", "#d8d6cf", rough=(0.2, 0.4), soft=0.003),
         "水箱": S("水箱", "#a8b8bb", rough=(0.12, 0.25), glass=0.5, ior=1.3),
@@ -135,6 +134,8 @@ def bulb(p, S, M):
     r = w / 2
     prof = [(0.0125, 0.0), (0.0135, 0.006)] + [(r * math.sin(q), 0.03 - r * math.cos(q) + 0.0045) for q in np.linspace(math.radians(28), math.pi, 18)]
     prof[-1] = (0, prof[-1][1])
+    if p.get("dead"):                                           # 有一顆燒掉了，還沒換
+        return [base, lathe("燈泡", prof, (x0 + 0.02, y, z), surface("燒掉的燈泡", "#b9b3a6", rough=(0.12, 0.24), dirt=0.25), 28, tilt=(0, 90), sharp=180)]
     g = lathe("燈泡", prof, (x0 + 0.02, y, z), glow("燈泡", kelvin(L["kelvin"]), 1.0), 28, tilt=(0, 90), sharp=180)
     g["glow"] = "燈泡"
     return [base, g]
@@ -173,19 +174,6 @@ def stool_base(p, S, M):
 
 
 # ---------- 化妝台上的東西 ----------
-@part("化妝包")
-def pouch(p, S, M):
-    (x, y, z), (w, d, h) = p["at"], p["size"]
-    lo = z - h / 2
-    rows = []
-    for t, kx, ky in ((0.0, 0.9, 0.93), (0.06, 1.0, 0.99), (0.3, 1.08, 1.02), (0.6, 0.98, 1.0), (0.82, 0.62, 0.96), (0.95, 0.24, 0.92), (1.0, 0.12, 0.9)):
-        rows.append([(math.copysign(abs(math.cos(q)) ** 0.6, math.cos(q)) * w / 2 * kx, math.copysign(abs(math.sin(q)) ** 0.5, math.sin(q)) * d / 2 * ky, t * h * (0.93 + 0.07 * abs(math.sin(q)))) for q in np.linspace(0, 2 * math.pi, 40, endpoint=False)])
-    out = [loft("化妝包", rows, M["絎縫"], sharp=180)]
-    out.append(tube("化妝包拉鍊", [(0, -d * 0.43, h * 0.99), (0, -d * 0.2, h * 0.965), (0, d * 0.2, h * 0.965), (0, d * 0.43, h * 0.99)], 0.0032, M["金"]))
-    out.append(slab("化妝包拉鍊頭", (0.006, -d * 0.36, h * 0.985), (0.009, 0.026, 0.0022), M["金"], 0.004, 0.0006, turn=24))
-    return [put(group("化妝包", out), (x, y, lo), p.get("turn", 0))]
-
-
 @part("刷具筒")
 def brushes(p, S, M):
     (x, y, z), (w, _, h) = p["at"], p["size"]
@@ -315,12 +303,6 @@ def fabric(name, color, tex="poly_wool_herringbone", size=0.22, bump=0.0005, she
     return surface("布 " + name, color, tex, size, detail=detail, rough=rough, bump=bump, uv=True, sheen=sheen, spec=0.25)
 
 
-def coats(p, S, M):
-    """同一種衣服照出現的順序給不同的樣子"""
-    k = p["name"]
-    return [q for q in S["parts"] if q["name"] == k].index(p)
-
-
 def place(p, obs, dz=0.0):
     """衣服的原點在領口高度，掛到衣桿上"""
     (x, y, z), (_, _, h) = p["at"], p["size"]
@@ -328,44 +310,138 @@ def place(p, obs, dz=0.0):
     return [put(g, (x, y, z + h / 2 + dz), p.get("turn", 0))]
 
 
-def top_of(p):
-    """衣架勾子要多長：衣桿中心比領口高多少"""
-    rail_z = next(q for q in cloth.SPEC["parts"] if q["name"] == "衣桿")["at"][2]
-    return rail_z - (p["at"][2] + p["size"][2] / 2)
+def film():
+    """霧面塑膠：西裝套那種。後面的東西糊糊的看得到，有捲起來收過的摺線和細細的皺"""
+    if "西裝套塑膠" in kit.MATS:
+        return kit.MATS["西裝套塑膠"]
+    m = kit.bpy.data.materials.new("西裝套塑膠")
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    kit.MATS["西裝套塑膠"] = m
+    N = kit.Nodes(m.node_tree)
+    uv = N.add("ShaderNodeTexCoord").outputs["UV"]
+    q = N.add("ShaderNodeSeparateXYZ")
+    N.link(uv, q.inputs[0])
+    h = 0.0
+    for scale, deep, seed in ((9.0, 0.0011, 0.0), (23.0, 0.0004, 4.0)):      # 揉過的塑膠膜：一塊一塊小平面，中間是尖尖的摺線
+        k = N.add("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=scale)
+        w = N.add("ShaderNodeVectorMath", operation="ADD")
+        N.link(uv, w.inputs[0])
+        n = N.add("ShaderNodeTexNoise", i_Scale=scale * 0.6, i_Detail=2)
+        N.link(uv, n.inputs["Vector"])
+        g = N.add("ShaderNodeVectorMath", operation="SCALE")
+        N.link(n.outputs["Color"], g.inputs[0])
+        g.inputs["Scale"].default_value = 0.9 / scale
+        N.link(g.outputs[0], w.inputs[1])
+        N.link(w.outputs[0], k.inputs["Vector"])
+        only = N.ramp(N.noise(uv, 3.0 + seed, 2), 0.42, 0.62)               # 不是整片都皺
+        h = N.math("ADD", h, N.math("MULTIPLY", N.math("MULTIPLY", N.ramp(k.outputs["Distance"], 0.0, 0.16, 0.0, 1.0), only), deep))
+    for axis, at in ((0, 0.13), (0, 0.392), (1, -0.19), (1, -0.385), (1, -0.58)):      # 摺起來賣的，拆開還有印子
+        d = N.math("ABSOLUTE", N.math("SUBTRACT", q.outputs[axis], at))
+        h = N.math("ADD", h, N.ramp(d, 0.0, 0.007, 0.0016, 0.0))
+    bn = N.add("ShaderNodeBump", i_Strength=1.0, i_Distance=1.0)
+    N.link(h, bn.inputs["Height"])
+    c = N.mix(1.0, kit.lin("#dcdcd6"), N.ramp(N.noise(uv, 5, 4, 0.6), 0.3, 0.7, 0.9, 1.0), "MULTIPLY")
+    last = None
+    for kind, much in (("ShaderNodeBsdfDiffuse", 0), ("ShaderNodeBsdfTranslucent", 0.45), ("ShaderNodeBsdfTransparent", 0.4), ("ShaderNodeBsdfGlossy", 0.11)):
+        s = N.add(kind)
+        if "Normal" in s.inputs:
+            N.link(bn.outputs[0], s.inputs["Normal"])
+        if kind.endswith(("Diffuse", "Translucent")):
+            N.link(c, s.inputs[0])
+        elif kind.endswith("Glossy"):
+            s.inputs["Roughness"].default_value = 0.17
+        if last is not None:
+            mx = N.add("ShaderNodeMixShader")
+            mx.inputs[0].default_value = much
+            N.link(last, mx.inputs[1])
+            N.link(s.outputs[0], mx.inputs[2])
+            s = mx
+        last = s.outputs[0]
+    N.link(last, N.add("ShaderNodeOutputMaterial").inputs[0])
+    return m
 
 
-def blazer(p, S, M, key, color, seed, hang_mat, buttons=2, lining=None, **kw):
-    f = fabric(key, color)
-    W = p["size"][1] / 0.42
-    J = cloth.Top("blazer" + key, L=p["size"][2], sw=0.182 * W, cw=0.17 * W, ww=0.153 * W, hw=0.177 * W, seed=seed, half=0.042, puff=0.8, **kw)
-    d = J.p["vd"]
-    o = [J.mesh("外套", f, inner=M["內裡"]), *J.lapel("外套", f), J.strip("外套", "f", -0.004, 0.02, d, J.p["L"] - 0.004, f, 0.0018)]
-    for i in range(buttons):
-        o.append(J.button("外套", "f", 0.009, d + 0.022 + i * 0.095, 0.0105, M["釦子"]))
-    for s in (-1, 1):
-        o.append(J.strip("外套", "f", s * 0.055, s * 0.14, J.p["L"] * 0.63, J.p["L"] * 0.63 + 0.045, f, 0.003, n=4, m=6))
-    o += J.cuffs("外套", f, 0.02, 0.0004, M["釦子"])
-    o += cloth.hanger("衣架", hang_mat, hall_m("鍍鉻"), top=top_of(p))
-    return place(p, o)
+def wrapped(V, W, low, n=81, m=125, gap=0.004):
+    """一片薄膜繃在 V 這堆點外面，四邊縫起來：碰到裡面的東西就貼著，沒碰到的地方拉直。
+    傳回 (前後兩片各多凸, 每一直行的上緣多高)。W 半寬、low 下緣多深，原點在領口"""
+    ys = np.linspace(-W, W, n)
+    peak = np.array([max(V[np.abs(V[:, 1] - y) < 0.011, 2], default=-9.0) + 0.012 for y in ys])
+    peak[[0, -1]] = -0.15
+    hull = []                                                    # 上緣：從領子拉到兩邊的肩膀，中間不會凹下去
+    for q in zip(ys, peak):
+        while len(hull) > 1 and (hull[-1][1] - hull[-2][1]) * (q[0] - hull[-2][0]) <= (q[1] - hull[-2][1]) * (hull[-1][0] - hull[-2][0]):
+            hull.pop()
+        hull.append(q)
+    top = np.interp(ys, *zip(*hull))
+    fat = np.zeros((2, m, n))
+    j = np.clip(np.rint((V[:, 1] / W + 1) / 2 * (n - 1)).astype(int), 0, n - 1)
+    i = np.clip(np.rint((top[j] - V[:, 2]) / (top[j] + low) * (m - 1)).astype(int), 0, m - 1)
+    np.maximum.at(fat, ((V[:, 0] > 0).astype(int), i, j), np.abs(V[:, 0]) + gap)
+    near = lambda q: np.stack([q[:, :-2, 1:-1], q[:, 2:, 1:-1], q[:, 1:-1, :-2], q[:, 1:-1, 2:]])
+    wide = lambda q: np.pad(q, ((0, 0), (1, 1), (1, 1)), mode="edge")
+    for _ in range(3):
+        fat = np.maximum(fat, near(wide(fat)).max(0))
+    for _ in range(4):
+        fat = np.where(fat > 0, near(wide(fat)).mean(0) * 0.6 + fat * 0.4, 0)
+    fat[:, [0, -1]] = fat[:, :, [0, -1]] = 0
+    t = fat.copy()
+    for _ in range(5000):
+        t[:, 1:-1, 1:-1] = np.maximum(fat[:, 1:-1, 1:-1], near(t).mean(0))
+    return t, top
 
 
-@part("上鏡外套")
-def show_jackets(p, S, M):
-    i = coats(p, S, M)
-    key, color, seed = (("酒紅", "#5a2a30", 3), ("淺灰米", "#a0978a", 8), ("墨黑", "#25262b", 14))[i % 3]
-    return blazer(p, S, M, key, p.get("color", color), seed, M["黑衣架"] if i else M["木衣架"], buttons=1 + i % 2)
-
-
-@part("今天要穿的外套（穿上之前才掛著）")
+@part("今天要穿的外套，還在套子裡（穿上之前才掛著）")
 def today(p, S, M):
-    """跟「空衣架（身上這套的）」是同一支衣架，所以這裡只做衣服"""
-    f = fabric("今天", p.get("color", "#2f3a50"))
-    J = cloth.Top("today", L=p["size"][2], sw=0.182, cw=0.17, ww=0.153, hw=0.177, seed=5, half=0.042, puff=0.8)
-    d = J.p["vd"]
-    o = [J.mesh("今天的外套", f, inner=M["內裡"]), *J.lapel("今天的外套", f), J.strip("今天的外套", "f", -0.004, 0.02, d, J.p["L"] - 0.004, f, 0.0018)]
-    o += [J.button("今天的外套", "f", 0.009, d + 0.022 + i * 0.095, 0.0105, M["釦子"]) for i in range(2)]
-    o += [J.strip("今天的外套", "f", s * 0.055, s * 0.14, J.p["L"] * 0.63, J.p["L"] * 0.63 + 0.045, f, 0.003, n=4, m=6) for s in (-1, 1)]
-    o += J.cuffs("今天的外套", f, 0.02, 0.0004, M["釦子"])
+    """外套裝在霧面的塑膠西裝套裡：看得出裡面有一件深色的，看不清楚是哪一件，所以她穿哪一套都對得上。
+    跟「空衣架（身上這套的）」是同一支衣架，衣架不在這裡做。原點在領口高度。"""
+    from things import sheet
+    W, H = p["size"][1] / 2, p["size"][2]
+    f = fabric("今天", "#23262c")
+    J = cloth.Top("today", L=0.7, sw=0.182, cw=0.17, ww=0.153, hw=0.177, seed=5, half=0.042, puff=0.8)
+    o = [J.mesh("套子裡的外套", f, inner=M["內裡"]), *J.lapel("套子裡的外套", f)]
+    kit.bpy.context.view_layer.update()
+    dep, V = kit.bpy.context.evaluated_depsgraph_get(), []
+    for q in o:
+        me = q.evaluated_get(dep).data
+        co = np.empty(len(me.vertices) * 3, dtype=np.float32)
+        me.vertices.foreach_get("co", co)
+        V.append(co.reshape(-1, 3) @ np.array(q.matrix_world.to_3x3()).T + np.array(q.matrix_world.translation))
+    fat, top = wrapped(np.concatenate(V), W, H)
+    m, n = fat.shape[1:]
+    g = random.Random(12)
+    lines = [[(g.uniform(-0.2, 0.2), g.uniform(-0.05, 0.05), g.uniform(0.007, 0.016), g.uniform(0.003, 0.008), g.uniform(0.05, 0.5)) for _ in range(11)] for _ in (0, 1)]
+
+    def skin(side):
+        s = -1 if side == 0 else 1
+
+        def at(u, v):
+            y = -W + 2 * W * u
+            z0 = float(np.interp(u * (n - 1), np.arange(n), top))
+            z = z0 + (-H + 0.005 * math.sin(y * 31 + 1) - z0) * v
+            i, j = v * (m - 1), u * (n - 1)
+            a, b = min(int(i), m - 2), min(int(j), n - 2)
+            i, j, q = i - a, j - b, fat[side]
+            t = (q[a, b] * (1 - i) + q[a + 1, b] * i) * (1 - j) + (q[a, b + 1] * (1 - i) + q[a + 1, b + 1] * i) * j
+            edge = max(0.0, min(1.0, (W - abs(y)) / 0.04, v / 0.1, (1 - v) / 0.05))
+            for y0, lean, w, amp, start in lines[side]:                     # 往下的長摺子，只往外凸，不會碰到裡面
+                t += amp * edge * min(1.0, max(0.0, (v - start) / 0.25)) * math.exp(-((y - y0 - lean * v) / w) ** 2)
+            free = min(1.0, max(0.0, (-z - 0.69) / 0.1))                     # 外套下擺以下沒有東西撐，整片微微的彎
+            return s * (t + 0.0012) + free * (0.006 * math.sin(y * 17 + 0.8) + 0.003 * math.sin(y * 41 + 2)), y, z
+        return at
+    fm = film()
+    a, b = skin(0), skin(1)
+    for q in (a, b):
+        o.append(sheet("西裝套", q, 100, 140, fm, uv=lambda u, v: (u * 2 * W, -v * H)))
+    band, zipc = surface("西裝套滾邊", "#a5a59e", rough=(0.35, 0.5), dirt=0.15), hall_m("鐵灰")
+    rim = [tuple((np.array(a(u, v)) + np.array(b(u, v))) / 2) for u, v in [(0, 1 - i / 40) for i in range(41)] + [(i / 50, 0) for i in range(1, 51)] + [(1, i / 40) for i in range(1, 41)] + [(1 - i / 50, 1) for i in range(1, 50)]]
+    o.append(tube("西裝套滾邊", rim, 0.0021, band, cyclic=True))
+    # 拉鍊：正面中間一條，拉到底，拉頭在上面
+    mid = [np.array(a(0.5, v)) + np.array((-0.0014, 0, 0)) for v in np.linspace(0.05, 0.985, 60)]
+    o += [kit.new("西裝套拉鍊", [tuple(q + np.array((0, dy, 0))) for q in mid for dy in (-0.009, 0.009)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(59)], band, True, sharp=180),
+          tube("西裝套拉鍊", [tuple(q + np.array((-0.001, 0, 0))) for q in mid], 0.0014, zipc)]
+    q = mid[2]
+    o += [box("西裝套拉頭", (q[0] - 0.003, 0, q[2] - 0.006), (0.004, 0.008, 0.012), hall_m("鍍鉻"), r=0.001), slab("西裝套拉頭", (q[0] - 0.005, 0.001, q[2] - 0.024), (0.0012, 0.007, 0.026), hall_m("鍍鉻"), 0.003, 0.0003, face="x", tilt=(0, 4))]
     return place(p, o)
 
 
@@ -375,61 +451,7 @@ def bare(p, S, M):
     jacket = next((q for q in S["parts"] if q.get("extra")), None)
     top = jacket["at"][2] + jacket["size"][2] / 2 if jacket else z + 0.05
     rail_z = next(q for q in S["parts"] if q["name"] == "衣桿")["at"][2]
-    return [put(group("空衣架", cloth.hanger("空衣架", M["木衣架"], hall_m("鍍鉻"), top=rail_z - top)), (x, y, top), t + 5)]
-
-
-@part("襯衫")
-def shirts(p, S, M):
-    i = coats(p, S, M)
-    key, color, seed = (("白", "#cfccc6", 21), ("淺藍", "#9fb0bf", 27))[i % 2]
-    f = fabric("襯衫" + key, p.get("color", color), "cotton_jersey", 0.12, 0.0002, 0.05, 0.5, (0.7, 0.85))
-    J = cloth.Top("shirt" + key, L=p["size"][2], sw=0.176, nw=0.06, cw=0.166, ww=0.156, hw=0.168, sl=0.55, cuff=0.03, arm=0.046, vd=0.0, pad=False, seed=seed, half=0.036, mass=0.13, bend=0.12, tension=10, loose=0.05, puff=0.35)
-    o = [J.mesh("襯衫", f, 0.0012)]
-    o.append(J.strip("襯衫", "f", -0.013, 0.013, 0.03, J.p["L"] - 0.004, f, 0.0008, 0.0012))
-    o += [J.button("襯衫", "f", 0, 0.05 + k * 0.085, 0.0052, M["白釦"], 0.0025) for k in range(7)]
-    def front(s):                                               # 領尖比後面長
-        for k in np.linspace(0, 0.92, 7):
-            yield J.at("f", s * (0.003 + 0.057 * k), 0.002)[0], (-0.12 * (1 - k), s * (0.42 + 0.58 * k), -1 + 0.68 * k), 0.07 - 0.028 * k ** 0.6, 0.006 + 0.022 * k ** 0.7
-    o.append(J.collar("襯衫", f, front, 0.042, 0.029, 0.0016))
-    o += J.cuffs("襯衫", f, 0.055, 0.0016, M["白釦"])
-    o += cloth.hanger("衣架", M["黑衣架"], hall_m("鍍鉻"), top=top_of(p))
-    return place(p, o)
-
-
-@part("上鏡的褲子")
-def trousers(p, S, M):
-    L, w = p["size"][2] - 0.03, p["size"][1] / 2
-    f = fabric("褲子", p.get("color", "#2b2c30"))
-    V, F, uv = cloth.hang("pants", lambda v: (w * 1.08 + 0.02 * min(1, v / 0.2)) * (1 - 0.16 * max(0, v - 0.3) / 0.65), L, legs=2, seed=31, frames=50, half=0.03, mass=0.25, bend=0.9, loose=0.03, puff=0.15)
-    o = [cloth.cloth("褲子", V, F, uv, f)]
-    o.append(cloth.waist("褲頭", V, f, 0.034))
-    o += cloth.hanger("褲架", M["黑衣架"], hall_m("鍍鉻"), top=top_of(p), clips=w * 0.82)
-    return place(p, o)
-
-
-@part("上鏡的裙子")
-def skirt(p, S, M):
-    L, w = p["size"][2] - 0.02, p["size"][1] / 2
-    f = fabric("裙子", p.get("color", "#4a4448"))
-    V, F, uv = cloth.hang("skirt", lambda v: w * (0.92 + 0.2 * min(1, v / 0.2) - 0.06 * max(0, v - 0.25)), L, legs=1, seed=37, frames=50, half=0.03, mass=0.22, bend=0.6, loose=0.04, puff=0.2)
-    o = [cloth.cloth("裙子", V, F, uv, f)]
-    o.append(cloth.waist("裙頭", V, f, 0.03))
-    o += cloth.hanger("裙架", M["黑衣架"], hall_m("鍍鉻"), top=top_of(p), clips=w * 0.78)
-    return place(p, o)
-
-
-@part("她自己的大衣")
-def coat(p, S, M):
-    W = p["size"][1] / 0.46
-    f = fabric("大衣", p.get("color", "#a08a6c"), "Fabric030", 0.3, 0.0012, 0.16, 0.8, (0.85, 0.95))
-    J = cloth.Top("coat", L=p["size"][2], sw=0.198 * W, nw=0.072, cw=0.192 * W, ww=0.185 * W, wz=0.45, hw=0.215 * W, sl=0.6, cuff=0.046, arm=0.06, vd=0.24, ua=0.26, seed=41, half=0.09, mass=0.4, bend=2.0, tension=20, loose=0.03, puff=1.1, damp=6, frames=80)
-    d = J.p["vd"]
-    o = [J.mesh("大衣", f, 0.0035, inner=M["內裡"]), *J.lapel("大衣", f, 0.095, 0.38), J.strip("大衣", "f", -0.006, 0.05, d, J.p["L"] - 0.005, f, 0.003, 0.003)]
-    o += [J.button("大衣", "f", 0.028, d + 0.03 + i * 0.13, 0.0135, M["釦子"], 0.0075) for i in range(3)]
-    o += [J.strip("大衣", "f", s * 0.075, s * 0.165, 0.56, 0.615, f, 0.0045, 0.0035, n=5, m=6) for s in (-1, 1)]
-    o += J.cuffs("大衣", f, 0.03, 0.0012)
-    o += cloth.hanger("衣架", M["木衣架"], hall_m("鍍鉻"), top=top_of(p), w=0.18)
-    return place(p, o)
+    return [put(group("空衣架", cloth.hanger("空衣架", M["木衣架"], hall_m("鍍鉻"), top=rail_z - top, w=0.156)), (x, y, top), t)]
 
 
 # ---------- 鞋子和包包 ----------
@@ -524,18 +546,18 @@ def heels(p, S, M):
     return out
 
 
-@part("她自己的布鞋")
+@part("她自己的球鞋")
 def sneakers(p, S, M):
     (x, y, _), (w, d, _), t = p["at"], p["size"], p.get("turn", 0)
     out = []
     lace = surface("鞋帶", "#c9c5ba", rough=(0.85, 0.95), dirt=0.2)
     for s in (-1, 1):
-        o = shoe("布鞋", d, 0.094, M["帆布"], M["白膠鞋"], M["鞋裡"], heel=0.0, plat=0.02, top=0.058, opening=0.6, toe=0.95, collar=0.12, stripe=M["膠邊的線"])
+        o = shoe("球鞋", d, 0.094, M["白皮"], M["白膠鞋"], M["鞋裡"], heel=0.0, plat=0.02, top=0.058, opening=0.6, toe=0.95, collar=0.12, stripe=M["膠邊的線"])
         rows = []                                               # 鞋舌
         for i in range(8):
             k = i / 7
             rows.append([(0.022 * (1 - 0.25 * k) * u, d * (0.12 - 0.17 * k), 0.066 + 0.03 * k + 0.012 * k ** 3 - 0.006 * u * u) for u in np.linspace(-1, 1, 7)])
-        tg = loft("布鞋的舌", rows, M["帆布"], cap=(False, False), sharp=180, wrap=False)
+        tg = loft("球鞋的舌", rows, M["白皮"], cap=(False, False), sharp=180, wrap=False)
         so = tg.modifiers.new("t", "SOLIDIFY")
         so.thickness = 0.003
         o.append(tg)
@@ -584,32 +606,43 @@ def bag(p, S, M):
         for u in (-1, 1):
             o.append(box("包包皮片", (u * w * 0.24, yy * 1.5, H * 0.7), (0.026, 0.004, 0.06), M["棕皮"], r=0.0015))
             o.append(rod("包包鉚釘", (u * w * 0.24, yy * 1.5 + s * 0.001, H * 0.66), (u * w * 0.24, yy * 1.5 + s * 0.004, H * 0.66), 0.0042, M["金"], 16))
-    sc = surface("絲巾", "#8d9aa6", "cotton_jersey", 0.1, rough=(0.6, 0.8), soft=0.01)
-    rows = [[(0.05 + 0.055 * math.cos(q) + 0.01 * math.sin(3 * q + k), 0.028 * math.sin(q) + 0.004 * math.cos(4 * q + k), H * (0.9 + 0.13 * k / 4) - 0.05 * (k / 4) ** 3) for q in np.linspace(0, 2 * math.pi, 22, endpoint=False)] for k in range(5)]
-    o.append(loft("包包裡的東西", rows, sc, sharp=180))
+    from things import real
+    import desk
+    q = desk.page("包包裡的稿子", 0.2, 0.28, desk.paper("課本", "#d6d2c6", 5), 5, 0.02)
+    q.matrix_world = Matrix.Translation((-0.03, 0.006, H * 0.86)) @ Matrix.Rotation(math.radians(-9), 4, "Y") @ Matrix.Rotation(math.radians(82), 4, "X") @ Matrix.Rotation(math.radians(90), 4, "Z") @ q.matrix_world
+    o.append(real(q))
+    for b in desk.pet(0.4, 4):
+        b.matrix_world = Matrix.Translation((0.075, 0.004, H * 0.42)) @ Matrix.Rotation(math.radians(9), 4, "Y") @ b.matrix_world
+        o.append(real(b))
     return [put(group("包包", o), (x, y, 0.002), t)]
 
 
 # ---------- 置物櫃 ----------
+AJAR = 16                                                        # 右下那扇沒關好，開幾度
+
+
 @part("置物櫃")
 def locker(p, S, M):
-    """四個門的鐵櫃，正面朝 -x"""
-    (x, y, _), (d, w, h) = p["at"], p["size"]
+    """四個門的鐵櫃，背貼後牆，門朝房間裡面（-y）開，門前面不擺東西。
+    先照「正面朝 -x」做，最後整座轉過去。右下那格真的是空的，門沒關好，看得到裡面。"""
+    (x, y, mid), (w, d, h) = p["at"], p["size"]
     m, dk = M["櫃漆"], M["櫃內"]
-    x0 = x - d / 2                                              # 正面
-    out = [box("置物櫃", (x + 0.012, y, h / 2 + 0.03), (d - 0.024, w, h - 0.06), m, r=0.003), box("置物櫃底", (x + 0.01, y, 0.03), (d - 0.04, w - 0.02, 0.06), dk, r=0.002), box("置物櫃裡", (x0 + 0.0235, y, h / 2 + 0.03), (0.004, w - 0.024, h - 0.09), dk, r=0)]
+    x0, lo, deep = -d / 2, 0.06, d - 0.024                       # 正面、底座多高、殼多深
+    out = [box("置物櫃", (0.012, w / 4, (lo + h) / 2), (deep, w / 2, h - lo), m, r=0.003), box("置物櫃", (0.012, -w / 4, (mid + h) / 2), (deep, w / 2, h - mid), m, r=0.003),
+           box("置物櫃底", (0.01, 0, lo / 2), (d - 0.04, w - 0.02, lo), dk, r=0.002),
+           box("置物櫃裡", (x0 + 0.0235, 0, (mid + h - 0.046) / 2), (0.004, w - 0.024, h - 0.044 - mid), dk, r=0), box("置物櫃裡", (x0 + 0.0235, w / 4 - 0.007, (0.075 + mid - 0.001) / 2), (0.004, w / 2 - 0.01, mid - 0.076), dk, r=0)]
+    out += [box("置物櫃側板", (0.012, -w / 2 + 0.0008, (lo + mid) / 2), (deep, 0.0016, mid - lo - 0.0004), m, r=0.0004), box("置物櫃背板", (d / 2 - 0.0016, -w / 4, (lo + mid) / 2), (0.002, w / 2 - 0.004, mid - lo - 0.004), m, r=0.0004),
+            box("置物櫃底板", (0.01, -w / 4 - 0.0006, lo + 0.001), (deep - 0.006, w / 2 - 0.0036, 0.002), m, r=0.0004)]
     for s in (-1, 1):                                           # 正面的外框
-        out.append(box("置物櫃框", (x0 + 0.016, y + s * (w / 2 - 0.008), h / 2 + 0.03), (0.016, 0.016, h - 0.0926), m, r=0.0015))
+        out.append(box("置物櫃框", (x0 + 0.016, s * (w / 2 - 0.008), h / 2 + 0.03), (0.016, 0.016, h - 0.0926), m, r=0.0015))
     for zz in (0.068, h - 0.008):
-        out.append(box("置物櫃框", (x0 + 0.016, y, zz), (0.016, w, 0.016), m, r=0.0015))
-    mid = p["at"][2]
+        out.append(box("置物櫃框", (x0 + 0.016, 0, zz), (0.016, w, 0.016), m, r=0.0015))
     dw, gap = (w - 0.032) / 2, 0.004
-    rows = ((0.076, mid - gap / 2), (mid + gap / 2, h - 0.016))
-    for i, s in enumerate((-1, 1)):
-        for k, (a, b) in enumerate(rows):
-            cy, cz, hh = y + s * (dw / 2 + gap / 4), (a + b) / 2, b - a
-            wd = dw - gap
-            o = [slab("櫃門", (x0 + 0.008, cy, cz), (0.016, wd, hh), m, 0.004, 0.0016, face="x", tilt=(0, 0))]
+    wd = dw - gap
+    for i, s in enumerate((-1, 1)):                              # 從正面看，-1 是右邊、1 是左邊
+        for k, (a, b) in enumerate(((0.076, mid - gap / 2), (mid + gap / 2, h - 0.016))):
+            cy, cz, hh = s * (dw / 2 + gap / 4), (a + b) / 2, b - a
+            o = [slab("櫃門", (x0 + 0.008, cy, cz), (0.016, wd, hh), m, 0.004, 0.0016, face="x")]
             for q in range(4):                                  # 通風孔：往外翻的百葉
                 for base in (cz + hh / 2 - 0.09, cz - hh / 2 + 0.13):
                     zz = base - q * 0.016
@@ -617,13 +650,13 @@ def locker(p, S, M):
                         zz -= 0.09
                     o.append(box("通風孔", (x0 - 0.0002, cy, zz - 0.0035), (0.002, 0.1, 0.0035), dk, r=0))
                     o.append(box("通風孔", (x0 - 0.0022, cy, zz + 0.0008), (0.005, 0.104, 0.0022), m, r=0.0007, tilt=(0, 32)))
-            hy = cy - s * (wd / 2 - 0.035)                         # 把手靠中間那一側
+            hy, hinge = cy - s * (wd / 2 - 0.035), cy + s * (wd / 2 + 0.001)      # 把手靠中間，鉸鏈在外側
             o.append(slab("櫃門把手", (x0 - 0.001, hy, cz + 0.02), (0.006, 0.034, 0.1), hall_m("鍍鉻"), 0.006, 0.0015, face="x"))
             o.append(slab("櫃門把手", (x0 - 0.0035, hy, cz + 0.024), (0.004, 0.022, 0.05), dk, 0.004, 0.0005, face="x"))
             o.append(rod("櫃門鎖", (x0 - 0.002, hy, cz - 0.016), (x0 - 0.0085, hy, cz - 0.016), 0.0085, hall_m("鍍鉻"), 28))
             o.append(box("鎖孔", (x0 - 0.0088, hy, cz - 0.016), (0.001, 0.0014, 0.007), dk, r=0))
             for zz in (a + 0.09, b - 0.09):
-                o.append(rod("櫃門鉸鏈", (x0 + 0.003, cy + s * (wd / 2 + 0.001), zz - 0.02), (x0 + 0.003, cy + s * (wd / 2 + 0.001), zz + 0.02), 0.003, hall_m("鐵灰"), 12))
+                o.append(rod("櫃門鉸鏈", (x0 + 0.003, hinge, zz - 0.02), (x0 + 0.003, hinge, zz + 0.02), 0.003, hall_m("鐵灰"), 12))
             if i == 0 and k == 1:                                  # 有一把鑰匙插著，掛一塊牌子
                 kx = x0 - 0.016
                 o.append(box("鑰匙", (kx, hy, cz - 0.016), (0.015, 0.0016, 0.007), hall_m("鍍鉻"), r=0.0003, seg=1))
@@ -632,8 +665,20 @@ def locker(p, S, M):
                 o.append(tube("鑰匙圈", [(kx - 0.015, hy, cz - 0.022), (kx - 0.022, hy + 0.003, cz - 0.031), (kx - 0.015, hy + 0.002, cz - 0.04), (kx - 0.008, hy - 0.001, cz - 0.031)], 0.0007, hall_m("鍍鉻"), cyclic=True))
             if i == 1 and k == 0:                                  # 舊貼紙撕掉的痕跡
                 o.append(slab("貼紙殘膠", (x0 - 0.0005, cy + 0.03, cz + 0.16), (0.0006, 0.07, 0.045), surface("殘膠", "#c2bca9", rough=(0.7, 0.9), alpha=lambda N, v: N.ramp(N.noise(v, 60, 4, 0.7), 0.42, 0.6), soft=0.001), 0.004, 0.0001, face="x"))
+            if i == 0 and k == 0:                                  # 沒關好的那扇，繞著鉸鏈往外轉
+                o.append(box("鎖舌", (x0 + 0.012, hy - s * 0.026, cz - 0.016), (0.003, 0.03, 0.016), hall_m("鍍鉻"), r=0.0006))
+                g = group("櫃門", o)
+                g.matrix_world = Matrix.Translation((x0, hinge, 0)) @ Matrix.Rotation(math.radians(AJAR), 4, "Z") @ Matrix.Translation((-x0, -hinge, 0))
+                o = [g]
             out += o
-    return [group("置物櫃", out)]
+    import clutter
+    import desk
+    from things import real
+    for q in clutter.slippers("#4d5f6d", 3) + desk.pet(0.85, 6):  # 裡面：一雙塑膠拖鞋、一瓶水
+        away = (x0 + 0.17, -w / 4, lo + 0.0025) if q.name.startswith("拖鞋") else (x0 + 0.33, -0.05, lo + 0.0025)
+        q.matrix_world = Matrix.Translation(away) @ Matrix.Rotation(math.radians(90), 4, "Z") @ q.matrix_world
+        out.append(real(q) if q.type != "MESH" or q.modifiers else q)
+    return [put(group("置物櫃", out), (x, y, 0), 90)]
 
 
 @part("置物櫃的門縫")
@@ -643,13 +688,12 @@ def locker_gap(p, S, M):
 
 @part("名牌（留白，字後製貼）")
 def plate(p, S, M):
-    (x, y, z), (_, w, h) = p["at"], p["size"]
-    card = surface("名牌紙", "#dcd8cc", rough=(0.55, 0.7), dirt=0.15)
-    out = [box("名牌", (x, y, z), (0.0014, w, h), card, r=0.0002, seg=1)]
-    k = hall_m("鍍鉻")
+    """插在上排櫃門的牌子，朝 -y"""
+    (x, y, z), (w, _, h) = p["at"], p["size"]
+    out, k = [box("名牌", (x, y, z), (w, 0.0014, h), surface("名牌紙", "#dcd8cc", rough=(0.55, 0.7), dirt=0.15), r=0.0002, seg=1)], hall_m("鍍鉻")
     for s in (-1, 1):
-        out.append(box("名牌框", (x - 0.0012, y, z + s * (h / 2 + 0.001)), (0.0032, w + 0.01, 0.005), k, r=0.0006))
-        out.append(box("名牌框", (x - 0.0012, y + s * (w / 2 + 0.002), z), (0.0032, 0.005, h + 0.006), k, r=0.0006))
+        out.append(box("名牌框", (x, y - 0.0012, z + s * (h / 2 + 0.001)), (w + 0.01, 0.0032, 0.005), k, r=0.0006))
+        out.append(box("名牌框", (x + s * (w / 2 + 0.002), y - 0.0012, z), (0.005, 0.0032, h + 0.006), k, r=0.0006))
     return out
 
 
@@ -713,3 +757,168 @@ def lamp(p, S, M):
     g = kit.new("更衣室的燈", [(x - w / 2 + f, y - d / 2 + f, top - 0.0356), (x + w / 2 - f, y - d / 2 + f, top - 0.0356), (x + w / 2 - f, y + d / 2 - f, top - 0.0356), (x - w / 2 + f, y + d / 2 - f, top - 0.0356)], [(3, 2, 1, 0)], glow("更衣室的燈", kelvin(L["kelvin"]), 1.0))
     g["glow"] = "更衣室"
     return out + [g]
+
+
+# ---------- 不靠布的東西：紙箱、鞋盒、抽屜、牆上的紙。規矩在 AGENTS.md「場景要像真的」 ----------
+def on(p, obs, lift=0.0):
+    """別的檔做好的道具，照尺寸表的位置擺。道具的原點在底部中間"""
+    from things import real
+    (x, y, z), (_, _, h) = p["at"], p["size"]
+    return [put(group(p["name"], [real(o) if o.type != "MESH" or o.modifiers else o for o in obs]), (x, y, z - h / 2 + lift), p.get("turn", 0))]
+
+
+@part("空衣架")
+def spare(p, S, M):
+    (x, y, _), t = p["at"], p.get("turn", 0)
+    rail_z = next(q for q in S["parts"] if q["name"] == "衣桿")["at"][2]
+    i = [q for q in S["parts"] if q["name"] == "空衣架"].index(p)
+    if i in (1, 3):                                             # 洗衣店給的鐵絲衣架，有點凹
+        w, k = hall_m("鍍鉻"), 0.052
+        P = [(0, 0, 0.0), (0, -0.2, -0.082), (0, -0.206, -0.094), (0, -0.196, -0.099), (0, -0.05, -0.099 - 0.006 * i), (0, 0.06, -0.098), (0, 0.196, -0.1), (0, 0.206, -0.094), (0, 0.2, -0.082)]
+        o = [tube("鐵絲衣架", P, 0.0012, w, cyclic=True), tube("鐵絲衣架", [(0, 0, -0.002), (0.0014, 0, 0.012), (0, 0, k - 0.024)] + [(0, 0.0195 * math.sin(q), k + 0.0107 - 0.0195 * math.cos(q)) for q in np.linspace(math.radians(40), math.radians(265), 12)], 0.0012, w)]
+        if i == 1:                                              # 洗衣店的紙標
+            o.append(slab("洗衣店的紙標（留白）", (0.0016, 0.0, -0.03), (0.0004, 0.05, 0.028), surface("紙標", "#c9b79a", "Paper001", 0.1, rough=(0.7, 0.9)), 0.003, 0.0001, face="x", tilt=(0, 5)))
+        return [put(group("空衣架", o), (x, y, rail_z - k), t)]
+    return [put(group("空衣架", cloth.hanger("空衣架", M["黑衣架"] if i % 2 == 0 and i else M["木衣架"], hall_m("鍍鉻"), top=0.055)), (x, y, rail_z - 0.055), t)]
+
+
+def plain(g):
+    """這間的燈偏黃，紙箱用一般的顏色會變橘的，換成灰一點、髒一點的"""
+    m = surface("更衣室的紙箱", "#8b7f6d", "Cardboard004", 0.5, keep=0.2, detail=0.9, rough=(0.78, 0.92), bump=0.001, dirt=0.3, smudge=("Smear002", 0.35, 0.3))
+    for o in g:
+        for i, was in enumerate(o.data.materials):
+            if was and was.name.startswith("紙箱"):
+                o.data.materials[i] = m
+    return g
+
+
+@part("紙箱")
+def boxes(p, S, M):
+    import officeware
+    i = [q for q in S["parts"] if q["name"] == "紙箱"].index(p)
+    return on(p, plain(officeware.carton(*p["size"], seed=4 + i * 3, used=0.9)))
+
+
+@part("櫃子上的紙箱")
+def box_up(p, S, M):
+    import officeware
+    return on(p, plain(officeware.carton(*p["size"], seed=11, used=0.8, label=False)))
+
+
+@part("鞋盒")
+def shoebox(p, S, M):
+    """盒身和蓋子兩件，蓋子大一點點。沒有字"""
+    w, d, h = p["size"]
+    i = [q for q in S["parts"] if q["name"] == "鞋盒"].index(p)
+    a, b = (("#b7b1a2", "#c6c0b2"), ("#2c2f33", "#34383d"))[i % 2]
+    k = lambda n, c: surface(n + c, c, "Paper001", 0.25, detail=0.5, rough=(0.45, 0.65), dirt=0.2, scratch=("Scratches002", 0.4, 0.2))
+    return on(p, [box("鞋盒", (0, 0, (h - 0.006) / 2), (w - 0.006, d - 0.006, h - 0.006), k("鞋盒", a), r=0.0012), box("鞋盒蓋", (0.001, 0, h - 0.02), (w, d, 0.04), k("鞋盒蓋", b), r=0.0014, turn=0.6), box("鞋盒標籤（留白）", (w / 2 + 0.0007, 0.01, h - 0.021), (0.0004, 0.07, 0.03), surface("鞋盒標籤", "#d2cec4", "Paper001", 0.1, rough=(0.6, 0.8)), r=0)])
+
+
+@part("塑膠抽屜櫃")
+def drawers(p, S, M):
+    """賣場那種三層塑膠抽屜：白框、半透明的抽屜，看得到裡面有東西。正面朝 -y"""
+    from things import plastic
+    w, d, h = p["size"]
+    fr, n, t = plastic("#c9c6bb", (0.35, 0.52), 0.28), 4, 0.014
+    fog = surface("霧面抽屜", "#c3c9c6", rough=(0.32, 0.5), soft=0.004, dirt=0.18, smudge=("Fingerprints006", 0.35, 0.25), scratch=("Scratches002", 0.5, 0.3), alpha=lambda N, v: N.ramp(N.noise(v, 3, 2), 0.2, 0.8, 0.74, 0.86))
+    o = [box("抽屜櫃側板", (s * (w / 2 - t / 2), 0, h / 2 + 0.01), (t, d, h - 0.02), fr, r=0.003) for s in (-1, 1)] + [box("抽屜櫃背板", (0, d / 2 - 0.004, h / 2 + 0.01), (w - 0.02, 0.005, h - 0.03), fr, r=0.001)]
+    o += [slab("抽屜櫃頂", (0, 0, h - 0.008), (w + 0.006, d + 0.006, 0.016), fr, 0.012, 0.004), slab("抽屜櫃底", (0, 0, 0.018), (w, d, 0.014), fr, 0.008, 0.002)]
+    o += [rod("抽屜櫃腳", (sx * (w / 2 - 0.03), sy * (d / 2 - 0.03), 0), (sx * (w / 2 - 0.03), sy * (d / 2 - 0.03), 0.014), 0.014, M["黑衣架"], 16) for sx in (-1, 1) for sy in (-1, 1)]
+    g, hh = random.Random(6), (h - 0.05) / n
+    stuff = ("#7d3b3a", "#c8c2b2", "#3e4a58", "#b0a58d", "#5f6f63", "#d3cfc4", "#8a6a4c")
+    for i in range(n):
+        z0, out_ = 0.028 + i * hh, (0.0, 0.026, 0.0, 0.006)[i]                # 有一層沒推到底
+        y0 = -d / 2 - out_
+        o.append(slab("抽屜面", (0, y0 + 0.006, z0 + hh / 2), (w - 2 * t - 0.006, 0.006, hh - 0.008), fog, 0.008, 0.0015, face="y"))
+        o.append(box("抽屜面的邊", (0, y0 + 0.001, z0 + hh - 0.012), (w - 2 * t - 0.004, 0.012, 0.01), fr, r=0.002))
+        o.append(slab("抽屜把手", (0, y0 - 0.004, z0 + hh * 0.62), (0.11, 0.014, 0.022), fr, 0.008, 0.003, face="y"))
+        o.append(box("抽屜底", (0, y0 + 0.17, z0 + 0.006), (w - 2 * t - 0.012, 0.32, 0.004), fog, r=0.001))
+        x = -w / 2 + 0.03
+        while x < w / 2 - 0.07:                                 # 裡面塞的盒子、罐子
+            ww, k = g.uniform(0.035, 0.09), g.uniform(0.4, 0.82) * (hh - 0.02)
+            o.append(box("抽屜裡的東西", (x + ww / 2, y0 + 0.05 + g.uniform(0, 0.03), z0 + 0.008 + k / 2), (ww - 0.004, 0.06, k), plastic(g.choice(stuff)), r=0.004, turn=g.uniform(-6, 6)))
+            x += ww + g.uniform(0, 0.02)
+    o.append(box("抽屜標籤（留白）", (-0.1, -d / 2 - 0.0002, 0.028 + 2 * hh + hh * 0.3), (0.06, 0.0006, 0.022), surface("抽屜標籤", "#cfc9b4", "Paper001", 0.1, rough=(0.6, 0.8)), r=0, tilt=(0, 4)))
+    return on(p, o)
+
+
+@part("桌上的小電扇")
+def smallfan(p, S, M):
+    import officeware
+    return on(p, officeware.deskfan())
+
+
+@part("吹風機")
+def dryer(p, S, M):
+    """躺著的吹風機：機身、風嘴、把手，線垂到櫃子後面"""
+    m, k = surface("吹風機", "#2b2a2e", rough=(0.24, 0.4), coat=0.2, smudge=("Fingerprints006", 0.3, 0.3)), M["黑衣架"]
+    o = [lathe("吹風機身", [(0, -0.09), (0.03, -0.088), (0.037, -0.075), (0.039, -0.03), (0.035, 0.03), (0.027, 0.07), (0.0245, 0.085), (0.0235, 0.084), (0.0235, 0.02), (0, 0.02)], (0, 0, 0.04), m, 36, tilt=(-90, 0), sharp=40),
+         loft("吹風嘴", [[(math.cos(q) * a, y, 0.04 + math.sin(q) * b) for q in np.linspace(0, 2 * math.pi, 28, endpoint=False)] for y, a, b in ((0.078, 0.026, 0.026), (0.1, 0.03, 0.018), (0.128, 0.036, 0.008))], k, cap=(False, False), sharp=60)]
+    o.append(loft("吹風機把手", [[(math.cos(q) * 0.0135 + x, y + math.sin(q) * 0.0165, z) for q in np.linspace(0, 2 * math.pi, 22, endpoint=False)] for x, y, z in ((-0.02, -0.03, 0.03), (-0.06, -0.036, 0.022), (-0.105, -0.044, 0.018), (-0.125, -0.047, 0.018))], m, sharp=50))
+    o.append(slab("吹風機開關", (-0.075, -0.054, 0.024), (0.03, 0.004, 0.012), surface("開關紅", "#8f3029", rough=(0.3, 0.45)), 0.003, 0.001, face="y"))
+    o += [lathe("吹風機後網", [(0.032, 0), (0.03, 0.003), (0, 0.004)], (0, -0.0885, 0.04), k, 28, tilt=(90, 0))]
+    o.append(tube("吹風機的線", [(-0.125, -0.047, 0.018), (-0.16, -0.045, 0.012), (-0.17, 0.02, 0.004), (-0.12, 0.09, 0.004), (-0.05, 0.13, 0.004), (0.03, 0.17, 0.006), (0.05, 0.22, -0.05), (0.05, 0.225, -0.3)], 0.0032, M["黑衣架"]))
+    return on(p, o)
+
+
+@part("貼在牆上的紙（留白）")
+def wallpaper(p, S, M):
+    import furniture
+    (x, y, z), (w, _, h) = p["at"], p["size"]
+    i = [q for q in S["parts"] if q["name"] == p["name"]].index(p)
+    g = furniture.pinned(w, h, ("表格", "課本")[i % 2], 5 + i, pins=False, tape=True)
+    return [put(o, (x, y, z), 0, (0, (1.6, -2.4)[i % 2])) for o in g]
+
+
+@part("撕掉海報的痕跡")
+def ghost(p, S, M):
+    """以前貼過海報：那一塊牆比較白，四個角還有膠帶"""
+    (x, y, z), (w, _, h) = p["at"], p["size"]
+    pale = surface("比較白的牆", "#e6dfcf", rough=(0.62, 0.85), alpha=lambda N, v: N.ramp(N.noise(v, 9, 3, 0.6), 0.25, 0.75, 0.32, 0.5))
+    t = surface("舊膠帶", "#a8946a", rough=(0.35, 0.55), dirt=0.4, alpha=lambda N, v: N.ramp(N.noise(v, 70, 4, 0.7), 0.35, 0.6, 0.35, 0.95))
+    o = [box("海報痕", (x, y + 0.0004, z), (w, 0.0006, h), pale, r=0)]
+    for sx, sz, a, L in ((-1, 1, 38, 0.05), (1, 1, -44, 0.036), (-1, -1, -47, 0.042), (1, -1, 40, 0.022)):
+        o.append(box("舊膠帶", (x + sx * (w / 2 - 0.006), y - 0.0004, z + sz * (h / 2 - 0.004)), (L, 0.0006, 0.019), t, r=0, tilt=(0, a)))
+    return o
+
+
+@part("安全帽")
+def helmet(p, S, M):
+    import traces
+    return on(p, traces.helmet("#4a5058", "#2b3036", 2))
+
+
+@part("化妝箱")
+def traincase(p, S, M):
+    """跑現場那種鋁邊化妝箱：黑面、鋁條、包角、提把、兩個扣。蓋著"""
+    w, d, h = p["size"]
+    al, bk = hall_m("鍍鉻"), surface("化妝箱面", "#1d1d20", "Plastic012A", 0.12, detail=0.4, rough=(0.4, 0.58), bump=0.0003, dirt=0.15, scratch=("Scratches002", 0.5, 0.4), smudge=("Fingerprints006", 0.4, 0.25))
+    s_ = surface("鋁邊", "#a9aaa8", rough=(0.28, 0.42), metal=1, scratch=("Scratches002", 0.3, 0.4), dirt=0.2)
+    o = [box("化妝箱", (0, 0, h / 2), (w - 0.006, d - 0.006, h - 0.004), bk, r=0.003)]
+    cut = h * 0.62
+    for z in (0.006, cut - 0.004, cut + 0.005, h - 0.006):
+        o += [box("鋁邊", (sx * (w / 2 - 0.003), 0, z), (0.008, d, 0.009), s_, r=0.0015) for sx in (-1, 1)] + [box("鋁邊", (0, sy * (d / 2 - 0.003), z), (w, 0.008, 0.009), s_, r=0.0015) for sy in (-1, 1)]
+    o += [box("鋁邊", (sx * (w / 2 - 0.004), sy * (d / 2 - 0.004), h / 2), (0.011, 0.011, h - 0.004), s_, r=0.0018) for sx in (-1, 1) for sy in (-1, 1)]
+    for y in (-0.07, 0.07):                                     # 扣在正面（朝 +x）
+        o += [slab("化妝箱扣", (w / 2 + 0.002, y, cut + 0.006), (0.005, 0.026, 0.036), al, 0.003, 0.001, face="x"), slab("化妝箱扣", (w / 2 + 0.005, y, cut - 0.012), (0.004, 0.02, 0.022), al, 0.003, 0.001, face="x")]
+    o += [tube("化妝箱提把", [(0, -0.055, h - 0.002), (0, -0.054, h + 0.012), (0.004, -0.04, h + 0.021), (0.004, 0.04, h + 0.021), (0, 0.054, h + 0.012), (0, 0.055, h - 0.002)], 0.006, bk)]
+    return on(p, o)
+
+
+@part("面紙盒")
+def tissues(p, S, M):
+    import desk
+    return on(p, desk.tissue("#7f9389", True, 3))
+
+
+@part("紙杯")
+def cup(p, S, M):
+    import desk
+    return on(p, desk.papercup(0.35, 2))
+
+
+@part("化妝台下的延長線")
+def strip(p, S, M):
+    import desk
+    return on(p, desk.sock_strip(0.32, 5, (0, 2, 3), 4))

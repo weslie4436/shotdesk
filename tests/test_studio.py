@@ -3,9 +3,12 @@
 
 真的蓋起來、拍出來對不對，要有 Blender 才能驗，寫在 knowledge/studio.md。
 """
+import ast
 import hashlib
 import json
+import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -56,13 +59,119 @@ const out={};for(const k of w.SD_STUDIO.cams)out[k.id]=PTS.map(p=>w.SD.PV.projec
                 n[c["id"]] = n.get(c["id"], 0) + 1
                 self.assertTrue(a[0] < r[0] and l[0] < d[0] and a[1] < l[1] and r[1] < d[1], (c["id"], b))
         self.assertEqual(n.get("F"), 2)                                                    # 置物櫃上的兩張名牌
-        self.assertNotIn("C", n)                                                           # 從門口看過去是櫃子背面，不能叫人往那裡貼字
         self.assertEqual((n.get("A2"), n.get("B")), (1, 1))                                # 背景螢幕
+
+    def test_back_of_a_board_does_not_count(self):
+        """鏡頭在板子後面的時候，不能叫人往那裡貼字"""
+        p, c = next(p for p in S["parts"] if p.get("blank") and p["at"][0] > 0), CAMS["A2"]
+        self.assertGreater(phone.seen(S, c, p, 480, 864, None), 0.5)
+        behind = dict(c, pos=[p["at"][0], p["at"][1] + 2, p["at"][2]], look=p["at"])
+        self.assertEqual(phone.seen(S, behind, p, 480, 864, None), 0)
+
+    def test_name_plates_cannot_be_seen_from_the_studio(self):
+        """從側面那台看進更衣室，置物櫃的名牌被門框擋住：視線穿過牆的那一點不在門洞裡"""
+        eye, (lo, hi), wall = CAMS["C"]["pos"], S["gap"]["y"], S["side"]["x"][1]
+        for p in S["parts"]:
+            if p["name"].startswith("名牌"):
+                t = (wall - eye[0]) / (p["at"][0] - eye[0])
+                self.assertFalse(lo < eye[1] + (p["at"][1] - eye[1]) * t < hi, p["at"])
 
     def test_hidden_board_is_left_out(self):
         near = np.full((432, 240), 0.5, np.float32)                                        # 鏡頭前面擋著一片東西
         self.assertEqual(phone.card(S, CAMS["F"], 480, 864, near)["blank"], [])
         self.assertEqual(len(phone.card(S, CAMS["F"], 480, 864, near + 9)["blank"]), 2)
+
+
+def outline(p):
+    """從上面看，一件東西的四個角"""
+    q, a, b = math.radians(p.get("turn", 0)), p["size"][0] / 2, p["size"][1] / 2
+    return [(p["at"][0] + x * math.cos(q) - y * math.sin(q), p["at"][1] + x * math.sin(q) + y * math.cos(q)) for x, y in ((-a, -b), (a, -b), (a, b), (-a, b))]
+
+
+def touch(P, Q):
+    """兩個四邊形有沒有疊到：找得到一條線把它們分開，就是沒有"""
+    for A in (P, Q):
+        for (x0, y0), (x1, y1) in zip(A, A[1:] + A[:1]):
+            n = (y1 - y0, x0 - x1)
+            a, b = ([x * n[0] + y * n[1] for x, y in V] for V in (P, Q))
+            if max(a) <= min(b) + 1e-9 or max(b) <= min(a) + 1e-9:
+                return False
+    return True
+
+
+def blocked(parts):
+    """櫃門、抽屜拉開要的那塊地方，有什麼擋著"""
+    out = []
+    for p in parts:
+        if "opens" not in p:
+            continue
+        (x, y, z), (a, b, c), (dx, dy) = p["at"], p["size"], p["opens"]
+        k = 0.015                                                                           # 門片比櫃子窄一點；貼在門上的名牌、門縫不算擋住
+        w, d = (a - 2 * k, abs(dy) - k) if dy else (abs(dx) - k, b - 2 * k)
+        far = [math.copysign(size / 2 + (k + abs(go)) / 2, go) if go else 0 for size, go in ((a, dx), (b, dy))]
+        way = outline({"at": [x + far[0], y + far[1]], "size": [w, d]})
+        out += [(p["name"], q["name"]) for q in parts if q is not p and q["at"][2] - q["size"][2] / 2 < z + c / 2 - 0.005 and q["at"][2] + q["size"][2] / 2 > z - c / 2 + 0.02 and touch(way, outline(q))]
+    return out
+
+
+class Room(unittest.TestCase):
+    """導演 2026-12-30 對更衣室講的兩件事"""
+    def test_doors_and_drawers_can_open(self):
+        """衣桿頂著櫃門，一看就知道打不開"""
+        for p in S["parts"]:
+            if re.search("櫃$|冰箱", p["name"]):
+                self.assertIn("opens", p, p["name"] + " 要寫往哪邊開、要多少空間")
+        self.assertEqual(blocked(S["parts"]), [])
+        locker = next(p for p in S["parts"] if p["name"] == "置物櫃")
+        rack = {"name": "衣桿的底", "at": [locker["at"][0], locker["at"][1] - 0.35, 0.03], "size": [0.04, 0.44, 0.04]}
+        self.assertEqual(blocked(S["parts"] + [rack]), [("置物櫃", "衣桿的底")])            # 照他抓到的那個樣子放回去，要擋得下來
+
+    def test_only_one_piece_of_cloth(self):
+        """更衣室只留今天要穿的那件外套，其他的布都不放"""
+        cloth = re.compile("布|(?<!更)衣(?!帽架|架|桿)|外套|襯衫|裙|褲|毛巾|簾|枕|坐墊|毯|圍巾|提袋|背包|手套")
+        hit = [p for p in S["parts"] if cloth.search(p["name"])]
+        self.assertEqual([p["name"].split("，")[0] for p in hit], ["今天要穿的外套"])
+        self.assertTrue(hit[0].get("extra"))                                                # 平常的空景裡沒有它
+
+
+def textures(roots, known):
+    """從攝影棚的做法往下追：會用到哪些函數，那些函數裡寫了哪些材質"""
+    code, where, look = {}, {}, {}
+    for f in os.listdir(os.path.join(ROOT, "blender")):
+        if f.endswith(".py"):
+            with open(os.path.join(ROOT, "blender", f), encoding="utf-8") as g:
+                code[f[:-3]] = ast.parse(g.read())
+    for m, t in code.items():
+        look[m] = {}
+        where.update({(m, n.name): n for n in t.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))})
+        for n in ast.walk(t):
+            if isinstance(n, ast.Import):
+                look[m].update({a.asname or a.name: (a.name, "") for a in n.names if a.name in code})
+            elif isinstance(n, ast.ImportFrom) and n.module in code:
+                look[m].update({a.asname or a.name: (n.module, a.name) for a in n.names})
+            elif isinstance(n, ast.Dict):                                                   # "紙箱": lambda n: ... 叫到這個名字才會做
+                where.update({("", k.value): (m, v) for k, v in zip(n.keys, n.values) if isinstance(k, ast.Constant) and isinstance(v, ast.Lambda)})
+    later = {id(v[1]) for k, v in where.items() if not k[0]}
+    done, got, todo = set(), set(), [(m, n) for m in roots for n in code[m].body]
+    while todo:
+        m, top = todo.pop()
+        if id(top) in done:
+            continue
+        done.add(id(top))
+        rest = [top]
+        while rest:
+            n, k = rest.pop(), None
+            rest += [c for c in ast.iter_child_nodes(n) if id(c) not in later]
+            if isinstance(n, ast.Constant) and isinstance(n.value, str):
+                got |= {n.value} & known
+                todo += [where["", n.value]] if ("", n.value) in where else []
+            elif isinstance(n, ast.Name):
+                k = (m, n.id) if (m, n.id) in where else look[m].get(n.id)
+            elif isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in look[m]:
+                k = (look[m][n.value.id][0], n.attr)
+            if k in where:
+                todo.append((k[0], where[k]))
+    return got
 
 
 class Stuff(unittest.TestCase):
@@ -83,8 +192,10 @@ class Stuff(unittest.TestCase):
     def test_everything_asked_for_is_on_the_list(self):
         """程式裡寫到的材質，清單上都要有，不然蓋到一半才發現少一張。"""
         have = {j[1].split("/")[0] for j in get.listing()}
-        with open(os.path.join(ROOT, "blender", "stuff.json"), encoding="utf-8") as f:
-            self.assertEqual(have, {s["name"] for s in json.load(f)["stuff"]})
+        more = {j[1].split("/")[0] for j in get.listing(os.path.join(ROOT, "blender", "stuff_sets.json"))}
+        need = textures(("build", "hall", "dress"), have | more)
+        self.assertGreater(len(need), 20)
+        self.assertEqual(need - have, set())
 
     def test_a_broken_file_is_fetched_again(self):
         with tempfile.TemporaryDirectory() as tmp:

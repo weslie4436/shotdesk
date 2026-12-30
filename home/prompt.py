@@ -536,7 +536,7 @@ POSE = {
     "carry": "stands holding a plastic bag of boxed meals",
     "sit_makeup": "sits at the make-up table touching up face powder, looking into a mirror just outside the frame",
     "sit_shoes": "sits on a stool, bending down to put on a shoe",
-    "stand_rail": "stands at the clothes rail, reaching for a jacket on a hanger",
+    "stand_rail": "stands at the clothes rail with one hand on a hanger",
     # 學校、銀行、辦公室才有的。這裡的左右是那個人自己的左右
     "write_board": "stands writing on the blackboard with a raised arm",
     "lean_rail": "stands leaning on the railing with both hands, looking out",

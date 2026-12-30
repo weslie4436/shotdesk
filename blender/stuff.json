@@ -6,10 +6,12 @@
  "commits": {
   "ambientcg-materials-fabric-2": "558ad21c9a7204f88ad98650f6c2b01c19117206",
   "ambientcg-materials-leather": "424dd18a8f2ae7505f1059bb915ae13967f8cc3c",
+  "ambientcg-materials-more": "4e47865b97a9efdb099d59de4896a89b56cf3ce6",
   "ambientcg-materials-more-3": "94e612aa6d4b2def353344b4862fbb009baa3996",
   "ambientcg-materials-more-4": "5f1176ae484af8723601443b54d71692f8baca92",
   "ambientcg-materials-more-5": "368d60d24befd96c962fa6d8f8185cc4d2639fcd",
   "ambientcg-materials-more-6": "b3782a3e5d275f350b12ea2b4323457d8f7e9b77",
+  "ambientcg-materials-more-7": "f940563ad0879a3ce3f59560c84e1aaab46503a0",
   "ambientcg-materials-plastic": "8ac6c87f154ba9428b1d4deaa81bd7354a197ad5",
   "ambientcg-materials-surface-imperfections": "5b5eed7df964d7ab3a06222396dd6bd84a504b80",
   "polyhaven-textures-concrete": "aec5170acc4bcfe672a09f5103e2bb5f016db73d",
@@ -30,13 +32,9 @@
    {"as": "Roughness.jpg", "path": "concrete_floor_worn_001/2k/concrete_floor_worn_001_rough_2k.jpg", "bytes": 735249, "sha256": "b904992f0d75da2c41edf832bbb838622cca076f48f7913065a152c3b640690e"},
    {"as": "Displacement.jpg", "path": "concrete_floor_worn_001/2k/concrete_floor_worn_001_disp_2k.jpg", "bytes": 666150, "sha256": "793a833047c28b17344ca7543c32de39fb5d86d17e33ab380cf8639040d3a637"}
   ]},
-  {"name": "cotton_jersey", "use": "襯衫布", "by": "Poly Haven", "page": "https://polyhaven.com/a/cotton_jersey", "repo": "polyhaven-textures-textiles-and-leather", "files": [
+  {"name": "cotton_jersey", "use": "布的預設材質", "by": "Poly Haven", "page": "https://polyhaven.com/a/cotton_jersey", "repo": "polyhaven-textures-textiles-and-leather", "files": [
    {"as": "Color.jpg", "path": "cotton_jersey/1k/cotton_jersey_diff_1k.jpg", "bytes": 581360, "sha256": "0f1b790e4087223275aaa6fdffdd46a556a26d2af72cd811acf72ba9c21ec1f6"},
    {"as": "Displacement.jpg", "path": "cotton_jersey/1k/cotton_jersey_disp_1k.jpg", "bytes": 877257, "sha256": "9a7811526bcf2c55ff4fc5ce3e3d4a1ee0ad2c6885197a1b823660fb63e17fb7"}
-  ]},
-  {"name": "Fabric030", "use": "大衣", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric030", "repo": "ambientcg-materials-fabric-2", "files": [
-   {"as": "Color.jpg", "path": "Fabric030/1K-JPG/Fabric030_1K-JPG_Color.jpg", "bytes": 1681447, "sha256": "6388762708722de48cdbdfb4878b9ae6d8012de5948d564006067b629f0b84ef"},
-   {"as": "Displacement.jpg", "path": "Fabric030/1K-JPG/Fabric030_1K-JPG_Displacement.jpg", "bytes": 831560, "sha256": "6d1ac26fe23f4f4a54ebb29c03051e8597d1f1159582ada708715575c74316c3"}
   ]},
   {"name": "Fabric036", "use": "中間背景板的布", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric036", "repo": "ambientcg-materials-fabric-2", "files": [
    {"as": "Color.jpg", "path": "Fabric036/2K-JPG/Fabric036_2K-JPG_Color.jpg", "bytes": 2490497, "sha256": "19036967b9e84de9e089779c13b0dab5c0a5b68d55a269b73e131032012ea941"},
@@ -46,7 +44,7 @@
    {"as": "Color.jpg", "path": "Fabric039/2K-JPG/Fabric039_2K-JPG_Color.jpg", "bytes": 2868669, "sha256": "074b091b75cef2a757e0f51b6bc8fd92c03c06dd35ae497523484d0c90b6edab"},
    {"as": "Displacement.jpg", "path": "Fabric039/2K-JPG/Fabric039_2K-JPG_Displacement.jpg", "bytes": 3593948, "sha256": "6a6e1184adfccea4b217059a52ac70a5b3bf0cd00b3cec0010aab4187a44f15c"}
   ]},
-  {"name": "Fabric048", "use": "化妝包", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric048", "repo": "ambientcg-materials-fabric-2", "files": [
+  {"name": "Fabric048", "use": "書包、銀行的伸縮帶", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Fabric048", "repo": "ambientcg-materials-fabric-2", "files": [
    {"as": "Color.jpg", "path": "Fabric048/1K-JPG/Fabric048_1K-JPG_Color.jpg", "bytes": 535131, "sha256": "8d69eed812a4ba416ac24024056c4ee3e7ef5ea09d5c07d0bc7d064d09dcba91"},
    {"as": "Displacement.jpg", "path": "Fabric048/1K-JPG/Fabric048_1K-JPG_Displacement.jpg", "bytes": 337789, "sha256": "75834586557138361766f4dbd8a90ecf105c5b2f17ffd3891c37409494bd4735"}
   ]},
@@ -119,6 +117,16 @@
   ]},
   {"name": "SurfaceImperfections016", "use": "髒污", "by": "ambientCG", "page": "https://ambientcg.com/view?id=SurfaceImperfections016", "repo": "ambientcg-materials-surface-imperfections", "files": [
    {"as": "Roughness.jpg", "path": "SurfaceImperfections016/2K-JPG/SurfaceImperfections016_2K-JPG_Roughness.jpg", "bytes": 2393935, "sha256": "550e60c999a91f1a546f7dfac1320b7013d93e48f34c9aeb160b82a3b613e222"}
+  ]},
+  {"name": "Cardboard004", "use": "紙箱、鞋盒", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Cardboard004", "repo": "ambientcg-materials-more", "files": [
+   {"as": "Color.jpg", "path": "Cardboard004/1K-JPG/Cardboard004_1K-JPG_Color.jpg", "bytes": 1156430, "sha256": "21236a873daeff5b25c772d38e785aee5d876bf75d037c5cec6d6c863bb7b462"},
+   {"as": "Displacement.jpg", "path": "Cardboard004/1K-JPG/Cardboard004_1K-JPG_Displacement.jpg", "bytes": 537450, "sha256": "98eb9925351f09fccec99fefe13603151310fd70568293f154ad863e04c16815"}
+  ]},
+  {"name": "Smear002", "use": "塑膠和玻璃上抹過的痕跡", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Smear002", "repo": "ambientcg-materials-more-7", "files": [
+   {"as": "Roughness.jpg", "path": "Smear002/1K-JPG/Smear002_1K-JPG_Roughness.jpg", "bytes": 505885, "sha256": "e8659f3aadf73f84cb25b8fd2c3304d9c9468218864b8883a69104fe899a84ad"}
+  ]},
+  {"name": "Smear004", "use": "透明水瓶上的水痕", "by": "ambientCG", "page": "https://ambientcg.com/view?id=Smear004", "repo": "ambientcg-materials-more-7", "files": [
+   {"as": "Roughness.jpg", "path": "Smear004/1K-JPG/Smear004_1K-JPG_Roughness.jpg", "bytes": 636564, "sha256": "e6284f620b04b6bab44837546d179335c70cbfc63b753089f4061b5be09b07f7"}
   ]}
  ]
 }
