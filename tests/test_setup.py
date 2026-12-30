@@ -57,8 +57,8 @@ def hold(f):
 
 
 class Site(http.server.BaseHTTPRequestHandler):
-    """/<怎麼搗蛋>/<檔名>。drop 前兩次傳一半就斷；bad1 第一次給壞的；bad 永遠壞；norange 不給接續。"""
-    files, seen, trees = {}, {}, {}
+    """/<怎麼搗蛋>/<檔名>。drop 前兩次傳一半就斷；bad1 第一次給壞的；bad 永遠壞；norange 不給接續。busy 是哪個網址還要說幾次「抓太快」。"""
+    files, seen, trees, busy = {}, {}, {}, {}
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
@@ -76,6 +76,9 @@ class Site(http.server.BaseHTTPRequestHandler):
         path = self.path
         if path == "/":
             return self.say(200, b"hi")
+        if self.busy.get(path):
+            self.busy[path] -= 1
+            return self.say(429, b'{"error":"We had to rate limit your IP"}')
         if path.startswith("/api/models/"):
             repo, folder = re.match(r"/api/models/([^/]+/[^/]+)/tree/main/?(.*)", urllib.parse.unquote(path)).groups()
             tree = self.trees.get(repo)
@@ -151,6 +154,7 @@ http.server.ThreadingHTTPServer((host, int(port)), H).serve_forever()
 # 只在測試用的複本裡，換掉要看真電腦的部分
 HOOK = """
 $RetryWait = 0.05
+$BusyWait = 0.05
 $HubSite = '%(site)s'
 $CodeSite = '%(site)s'
 function Get-Machine { [pscustomobject]@{ Name = 'Windows 10 Home'; Build = 19045; RamGb = %(ram)d; Sticks = 2; Slots = 2; PageGb = 20 } }
@@ -626,6 +630,25 @@ try { [void](Get-Place 'voice' '*q8*.gguf'); 'star ok' } catch { 'star no' }
         self.assertIn("要先登入", out)
         self.assertEqual((len(os.listdir(b.at("voice", "breezy"))), self.models_in(b)), (2, []))
         self.assertIn("沒有「nope」這一組", b.run("models.ps1", "-Yes", "-Set", "nope")[1])
+
+    def test_models_waits_its_turn(self):
+        """對方說抓太快：等一下就好，次數比「斷線」多也不放棄。一直不理人才停，而且要講對原因，不能叫他檢查網路。"""
+        b = self.box()
+        self.lists(b)
+        ask, get = "/api/models/o/voice/tree/main", "/o/voice/resolve/main/y-q8_0.gguf"
+        Site.busy.update({ask: 5, get: 7})
+        self.addCleanup(Site.busy.clear)
+        code, out = b.run("models.ps1", "-Set", "voice")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((sorted(os.listdir(b.at("voice", "breezy"))), Site.busy), (["x-q8_0.gguf", "y-q8_0.gguf"], {ask: 0, get: 0}))
+        self.assertIn("127.0.0.1 說抓太快了，等一分鐘再繼續", out)
+        os.remove(b.at("voice", "breezy", "y-q8_0.gguf"))
+        for at in (ask, get):
+            Site.busy.update({ask: 0, get: 0, at: 99})
+            code, out = b.run("models.ps1", "-Set", "voice")
+            self.assertEqual(code, 1, out)
+            self.assertIn("127.0.0.1 一直說抓太快。過半小時再執行一次", out)
+            self.assertNotIn("檢查網路", out)
 
     @unittest.skipIf(WIN, "假的 Python 是給 Linux 用的")
     def test_models_with_addon(self):
