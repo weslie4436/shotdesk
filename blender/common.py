@@ -40,7 +40,7 @@ def mops(p, at, turn, k):
 
 @common("掃把")
 def brooms(p, at, turn, k):
-    return stamp(("掃把", p.get("color")), lambda: things.broom(p.get("color", "#b5493c")), at, turn, tilt=p.get("lean", (0, 0)))
+    return stamp(("掃把", p.get("color"), p.get("loop")), lambda: things.broom(p.get("color", "#b5493c"), loop=p.get("loop", False)), at, turn, tilt=p.get("lean", (0, 0)))
 
 
 @common("長柄畚箕")

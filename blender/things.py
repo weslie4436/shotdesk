@@ -225,8 +225,8 @@ def longpan(color="#5b7f8f", L=0.78):
     return out
 
 
-def broom(color="#b5493c", L=1.2, seed=3):
-    """塑膠掃把：一排軟毛，用久了往一邊歪"""
+def broom(color="#b5493c", L=1.2, seed=3, loop=False):
+    """塑膠掃把：一排軟毛，用久了往一邊歪。loop：柄的頂端綁一圈繩子，掛在鉤子上"""
     g = random.Random(seed)
     m = plastic(color, dirt=0.25)
     out = [loft("掃把頭", [[(x * w, y * d, z) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for w, d, z in ((0.135, 0.024, 0.105), (0.14, 0.026, 0.12), (0.12, 0.024, 0.15), (0.03, 0.017, 0.185), (0.017, 0.016, 0.22))], m, sharp=40), rod("掃把柄", (0, 0, 0.2), (0, 0, L), 0.0115, M("木柄"), 18)]
@@ -238,6 +238,8 @@ def broom(color="#b5493c", L=1.2, seed=3):
             sw = 0.022 + g.uniform(-0.006, 0.006)
             paths.append([(x, y, 0.108), (x * (1 + (f - 1) * 0.4) + sw * 0.25, y * 1.2, 0.06), (x * f + sw + g.uniform(-0.006, 0.006), y * 1.6 + g.uniform(-0.006, 0.006), 0.004 + g.random() * 0.01)])
     out.append(strands("掃把毛", paths, 0.0022, surface("掃把毛" + color, color, rough=(0.6, 0.8), dirt=0.5), res=0))
+    if loop:
+        out.append(tube("掃把吊繩", [(0.004, 0.004, L - 0.03), (0.014, 0.01, L + 0.02), (0.006, 0.016, L + 0.072), (-0.006, 0.016, L + 0.072), (-0.014, 0.01, L + 0.02), (-0.004, 0.004, L - 0.03)], 0.0017, plastic("#a5443c")))
     return out
 
 

@@ -36,8 +36,8 @@ def pan(name, w, d, h, c, out, inside, t=0.0012):
 
 
 # ---------- 紙和牆上的痕跡 ----------
-def thinpaper(name, color, light=0.55):
-    """會透光的紙：貼在玻璃上，太陽從後面照過來整張會亮。紙的纖維和受潮的地方比較暗"""
+def thinpaper(name, color, light=0.55, folds=()):
+    """會透光的紙：貼在玻璃上，太陽從後面照過來整張會亮。紙的纖維和受潮的地方比較暗。folds：摺過的線 (哪個方向, 離中心多遠)"""
     if name in kit.MATS:
         return kit.MATS[name]
     m = bpy.data.materials.new(name)
@@ -48,6 +48,11 @@ def thinpaper(name, color, light=0.55):
     out, df, tl, mx = N.add("ShaderNodeOutputMaterial"), N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeMixShader")
     p = N.add("ShaderNodeNewGeometry").outputs["Position"]
     q = N.math("MULTIPLY", N.ramp(N.noise(p, 2.4, 4, 0.6, 0.8), 0.3, 0.7, 0.8, 1.0), N.ramp(N.noise(p, 260, 3, 0.7), 0.3, 0.7, 0.92, 1.05))
+    s = N.add("ShaderNodeSeparateXYZ")
+    N.link(N.add("ShaderNodeTexCoord").outputs["Object"], s.inputs[0])
+    for axis, x in folds:                                        # 摺線：一條細細的暗線，旁邊亮一點
+        d = N.math("SUBTRACT", s.outputs[axis], x)
+        q = N.math("MULTIPLY", q, N.math("MULTIPLY", N.ramp(N.math("ABSOLUTE", d), 0.0004, 0.0032, 0.8, 1.0), N.ramp(N.math("ABSOLUTE", N.math("SUBTRACT", d, 0.0045)), 0.0, 0.004, 1.1, 1.0)))
     c = N.mix(1.0, kit.lin(color), q, "MULTIPLY")
     N.link(c, df.inputs[0])
     N.link(c, tl.inputs[0])
@@ -90,7 +95,8 @@ def frost(name="霧面壓克力", color="#c9d3d0", clear=0.14):
 def sunpaper(w, h, color="#c9b98f", seed=1, sheets=1, curl=0.05):
     """貼在玻璃上擋太陽的紙：褪色的壁報紙，或好幾張考卷背面接起來。封箱膠帶貼四邊，下面一角翹起來"""
     g, a = random.Random(seed), Wave(seed)
-    m, tp = thinpaper("擋太陽的紙 " + color, color), surface("泛黃的膠帶", "#b7a27a", rough=(0.2, 0.36), dirt=0.25, soft=0.002)
+    fold = [(2, g.uniform(-0.01, 0.01))] + ([(2, h * 0.25), (2, -h * 0.245), (0, g.uniform(-0.01, 0.01))] if sheets == 1 else [])
+    m, tp = thinpaper("擋太陽的紙 %s %.2f %.2f" % (color, w, h), color, folds=fold), surface("泛黃的膠帶", "#b7a27a", rough=(0.2, 0.36), dirt=0.25, soft=0.002)
     out, n = [], sheets
     for i in range(n):
         ww = w / n + (0.012 if n > 1 else 0)

@@ -32,10 +32,32 @@ def outline(w, d, e=0.32, n=72):
     return out
 
 
-def cushion(name, w, d, h, mat, e=0.3, rr=None, bulge=0.012, dip=0.0, seed=1, n=72, piping=None, wave=0.003, flat=False):
-    """墊子：邊緣圓、中間鼓、坐久了有點凹、每個都不太一樣。底在 z=0。flat：底是平的（底座、扶手）"""
+def creases(w, d, n, seed):
+    """坐久的皮：從邊邊往中間走的細摺痕，兩側微微鼓起來。回傳 f(x, y) = 高低差（公尺）"""
+    g, L = random.Random(seed), []
+    for i in range(n):
+        q = TAU * (i + g.uniform(-0.35, 0.35)) / n
+        s = 0.47 / max(abs(math.cos(q)), abs(math.sin(q)))
+        x, y = w * s * math.cos(q), d * s * math.sin(q)
+        L.append((x, y, math.atan2(-y, -x) + g.uniform(-0.75, 0.75), g.uniform(0.18, 0.5) * min(w, d), g.uniform(-0.3, 0.3), g.uniform(0.006, 0.012), g.uniform(0.0009, 0.0024)))
+
+    def f(X, Y):
+        z = np.zeros_like(X)
+        for x, y, a, l, bend, wide, deep in L:
+            u, v = (X - x) * math.cos(a) + (Y - y) * math.sin(a), (Y - y) * math.cos(a) - (X - x) * math.sin(a)
+            t = np.clip((u / l + 0.12) / 1.12, 0, 1)
+            q = (v - bend * l * t * t) / (wide * (1 - 0.45 * t))
+            z -= deep * np.sin(math.pi * t) ** 0.8 * (1 - 1.1 * q * q) * np.exp(-q * q)
+        return z
+    return f
+
+
+def cushion(name, w, d, h, mat, e=0.3, rr=None, bulge=0.012, dip=0.0, seed=1, n=72, piping=None, wave=0.003, flat=False, worn=0):
+    """墊子：邊緣圓、中間鼓、坐久了有點凹、每個都不太一樣。底在 z=0。flat：底是平的（底座、扶手）；worn：坐出來的摺痕有幾條"""
+    n = 280 if worn else n
+    fold = creases(w, d, worn, seed) if worn else None
     rr = rr or h * 0.42
-    a, b = Wave(seed), Wave(seed + 31)
+    a, b = Wave(seed, 3, 0.25, 1.0), Wave(seed + 31, 3, 0.25, 1.0)      # 起伏要慢，太密會變成一格一格的
     O, C, rings = outline(w, d, e, n), outline(w, d, 1.0, n), []
 
     def ring(ins, z, k, top):
@@ -47,7 +69,7 @@ def cushion(name, w, d, h, mat, e=0.3, rr=None, bulge=0.012, dip=0.0, seed=1, n=
             x2, y2 = x * fx * (1 - k), y * fy * (1 - k)
             u, v = 2 * x2 / w, 2 * y2 / d
             up = bulge * (1 - u * u) * (1 - v * v) - dip * math.exp(-(u * u * 2.6 + v * v * 2.2)) if top else 0
-            R.append((x2 + wave * 0.6 * a(v + z * 3), y2 + wave * 0.6 * b(u + z * 2), z + up + (wave * (a(u * 1.3) + b(v * 1.1)) * (1 - k * 0.4) if top else 0)))
+            R.append((x2 + wave * 0.6 * a(v + z * 3), y2 + wave * 0.6 * b(u + z * 2), z + up + (wave * (a(u * 0.9 + v * 0.55) + b(v * 0.8 - u * 0.6)) if top else 0)))
         return R
     if flat:
         rings += [ring(0.004, 0, k, False) for k in (1.0, 0.5, 0.0)] + [ring(0, 0.004, 0, False)]
@@ -55,7 +77,11 @@ def cushion(name, w, d, h, mat, e=0.3, rr=None, bulge=0.012, dip=0.0, seed=1, n=
         rings += [ring(rr, 0, k, False) for k in (1.0, 0.5, 0.0)]
         rings += [ring(rr * (1 - math.sin(q)), rr * (1 - math.cos(q)), 0, False) for q in np.linspace(0, math.pi / 2, 7)[1:]]
     rings += [ring(rr * (1 - math.cos(q)), h - rr + rr * math.sin(q), 0, q > 0.7) for q in np.linspace(0, math.pi / 2, 8)]
-    rings += [ring(rr, h, k, True) for k in (0.12, 0.28, 0.46, 0.64, 0.82, 1.0)]
+    rings += [ring(rr, h, k, True) for k in np.linspace(0.06, 1.0, 40 if worn else 16)]      # 圈數太少，中間會皺成一顆星星
+    if worn:
+        for i in range(len(rings) - 41, len(rings)):
+            X, Y, Z = np.array(rings[i]).T
+            rings[i] = list(zip(X, Y, Z + fold(X, Y)))
     out = [loft(name, rings, mat, cap=(False, False), sharp=180)]
     if piping:
         for z, f in ((h - rr * 0.32, 0.27), (rr * 0.32, 0.27)) if not flat else ((h - rr * 0.32, 0.27),):
@@ -265,8 +291,8 @@ def sofa(w=1.8, seats=2, d=0.78, mat=None, seed=1, name="三人沙發"):
     out.append(stand(cushion("沙發後板", w - 0.3, 0.12, 0.66, m, e=0.2, rr=0.04, bulge=0, seed=seed + 5, wave=0.002, flat=True), (0, d / 2 - 0.075, 0.09)))
     for i in range(seats):
         x = (i - (seats - 1) / 2) * sw
-        out.append(stand(cushion("沙發坐墊", sw - 0.008, d - 0.2, 0.145, m, e=0.17, rr=0.045, bulge=0.02, dip=0.03 if i % 2 == 0 else 0.02, seed=seed + 7 + i, wave=0.006, piping=0.003), (x, -0.075, 0.325)))
-        out.append(stand(cushion("沙發靠墊", sw - 0.012, 0.44, 0.15, m, e=0.2, rr=0.055, bulge=0.03, dip=0.012, seed=seed + 17 + i, wave=0.007, piping=0.003), (x, 0.25, 0.655), 79))
+        out.append(stand(cushion("沙發坐墊", sw - 0.008, d - 0.2, 0.145, m, e=0.17, rr=0.045, bulge=0.02, dip=0.03 if i % 2 == 0 else 0.02, seed=seed + 7 + i, wave=0.006, piping=0.003, worn=11), (x, -0.075, 0.325)))
+        out.append(stand(cushion("沙發靠墊", sw - 0.012, 0.44, 0.15, m, e=0.2, rr=0.055, bulge=0.03, dip=0.012, seed=seed + 17 + i, wave=0.007, piping=0.003, worn=8), (x, 0.25, 0.655), 79))
     return [group(name, out)]
 
 
