@@ -1,8 +1,11 @@
 """攝影棚以外的場景共用的配方：尺寸表裡叫這個名字、或是這種家具，就這樣做。各場景自己的 DO 優先，沒有才來這裡找。
 f(p, at, turn, 第幾個) 回傳做好的東西。p 是尺寸表裡那一筆，可以帶顏色、種類這些只有 Blender 看得懂的欄位。"""
 import math
+import random
 
+import bpy
 import numpy as np
+from mathutils import Matrix, Vector
 
 import clutter as cl
 import desk
@@ -166,6 +169,15 @@ def spot(at, turn, x, y, z=0.0):
     return (at[0] + x * math.cos(a) - y * math.sin(a), at[1] + x * math.sin(a) + y * math.cos(a), at[2] + z)
 
 
+def top(name, x, y, r=0.3):
+    """已經擺好的那一樣東西頂端多高，要在它上面再疊一樣的時候用"""
+    bpy.context.view_layer.update()
+    z = [(o.matrix_world @ Vector(c)).z for o in bpy.context.scene.objects if o.get("part") == name and not o.get("proto") and math.hypot(o.matrix_world.translation.x - x, o.matrix_world.translation.y - y) < r for c in o.bound_box]
+    if not z:
+        raise ValueError(f"({x}, {y}) 旁邊沒有「{name}」")
+    return max(z)
+
+
 @common("攤開的課本")
 def open_books(p, at, turn, k):
     return stamp(("攤開的書", k % 4), lambda: desk.open_book(2 + k % 4), at, turn)
@@ -174,13 +186,20 @@ def open_books(p, at, turn, k):
 @common("桌上的考卷和筆")
 def test_paper(p, at, turn, k):
     q = lambda x, y, z=0.0: spot(at, turn, x, y, 0.7512 + z)
-    out = stamp(("考卷", k % 4), lambda: [desk.page("考卷", 0.257, 0.364, desk.paper("考卷", "#d7d2c4", 3 + k % 4), k % 4 + 1, 0.008)], q(0, -0.05), turn + (k * 5) % 9 - 4)
+    a, w, d = (k * 5) % 9 - 4, 0.257, 0.364
+    out = stamp(("考卷", k % 4), lambda: [desk.page("考卷", w, d, desk.paper("寫過的考卷", "#d7d2c4", 3 + k % 4), k % 4 + 1, 0.008)], q(0, -0.05), turn + a)
     if k % 3 == 0:
-        out += stamp(("講義", k % 2), lambda: [desk.page("講義", 0.21, 0.297, desk.paper("橫線", "#cfcfc4", 5 + k % 2), k % 2 + 4, 0.01, 0.0012)], q(0.03, 0.02), turn - 13)
+        low = desk.drape(w, d, desk.lie(k % 4 + 1, 0.008))
+
+        def under(x, y):                                         # 講義上這一點，底下的考卷有多高
+            x, y, _ = spot((0.03, 0.02, 0), -13, x, y)
+            return low(*spot((0, 0, 0), -a, x, y + 0.05)[:2])
+        out += stamp(("講義", k), lambda: [desk.page("講義", 0.21, 0.297, desk.paper("筆記", "#cfcfc4", 5 + k % 2), k % 2 + 4, 0.01, 0.0012, under)], q(0.03, 0.02), turn - 13)
     c = ("#22262e", "#8a2a2a", "#2f4f86", "#c9b25a")[k % 4]
     out += stamp(("筆", c), lambda: [group("筆", desk.pen(c, 0.142, "鉛筆" if k % 4 == 3 else "原子筆"))], q(0.13, -0.05, 0.001), turn + 25 - (k * 17) % 60)
     c = ("#5a4a58", "#3f5a55", "#8a6a45", "#30343b")[k % 4]
-    out += stamp(("鐵鉛筆盒", c, k % 2), lambda: traces.tinbox(c, 5 + k % 4, k % 2 == 0), q(-0.15, 0.11), turn + 6 - (k * 11) % 22)
+    # 直著擺在考卷旁邊。壓在紙上的話，紙會從盒底穿進去
+    out += stamp(("鐵鉛筆盒", c, k % 2), lambda: traces.tinbox(c, 5 + k % 4, k % 2 == 0), q(-0.206, 0.055), turn + 95 - (k * 11) % 13)
     if k % 2:
         out += stamp("橡皮擦", desk.eraser, q(0.16, 0.08), turn + 40 + k * 20)
     return out
@@ -196,8 +215,8 @@ def pencilboxes(p, at, turn, k):
 def bottles_on_desk(p, at, turn, k):
     c = ("#6f8fa6", "#a9b0a8", "#7f6a86", "#8fa07a", "#c9a08a")[k % 5]
     if k % 5 == 1:
-        return stamp(("保溫瓶", "#3b4a55"), lambda: desk.flask("#3b4a55", 0.235, 0.034), spot(at, turn, 0.2, 0.1, 0.7512), turn + 50 * k)
-    return stamp(("水壺", c), lambda: desk.bottle(c), spot(at, turn, 0.2, 0.1, 0.7512), turn + 50 * k)
+        return stamp(("保溫瓶", "#3b4a55"), lambda: desk.flask("#3b4a55", 0.235, 0.034), spot(at, turn, 0.245, 0.1, 0.7512), turn + 50 * k)
+    return stamp(("水壺", c), lambda: desk.bottle(c), spot(at, turn, 0.245, 0.1, 0.7512), turn + 50 * k)
 
 
 @common("保溫瓶")
@@ -230,17 +249,22 @@ def workbooks(p, at, turn, k):
     return stamp(("作業本", s), lambda: desk.notebooks(p.get("n", 24), s), at, turn)
 
 
+def tabletop(p):
+    """這幾樣在尺寸表裡的高度是「比桌面高多少」：矮櫃 80 公分高，寫的是 0.06。寫得比膝蓋高的，才是離地多高"""
+    return 0.7405 if len(p["at"]) < 3 or p["at"][2] < 0.3 else 0.0
+
+
 @common("一疊紙")
 def papers(p, at, turn, k):
     s = p.get("seed", (k + int(abs(at[0] * 7 + at[1] * 3) * 10)) % 6)
-    lo = 0.0 if len(p["at"]) > 2 and p["at"][2] else 0.7405
+    lo = tabletop(p)
     return stamp(("一疊紙", s), lambda: desk.pile(30 + s * 14, mats=[desk.paper(("表格", "課本", None)[s % 3], "#d5d1c5", s + 1), desk.paper(), desk.paper("橫線", "#cdd0c8", s + 2)], seed=s), (at[0], at[1], at[2] + lo), turn)
 
 
 @common("一排檔案夾")
 def bindersrow(p, at, turn, k):
     s = p.get("seed", (k + int(abs(at[0] * 5 + at[1]) * 10)) % 6)
-    lo = 0.0 if len(p["at"]) > 2 and p["at"][2] else 0.7405
+    lo = tabletop(p)
     return stamp(("檔案夾", s), lambda: desk.binders(4, s + 1), (at[0], at[1], at[2] + lo), turn)
 
 
@@ -249,13 +273,30 @@ def computers(p, at, turn, k):
     on = p.get("screen", {"L1": 0.6, "L2": 0.4, "L3": 0.4} if k % 3 else {"L1": 0.6, "L2": 0.0, "L3": 0.4})
     if isinstance(on, dict) and not any(on.values()):
         on = None
-    lo = 0.0 if len(p["at"]) > 2 and p["at"][2] else 0.7405
+    lo = tabletop(p)
     return stamp(("電腦", str(on), k % 3), lambda: desk.computer(on, k % 3), (at[0], at[1], at[2] + lo), turn)
+
+
+def screen_notes(S, picks, top=0.7405):
+    """便利貼貼在螢幕下緣，垂下來。picks 一筆是（大概在哪 x、y，第幾種），自己找最近的那台螢幕；top 是那張桌子多高。
+    以前直接擺在桌面的高度，每一張都直直插進桌子裡"""
+    L, out = [], []
+    for p in S["parts"]:
+        if (p.get("kind") or p["name"]) == "電腦螢幕和鍵盤":
+            for k, at, turn in rooms.each(p):
+                a = turn + random.Random(k % 3).uniform(-3, 3)       # 跟 desk.computer 裡螢幕歪的一樣多
+                L.append((spot((at[0], at[1], top), turn, 0, 0.17), a))
+    for x, y, s in picks:
+        c, a = min(L, key=lambda q: math.hypot(q[0][0] - x, q[0][1] - y))
+        r = math.radians(a)
+        u = max(-0.13, min(0.13, (x - c[0]) * math.cos(r) + (y - c[1]) * math.sin(r)))
+        out += stamp(("便條紙", s), lambda: desk.sticky(3, s), spot(c, a, u, -0.0068, 0.1215), a)
+    return out
 
 
 @common("桌上電話")
 def phones(p, at, turn, k):
-    lo = 0.0 if len(p["at"]) > 2 and p["at"][2] else 0.7405
+    lo = tabletop(p)
     return stamp(("桌上電話", p.get("color")), lambda: desk.deskphone(p.get("color", "深灰塑膠")), (at[0], at[1], at[2] + lo), turn)
 
 
@@ -396,7 +437,8 @@ def smallplants(p, at, turn, k):
     n = (k + int(abs(at[1]) * 10)) % 3
     if n == 0:
         return place("potted_plant_04", at, turn + 40, 0.75)
-    return stamp(("小盆黃金葛", n), lambda: things.pothos(("白塑膠", "素燒盆")[n - 1], 4 + n, 9, 1, 0.06), at, turn, 0.8)
+    v = int(at[2] > 0.8)                                        # 擺在窗台、矮牆、櫃檯上的才有一條垂下來；桌上的垂下來會穿過桌面
+    return stamp(("小盆黃金葛", n, v), lambda: things.pothos(("白塑膠", "素燒盆")[n - 1], 4 + n, 9, v, 0.06), at, turn, 0.8)
 
 
 @common("盆栽")
@@ -546,6 +588,14 @@ def bigplants(p, at, turn, k):
     import math as m
     kind = p.get("tree", "c")
     out = place("pachira_aquatica_01", (at[0], at[1], 0.26), turn + 50 + 80 * k, 1.12 if kind == "c" else 0.86, part=("_bark_" + kind, "_leaves_" + kind))
+    # 這棵樹的原點不在樹幹的腳上，差了快 18 公分。不挪的話樹幹會從盆子外面長出來
+    bpy.context.view_layer.update()
+    foot = [o.matrix_world @ v.co for o in out for v in o.data.vertices]
+    low = min(q.z for q in foot) + 0.05
+    foot = [q for q in foot if q.z < low]
+    move = Matrix.Translation((at[0] - sum(q.x for q in foot) / len(foot), at[1] - sum(q.y for q in foot) / len(foot), 0))
+    for o in out:
+        o.matrix_world = move @ o.matrix_world
     c = p.get("color", "#8b8478")
 
     def pot():
@@ -619,7 +669,7 @@ def strips(p, at, turn, k):
 
 @common("老花眼鏡")
 def glasses(p, at, turn, k):
-    return place("round_spectacles", at, turn)
+    return place("round_spectacles", (at[0], at[1], at[2] + 0.0232), turn)      # 這副的原點在正中間，不墊高會陷進桌面一半
 
 
 @common("大聲公")
@@ -664,8 +714,14 @@ def simple(name, make, key=None):
     return f
 
 
-for _n, _f in (("拖鞋", cl.slippers), ("耳機", cl.headset), ("名片座", cl.cardholder), ("報紙", cl.newspaper), ("熱水壺", cl.kettle), ("碗盤架", cl.dishrack), ("微波爐", cl.microwave), ("小冰箱", cl.fridge), ("碎紙機", cl.shredder), ("吸塵器", cl.vacuum), ("礦泉水箱", cl.watercase), ("禮盒", cl.giftbox), ("交通錐", cl.cone), ("急救箱", cl.firstaid), ("酒精噴瓶", cl.spray), ("糖果盤", cl.candydish), ("小蜜蜂", cl.voiceamp), ("血壓計", cl.bpmachine), ("手機充電", cl.phone_flat)):
+for _n, _f in (("拖鞋", cl.slippers), ("耳機", cl.headset), ("名片座", cl.cardholder), ("報紙", cl.newspaper), ("熱水壺", cl.kettle), ("碗盤架", cl.dishrack), ("微波爐", cl.microwave), ("小冰箱", cl.fridge), ("碎紙機", cl.shredder), ("吸塵器", cl.vacuum), ("礦泉水箱", cl.watercase), ("禮盒", cl.giftbox), ("交通錐", cl.cone), ("急救箱", cl.firstaid), ("酒精噴瓶", cl.spray), ("糖果盤", cl.candydish), ("小蜜蜂", cl.voiceamp), ("血壓計", cl.bpmachine)):
     simple(_n, _f)
+
+
+@common("手機充電")
+def phonesoncharge(p, at, turn, k):
+    c = p.get("cable", True)                                    # 桌上太擠、線沒地方拉的時候寫 "cable": false，就只是一支放著的手機
+    return stamp(("手機充電", c), lambda: cl.phone_flat(c), at, turn)
 
 
 @common("公仔")

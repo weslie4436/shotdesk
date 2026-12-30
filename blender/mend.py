@@ -4,7 +4,8 @@
 
 清單.json 寫改過的東西在哪裡，公尺，跟尺寸表同一套座標：
   {"SET41": [{"name": "浮著的紙捲", "box": [[1.53, 1.28, 1.63], [1.61, 1.36, 1.69]]}, {"name": "手機線", "pts": [[0.03, 8.2, 0.72], [0.1, 8.38, 0.6]]}]}
-舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]。
+舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]；離遠了看不出來的，加 "near": 2（兩公尺以內的機位才補）。
+改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。
 --keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
 補壞了就把那一份蓋回去。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
 """
@@ -82,6 +83,8 @@ def where(q, fixes):
     out, glass = [], mirrors()
     for f in fixes:
         got = []
+        if f.get("near") and min(np.linalg.norm(np.subtract(p, q["pos"])) for p in points(f)) > f["near"]:
+            continue
         for p in points(f):
             a = project(q, p)
             if a and ray(q["pos"], p)[0]:
@@ -100,6 +103,24 @@ def where(q, fixes):
         if max(x1 - x0, y1 - y0) >= 5:                             # 比五個點還小的，放大也看不到
             out.append((f["name"], max(0, int(x0) - EDGE), min(W, int(x1) + EDGE), max(0, int(y0) - EDGE), min(H, int(y1) + EDGE), f.get("lights", ["L1", "L2", "L3"])))
     return out
+
+
+def merge(L):
+    """重疊的幾塊併成一塊，不要同一個地方拍好幾次。L 一筆是（名字、左、右、上、下）"""
+    L, size = [tuple(x) for x in L], lambda x: (x[2] - x[1]) * (x[4] - x[3])
+    while True:
+        for i, a in enumerate(L):
+            for j, b in enumerate(L[i + 1:], i + 1):
+                u = (a[0], min(a[1], b[1]), max(a[2], b[2]), min(a[3], b[3]), max(a[4], b[4]))
+                if size(u) <= (size(a) + size(b)) * 1.05:
+                    L[i] = u
+                    del L[j]
+                    break
+            else:
+                continue
+            break
+        else:
+            return L
 
 
 def paste(full, a, x, y):
@@ -147,7 +168,7 @@ def main():
         for n, x0, x1, y0, y1, _ in todo:
             print(f"{q['id']} {n}：橫 {x0}-{x1}、直 {y0}-{y1}，佔畫面 {(x1 - x0) * (y1 - y0) / W / H * 100:.0f}%", flush=True)
         for l in ("L1", "L2", "L3"):
-            f, now = os.path.join(A.raw, f"{q['id']}_{l}.light.npy"), [t[:5] for t in todo if l in t[5]]
+            f, now = os.path.join(A.raw, f"{q['id']}_{l}.light.npy"), merge(t[:5] for t in todo if l in t[5])
             if A.look or not now or not os.path.exists(f):
                 continue
             os.makedirs(A.keep, exist_ok=True)
@@ -163,7 +184,7 @@ def main():
                 paste(full, p, x0, y0)
             np.save(f + ".part.npy", full.astype(np.float16))
             os.replace(f + ".part.npy", f)
-            print(f"  {q['id']} {l} 補好，{time.time() - t:.0f} 秒", flush=True)
+            print(f"  {q['id']} {l} 補好，{len(now)} 塊，{time.time() - t:.0f} 秒", flush=True)
     if os.path.exists(os.path.join(A.keep, "piece.light.npy")):
         os.remove(os.path.join(A.keep, "piece.light.npy"))
     print("補完了" if not A.look else "只是看看，沒有動到照片", flush=True)

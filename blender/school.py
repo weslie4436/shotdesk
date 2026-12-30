@@ -540,11 +540,14 @@ def sidepaper(p, at, turn, k):
 @part("SET11", "後面的佈告欄（留白）")
 def backboard(p, at, turn, k):
     out = corkboard(at, p["size"], "+y", "#7a5f4d", "佈告欄")
-    g = random.Random(11)                                       # 小考成績單、傳單、剪紙花邊：都沒有字
+    g, put_up = random.Random(11), []                           # 小考成績單、傳單、剪紙花邊：都沒有字
     for i in range(9):
         x, z = g.uniform(-2.2, 1.5), g.choice((1.32, 1.42, 2.18, 2.1))
         w, h = g.uniform(0.1, 0.2), g.uniform(0.1, 0.16)
         c = g.choice(("#cdb75c", "#c98f8f", "#9db58a", "#8fb0c4", "#d3cfc0"))
+        while any(abs(x - a) < (w + b) / 2 + 0.015 and abs(z - e) < (h + t) / 2 + 0.015 for a, e, b, t in put_up):
+            x += 0.05                                           # 疊到別張會互相穿過去，往旁邊挪
+        put_up.append((x, z, w, h))
         out.append(put(fu.pinned(w, h, None if i % 2 else "橫線", 40 + i, c)[0], (x, at[1] + 0.0195, z), 180, (0, g.uniform(-9, 9))))
     for i in range(34):                                         # 上緣一排波浪花邊
         x = at[0] - 1.95 + i * 0.118
@@ -594,7 +597,7 @@ def rollbook(p, at, turn, k):
 
 @part("SET11", "講桌上的考卷一疊")
 def testpile(p, at, turn, k):
-    return stamp("講桌上的考卷", lambda: desk.pile(46, (0.257, 0.364), [desk.paper("考卷", "#d7d2c4", 3), desk.paper("考卷", "#d7d2c4", 4)], 4, 1.2), (at[0], at[1], 1.0505), turn)
+    return stamp("講桌上的考卷", lambda: desk.pile(46, (0.257, 0.364), [desk.paper("寫過的考卷", "#d7d2c4", 3), desk.paper("寫過的考卷", "#d7d2c4", 4)], 4, 1.2), (at[0], at[1], 1.0505), turn)
 
 
 # ---------- 桌椅和窗邊 ----------
@@ -813,12 +816,12 @@ def stafftubes(p, at, turn, k):
 
 @part("SET13", "正在改的考卷")
 def marking(p, at, turn, k):
-    """改到一半的考卷：旁邊一疊改好的、一疊還沒改的"""
+    """改到一半的考卷：旁邊一疊改好的"""
     q = lambda x, y, z=0.0: common.spot((at[0], at[1], 0.7405), turn - 90, x, y, z)
-    exam = lambda s: desk.paper("考卷", "#d7d2c4", s)
-    out = stamp("改到一半", lambda: [desk.page("考卷", 0.257, 0.364, exam(5), 3, 0.006)], q(0, 0), turn - 90)
-    out += stamp("改好的考卷", lambda: desk.pile(22, (0.257, 0.364), [exam(5), exam(6)], 5, 1.5), q(-0.29, 0.03), turn - 84)
-    return out + stamp("還沒改的考卷", lambda: desk.pile(34, (0.257, 0.364), [exam(6), exam(7)], 6, 1.3), q(0.26, 0.09), turn - 95)
+    exam = lambda s, k: desk.paper(k + "考卷", "#d7d2c4", s)
+    out = stamp("改到一半", lambda: [desk.page("考卷", 0.257, 0.364, exam(5, "改到一半的"), 3, 0.006)], q(0, 0), turn - 90)
+    out += stamp("改好的考卷", lambda: desk.pile(22, (0.257, 0.364), [exam(5, "改過的"), exam(6, "改過的")], 5, 1.5), q(-0.29, 0.03), turn - 84)
+    return out                                                  # 還沒改的那一疊在作業本上面，作業本擺好了才放得上去，見 loose13
 
 
 @part("SET13", "紅筆")
@@ -837,7 +840,7 @@ def signdesk(p, at, turn, k):
     (w, d, _), z = p["size"], at[2]
     m, s = surface("簽到桌面", "#9d8a6d", "ash_veneer", 0.9, keep=0.3, rough=(0.3, 0.5), dirt=0.3, scratch=("SurfaceImperfections005", 0.6, 0.45)), ow.steel("#7c8287")
     out = [box("簽到桌", (0, 0, z), (w, d, 0.026), m, r=0.003), box("簽到桌", (0, 0, z - 0.035), (w - 0.06, d - 0.06, 0.044), s, r=0.002)]
-    out += [rod("簽到桌腳", (x * (w / 2 - 0.04), y * (d / 2 - 0.04), 0.004), (x * (w / 2 - 0.04), y * (d / 2 - 0.04), z - 0.05), 0.0135, s, 20) for x in (-1, 1) for y in (-1, 1)]
+    out += [rod("簽到桌腳", (x * (w / 2 - 0.04), y * (d / 2 - 0.04), 0.0), (x * (w / 2 - 0.04), y * (d / 2 - 0.04), z - 0.05), 0.0135, s, 20) for x in (-1, 1) for y in (-1, 1)]
     return [put(group("簽到桌", out), (at[0], at[1], 0), turn)]
 
 
@@ -880,14 +883,13 @@ def loose13(S):
     """尺寸表裡沒有寫的小東西：桌上的便條、釘書機、紙杯、地上的插座和線、椅子拉出來的痕跡"""
     D = 0.7405
     out = []
-    for x, y, t, s in ((-2.2, 2.86, -92, 1), (-1.98, 3.86, 86, 2), (1.05, 2.42, -94, 3), (1.32, 5.12, 84, 4), (2.92, 5.74, 184, 5), (-2.23, 5.06, -88, 6)):
-        out += stamp(("便條紙", s), lambda: desk.sticky(3, s), (x, y, D), t)
-    for x, y, t, c in ((-2.5, 2.3, -70, "#7a2f2c"), (1.8, 2.42, 60, "#33506e"), (1.1, 4.5, -30, "#3d3f42")):
+    out += common.screen_notes(S, ((-2.2, 2.86, 1), (-1.98, 3.86, 2), (1.05, 2.42, 3), (1.32, 5.12, 4), (2.92, 5.74, 5), (-2.23, 5.06, 6)))
+    for x, y, t, c in ((-2.735, 2.36, -8, "#7a2f2c"), (1.8, 2.42, 60, "#33506e"), (1.1, 4.5, -30, "#3d3f42")):
         out += stamp(("釘書機", c), lambda: desk.stapler(c), (x, y, D), t)
-    for x, y, t, c in ((-2.72, 3.86, -66, "#8a2a2a"), (-1.44, 2.56, 74, "#2f4f86"), (2.0, 3.92, 100, "#22262e"), (0.52, 2.44, -80, "#8a2a2a"), (3.3, 5.74, 160, "#2f4f86")):
+    for x, y, t, c in ((-2.72, 3.86, -66, "#8a2a2a"), (-1.44, 2.56, 74, "#2f4f86"), (1.8, 3.86, 100, "#22262e"), (0.52, 2.44, -80, "#8a2a2a"), (3.3, 5.74, 160, "#2f4f86")):
         out += stamp(("筆", c), lambda: [group("筆", desk.pen(c))], (x, y, D + 0.001), t)
-    out += stamp(("書", 31), lambda: desk.books(5, 31), (-2.24, 4.98, D), -86) + stamp(("書", 32), lambda: desk.books(3, 32), (1.7, 4.88, D), 96) + stamp(("書", 33), lambda: desk.books(4, 33), (3.62, 6.26, D), 172)
-    out += stamp("講義夾", lambda: desk.files(8, 2), (-1.94, 5.36, D), 90)
+    out += stamp(("書", 31), lambda: desk.books(5, 31), (-2.25, 5.46, D), -86) + stamp(("書", 33), lambda: desk.books(4, 33), (3.6, 6.275, D), 82)
+    out += stamp("還沒改的考卷", lambda: desk.pile(34, (0.257, 0.364), [desk.paper("寫過的考卷", "#d7d2c4", 6), desk.paper("寫過的考卷", "#d7d2c4", 7)], 6, 1.3), (1.0, 3.87, common.top("一疊作業本", 1.0, 3.87) + 0.0003), -93)
     # 牆上的插座、開關；桌子中間拉到地上的線
     out += stamp("開關板", lambda: fu.switchplate(3), (2.36, 0.004, 1.28), 180) + stamp("插座板", fu.outlet, (-0.12, 0.004, 0.32), 180) + stamp("插座板", fu.outlet, (4.496, 4.3, 0.32), -90) + stamp("插座板", fu.outlet, (-4.496, 5.32, 0.32), 90)
     for i, (x, y) in enumerate(((-2.1, 2.35), (-2.12, 3.6), (1.2, 2.5), (1.18, 4.9))):

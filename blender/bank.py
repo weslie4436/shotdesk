@@ -889,14 +889,18 @@ def wcstone(p, at, turn, k):
     """人造石檯面挖一個盆，下面木皮門櫃"""
     (x, y, z), (w, d, h) = at, p["size"]
     m = surface("廁所檯面石", "#b9b2a2", "Granite001A", 0.5, keep=0.25, detail=0.6, rough=(0.13, 0.24), dirt=0.25, smudge=("SurfaceImperfections016", 0.6, 0.2))
-    o = box("廁所洗手台檯面", (0, 0, 0), (w, d, 0.04), m, r=0.006)
-    c = lathe("挖洞", [(0, -0.2), (0.187, -0.2), (0.187, 0.2), (0, 0.2)], (0.03, 0, 0), m, 48)
-    b = o.modifiers.new("洞", "BOOLEAN")
-    b.operation, b.object, b.solver = "DIFFERENCE", c, "EXACT"
-    o = put(things.real(o), (x, y, 0.81), 0)
-    kit.bpy.data.objects.remove(c)
+
+    def dig(o, at):
+        """挖一個放得下臉盆的圓洞。底下的櫃子也要挖，不然櫃頂會從盆子裡面冒出來"""
+        c = lathe("挖洞", [(0, -0.2), (0.187, -0.2), (0.187, 0.2), (0, 0.2)], at, m, 48)
+        b = o.modifiers.new("洞", "BOOLEAN")
+        b.operation, b.object, b.solver = "DIFFERENCE", c, "EXACT"
+        o = things.real(o)
+        kit.bpy.data.objects.remove(c)
+        return o
+    o = put(dig(box("廁所洗手台檯面", (0, 0, 0), (w, d, 0.04), m, r=0.006), (0.03, 0, 0)), (x, y, 0.81), 0)
     f = surface("廁所櫃木皮", "#7d6750", "oak_veneer_01", 0.9, keep=0.22, rough=(0.3, 0.46), dirt=0.25, low=0.4, turn=(math.pi / 2, 0, 0))
-    out = [o, box("廁所櫃", (x - 0.02, y, 0.43), (0.42, 0.85, 0.68), f, r=0.002), box("廁所櫃踢腳", (x - 0.04, y, 0.045), (0.36, 0.83, 0.09), surface("櫃腳黑", "#35322d", rough=(0.5, 0.7), dirt=0.4), r=0.002)]
+    out = [o, dig(box("廁所櫃", (x - 0.02, y, 0.43), (0.42, 0.85, 0.68), f, r=0.002), (x + 0.03, y, 0.81)), box("廁所櫃踢腳", (x - 0.04, y, 0.045), (0.36, 0.83, 0.09), surface("櫃腳黑", "#35322d", rough=(0.5, 0.7), dirt=0.4), r=0.002)]
     for s in (-1, 1):
         out += [box("廁所櫃門", (x + 0.196, y + s * 0.212, 0.43), (0.018, 0.418, 0.66), f, r=0.002), rod("廁所櫃把手", (x + 0.222, y + s * 0.035, 0.62), (x + 0.222, y + s * 0.035, 0.74), 0.005, brushed(), 14)] + [rod("廁所櫃把手", (x + 0.2, y + s * 0.035, q), (x + 0.222, y + s * 0.035, q), 0.004, brushed(), 12) for q in (0.635, 0.725)]
     return out
@@ -974,8 +978,8 @@ def loose21(S):
     out += stamp("開關板", lambda: fu.switchplate(3), (4.996, 0.42, 1.28), -90) + stamp("插座板", fu.outlet, (4.996, 6.2, 0.32), -90) + stamp("插座板", fu.outlet, (4.996, 8.9, 0.32), -90) + stamp("插座板", fu.outlet, (-4.496, 7.7, 0.32), 90) + stamp("插座板", fu.outlet, (-4.496, 10.3, 0.32), 90)
     out += stamp("滅火器", fu.extinguisher, (-1.42, 2.78, 0), 180) + stamp("滅火器", fu.extinguisher, (-4.3, 4.72, 0), 70)
     # 門面玻璃裡面貼的海報（空白）、營業時間牌（空白）
-    for x, z, w, h, c, s in ((1.74, 1.62, 0.42, 0.594, "#c6c4b9", 3), (2.24, 1.6, 0.42, 0.594, "#c4bda9", 4), (4.3, 1.58, 0.42, 0.594, "#b9bdb9", 5)):
-        out += [put(o, (x, 0.02, z), 180) for o in fu.pinned(w, h, None, s, c, pins=False, tape=True)]
+    for x, z, w, h, c, s in ((1.58, 1.62, 0.42, 0.594, "#c6c4b9", 3), (2.055, 1.6, 0.42, 0.594, "#c4bda9", 4), (4.3, 1.58, 0.42, 0.594, "#b9bdb9", 5)):     # 貼在玻璃上、兩根窗框中間，不能跨過窗框
+        out += [put(o, (x, -0.0545, z), 180) for o in fu.pinned(w, h, None, s, c, pins=False, tape=True)]
     out += [put(o, (-1.13, 0.012, 1.5), 180) for o in fu.pinned(0.21, 0.297, "表格", 8, "#d0ccbf", pins=False, tape=True)]
     # 等候區牆上兩張海報框、櫃檯後面牆上的鐘
     out += stamp("海報框1", lambda: posterframe(0.6, 0.85, "#c4bfae", 1), (-3.72, 2.912, 1.72), 180) + stamp("海報框2", lambda: posterframe(0.6, 0.85, "#b9bfba", 2), (-2.68, 2.912, 1.72), 180.6) + stamp("銀行時鐘", lambda: fu.clock(0.17, "#4a4d4e"), (-1.0, 13.294, 2.36), 0)
@@ -986,11 +990,10 @@ def loose21(S):
     for i, y in enumerate((9.5, 10.7)):
         out.append(kit.cable("桌下的線", [(-2.9, y, 0.05), (-2.76, y + 0.2, 0.006), (-2.8, y + 0.7, 0.006)], 0.0032, M(("黑線", "灰線")[i % 2]), 0.006, 0.06, 6, 70 + i))
     # 行員的小東西：便條、護手霜、橡皮筋盒、檯面上一杯花
-    for x, y, t, s in ((-4.18, 6.7, 172, 1), (-1.96, 6.72, 186, 2), (-0.5, 6.7, 178, 3)):
-        out += stamp(("便條紙", s), lambda: desk.sticky(3, s), (x, y, 0.7505), t)
-    for x, y, t, c in ((-2.58, 7.14, 200, "#7a2f2c"), (0.3, 7.12, 160, "#33506e")):
+    out += common.screen_notes(S, ((-4.18, 6.7, 1), (-1.96, 6.72, 2), (-0.5, 6.7, 3)), 0.7505)
+    for x, y, t, c in ((-1.86, 7.1, 200, "#7a2f2c"), (-0.045, 6.98, 174, "#33506e")):
         out += stamp(("釘書機", c), lambda: desk.stapler(c), (x, y, 0.7505), t)
-    out += stamp("橡皮筋盒", rubberbands, (-3.02, 7.16, 0.7505), 12) + stamp("橡皮筋盒", rubberbands, (0.02, 7.14, 0.7505), -20)
+    out += stamp("橡皮筋盒", rubberbands, (-3.02, 7.16, 0.7505), 12) + stamp("橡皮筋盒", rubberbands, (-0.035, 7.13, 0.7505), -20)
     return out
 
 

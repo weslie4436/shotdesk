@@ -5,7 +5,7 @@ import random
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 import kit
 import rooms
@@ -170,15 +170,30 @@ def paper(kind=None, color="#d9d6cd", seed=1, dark=0.3):
     return surface(name, color, "Paper001", 0.3, detail=0.5, rough=(0.75, 0.9), bump=0.0002, extra=ink)
 
 
-def page(name, w, d, mat, seed=1, curl=0.006, z=0.0004):
-    """一張攤在桌上的紙：邊角翹一點，中間不會完全平"""
+def lie(seed=1, curl=0.006, z=0.0004):
+    """一張紙攤在桌上，(u, v) 那一點離桌面多高：邊角翹一點，中間不會完全平"""
     a = Wave(seed, lo=0.4, hi=1.6)
     c = [random.Random(seed * 7 + i).uniform(0.2, 1) * curl for i in range(4)]
+    return lambda u, v: z + c[0] * max(0, u + v - 1.4) ** 2 * 6 + c[1] * max(0, u - v - 0.4) ** 2 * 6 + c[2] * max(0, v - u - 0.4) ** 2 * 6 + c[3] * max(0, 0.6 - u - v) ** 2 * 6 + 0.0006 * (1 + a(u + v * 0.7))
+
+
+def drape(w, d, h):
+    """底下已經有一張 w × d、高低是 h(u, v) 的紙，上面再蓋東西：回傳「(x, y) 那裡最少要多高」。
+    出了那張紙的邊，是慢慢降下來，不是垂直掉下去：紙有一點硬，不會貼著邊折"""
+    def f(x, y):
+        u, v = min(1, max(0, x / w + 0.5)), min(1, max(0, y / d + 0.5))
+        return max(0.0, h(u, v) - 0.22 * math.hypot(x - (u - 0.5) * w, y - (v - 0.5) * d))
+    return f
+
+
+def page(name, w, d, mat, seed=1, curl=0.006, z=0.0004, under=None):
+    """一張攤在桌上的紙。底下還有別的紙就給 under(x, y)，回傳那裡有多高，這張會順著蓋上去，不會被穿過來"""
+    h = lie(seed, curl, z)
 
     def f(u, v):
-        e = c[0] * max(0, u + v - 1.4) ** 2 * 6 + c[1] * max(0, u - v - 0.4) ** 2 * 6 + c[2] * max(0, v - u - 0.4) ** 2 * 6 + c[3] * max(0, 0.6 - u - v) ** 2 * 6
-        return (u - 0.5) * w, (v - 0.5) * d, z + e + 0.0006 * (1 + a(u + v * 0.7))
-    return sheet(name, f, 14, 18, mat, 0.00012)
+        x, y = (u - 0.5) * w, (v - 0.5) * d
+        return x, y, max(h(u, v), under(x, y) + 0.0009) if under else h(u, v)
+    return sheet(name, f, *((14, 18) if not under else (30, 42)), mat, 0.00012)
 
 
 def pile(n=8, size=(0.21, 0.297), mats=None, seed=1, loose=1.0, step=0.0009, curl=0.007, name="一疊紙"):
@@ -445,10 +460,11 @@ def lunchbox(color="#b9a68a", open_=True, seed=1):
     m = surface("便當盒" + color, color, "Paper001", 0.25, detail=0.5, rough=(0.6, 0.8), dirt=0.2)
     rows = [[(math.copysign(abs(math.cos(q)) ** 0.3, math.cos(q)) * w / 2, math.copysign(abs(math.sin(q)) ** 0.3, math.sin(q)) * d / 2, z) for q in np.linspace(0, TAU, 56, endpoint=False)] for w, d, z in ((0.155, 0.1, 0.0), (0.178, 0.122, 0.044), (0.186, 0.13, 0.045), (0.186, 0.13, 0.049), (0.17, 0.114, 0.056), (0.16, 0.104, 0.057))]
     out = [loft("便當盒", rows, m, sharp=40)]
-    out.append(tube("便當的橡皮筋", [(0, y, z) for y, z in ((-0.062, 0.02), (-0.067, 0.048), (-0.05, 0.0585), (0, 0.0585), (0.05, 0.0585), (0.067, 0.048), (0.062, 0.02))], 0.0011, surface("橡皮筋", "#a8463a", rough=(0.5, 0.7))))
+    side = ((0.0512, 0.0012), (0.0664, 0.0442), (0.0664, 0.0497), (0.0578, 0.0572), (0.052, 0.0583))       # 橡皮筋是繃緊的：從底下拉到盒蓋的邊，再翻過盒蓋。平滑的線會抄近路切進蓋子裡，看起來就斷成兩截
+    out.append(tube("便當的橡皮筋", [(-0.012, -y, z) for y, z in side] + [(0.01, y, z) for y, z in side[::-1]], 0.0011, surface("橡皮筋", "#a8463a", rough=(0.5, 0.7)), smooth=False))
     ck = surface("免洗筷", "#cdb084", "ash_veneer", 0.4, keep=0.3, rough=(0.55, 0.75))
     for i in range(2):
-        out.append(put(box("免洗筷", (0, 0, 0), (0.005, 0.2, 0.0045), ck, r=0.0008), (0.02 + 0.009 * i, 0.012 * i, 0.0608 + 0.0045 * (i % 1)), 62 + 5 * i))
+        out.append(put(box("免洗筷", (0, 0, 0), (0.005, 0.2, 0.0045), ck, r=0.0008), (0.02 + 0.009 * i, 0.012 * i, 0.0614), 62 + 5 * i))
     return out
 
 
@@ -611,7 +627,7 @@ def files(n=9, seed=1):
     """塑膠文件架，插滿卷宗，每一份露出來的高度不一樣"""
     g = random.Random(seed)
     m = plastic("#6b7076")
-    out = [box("文件架", (0, 0, 0.004), (0.26, 0.25, 0.006), m, r=0.002), box("文件架", (-0.128, 0, 0.1), (0.004, 0.25, 0.2), m, r=0.0015), box("文件架", (0.128, 0, 0.1), (0.004, 0.25, 0.2), m, r=0.0015), box("文件架", (0, 0.123, 0.1), (0.26, 0.004, 0.2), m, r=0.0015)]
+    out = [box("文件架", (0, 0, 0.004), (0.2555, 0.246, 0.006), m, r=0.002), box("文件架", (-0.128, 0, 0.1), (0.004, 0.25, 0.2), m, r=0.0015), box("文件架", (0.128, 0, 0.1), (0.004, 0.25, 0.2), m, r=0.0015), box("文件架", (0, 0.123, 0.1), (0.26, 0.004, 0.2), m, r=0.0015)]
     for i in range(n):
         c = g.choice(("#b98a4c", "#a86b5a", "#7f98a6", "#c2b48c", "#8fa07a", "#cfcabc"))
         h, t = g.uniform(0.225, 0.27), g.uniform(0.004, 0.018)
@@ -621,16 +637,18 @@ def files(n=9, seed=1):
 
 
 def pens(color="#2f3134", n=6, seed=1):
-    """插滿筆的筆筒"""
+    """插滿筆的筆筒：筆尖站在筒底，筆身靠在筒口，一枝靠一邊。不能隨便亂歪，會從筒壁穿出來"""
     g = random.Random(seed)
     out = [lathe("筆筒", [(0, 0.002), (0.034, 0), (0.036, 0.003), (0.036, 0.098), (0.0345, 0.1), (0.033, 0.098), (0.033, 0.005), (0, 0.005)], (0, 0, 0), plastic(color), 40, sharp=50)]
     for i in range(n):
-        q = g.uniform(0, TAU)
-        p = group("筆", pen(g.choice(("#22262e", "#8a2a2a", "#2f4f86", "#c9b25a", "#c5c2b8", "#3d6a52")), g.uniform(0.13, 0.15), "鉛筆" if g.random() < 0.25 else "原子筆"))
+        q, L = (i + g.uniform(-0.25, 0.25)) * TAU / n, g.uniform(0.13, 0.15)
+        p = group("筆", pen(g.choice(("#22262e", "#8a2a2a", "#2f4f86", "#c9b25a", "#c5c2b8", "#3d6a52")), L, "鉛筆" if g.random() < 0.25 else "原子筆"))
         for v in p.data.vertices:
-            v.co = Vector((v.co.x, v.co.z - 0.004, v.co.y + 0.07))
-        put(p, (0.02 * math.cos(q), 0.02 * math.sin(q), 0.008), g.uniform(0, 360))
-        p.rotation_euler = (g.uniform(-0.2, 0.2), g.uniform(-0.2, 0.2), g.uniform(0, 6))
+            v.co = Vector((v.co.x, v.co.z - 0.004, v.co.y + L / 2))
+        b, s = q + g.uniform(-0.9, 0.9), g.uniform(0.0, 0.02)
+        foot, lip = Vector((s * math.cos(b), s * math.sin(b), 0.006)), Vector((0.0278 * math.cos(q), 0.0278 * math.sin(q), 0.099))
+        put(p, foot)
+        p.rotation_euler = ((lip - foot).to_track_quat("Z", "Y") @ Quaternion((0, 0, 1), g.uniform(0, TAU))).to_euler()
         out.append(p)
     return out
 

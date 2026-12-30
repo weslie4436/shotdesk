@@ -239,7 +239,7 @@ def coffeebar(p, at, turn, k):
     for i, x in enumerate((-0.86, -0.75, 0.44, 0.56, 0.68)):
         out += stamp(("杯子疊", 0.26), lambda: cupstack(0.26), q(x - 0.05, 0.12, 0.11 if i % 2 else 0.479), i * 50)
     # 檯面上：奶泡鋼杯、小量杯、夾子、滴到的牛奶
-    out += [o for i, (x, y, t) in enumerate(((0.36, 0.14, 200), (0.44, 0.02, 160), (-0.12, 0.2, 90))) for o in stamp("奶泡鋼杯", jug, q(x, y, 0.9205), t)]
+    out += [o for i, (x, y, t) in enumerate(((0.36, 0.14, 200), (0.335, 0.0, 160), (-0.12, 0.2, 90))) for o in stamp("奶泡鋼杯", jug, q(x, y, 0.9205), t)]
     out += stamp("粉渣盒", knockbox, q(-0.02, 0.12, 0.9205), 4)
     return out
 
@@ -832,7 +832,7 @@ def laptop_art(w=480, h=300):
 @part("揉掉的餐巾紙")
 def napkin(p, at, turn, k):
     m = traces.thinpaper("餐巾紙", "#c4b08c", 0.4)
-    return [put(things.paperball("揉掉的餐巾紙", 0.03, m, 4), (at[0], at[1], 1.0435 + 0.0012), turn)]
+    return [put(things.paperball("揉掉的餐巾紙", 0.03, m, 4), (at[0], at[1], 1.0435 - 0.0026), turn)]
 
 
 @part("窗上的海報（留白）")

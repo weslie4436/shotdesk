@@ -463,7 +463,8 @@ def umbrella_stand(colors=("#aeb8ba", "#3a3f45", "#b9c0bd", "#6f8590"), h=0.5, r
         L = g.uniform(0.78, 0.9)
         u = umbrella(c, L, seed + i, hook=i % 3 != 2)[0]
         put(u, (r * 0.35 * math.cos(q + 2.6), r * 0.35 * math.sin(q + 2.6), 0.014), 0)
-        b = Vector((r * 0.8 * math.cos(q) - r * 0.35 * math.cos(q + 2.6), r * 0.8 * math.sin(q) - r * 0.35 * math.sin(q + 2.6), h))
+        e = 0.66                                                 # 傘身半徑四公分，靠太外面會從桶子的壁刺出來
+        b = Vector((r * e * math.cos(q) - r * 0.35 * math.cos(q + 2.6), r * e * math.sin(q) - r * 0.35 * math.sin(q + 2.6), h))
         u.rotation_mode = "QUATERNION"
         u.rotation_quaternion = b.to_track_quat("Z", "Y") @ Matrix.Rotation(g.uniform(0, 6), 3, "Z").to_quaternion()
         out.append(u)
@@ -488,8 +489,9 @@ def basket(w=0.5, d=0.36, h=0.24, color="#8fa0a8", seed=1, stuff=True):
             b = group("籃裡的書", desk.book(0.18, 0.25, g.uniform(0.01, 0.025), g.choice(desk.BOOK), seed + i))
             out.append(put(b, (-w * 0.27 + 0.03 * i, 0.01, 0.13), 0, (0, -76 + 4 * i)))
         out.append(put(box("籃裡的紙盒", (0, 0, 0), (0.11, 0.15, 0.09), M("紙箱"), r=0.003), (w * 0.24, 0.0, 0.055), 17))
-        out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.42), 0.022, desk.paper(None, "#cfcabb", 3), 24), (w * 0.05, 0.1, 0.02), 0, (4, 8)))
-        out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.36), 0.017, desk.paper(None, "#c5bda5", 4), 24), (w * 0.12, 0.08, 0.02), 0, (-6, 14)))
+        if h > 0.2:     # 矮的籃子多半塞在層板下面，插長的海報會頂穿上面那層
+            out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.42), 0.022, desk.paper(None, "#cfcabb", 3), 24), (w * 0.05, 0.1, 0.02), 0, (4, 8)))
+            out.append(put(rod("捲起來的海報", (0, 0, 0), (0.0, 0.0, 0.36), 0.017, desk.paper(None, "#c5bda5", 4), 24), (w * 0.12, 0.08, 0.02), 0, (-6, 14)))
     return [join("收納籃", [things.real(o) if o.type != "MESH" or o.modifiers else o for o in out])]
 
 
