@@ -35,7 +35,7 @@ class Fake:
         self.cv, self.limit, self.card = cv2, {**heads.LIMIT, **(limit or {})}, {}
 
     def draw(self, path, *faces, size=(400, 500), over=None):
-        """faces：{box: (x, y, 寬, 高), mark: 甲、乙或丙, turn: 轉幾度, grin: 嘴角翹多少, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
+        """faces：{box: (x, y, 寬, 高), mark: 甲、乙或丙, turn: 轉幾度, grin: 嘴角翹多少, eyes: 眼睛睜多大（平常是 1）, gap: 嘴巴開多大（占臉高幾成）, smile: 嘴角翹起來、嘴變寬, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
         k, im = len(self.card) + 1, np.full((size[1], size[0], 3), (128, 122, 118), np.uint8)
         for f in faces:
             x, y, w, h = f["box"]
@@ -87,14 +87,15 @@ class Fake:
                 t = start + way * 2 * np.pi * k / len(ids)
                 p[i, :2] = x + w * (at[0] + rx * np.cos(t)), y + h * (at[1] - ry * np.sin(t) - bend * abs(np.cos(t)) ** 2)
         loop(heads.RING, (0.5, 0.5), 0.5, 0.5, np.pi / 2)
-        loop(heads.EYES[:16], (0.3, 0.42), 0.09, 0.035, np.pi, 1)
-        loop(heads.EYES[16:], (0.7, 0.42), 0.09, 0.035, 0)
-        loop(heads.LIPS, (0.5, 0.76), 0.17, 0.04, np.pi, 1, c.get("grin", 0))
+        loop(heads.EYES[:16], (0.3, 0.42), 0.09, 0.035 * c.get("eyes", 1), np.pi, 1)
+        loop(heads.EYES[16:], (0.7, 0.42), 0.09, 0.035 * c.get("eyes", 1), 0)
+        loop(heads.LIPS, (0.5, 0.76), 0.2 if c.get("smile") else 0.17, 0.04, np.pi, 1, c.get("grin", 0) + c.get("smile", 0))
         for k, i in enumerate(heads.NOSE):
             p[i, :2] = x + w * (0.5 + 0.06 * (k % 3 - 1)), y + h * (0.45 + 0.012 * k)
         for k, i in enumerate(heads.BROW):
             p[i, :2] = x + w * ((0.18 if k < 10 else 0.6) + 0.022 * (k % 10)), y + h * 0.34
         p[468, :2], p[473, :2] = (x + w * 0.3, y + h * 0.42), (x + w * 0.7, y + h * 0.42)
+        p[13, :2], p[14, :2] = ((x + w * 0.5, y + h * (0.76 + s * c.get("gap", 0) / 2)) for s in (-1, 1))
         p[:, 2] = -(p[:, 0] - x - w / 2) * np.tan(np.radians(c.get("turn", 0)))
         return p
 
@@ -277,8 +278,8 @@ class Back(unittest.TestCase):
         """核准的照片看著鏡頭，貼上去戲就變了：貼好的當底，照貼之前的眼神重畫。眼神有拉回來才留。"""
         h, base, settle = self.after_paste(look=0.25, lips="parted", smile=True)
         self.assertEqual((h["light"], h["look"], h["lips"], h["smile"]), (False, 0.25, "parted", True), "要講的是貼之前的樣子")
-        self.assertEqual({k: v for k, v in settle("好.png", base, look=0.3).items() if k != "now"}, {"drawn": ["甲"], "smooth": [], "moved": []})
-        self.assertEqual(settle("近一點.png", base, look=0.42)["moved"], ["甲"], "近了一點，還是看得出不一樣，要講")
+        self.assertEqual({k: v for k, v in settle("好.png", base, look=0.3, smile=True).items() if k != "now"}, {"drawn": ["甲"], "smooth": [], "moved": []})
+        self.assertEqual(settle("近一點.png", base, look=0.42, smile=True)["moved"], ["甲"], "近了一點，還是看得出不一樣，要講")
         self.assertEqual(settle("沒動.png", base)["now"], {}, "還是看著鏡頭，就用貼好的那張")
         # 眼神沒變，可是原本抿著的嘴，貼完張開了：一樣要重畫，閉回去才留
         h, base, settle = self.after_paste(lips="open")
@@ -286,6 +287,19 @@ class Back(unittest.TestCase):
         self.assertEqual({k: v for k, v in settle("張開.png", base, lips="open").items() if k != "now"}, {"drawn": ["甲"], "smooth": [], "moved": []})
         self.assertEqual(settle("還是閉著.png", base)["now"], {})
         self.assertTrue(self.after_paste(lips="parted")[0]["light"], "抿著和微張差不多，不用重畫")
+
+    def test_picks_the_same_expression(self):
+        """平常的臉，不能挑到嚇一跳的、張著嘴的、在笑的那張來貼：角度再合，戲也變了。只剩那種的時候就先當底，等一下重畫。"""
+        pic = self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124), "seem": (0.5, 0.1, 0.8)})
+        im = heads.read(pic)
+        f = self.eye.faces(im)[0]
+        for k, odd in enumerate(({"eyes": 1.5}, {"gap": 0.045}, {"smile": 0.012})):
+            only, both = self.person("甲", expr_3=odd), self.person("甲", expr_3=odd, face_front={"turn": 8})
+            self.assertEqual(heads.graft(self.eye, im, f, only), "角度有，但沒有這個表情的核准照片", odd)
+            self.assertEqual(heads.graft(self.eye, im, f, only, True)[1], "expr_3", "只當底可以")
+            self.assertEqual(heads.graft(self.eye, im, f, both)[1], "face_front", odd)
+            self.assertEqual(heads.graft(self.eye, im, f, both, True)[1], "face_front", "當底也先挑表情一樣的")
+        self.assertEqual(heads.graft(self.eye, im, f, self.person("甲", face_front={"turn": 13})), "沒有這個角度的核准照片", "差超過 10 度，看得出頭轉了")
 
     def test_paste_under_redraw(self):
         """有這個角度、沒有這個表情：貼上去不能直接用，拿來當底再重畫，模型底下看到的才是本人。原本那張圖不動。"""

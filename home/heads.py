@@ -28,7 +28,7 @@ import proc
 # like：跟核准的臉比，平均到幾分才算像；不到就貼。拿 28 位角色自己的圖量的：同一個人的全身照中間是 0.73，不同人最像的一對 0.51（knowledge/casting.md）
 # gain：貼完至少要多像多少才留；turn：頭的角度最多差幾度，再多貼上去是歪的；fit、lips：五官的位置、嘴型最多差臉寬的百分之幾；gaze：眼珠最多差眼睛寬的幾成
 # tiny：臉不到幾點高就看不準；big：核准的照片最多放大幾倍，再多會糊；hide：臉被手或東西擋住多少就不貼
-LIMIT = {"like": 0.7, "gain": 0.03, "turn": 15, "fit": 4.0, "lips": 3.2, "gaze": 0.13, "tiny": 36, "big": 1.4, "hide": 0.12, "see": 0.6}
+LIMIT = {"like": 0.7, "gain": 0.03, "turn": 10, "tilt": 21, "fit": 4.0, "lips": 3.2, "gaze": 0.13, "lids": 0.1, "gap": 3, "tiny": 36, "big": 1.4, "hide": 0.12, "see": 0.6}
 KNOWN = ("anchor_face", "face_front", "face_3q", "anchor_head")                                 # 拿來比像不像的
 FROM = KNOWN + ("expr_1", "expr_2", "expr_3", "expr_4", "face_side")                            # 拿來貼的：表情、角度愈多，愈挑得到合的
 
@@ -222,29 +222,33 @@ def chubby(p):
     return float(np.ptp(p[RING] @ r) / ((p[152] - p[[33, 133, 263, 362]].mean(0)) @ u))
 
 
+def upright(p):
+    """這張臉的橫方向，還有一把「往下多少」的尺，量出來是占臉高的百分之幾。頭歪著也準。"""
+    r, u = p[263] - p[33], p[152] - p[10]
+    r = r / np.linalg.norm(r)
+    u = u - r * (u @ r)
+    return r, lambda v: 100 * float(v @ u) / float(u @ u)
+
+
 def look(p):
-    """眼睛睜多大、眼珠看左還是看右，都用眼睛寬度當尺。"""
+    """眼睛睜多大、眼珠看左還是看右（都用眼睛寬度當尺）、嘴巴開多大（占臉高的百分之幾）、有沒有在笑（嘴角翹起來，嘴也變寬）。"""
+    r, down = upright(p)
+    lift, wide = down((p[13] + p[14] - p[61] - p[291]) / 2), float(np.linalg.norm(p[61] - p[291]) / np.ptp(p[RING] @ r))
     d = lambda a, b: float(np.linalg.norm(p[a, :2] - p[b, :2])) + 1e-6
     at = lambda k, a, b: float((p[k, :2] - p[a, :2]) @ (p[b, :2] - p[a, :2])) / d(a, b) ** 2
-    return np.array([(d(159, 145) / d(33, 133) + d(386, 374) / d(362, 263)) / 2, (at(468, 33, 133) + at(473, 362, 263)) / 2])
+    return np.array([(d(159, 145) / d(33, 133) + d(386, 374) / d(362, 263)) / 2, (at(468, 33, 133) + at(473, 362, 263)) / 2, down(p[14] - p[13]), lift > 0.8 and wide > 0.38])
 
 
 def pose(p):
     """頭朝哪、眼睛看哪、嘴巴怎樣。重畫的時候照這個講，修完也拿這個比有沒有變。"""
-    r, u = p[263] - p[33], p[152] - p[10]
-    r = r / np.linalg.norm(r)
-    u = u - r * (u @ r)
-    tall = float(np.linalg.norm(u))
-    up = lambda v: 100 * float(v @ u) / tall ** 2          # 占臉高的百分之幾
-    gap, lift, wide = up(p[14] - p[13]), up((p[13] + p[14] - p[61] - p[291]) / 2), float(np.linalg.norm(p[61] - p[291]) / np.ptp(p[RING] @ r))
-    (turn, tilt), gaze = turned(p), look(p)[1]
-    return {"turn": round(turn), "tilt": round(tilt), "look": round(float(gaze), 2), "lips": "closed" if gap < 1.5 else "parted" if gap < 4.5 else "open", "smile": bool(lift > 0.8 and wide > 0.38)}
+    (turn, tilt), (_, gaze, gap, smile) = turned(p), look(p)
+    return {"turn": round(turn), "tilt": round(tilt), "look": round(float(gaze), 2), "lips": "closed" if gap < 1.5 else "parted" if gap < 4.5 else "open", "smile": bool(smile)}
 
 
 def strayed(eye, a, b):
-    """眼神、嘴巴、頭的方向差多少，超過 1 就是看得出來變了。嘴巴差一級（抿著和微張）看不太出來，抿著變成張開才算。"""
+    """眼神、嘴巴、頭的方向差多少，超過 1 就是看得出來變了。嘴巴差一級（抿著和微張）看不太出來，抿著變成張開、沒笑變成在笑才算。"""
     mouth = ("closed", "parted", "open")
-    return max(abs(a["look"] - b["look"]) / eye.limit["gaze"], abs(a["turn"] - b["turn"]) / 10, abs(mouth.index(a["lips"]) - mouth.index(b["lips"])) * 0.6)
+    return max(abs(a["look"] - b["look"]) / eye.limit["gaze"], abs(a["turn"] - b["turn"]) / 10, abs(mouth.index(a["lips"]) - mouth.index(b["lips"])) * 0.6, 1.2 * (a["smile"] != b["smile"]))
 
 
 class Person:
@@ -311,7 +315,7 @@ def area(cv, shape, pts):
 
 def pick(eye, p, person, loose=False):
     """核准的照片裡，哪一張的角度和表情跟這張臉最合。回傳 (哪張, 圖, 對過去的矩陣, 對過去之後的五官, 放大幾倍)；都不合就回一句為什麼。
-    表情也要合：原本抿著嘴，貼成在笑的，戲就變了。loose 是只要當底，等一下還會重畫：表情不合、放大會糊都沒關係，角度也放寬。"""
+    表情也要合：原本抿著嘴，貼成在笑的、嚇一跳的，戲就變了。loose 是只要當底，等一下還會重畫：表情不合、放大會糊都沒關係，角度也放寬。"""
     limit, wide, (yaw, tilt), eyes, best, why = eye.limit, float(np.ptp(p[RING, 0])), turned(p), look(p), None, {}
     far = lambda a, b: 100 * float(np.sqrt(((a - b) ** 2).sum(1).mean())) / wide
     for k, im, q, (a, b), was in person.pics:
@@ -320,16 +324,16 @@ def pick(eye, p, person, loose=False):
             continue
         r = eye.cv.transform(q[None, :, :2].astype(np.float32), m)[0]
         fit, lips, big = far(r[FIT], p[FIT, :2]), far(r[LIPS] - r[LIPS].mean(0), p[LIPS, :2] - p[LIPS, :2].mean(0)), float(np.hypot(m[0, 0], m[1, 0]))
-        lids, gaze = np.abs(was - eyes)
+        lids, gaze, gap, smile = np.abs(was - eyes)
         more = 2 if loose else 1
-        if abs(a - yaw) > limit["turn"] * more or abs(b - tilt) > limit["turn"] * 1.4 * more or fit > limit["fit"] * more:
+        if abs(a - yaw) > limit["turn"] * (3 if loose else 1) or abs(b - tilt) > limit["tilt"] * more or fit > limit["fit"] * more:
             why[0] = "沒有這個角度的核准照片"
-        elif not loose and (lips > limit["lips"] or gaze > limit["gaze"]):
+        elif not loose and (lips > limit["lips"] or gaze > limit["gaze"] or lids > limit["lids"] or gap > limit["gap"] or smile):
             why[1] = "角度有，但沒有這個表情的核准照片"
         elif not loose and big > limit["big"]:
             why[2] = "臉太大，核准的照片放大會糊"
         else:
-            cost = fit + 2 * lips + 10 * lids + 20 * gaze + 1000 * k.endswith(FLIP)                     # 有原本的可以用，就不用翻過來的：痣、瀏海的邊會反
+            cost = fit + 2 * lips + 10 * lids + 20 * gaze + 0.5 * gap + 3 * smile + 1000 * k.endswith(FLIP)                     # 有原本的可以用，就不用翻過來的：痣、瀏海的邊會反
             if best is None or cost < best[0]:
                 best = (cost, k, im, m, r, big)
     return best[1:] if best else why[max(why)] if why else "沒有核准的照片"
