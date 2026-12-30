@@ -168,8 +168,27 @@ def loft(name, rings, mat, cap=(True, True), smooth=True, sharp=35, wrap=True):
     return new(name, V, F, mat, smooth, sharp=sharp)
 
 
+def through(pts, n=8, cyclic=False):
+    """把幾個點連成順順的彎，而且每一點都真的經過。tube 的 smooth 不會經過轉角的點，尖的地方會短一截，要接東西的地方先用這個"""
+    P = [Vector(p) for p in pts]
+    L = len(P)
+    at = (lambda i: P[i % L]) if cyclic else (lambda i: P[i] if 0 <= i < L else (P[0] * 2 - P[1] if i < 0 else P[-1] * 2 - P[-2]))
+    out = []
+    for i in range(L if cyclic else L - 1):
+        q = [at(i + k) for k in (-1, 0, 1, 2)]
+        t = [0.0]
+        for a, b in zip(q[:-1], q[1:]):
+            t.append(t[-1] + max(1e-6, (b - a).length) ** 0.5)
+        for j in range(n):
+            u = t[1] + (t[2] - t[1]) * j / n
+            mix = lambda a, b, ta, tb: a * ((tb - u) / (tb - ta)) + b * ((u - ta) / (tb - ta))
+            a1, a2, a3 = mix(q[0], q[1], t[0], t[1]), mix(q[1], q[2], t[1], t[2]), mix(q[2], q[3], t[2], t[3])
+            out.append(tuple(mix(mix(a1, a2, t[0], t[2]), mix(a2, a3, t[1], t[3]), t[1], t[2])))
+    return out if cyclic else out + [tuple(P[-1])]
+
+
 def tube(name, pts, r, mat, smooth=True, cyclic=False, res=6, flat=None):
-    """彎彎的線和管子。pts 是經過的點"""
+    """彎彎的線和管子。smooth 會把轉角拉圓，不會剛好經過中間的點（頭尾會）；一定要經過的用 through 先算好，再 smooth=False"""
     cu = bpy.data.curves.new(name, "CURVE")
     cu.dimensions = "3D"
     cu.bevel_depth = r
