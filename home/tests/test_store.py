@@ -405,6 +405,17 @@ class SeedTest(unittest.TestCase):
             self.assertEqual((b["id"], b["name"], b["height"], b["age"]), ("ACT02", "乙", 165.0, 41))
             self.assertEqual({k: b["build"][k] for k in ("waist", "bust", "hip", "shoulder")}, {"waist": -1.2, "bust": 1.3, "hip": 0.5, "shoulder": -1.5})
             self.assertEqual(told, ["「people_身材.csv」寫的「c-three」對不到 people.csv 裡的人，這一列先跳過。"])
+        # 新來的人：表上有、圖的資料夾也在，接在最後面。再補一次、另外那張表還在，都不會多一個人
+        for slug in ("d-four", "e-five"):
+            os.makedirs(os.path.join(self.dir, slug))
+            png(os.path.join(self.dir, slug, "head-anchor.png"), 600, 700)
+        with open(os.path.join(self.dir, "people_新角色.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("編號,slug,名稱,性別,身高cm,髮型,身材定案\nACT07,d-four,丁,女,160,長髮,\n,e-five,戊,男,170,短髮,是\n")
+        for _ in range(2):
+            _, lib, told = bring()
+            self.assertEqual([(p["id"], p["name"], p["height"], p["age"], p["local"], sorted(p["img"])) for p in lib["people"]][2:],
+                             [("ACT04", "戊", 170.0, None, True, ["anchor_head"]), ("ACT07", "丁", 160.0, None, False, ["anchor_head"])])
+            self.assertEqual((lib["people"][1]["build"]["waist"], len(told)), (-1.2, 1))
         s.db.close()
 
     def test_later_clothes_pack(self):

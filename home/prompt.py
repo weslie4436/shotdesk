@@ -34,12 +34,12 @@ def heard(line, a, b):
 
 
 def person(p, name=False):
-    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。沒填年齡就不寫，不能替他編一個，臉看圖就好。"""
+    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。沒填年齡就只寫成年（角色全是成年人），不能替他編一個數字，臉看圖就好。"""
     if not p:
         return "a person"
     noun = "man" if p.get("sex") == "M" else "woman"
     hair = R["hair"].get(p.get("hair") or "")
-    return "%sTaiwanese %s%s" % ("%s-year-old " % p["age"] if p.get("age") else "", noun, " with " + hair if hair else "")
+    return "%sTaiwanese %s%s" % ("%s-year-old " % p["age"] if p.get("age") else "adult ", noun, " with " + hair if hair else "")
 
 
 FACES = ("anchor_head", "anchor_face", "face_front")          # 認臉先看哪張：頭部錨點最大張，也沒拍到身體和衣服

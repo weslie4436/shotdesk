@@ -219,12 +219,12 @@ class PromptTest(unittest.TestCase):
         self.assertNotIn("small and soft", prompt.cast(a, "face_front")[0])
 
     def test_no_age_is_not_made_up(self):
-        """沒填年齡：不替他寫一個數字，六十歲的人才不會被講成三十歲。有填就照填的寫，選角和拍片都一樣。"""
+        """沒填年齡：不替他寫一個數字，六十歲的人才不會被講成三十歲，只講他是成年人。有填就照填的寫，選角和拍片都一樣。"""
         p = {**who(1), "sex": "M", "age": None, "hair": "thin"}
-        self.assertEqual(prompt.person(p), "Taiwanese man with thinning, balding hair")
+        self.assertEqual(prompt.person(p), "adult Taiwanese man with thinning, balding hair")
         self.assertEqual(prompt.person({**p, "age": 62}), "62-year-old Taiwanese man with thinning, balding hair")
         text, _ = prompt.cast(p, "view_front")
-        self.assertIn("In the picture: the Taiwanese man with", text)
+        self.assertIn("In the picture: the adult Taiwanese man with", text)
         self.assertNotIn("year", text)
         self.assertIn("He looks exactly 62 years old", prompt.cast({**p, "age": 62}, "view_front")[0])
 
