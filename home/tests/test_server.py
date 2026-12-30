@@ -172,7 +172,7 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([(j.get("like"), j.get("real")) for j in sorted(self.s.jobs(), key=lambda j: j["id"])], [(None, True), ("F001_SC01_L010_R01", None)])      # 照他演的換聲音、站位圖的背景是真的空景：這兩個記號要傳到夜班
 
     def test_casting_order(self):
-        """選角的單子：只收認得的人和角度，錨點不能叫機器出。"""
+        """選角的單子：只收認得的人和角度，臉錨點不能叫機器出。頭部錨點太小，可以照它出一張大的。"""
         def ask(key, **more):
             return self.ask("POST", "/api/op", {"key": key, "op": "job", "job": {"id": "j" + key, "kind": "still", "film": "F001", "count": 4, **more}})[0]
         self.assertEqual(ask("c1", person="ACT02", view="view_front", layout="ACT02_G0001"), 200)
@@ -180,6 +180,8 @@ class ServerTest(unittest.TestCase):
         for key, more in (("c3", {"person": "../x", "view": "view_front"}), ("c4", {"person": "ACT02", "view": "anchor_face"}), ("c5", {"person": "ACT02"}), ("c6", {"person": "ACT02", "view": "expr_1", "text": "字" * 401})):
             self.assertEqual(ask(key, **more), 400, more)
         self.assertEqual([(j["person"], j["view"], j.get("text")) for j in self.s.jobs()], [("ACT02", "view_front", None), ("ACT02", "outfit", "外套脫到一半")])
+        self.assertEqual((ask("c11", person="ACT02", view="anchor_head"), self.s.jobs()[-1]["view"]), (200, "anchor_head"))
+        self.s.drop_job("jc11")
         self.assertEqual([ask("c8", kind="voice", person="ACT02", film="", count=3), ask("c9", kind="voice", person="../x", film=""), ask("c10", kind="write", person="ACT02", film="")], [200, 400, 400])      # 編聲音也是選角
         self.assertEqual([(j["kind"], j["person"], j["film"], j["count"]) for j in self.s.jobs()][-1], ("voice", "ACT02", "", 3))
         self.assertEqual(self.ask("POST", "/api/op", {"key": "c7", "op": "job", "job": {"id": "jc7", "kind": "still", "film": "", "scene": "SC01", "cut": "C010"}})[0], 400)

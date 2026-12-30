@@ -2,6 +2,7 @@
 """數字要唸得像台灣人；呼吸要從「呼吸＋一句話」切得出來，而且不能帶到字；唸錯字要聽得出來、換得掉。引擎是替身，聲音是算出來的。"""
 import importlib.util
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -199,6 +200,15 @@ class Takes(unittest.TestCase):
         list(self.v.line(self.line(), {"id": "ACT01", "sex": "F", "age": 31}, 2))
         self.assertEqual(len(self.asked), n + 2)                                           # 第二次不用再編
         self.assertEqual(len({a[2] for a in self.asked[1:]}), 4)                           # 每個版本的種子都不同
+
+    def test_voice_without_age(self):
+        """沒填年齡的人也編得出聲音，只是不講幾歲，不會自己編一個歲數。"""
+        told = []
+        self.v.ask_acting = lambda text, say, cfg_, ref, seed: told.append(say) or self.sound(text)
+        for age in (None, 62):
+            self.v.invent({"id": "ACT02", "sex": "M", "age": age})
+        self.assertEqual([re.findall(r"\d+", t) for t in told], [[], ["62"]])
+        self.assertTrue(all(t.startswith("A Taiwanese man") and "Taiwanese accent" in t for t in told), told)
 
     def test_pick_a_voice(self):
         """選角板編了三個，他挑第二個：每句都照第二個。編的聲音不算「錄了這種語氣」，也不能商用。"""

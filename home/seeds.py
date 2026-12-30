@@ -225,7 +225,7 @@ def scan(folder):
                 problems.append(("提醒", "%s：還缺 %s。" % (tag, "、".join(lack))))
             big = [s for s in small if s[0] == p["name"] and s[1].startswith("anchor_")]
             if big and len(big) == sum(1 for v in p["files"] if v.startswith("anchor_")):
-                problems.append(("提醒", "%s：認臉的那張只有 %d×%d，太小，出來的臉會糊。有大張的請換上。" % (tag, big[0][2], big[0][3])))
+                problems.append(("提醒", "%s：認臉的那張只有 %d×%d，太小，出來的臉會糊。有大張的請換上；沒有的話，匯入之後在選角板的「頭部錨點」請機器照這張出大的，挑像的用。" % (tag, big[0][2], big[0][3])))
         people.append(p)
     rest = [s for s in small if not s[1].startswith("anchor_")]
     if rest:

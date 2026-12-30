@@ -163,6 +163,27 @@ class PromptTest(unittest.TestCase):
                       "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_down"}], "last": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "front", "pose": "stand_talk"}]}, **more})
         return s
 
+    def test_bigger_head_anchor(self):
+        """頭部錨點太小：照它出一張大的。只有頭、不能有衣服和身材的話，也要講明手上那張是糊的。大張的照舊不講。"""
+        a = {**who(1), "marks": "", "wear": "灰色帽T", "img": {"anchor_head": "ACT01_small"}}
+        text, pics = prompt.cast(a, "anchor_head", wear=CLOTHES[0])
+        self.assertEqual(pics, ["ACT01_small"])
+        self.assertIn("The head only, large in the frame", text)
+        self.assertIn("Image 1 is small and soft", text)
+        self.assertNotIn("灰色帽T", text)
+        self.assertNotIn("The body", text)
+        self.assertNotIn("small and soft", prompt.cast(a, "face_front")[0])
+
+    def test_no_age_is_not_made_up(self):
+        """沒填年齡：不替他寫一個數字，六十歲的人才不會被講成三十歲。有填就照填的寫，選角和拍片都一樣。"""
+        p = {**who(1), "sex": "M", "age": None, "hair": "thin"}
+        self.assertEqual(prompt.person(p), "Taiwanese man with thinning, balding hair")
+        self.assertEqual(prompt.person({**p, "age": 62}), "62-year-old Taiwanese man with thinning, balding hair")
+        text, _ = prompt.cast(p, "view_front")
+        self.assertIn("In the picture: the Taiwanese man with", text)
+        self.assertNotIn("year", text)
+        self.assertIn("He looks exactly 62 years old", prompt.cast({**p, "age": 62}, "view_front")[0])
+
     def test_who_walks_in_is_not_in_the_first_picture(self):
         """中途衝進來的人：首幀沒有他，也不能提到他衝進來，不然圖裡會多畫一個人；尾幀才有。"""
         s = self.rush()

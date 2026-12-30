@@ -383,6 +383,23 @@ class SeedTest(unittest.TestCase):
             s.save_library(lib, rev)
         s.db.close()
 
+    def test_more_than_a_hundred_clothes(self):
+        """超過 100 套：號碼接著 W99 往下排，不會撞號、不會排錯；再匯入時多的兩套排在最後面，前面的不動。"""
+        self.pack("a-one,甲,女,160,30,第 101 套", head="slug,名稱,性別,身高cm,年齡,衣服")
+        d = os.path.join(self.dir, "服裝庫")
+        os.makedirs(d)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        for many in (103, 105):
+            for i in range(1, many + 1):
+                png(os.path.join(d, "suit-%d.png" % i), 40, 80)
+            with open(os.path.join(d, "服裝.csv"), "w", encoding="utf-8-sig") as f:
+                f.write("圖檔,名稱,性別,說明\n" + "".join("suit-%d.png,第 %d 套,女,第 %d 套的樣子\n" % (i, i, i) for i in range(1, many + 1)))
+            seeds.bring_in(s, seeds.scan(self.dir)[0], seeds.scan_clothes(self.dir)[0])
+            lib = s.library()[1]
+            self.assertEqual([(w["id"], w["name"]) for w in lib["wardrobe"]], [("W%02d" % i, "第 %d 套" % i) for i in range(1, many + 1)])
+            self.assertEqual((lib["people"][0]["dress"], os.path.basename(s.media_path("W101_pic"))), ("W101", "W101_pic.png"))
+        s.db.close()
+
     def test_import_again_keeps_what_you_did_on_the_page(self):
         """再匯入一次：你換過的圖、錄音的逐字稿都不能被種子庫洗掉，拿掉的人的號碼也不能發給別人。"""
         self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\nACT02,阿明,男,34,185\n")

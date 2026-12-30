@@ -34,12 +34,12 @@ def heard(line, a, b):
 
 
 def person(p, name=False):
-    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。"""
+    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。沒填年齡就不寫，不能替他編一個，臉看圖就好。"""
     if not p:
         return "a person"
     noun = "man" if p.get("sex") == "M" else "woman"
     hair = R["hair"].get(p.get("hair") or "")
-    return "%s-year-old Taiwanese %s%s" % (p.get("age") or 30, noun, " with " + hair if hair else "")
+    return "%sTaiwanese %s%s" % ("%s-year-old " % p["age"] if p.get("age") else "", noun, " with " + hair if hair else "")
 
 
 FACES = ("anchor_head", "anchor_face", "face_front")          # 認臉先看哪張：頭部錨點沒有拍到身體和衣服，最乾淨。切好的單張太小，最後才用
@@ -423,6 +423,7 @@ CAST = ("A plain casting photo taken on a phone in an empty room with a light gr
         "Real skin with visible pores and small blemishes, no retouching.")
 STAND = "Full body from head to shoes with the feet visible, standing still with the arms relaxed at the sides, "
 VIEW = {
+    "anchor_head": "The head only, large in the frame: from just above the hair to just below the chin, facing the camera, neutral expression, mouth closed. The bottom edge of the picture cuts across the neck, so there are no shoulders and no clothes.",
     "view_front": STAND + "facing the camera.",
     "view_side": STAND + "in profile, facing the right of the frame.",
     "view_back": STAND + "seen from behind.",
@@ -476,6 +477,8 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
     pics, out = fewer(some, most)
 
     end = ["In the picture: %s. %s" % (name, "The same framing and pose as Image 1." if dress else VIEW.get(view, "Head and shoulders, facing the camera."))]
+    if view == "anchor_head":                    # 手上那張太小才會請機器出：講明要清楚，不然會連糊的一起抄
+        end.append("Image 1 is small and soft. The new picture is sharp, with natural skin texture, and it is unmistakably the same person.")
     if (body or dress) and shape(p):
         end.append("The body: %s." % shape(p))
     if body and not own:

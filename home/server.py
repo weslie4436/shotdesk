@@ -20,7 +20,7 @@ from store import MEDIA_ID, Conflict
 
 OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看，只有進階設定要的那兩份清單例外（GitHub 上本來就公開）
 TOP = ("index.html", "config.js", "manifest.json", "setup/models.json", "home/config.default.json")
-CAST = {v["key"] for v in core.R["views"] if v["group"] != "錨點" and not v.get("look")} | {"outfit"}      # 選角可以請機器出的圖。錨點和整張設定圖只能你自己放
+CAST = {v["key"] for v in core.R["views"] if v["group"] != "錨點" and not v.get("look")} | {"outfit", "anchor_head"}      # 選角可以請機器出的圖。臉錨點和整張設定圖只能你自己放；頭部錨點太小，可以照它出一張大的
 EXT = core.R["files"]                                                        # 網頁收得進來的檔案，兩邊看同一份表
 # 檔案種類自己列，不問系統：Windows 會去查登錄檔，裝過別的軟體可能把 .js、.css 改成純文字，瀏覽器就不肯執行，整頁空白
 KIND = {**{ext: kind for kind, ext in reversed(list(EXT.items()))}, ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml"}

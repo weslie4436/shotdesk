@@ -376,7 +376,7 @@ class Voices:
     def invent(self, person):
         """照性別和年齡編一個聲音，存進他的資料夾。選角板聽得到，用哪個由他挑。"""
         mid = self.store.next_media(person["id"], "M")
-        x = self.made_up(person.get("sex") == "M", person.get("age") or 45, mid)
+        x = self.made_up(person.get("sex") == "M", person.get("age"), mid)
         path = self.store.path("library", person["id"], mid + ".wav")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         media.save(path, x, SR)
@@ -384,9 +384,9 @@ class Voices:
         return mid
 
     def made_up(self, man, age, seed):
-        """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。"""
+        """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。沒填年齡就不講幾歲。"""
         text = HOW["chat"]["read"]
-        say = "A Taiwanese %s, about %d years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", age)
+        say = "A Taiwanese %s%s speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", ", about %d years old," % age if age else "")
         x, _ = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
         if x is None:
             raise RuntimeError("編出來是空的，再按一次試試")

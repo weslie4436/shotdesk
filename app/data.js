@@ -614,10 +614,11 @@
   /* 這個場景專用的那一類：名字裡有兩個中文字一樣就是，例如「小型銀行」和「銀行制服」。英文、數字要整個一樣 */
   const words = (t) => String(t || "").toLowerCase().match(/[a-z0-9][a-z0-9-]+|[\u4e00-\u9fff]{2,}/g) || [], bits = (t) => words(t).flatMap((w) => (/[a-z0-9]/.test(w) ? [w] : [...w].slice(1).map((c, k) => w[k] + c)));
   SD.groupAt = (pl) => { const at = bits((pl || {}).name); return SD.groups().find((g) => bits(g).some((b) => b !== "制服" && at.includes(b))) || ""; };
-  /* 劇本寫到哪一類：寫了店名（三個字以上）就是那一家的；只寫「制服」是一般的制服，旁邊還寫到銀行就是銀行的 */
+  /* 劇本寫到哪一類：寫了店名（三個字以上）就是那一家的；只寫「制服」是一般的制服，旁邊還寫到銀行就是銀行的。
+     店名用空白隔開就是兩個叫法，寫到哪一個都算，兩個字的也算（「藍鳥 店到店制服」：寫藍鳥、寫店到店都認得） */
   SD.groupIn = (text) => {
     const t = String(text || "").toLowerCase(), has = (w) => w && t.includes(w.toLowerCase());
-    return SD.groups().map((g) => { const shop = /制服$/.test(g) ? g.replace(/\s*制服$/, "") : "", word = /制服$/.test(g) ? "制服" : g.length > 2 ? g.replace(/[裝服]$/, "") : g; return shop.length > 2 && has(shop) ? { g, word: shop, n: 4 } : { g, word, n: !has(word) ? 0 : has(shop) ? 3 : g === word ? 2 : 1 }; }).filter((x) => x.n).sort((a, b) => b.n - a.n)[0] || null;
+    return SD.groups().map((g) => { const names = /制服$/.test(g) ? g.replace(/\s*制服$/, "").split(/\s+/) : [], shop = names.find(has) || "", word = /制服$/.test(g) ? "制服" : g.length > 2 ? g.replace(/[裝服]$/, "") : g; return shop && (shop.length > 2 || names.length > 1) ? { g, word: shop, n: 4 } : { g, word, n: !has(word) ? 0 : shop ? 3 : g === word ? 2 : 1 }; }).filter((x) => x.n).sort((a, b) => b.n - a.n)[0] || null;
   };
   /* 他這場穿哪一套：這場挑的，沒挑就是選角那邊的 */
   SD.wornBy = (s, who) => { const w = (s.wear || {})[who]; return (SD.suit(w) && w) || (SD.who(who) || {}).dress || ""; };
