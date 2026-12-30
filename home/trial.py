@@ -16,9 +16,11 @@ import time
 import traceback
 import unicodedata
 
+import alike
 import core
 import engine as eng
 import machine
+import media
 import night
 import parts as kit
 import proc
@@ -175,6 +177,14 @@ class Trial:
         self.voice, self.dur = m["id"], m["dur"]
         self.save()
 
+    def heard(self):
+        """剛剛那句請耳朵聽一遍。聽不成也照樣能唸，只是唸錯字要你自己聽。"""
+        got = self.crew.voices.listen([(media.load(self.store.media_path(self.voice), 24000)[:, 0], TALK)])
+        if not got:
+            raise RuntimeError("沒聽成。台詞照樣會唸，只是唸錯字要你自己聽")
+        off = alike.names(TALK, got["rows"][0])
+        return "「%s」可能唸錯" % "、".join(off) if off else "字都對"
+
     def write(self):
         for t in (NOTE, ACT):
             self.crew.words(t)
@@ -309,6 +319,8 @@ def run(t, s, count):
     if not t.step("表演聲音（播報）", t.talk):
         t.mute = True                                         # 沒有聲音也照樣試影片，拍不講話的
         t.save()
+    else:
+        t.step("聽台詞有沒有唸錯字", t.heard)
     t.step("表演聲音（小聲講話）", lambda: t.speak("SC09", "2 小聲") and None)
     t.step("表演聲音（吸一口氣）", lambda: t.speak("SC09", "2 吸氣", "L020") and None)
     t.step("基本聲音（照注音唸）", lambda: t.speak("SC09", "2 照注音", "L030", "basic") and None)

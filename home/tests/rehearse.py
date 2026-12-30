@@ -100,6 +100,10 @@ class Voices(fakes.Voices):
             t = np.arange(int(n * (1 + 0.1 * k))) / 24000
             yield (0.25 * np.sin(2 * np.pi * (180 + 40 * k) * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 4 * t))).astype(np.float32), {"by": by, "nc": by == "acting"}
 
+    def alike(self, l, person, path, again=0):
+        for x, m in super().alike(l, person, path, again):
+            yield x, {**m, "off": "觀安"}                         # 假裝耳朵聽到兩個怪字，看網頁標不標得出來
+
 
 class Writer(fakes.Writer):
     def script(self, idea, people, title):

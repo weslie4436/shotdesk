@@ -46,7 +46,10 @@
     }
   ],
   "python": [
-    { "name": "opencv-python-headless", "ver": "5.1.0.95", "mb": 48, "why": "認臉、量閃爍、對身高" }
+    { "name": "opencv-python-headless", "ver": "5.1.0.95", "mb": 48, "why": "認臉、量閃爍、對身高" },
+    { "name": "sherpa-onnx", "ver": "2.0.4", "mb": 3, "why": "聽台詞有沒有唸錯字" },
+    { "name": "sherpa-onnx-core", "ver": "2.0.4", "mb": 18, "why": "跑聽寫模型" },
+    { "name": "pypinyin", "ver": "0.56.0", "mb": 1, "why": "把字轉成注音來比" }
   ],
   "nodes": [
     { "set": "flash", "name": "ComfyUI-HyperFlow-Flash", "repo": "Video-Rebirth/ComfyUI-HyperFlow-Flash", "commit": "356649c32dca9a1dd46608d530ccb5e025fb338d", "pip": [] }

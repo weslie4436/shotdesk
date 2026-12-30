@@ -4,6 +4,7 @@ import fnmatch
 import glob
 import json
 import os
+from importlib import metadata
 
 import core
 import machine
@@ -29,6 +30,16 @@ def tools(cfg):
             rows.append((t["name"], os.path.isfile(p), p))
     p = _exe(cfg.path("engine", "python_embeded", "python.exe"))
     return rows + [("引擎自己帶的 Python", os.path.isfile(p), p)]
+
+
+def packages():
+    """[(拿來做什麼, 裝了沒, 名字)]。主機自己用的小工具，跟引擎裝在同一套 Python 裡。"""
+    def there(name):
+        try:
+            return bool(metadata.version(name))
+        except metadata.PackageNotFoundError:
+            return False
+    return [(k["why"], there(k["name"]), k["name"]) for k in table("tools.json")["python"]]
 
 
 def missing(cfg, key):
@@ -59,6 +70,7 @@ def models(cfg):
 def report(cfg):
     """全部看一遍。回傳 [(名稱, 好不好, 一句話, 哪一類)]，哪一類是 tool、model 或 machine。"""
     rows = [(n, ok, "" if ok else "找不到 " + p, "tool") for n, ok, p in tools(cfg)]
+    rows += [(n, ok, "" if ok else "還沒裝 " + p, "tool") for n, ok, p in packages()]
     rows += [("模型：" + n, not gone, "缺 " + "、".join(gone) if gone else "", "model") for n, gone in models(cfg)]
     name, ram = cfg["device"]["name"], machine.memory()["total"]
     g = machine.pick(name)

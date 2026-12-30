@@ -115,6 +115,10 @@ class Voices:
         for by in ["acting", "acting"] + ["basic"] * ("[:" in (l.get("spell") or "")):
             yield np.zeros(24000, np.float32) + 0.1, {"by": by, "nc": by == "acting"}
 
+    def listen(self, items, split=None):
+        """耳朵：都聽得到，字都對。"""
+        return {"rows": [{"miss": [], "more": [], "heard": t} for _, t in items]}
+
     def alike(self, l, person, path, again=0):
         """照他自己演的那段換聲音：長度跟他錄的一樣。"""
         self.up, self.last = True, (l, person, path, again)

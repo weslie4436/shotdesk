@@ -7,18 +7,24 @@
 每句用表演聲音唸兩個版本。標了注音的、或角色正好有這種語氣的錄音，再加一個基本聲音的版本。版本都留著給你挑。
 呼吸不單獨生（試聽過，不像真人），跟旁邊那句話一起生，再把話切掉。嘆氣連切都不能切：切開再接，導演兩段都說不像；
 跟台詞一口氣演完的那段說像。所以嘆氣記在台詞上（lead），整句一起出。
+
+唸完先請耳朵（ear.py）聽一遍跟稿子對，漏字、多字就換一次再唸。它只管字對不對，演得自不自然要他自己聽。
 """
 import hashlib
 import json
 import os
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import wave
 
 import numpy as np
 
+import alike
 import core
+import ear
 import machine
 import media
 import proc
@@ -26,6 +32,7 @@ import proc
 R = core.R
 HOW = core.table("how")
 SR = 24000
+TRIES = 6                                             # 換聲音最多換幾次
 MARK = re.compile(r"\[:[^\]]*\]")                     # 注音記號，例：長[:ㄓㄤ3]
 NUM = "零一二三四五六七八九"
 PAIR = "個位名人次天年隻張支件家台輛車艘架部杯碗公噸坪倍成分小塊元萬千百億兆點週季層間棟戶條根片顆朵包盒瓶罐箱袋句步趟遍場口度秒組排圈邊側旁岸國縣市校者手眼腳死傷"      # 這些字前面的 2 要唸「兩」
@@ -244,7 +251,7 @@ class Voices:
         self.cfg, self.store = cfg, store
         exe, v = ".exe" if proc.WIN else "", cfg["voice"]
         cpu, env = bool(v.get("cpu")), machine.gpu_env(cfg["device"]["name"])
-        self.keep = cfg.path("work", "voices")
+        self.keep, self.deaf = cfg.path("work", "voices"), 0
         os.makedirs(self.keep, exist_ok=True)
         self.at = "http://127.0.0.1:%d" % v["breezy_port"]
         self.at2 = "http://127.0.0.1:%d" % v["acting_port"]
@@ -262,6 +269,35 @@ class Voices:
 
     def loaded(self):
         return self.basic.alive() or self.acting.alive()
+
+    # ------------------------------------------------------------ 耳朵
+    def listen(self, items, split=None):
+        """請耳朵聽幾段，跟稿子對。items 是 [(聲音, 稿子)]；split 是 (整句, [一小段一小段])，順便問每一小段該唸哪些字。
+
+        還沒裝、或它自己出錯，回 None：少這一關照樣能唸，只是字要他自己聽。"""
+        at, tmp, pad = self.cfg.path("models", "ear"), self.cfg.path("work", "ear"), np.zeros(SR // 10, np.float32)
+        if self.deaf > 1 or not all(os.path.isfile(os.path.join(at, f)) for f in ear.FILES):
+            return None
+        os.makedirs(tmp, exist_ok=True)
+
+        def put(name, x):
+            path = os.path.join(tmp, name + ".wav")
+            media.save(path, np.concatenate([pad, x, pad]), SR)
+            return path
+        job = {"models": at, "items": [{"wav": put("a%d" % i, x), "text": t} for i, (x, t) in enumerate(items)]}
+        if split:
+            job["split"] = {"text": split[0], "wavs": [put("b%d" % i, x) for i, x in enumerate(split[1])]}
+        try:
+            p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.join(core.ROOT, "home", "ear.py")], input=json.dumps(job, ensure_ascii=False).encode("utf-8"),
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300, creationflags=proc.HIDE)
+            if p.returncode:
+                raise RuntimeError(p.stderr.decode("utf-8", "replace").strip().splitlines()[-1] if p.stderr.strip() else "沒說原因")
+            got, self.deaf = json.loads(p.stdout.decode("utf-8").splitlines()[-1]), 0
+            return got
+        except (OSError, ValueError, IndexError, RuntimeError, subprocess.SubprocessError) as e:
+            self.deaf += 1                            # 連續兩次就不再試，不要每句都等它；重開主機才會再試
+            print("耳朵沒聽成：%s" % str(e)[:200], flush=True)
+            return None
 
     # ------------------------------------------------------------ 兩顆模型各自的叫法
     def ask_basic(self, text, ref, seed):
@@ -351,7 +387,7 @@ class Voices:
         """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。"""
         text = HOW["chat"]["read"]
         say = "A Taiwanese %s, about %d years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", age)
-        x = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
+        x, _ = self.sane(lambda again: self.ask_acting(text, say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
         if x is None:
             raise RuntimeError("編出來是空的，再按一次試試")
         return x
@@ -370,23 +406,26 @@ class Voices:
             return
         for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
             seed = 7 + 13 * (start + k)
-            x = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
+            x, off = self.sane((lambda again: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
                           (lambda again: self.ask_acting((act["tag"] + " " + plain).strip(), act["say"], act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
             if x is not None and how.get("shake"):           # 坐在按摩椅上：唸完再加椅子的震動
                 x = tidy(shake(x, seed, how["shake"]), how["db"])
             if x is not None:
-                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc"))}
+                yield x, {"by": by, "nc": by == "acting" or bool(ref.get("nc")), **told(off)}
 
     def alike(self, l, person, path, again=0):
         """你自己演的那段，換成他的聲音。AI 演得不自然就用這個：戲是你的，聲音是他的。同一段再換一次，again 就加 1。"""
+        if l["kind"] != "say":                        # 引擎要有字才換得準；而且吸氣、喘氣聽不出是誰
+            raise RuntimeError("呼吸不用換聲音，直接用你錄的那段就好")
         how = HOW.get(l.get("how") or "chat", HOW["chat"])
-        x = tidy(media.load(path, SR)[:SR * 60, 0], -23)
+        x, text, ref = tidy(media.load(path, SR)[:SR * 60, 0], -23), said(l), self.ref(person, how["key"], l.get("name"))[0]
         if x is None:
             raise RuntimeError("你錄的那段聽不到聲音，再錄一次")
-        y = tidy(self.ask_swap(x, said(l) if l["kind"] == "say" else "", self.ref(person, how["key"], l.get("name"))[0], again), how["db"])
+        y, off = alike.best(x, text, lambda k: self.ask_swap(x, text, ref, again * TRIES + k), self.listen, TRIES)
+        y = None if y is None else tidy(y, how["db"])
         if y is None:
             raise RuntimeError("換出來是空的，再按一次試試")
-        yield y, {"by": "alike", "nc": True}
+        yield y, {"by": "alike", "nc": True, **told(off)}
 
     def sigh(self, l, plain, how, ref, start):
         """先嘆一口氣再講：整句一口氣演完，不切。做兩個版本，聽得到那口氣的才算。
@@ -401,7 +440,8 @@ class Voices:
                 continue
             last = x
             if breath_of(x, how["db"], len(re.sub(r"\W", "", plain)), True) is not None:
-                yield x, {"by": "acting", "nc": True}
+                got = self.listen([(x, plain)])
+                yield x, {"by": "acting", "nc": True, **told(got and alike.names(plain, got["rows"][0]))}
                 n += 1
                 if n == 2:
                     return
@@ -435,15 +475,28 @@ class Voices:
         if not n:
             raise RuntimeError("試了 6 次都沒有呼吸聲。換個寫法，或按「自己演一次」錄一段")
 
-    @staticmethod
-    def sane(ask, db, text, rate):
-        """偶爾會唸到一半就停、或一直拖，長度不合理就換一次。三次都不合理就用最後那次。"""
-        want, x = max(0.4, len(re.sub(r"\W", "", text)) / rate), None
+    def sane(self, ask, db, text, rate):
+        """唸一次，長度不合理（唸到一半就停、或一直拖）或字不對就換一次，最多三次，留最好的。回傳 (聲音, 還不對的字)。"""
+        want, top = max(0.4, len(re.sub(r"\W", "", text)) / rate), (None, None, 99)
         for again in range(3):
             x = tidy(ask(again), db)
-            if x is not None and want * 0.45 < len(x) / SR < want * 2.6 + 1:
+            if x is None:
+                continue
+            if not want * 0.45 < len(x) / SR < want * 2.6 + 1:
+                top = (x, None, 98) if top[2] >= 98 else top
+                continue
+            got = self.listen([(x, text)])
+            off = alike.names(text, got["rows"][0]) if got else None
+            if off is None or len(off) < top[2]:
+                top = (x, off, len(off or []))
+            if not off:
                 break
-        return x
+        return top[:2]
+
+
+def told(off):
+    """跟著聲音一起記下來的：耳朵聽起來不對的字。沒裝耳朵就不記，才不會變成「都對」。"""
+    return {} if off is None else {"off": "".join(off)[:12]}
 
 
 def said(l):

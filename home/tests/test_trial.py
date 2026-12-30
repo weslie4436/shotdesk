@@ -95,7 +95,7 @@ class TrialTest(unittest.TestCase):
         code, out = self.go()
         self.assertEqual(code, 0, out)
         self.assertEqual(self.files(), ["1 播報.wav", "2 吸氣.wav", "2 小聲.wav", "2 照注音.wav", "3 靜圖.png", "4 影片第 1 支.mp4", "4 影片第 2 支.mp4", "4 影片第 3 支.mp4"])
-        for word in ("影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
+        for word in ("聽台詞有沒有唸錯字，字都對", "影片第 1 支，", "（含第一次把模型搬進來）", "看了 2 項，1 項要你看", "3 支都跑得完，先不用買 64GB", "記憶體最多用到 26 GB（共 32 GB）"):
             self.assertIn(word, out)
         self.assertNotIn("不行", out)
         self.assertEqual((self.kept["small"], self.kept["memory_level"], self.kept["trial"]["main"]["n"]), (False, 0, 3))
@@ -148,6 +148,15 @@ class TrialTest(unittest.TestCase):
         self.assertIn("快速預覽版（加速外掛，含換模型）", out)
         self.assertNotIn("快速預覽版（HyperFlow", out)
 
+    def test_ear(self):
+        """耳朵聽到怪的會說是哪個字；耳朵沒裝好要講，但是片子照拍。"""
+        self.v.listen = lambda items, split=None: {"rows": [{"miss": [0], "more": [3], "heard": ""}]}
+        self.assertIn("聽台詞有沒有唸錯字，「清、今」可能唸錯", self.go(count=1)[1])
+        self.v.listen = lambda items, split=None: None
+        code, out = self.go(count=1)
+        self.assertEqual((code, self.kept["trial"]["main"]["n"]), (1, 1))
+        self.assertIn("聽台詞有沒有唸錯字：沒聽成。台詞照樣會唸", out)
+
     def test_voice_and_writer_dead(self):
         self.w.dead, self.v.line = True, mock.Mock(side_effect=proc.Dead("聲音開不起來"))
         code, out = self.go(count=1)
@@ -172,6 +181,9 @@ class PartsTest(unittest.TestCase):
             cfg["base"] = tmp
             self.assertTrue(all(not ok for _, ok, _ in parts.tools(cfg)))
             self.assertTrue(all(gone for _, gone in parts.models(cfg)))
+            with mock.patch.object(parts.metadata, "version", lambda name: "1" if name == "pypinyin" else (_ for _ in ()).throw(parts.metadata.PackageNotFoundError(name))):
+                self.assertEqual([p for _, ok, p in parts.packages() if ok], ["pypinyin"])
+                self.assertIn(("聽台詞有沒有唸錯字", False, "還沒裝 sherpa-onnx", "tool"), parts.report(cfg))
             for _, _, p in parts.tools(cfg):
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 open(p, "w").close()

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""數字要唸得像台灣人；呼吸要從「呼吸＋一句話」切得出來，而且不能帶到字。引擎是替身，聲音是算出來的。"""
+"""數字要唸得像台灣人；呼吸要從「呼吸＋一句話」切得出來，而且不能帶到字；唸錯字要聽得出來、換得掉。引擎是替身，聲音是算出來的。"""
+import importlib.util
 import os
 import sys
 import tempfile
@@ -8,8 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
+import alike
 import config
 import core
+import ear
 import media
 import voice
 from store import Store
@@ -274,12 +277,24 @@ class Takes(unittest.TestCase):
         self.assertNotIn("seed", f)
         for again in (1, 2):
             list(self.v.alike(self.line(text="好"), None, me, again))
-        self.assertEqual([(s[1]["seed"], s[1]["top_k"]) for s in sent[1:]], [(43, 20), (44, 20)])  # 再按一次才會不一樣
+        self.assertEqual([(s[1]["seed"], s[1]["top_k"]) for s in sent[1:]], [(42 + voice.TRIES, 20), (42 + voice.TRIES * 2, 20)])      # 再按一次，不能跟上次換過的重複
         media.save(me, hush(2), SR)
         with self.assertRaisesRegex(RuntimeError, "聽不到聲音"):
             list(self.v.alike(self.line(), None, me))
-        list(self.v.alike(self.line(kind="breath", text="嘆氣"), None, self.store.media_path("ACT01_M01")))
-        self.assertNotIn("text", sent[-1][1])                                              # 呼吸沒有字，不要叫它唸「嘆氣」
+        with self.assertRaisesRegex(RuntimeError, "直接用你錄的"):                          # 呼吸沒有字，換出來是亂的
+            list(self.v.alike(self.line(kind="breath", text="嘆氣"), None, self.store.media_path("ACT01_M01")))
+
+    def test_ear_picks_the_clean_take(self):
+        """唸完先自己聽一遍。漏字的換一次再唸，三次都不乾淨就留最好的那次，並且說是哪幾個字。"""
+        rows = [{"miss": [0, 1], "more": [], "heard": ""}, {"miss": [], "more": [2], "heard": ""}, {"miss": [3, 4, 5], "more": [], "heard": ""}]
+        self.v.listen, l = lambda items, split=None: {"rows": [rows.pop(0)]}, self.line(text="好，等我五分鐘。", how="chat")
+        rows.insert(0, {"miss": [], "more": [], "heard": ""})                               # 先替她編一個聲音，那段是乾淨的
+        rows += [{"miss": [], "more": [], "heard": ""}]
+        got = [m for _, m in self.v.line(l, {"id": "ACT01", "sex": "F", "age": 31})]
+        self.assertEqual([(m["by"], m["off"]) for m in got], [("acting", "我"), ("acting", "")])
+        self.assertEqual((len(self.asked), len({a[2] for a in self.asked}), rows), (5, 5, []))
+        self.v.listen = lambda items, split=None: None                                      # 沒裝耳朵：照樣唸，不說「都對」
+        self.assertTrue(all("off" not in m for _, m in self.v.line(l, None)))
 
     def test_no_breath_says_so(self):
         self.breaths = [False] * 6
@@ -289,6 +304,117 @@ class Takes(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "做不出「吞口水」"):                      # 知道做不出來的，不要浪費時間試
             list(self.v.line(self.line(kind="breath", text="吞口水"), None))
         self.assertEqual(len(self.asked), n)
+
+
+class Patch(unittest.TestCase):
+    """換聲音：每次壞的字不一樣，一小段一小段挑好的拼起來。用不同高低的嗶聲當「第幾次換的」，聽得出來拼了誰。"""
+
+    def setUp(self):
+        self.said = "沒事我沒事你們先去吃我把稿子看完就過去"
+        self.own = ["沒事我沒事", "你們先去吃", "我把稿子看完就過去"]
+        self.src = join(talk(5), hush(0.5), talk(5), hush(0.5), talk(9))
+        self.made, self.calls = [], 0
+
+    def make(self, k):
+        self.made.append(k)
+        t = np.arange(len(self.src)) / SR
+        return (np.abs(self.src) * np.sin(2 * np.pi * (300 + 200 * k) * t)).astype(np.float32)
+
+    def which(self, x):
+        """這段是第幾次換的（看頻率）。"""
+        f = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+        return int(round((np.argmax(f) * SR / len(x) - 300) / 200))
+
+    def ear(self, bad):
+        """bad[k] 是第 k 次換的哪一小段有壞掉。整句聽的時候，照每一小段是誰來算。"""
+        def listen(items, split=None):
+            self.calls += 1
+            out = {"rows": []}
+            for x, text in items:
+                miss = []
+                if text == self.said:
+                    for p, piece in enumerate(alike.cut(x, alike.seams(self.src))):
+                        if p in bad.get(self.which(piece), ()):
+                            miss.append(sum(map(len, self.own[:p])))
+                elif self.own.index(text) in bad.get(self.which(x), ()):
+                    miss = [0]
+                out["rows"].append({"miss": miss, "more": [], "heard": ""})
+            if split:
+                out["share"] = self.own
+            return out
+        return listen
+
+    def test_first_one_clean(self):
+        y, off = alike.best(self.src, self.said, self.make, self.ear({}))
+        self.assertEqual((self.made, off, self.calls, self.which(y)), ([0], [], 1, 0))
+
+    def test_no_ear(self):
+        y, off = alike.best(self.src, self.said, self.make, lambda items, split=None: None)
+        self.assertEqual((self.made, off, self.which(y)), ([0], None, 0))
+
+    def test_takes_the_good_bits(self):
+        y, off = alike.best(self.src, self.said, self.make, self.ear({0: (0, 1), 1: (1, 2), 2: (0, 2)}))
+        self.assertEqual((self.made, off), ([0, 1, 2], []))
+        self.assertEqual([self.which(p) for p in alike.cut(y, alike.seams(self.src))], [1, 2, 0])
+        self.assertAlmostEqual(len(y) / SR, len(self.src) / SR, delta=0.02)                 # 停頓和快慢照他演的，不能變
+        self.assertLess(np.abs(np.diff(y)).max(), np.abs(np.diff(self.make(2))).max() * 1.2)      # 接縫不能有喀的一聲
+
+    def test_never_clean(self):
+        y, off = alike.best(self.src, self.said, self.make, self.ear({k: (1,) for k in range(9)}), 4)
+        self.assertEqual((self.made, off), ([0, 1, 2, 3], ["你"]))
+
+    def test_broken_takes(self):
+        """換出來是空的、只有一半的、耳朵做到一半壞掉：都不能當掉，留手上最好的。"""
+        make, ears = self.make, self.ear({1: (0,), 2: (1,), 3: (0,)})
+        self.make = lambda k: [None, make(1)[:len(self.src) // 2], make(2), make(3)][k]
+        y, off = alike.best(self.src, self.said, self.make, ears, 4)
+        self.assertEqual((off, [self.which(p) for p in alike.cut(y, alike.seams(self.src))]), ([], [2, 3, 2]))
+        n = [0]
+
+        def dies(items, split=None):
+            n[0] += 1
+            return ears(items, split) if n[0] < 3 else None
+        y, off = alike.best(self.src, self.said, make, dies, 4)
+        self.assertEqual((off, self.which(y)), ([], 0))                                      # 第 0 次本來就乾淨
+        n[0] = 0
+        y, off = alike.best(self.src, self.said, lambda k: make(k + 1), dies, 4)
+        self.assertEqual((off, self.which(y)), (["沒"], 1))
+
+    def test_one_breath_no_seam(self):
+        self.src, self.own = join(talk(9)), [self.said]
+        y, off = alike.best(self.src, self.said, self.make, self.ear({0: (0,), 1: ()}))
+        self.assertEqual((self.made, off, self.which(y)), ([0, 1], [], 1))
+
+    def test_noisy_room(self):
+        """手機錄的有底噪，停頓還是要找得到。"""
+        clean, noise = alike.seams(self.src), np.random.default_rng(1).normal(0, 0.004, len(self.src)).astype(np.float32)
+        self.assertEqual(len(clean), 4)
+        for a, b in zip(clean, alike.seams(self.src + noise)):
+            self.assertLess(abs(a - b), 12)
+
+
+@unittest.skipUnless(importlib.util.find_spec("pypinyin"), "這台沒裝 pypinyin")
+class Ear(unittest.TestCase):
+    """只比音，不比字。右邊那句是聽寫工具真的寫出來的。"""
+
+    def off(self, text, heard):
+        r = ear.compare(text, heard)
+        return len(r["miss"]) + len(r["more"]), "".join(alike.names(text, r))
+
+    def test_same_sound(self):
+        for text, heard in [("對，那份合約你先不要送。", "对那份合约你先不要送"), ("那改天……再約，嗯，謝謝你。", "呃那改天再月谢谢你"), ("今天倒垃圾，和昨天一樣。", "今天到乐色寒昨天一样"),
+                            ("水公司說，最快要到半夜才修得好。", "水公司所最快要到半夜才修的好"), ("行長說銀行不行。", "航长说银行不行")]:
+            self.assertEqual(self.off(text, heard), (0, ""), text)
+
+    def test_what_went_wrong(self):
+        self.assertEqual(self.off("你剛剛看到的事，最好忘掉。", "你刚干到的事最好忘掉"), (2, "剛看"))
+        self.assertEqual(self.off("最好忘掉，我知道你每天幾點下班。", "最好忘掉我知道你每天几几点下班"), (1, "天"))
+        self.assertEqual(self.off("好。", "你好"), (1, "好"))                                # 一開頭就多唸
+        self.assertEqual(self.off("好，等我五分鐘。", ""), (6, "好等我五分鐘"))
+
+    def test_share(self):
+        self.assertEqual(ear.share("沒事，我沒事。你們先去吃，我把稿子看完，就過去。", ["没事没事", "", "你们先去吃", "我把搞子看完", "就过去"]),
+                         ["沒事我沒事", "", "你們先去吃", "我把稿子看完", "就過去"])
 
 
 class Beside(unittest.TestCase):
