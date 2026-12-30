@@ -1,0 +1,173 @@
+"""只補拍畫面裡改過的那一塊，貼回原始資料。整張重拍一張要兩分鐘，補一塊 3～9 秒，看不出接縫。
+（要裝了 bpy 的 Python）
+  python mend.py --set SET41 --stuff 材質資料夾 --raw 光 --keep 備份 --fix 清單.json          加 --look 只列出哪幾張要補、多大一塊
+
+清單.json 寫改過的東西在哪裡，公尺，跟尺寸表同一套座標：
+  {"SET41": [{"name": "浮著的紙捲", "box": [[1.53, 1.28, 1.63], [1.61, 1.36, 1.69]]}, {"name": "手機線", "pts": [[0.03, 8.2, 0.72], [0.1, 8.38, 0.6]]}]}
+舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]。
+--keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
+補壞了就把那一份蓋回去。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
+"""
+import argparse
+import json
+import math
+import os
+import shutil
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import numpy as np
+
+W, H, EDGE, BLEND = 960, 1728, 40, 20                           # 往外多拍幾點（影子也要換掉）、邊緣幾點慢慢融進去
+
+
+def points(f):
+    """一件東西要看哪幾個點"""
+    if "pts" in f:
+        return [tuple(p) for p in f["pts"]]
+    a, b = f["box"]
+    n = [max(2, min(9, int((b[i] - a[i]) / 0.05) + 2)) for i in range(3)]
+    return [tuple(a[i] + (b[i] - a[i]) * j / (n[i] - 1) for i, j in enumerate((x, y, z))) for x in range(n[0]) for y in range(n[1]) for z in range(n[2])]
+
+
+def project(c, p):
+    """這一點在照片上的哪裡（長邊 36 公釐）。在鏡頭後面、在畫面外面都回 None"""
+    o, d = np.array(c["pos"], float), np.array(p, float) - np.array(c["pos"], float)
+    f = np.array(c["look"], float) - o
+    f /= np.linalg.norm(f)
+    r = np.cross(f, (0, 0, 1))
+    r /= np.linalg.norm(r)
+    z = d @ f
+    if z < 0.05:
+        return None
+    k = c["mm"] / 36 * H / z
+    x, y = W / 2 + k * (d @ r), H / 2 - k * (d @ np.cross(r, f))
+    return (x, y) if -2 < x < W + 2 and -2 < y < H + 2 else None
+
+
+def ray(o, p):
+    """從 o 直直看得到 p 嗎。玻璃看得穿。看不到的話回：撞到哪裡、撞到誰"""
+    import bpy
+    from mathutils import Vector
+    dg = bpy.context.evaluated_depsgraph_get()
+    o, p = Vector(o), Vector(p)
+    d = (p - o).normalized()
+    for _ in range(8):
+        ok, hit, _n, _i, ob, _m = bpy.context.scene.ray_cast(dg, o, d, distance=60)
+        if not ok or (p - hit).dot(d) < 0.035:
+            return True, None, None
+        mats = " ".join(s.material.name for s in ob.material_slots if s.material)
+        if "玻璃" not in mats + ob.name and "透明" not in mats:
+            return False, hit, ob
+        o = hit + d * 0.002
+    return False, None, None
+
+
+def mirrors():
+    """場景裡每一面鏡子：哪一件、鏡面上一點、朝哪"""
+    import bpy
+    out = []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.hide_render or not any(s.material and s.material.name.startswith("鏡面") for s in o.material_slots):
+            continue
+        f = max(o.data.polygons, key=lambda q: q.area)
+        out.append((o, np.array(o.matrix_world @ f.center), np.array((o.matrix_world.to_3x3() @ f.normal).normalized())))
+    return out
+
+
+def where(q, fixes):
+    """這個機位有哪幾塊要補：直接看到的，加上鏡子裡看到的"""
+    out, glass = [], mirrors()
+    for f in fixes:
+        got = []
+        for p in points(f):
+            a = project(q, p)
+            if a and ray(q["pos"], p)[0]:
+                got.append(a)
+            for ob, c, n in glass:
+                m = np.array(p) - 2 * ((np.array(p) - c) @ n) * n
+                a = project(q, m)
+                if not a:
+                    continue
+                hit, who = ray(q["pos"], m)[1:]
+                if who is not None and who.name == ob.name and ray(np.array(hit) + (np.array(p) - np.array(hit)) * 0.002, p)[0]:
+                    got.append(a)
+        if len(got) < 2:
+            continue
+        x0, x1, y0, y1 = min(a[0] for a in got), max(a[0] for a in got), min(a[1] for a in got), max(a[1] for a in got)
+        if max(x1 - x0, y1 - y0) >= 5:                             # 比五個點還小的，放大也看不到
+            out.append((f["name"], max(0, int(x0) - EDGE), min(W, int(x1) + EDGE), max(0, int(y0) - EDGE), min(H, int(y1) + EDGE), f.get("lights", ["L1", "L2", "L3"])))
+    return out
+
+
+def paste(full, a, x, y):
+    """貼回去，邊緣慢慢融進去。碰到照片邊的那一側不用融"""
+    h, w = a.shape[:2]
+    my, mx, r = np.ones(h, np.float32), np.ones(w, np.float32), (np.arange(BLEND) + 0.5) / BLEND
+    if y > 0:
+        my[:BLEND] = r
+    if y + h < full.shape[0]:
+        my[-BLEND:] = r[::-1]
+    if x > 0:
+        mx[:BLEND] = r
+    if x + w < full.shape[1]:
+        mx[-BLEND:] = r[::-1]
+    k = np.minimum(my[:, None], mx[None, :])[..., None]
+    full[y:y + h, x:x + w] = full[y:y + h, x:x + w] * (1 - k) + a * k
+
+
+def main():
+    import bpy
+
+    import sets
+    import shoot
+    a = argparse.ArgumentParser()
+    for k in ("set", "stuff", "raw", "keep", "fix"):
+        a.add_argument("--" + k, required=True)
+    a.add_argument("--samples", type=int, default=8, help="要跟原來拍的一樣，不然顆粒粗細會不同")
+    a.add_argument("--look", action="store_true", help="只列出要補哪幾張，不拍")
+    A = a.parse_args(sys.argv[1:])
+    B = sets.book()
+    S = next(s for s in B["sets"] if s["id"] == A.set)
+    fixes = json.load(open(A.fix, encoding="utf-8"))[A.set]
+    if os.path.isdir(A.keep) and any(f.endswith(".light.npy") for f in os.listdir(A.keep)):
+        sys.exit("備份資料夾裡已經有東西了。每一輪要用全新的，不然上一輪補的會不見")
+    print(A.set, "蓋好", sets.build(S, B, A.stuff, None) or "", flush=True)
+    shoot.setup(W, H, A.samples)
+    c = bpy.context.scene.cycles
+    c.max_bounces, c.diffuse_bounces, c.transparent_max_bounces, c.sampling_pattern = 10, 6, 24, "TABULATED_SOBOL"
+    shoot.ids()
+    r = bpy.context.scene.render
+    for q in S["cams"]:
+        sets.state(S, q["id"], "L1")
+        bpy.context.view_layer.update()
+        todo = where(q, fixes)
+        for n, x0, x1, y0, y1, _ in todo:
+            print(f"{q['id']} {n}：橫 {x0}-{x1}、直 {y0}-{y1}，佔畫面 {(x1 - x0) * (y1 - y0) / W / H * 100:.0f}%", flush=True)
+        for l in ("L1", "L2", "L3"):
+            f, now = os.path.join(A.raw, f"{q['id']}_{l}.light.npy"), [t[:5] for t in todo if l in t[5]]
+            if A.look or not now or not os.path.exists(f):
+                continue
+            os.makedirs(A.keep, exist_ok=True)
+            shutil.copy2(f, A.keep)
+            full, t = np.load(f).astype(np.float32), time.time()
+            for n, x0, x1, y0, y1 in now:
+                r.use_border = r.use_crop_to_border = True
+                r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = (x0 + 0.02) / W, (x1 + 0.02) / W, (H - y1 + 0.02) / H, (H - y0 + 0.02) / H
+                sets.state(S, q["id"], l)
+                shoot.camera(q).data.clip_end = 300
+                p = shoot.shoot(os.path.join(A.keep, "piece.light")).astype(np.float32)
+                assert p.shape[:2] == (y1 - y0, x1 - x0), "補拍的大小跟要的不一樣"
+                paste(full, p, x0, y0)
+            np.save(f + ".part.npy", full.astype(np.float16))
+            os.replace(f + ".part.npy", f)
+            print(f"  {q['id']} {l} 補好，{time.time() - t:.0f} 秒", flush=True)
+    if os.path.exists(os.path.join(A.keep, "piece.light.npy")):
+        os.remove(os.path.join(A.keep, "piece.light.npy"))
+    print("補完了" if not A.look else "只是看看，沒有動到照片", flush=True)
+
+
+if __name__ == "__main__":
+    main()

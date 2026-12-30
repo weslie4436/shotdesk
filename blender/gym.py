@@ -840,6 +840,38 @@ def ropes(at):
     return out
 
 
+def scuffs(x, y, z, w, h, seed):
+    """牆上被槓片蹭到的黑印：一道一道短短的弧，邊是散的，底下一層淡淡的灰。
+    不要用一整塊長方形貼一張花紋：邊會是直的，遠遠就看得出來是貼上去的"""
+    g = random.Random(seed)
+
+    def worn(k, grit, edge):
+        def f(N, v):
+            q = N.add("ShaderNodeSeparateXYZ")
+            N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
+            tent = lambda a: N.math("SUBTRACT", 1.0, N.math("ABSOLUTE", N.math("SUBTRACT", N.math("MULTIPLY", a, 2.0), 1.0)))
+            core = N.math("MULTIPLY", N.ramp(tent(q.outputs[0]), 0.0, edge), N.ramp(tent(q.outputs[1]), 0.0, 0.95))
+            return N.math("MULTIPLY", N.math("MULTIPLY", core, N.ramp(N.noise(v, grit, 4, 0.7), 0.3, 0.64)), k)
+        return f
+    deep, pale, haze = surface("撞痕深", "#232324", rough=(0.55, 0.75), alpha=worn(0.62, 130.0, 0.5)), surface("撞痕淺", "#3c3b39", rough=(0.6, 0.8), alpha=worn(0.34, 90.0, 0.8)), surface("撞痕灰", "#6a655b", rough=(0.7, 0.9), alpha=worn(0.2, 9.0, 1.0))
+    quad = lambda c, s: [(y + a * w, z + b * h) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+    out = [new("撞痕", [(x - 0.0007, a, b) for a, b in quad(0, 0)][::-1], [(0, 1, 2, 3)], haze, uv=[(0, 1), (1, 1), (1, 0), (0, 0)])]
+    nx, nz, n = max(2, round(w / 0.17)), max(2, round(h / 0.13)), 8
+    for i in range(nx):
+        for j in range(nz):
+            if g.random() < 0.18:
+                continue
+            L, W, R, a0 = g.uniform(0.05, 0.13), g.uniform(0.006, 0.017), g.uniform(0.17, 0.225), g.uniform(-0.6, 0.9)
+            cy, cz = y + w * (i + 0.5) / nx + g.uniform(-0.02, 0.02), z + h * (j + 0.5) / nz + g.uniform(-0.018, 0.018)
+            V = []
+            for e in range(n + 1):
+                q = a0 + (e / n - 0.5) * L / R
+                for s in (-1, 1):
+                    V.append((x, cy + (R + s * W / 2) * math.sin(q) - R * math.sin(a0), cz + (R + s * W / 2) * math.cos(q) - R * math.cos(a0)))
+            out.append(new("撞痕", V, [(2 * e, 2 * e + 2, 2 * e + 3, 2 * e + 1) for e in range(n)], g.choice((deep, pale, pale)), uv=[(e / n, s) for e in range(n + 1) for s in (0, 1)]))
+    return out
+
+
 def loose61(S):
     """粉、散落的槓片和扣子、鏡子上的貼紙、水管和灑水頭、喇叭、插座、門口的斜坡"""
     out, g = [], random.Random(5)
@@ -869,8 +901,7 @@ def loose61(S):
     # 跳箱後面的牆：一排掛鉤，掛著跳繩和彈力帶；旁邊一張貼歪的告示（留白）
     out += ropes((-3.398, 7.02, 1.86)) + [put(o, (-3.3975, 6.32, 1.6), 90, (0, -1.4)) for o in goods.poster(0.21, 0.297, "價目", "#8c7430", 43, True)]
     # 牆上被槓片撞到的黑印
-    dk = surface("撞痕", "#1d1d1e", rough=(0.6, 0.8), alpha=lambda N, v: N.math("MULTIPLY", N.ramp(N.noise(v, 30.0, 4, 0.7, 1.0), 0.5, 0.7), 0.6))
-    out += [new("撞痕", [(3.3985, y, z), (3.3985, y + w, z), (3.3985, y + w, z + h), (3.3985, y, z + h)][::-1], [(0, 1, 2, 3)], dk) for y, z, w, h in ((1.2, 0.86, 0.5, 0.36), (4.0, 0.84, 0.55, 0.4), (2.7, 0.5, 0.6, 0.3))]
+    out += [o for i, (y, z, w, h) in enumerate(((1.2, 0.68, 0.5, 0.36), (3.98, 0.64, 0.58, 0.4), (2.7, 0.5, 0.6, 0.3))) for o in scuffs(3.3988, y, z, w, h, 61 + i)]
     return out
 
 

@@ -136,6 +136,30 @@ def ghost(w=0.42, h=0.594, seed=1, color="#dcd7c8", nails=False):
     return [group("撕掉海報的印子", out)]
 
 
+def cupring(x, y, z, r=0.032, seed=1, color="#1f120a", k=0.75):
+    """杯底留在桌上的一圈：淡的、斷斷續續、邊會散，旁邊還有挪過一次的半圈。z 是桌面。
+    不要用實心的一圈細線：近看就是拿筆畫的圓"""
+    g, n = random.Random(seed), 96
+
+    def faint(dark):
+        def f(N, v):
+            q = N.add("ShaderNodeSeparateXYZ")
+            N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
+            edge = N.math("SUBTRACT", 1.0, N.math("ABSOLUTE", N.math("SUBTRACT", N.math("MULTIPLY", q.outputs[1], 2.0), 1.0)))
+            gaps, grain = N.ramp(N.noise(v, 26.0, 2, 0.5), 0.36, 0.6, 0.1, 1.0), N.ramp(N.noise(v, 420.0, 3, 0.6), 0.25, 0.6, 0.6, 1.0)
+            return N.math("MULTIPLY", N.math("MULTIPLY", N.ramp(edge, 0.0, 0.85), N.math("MULTIPLY", gaps, grain)), dark)
+        return f
+    out = []
+    for i, (dx, dy, dark, a0, a1) in enumerate(((0, 0, k, 0, TAU), (g.uniform(-0.012, 0.012), g.uniform(-0.012, 0.012), k * 0.5, g.uniform(0, 3), g.uniform(4.2, 5.6)))):
+        w, V = Wave(seed * 7 + i, lo=1, hi=4), []
+        for j in range(n + 1):
+            t = j / n
+            q, wide = a0 + (a1 - a0) * t, 0.0052 * (1 + 0.35 * w(t)) * (1 if not i else min(1.0, 6 * t, 6 * (1 - t)) + 0.02)
+            V += [((r + e * wide / 2) * math.cos(q), (r + e * wide / 2) * math.sin(q), 0) for e in (-1, 1)]
+        out.append(put(new("水痕", V, [(2 * j, 2 * j + 1, 2 * j + 3, 2 * j + 2) for j in range(n)], surface("水痕%.2f" % dark + color, color, rough=(0.25, 0.5), alpha=faint(dark)), uv=[(j / n, e) for j in range(n + 1) for e in (0, 1)]), (x + dx, y + dy, z + 0.0006 + 0.0006 * i)))
+    return out
+
+
 def trunking(pts, face, size=(0.022, 0.012), color="#c3bca8"):
     """牆上的電線壓條：貼著牆直直走、轉直角，每個接頭蓋一片。pts 是牆面上的點，face 是牆朝房間的方向 (±1, 0) 或 (0, ±1)"""
     m, (w, t) = surface("壓條 " + color, color, rough=(0.4, 0.56), dirt=0.3, low=0.2), size

@@ -36,6 +36,12 @@ for (const set of ST.all()) {
 
   for (const p of set.parts) for (const n of new Set([p.name, p.kind])) if (n && CLOTH.test(n) && !not.includes(n)) { if (allow[n]) used.add(n); else no("「" + n + "」像是布。場景裡盡量不放布，換成硬的東西；真的非放不可，在 specs/sets.js 的 cloth 寫清楚為什麼"); }
 
+  /* 兩欄長得像、寫錯不會有人發現：hide 是哪個機位不拍它，only 是哪個時段才有它（打烊就收掉的杯子） */
+  for (const p of [...set.parts, ...set.walls]) {
+    for (const c of p.hide || []) must(set.cams.some((q) => q.id === c), "「" + (p.name || p.kind) + "」的 hide 寫了 " + c + "，這一欄只能寫機位。只有某個時段才有的東西，寫 only");
+    for (const l of p.only || []) must(ST.LIGHTS.includes(l), "「" + (p.name || p.kind) + "」的 only 寫了 " + l + "，這一欄只能寫 L1 到 L3");
+  }
+
   /* 站位：站的地方要空，椅子和桌面要真的在那裡 */
   for (const m of set.marks) {
     const near = (x, y, z0, z1, r) => solid.filter((b) => !b.only && !door(b) && low(b) < z1 && high(b) > z0 && away(b, x, y) < r);

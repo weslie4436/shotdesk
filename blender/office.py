@@ -312,7 +312,7 @@ def oldscreen(p, at, turn, k):
     """靠在牆邊的舊螢幕，背面朝外，線還捲在上面"""
     def f():
         o = group("舊螢幕", desk.monitor(None, 0.5, 0.31))
-        c = tube("捲起來的線", [(0.09 * math.cos(q) * (1 + 0.05 * math.sin(q * 3)), 0.075 + 0.002 * (q % 3), 0.3 + 0.05 * math.sin(q)) for q in np.linspace(0, 5.2 * math.pi, 46)], 0.0032, M("黑線"))
+        c = tube("捲起來的線", [(0.09 * math.cos(q) * (1 + 0.05 * math.sin(q * 3)), 0.0462 + 0.0011 * (q / 6.3) + 0.014 * max(0, -math.sin(q)), 0.288 + 0.05 * math.sin(q)) for q in np.linspace(0, 5.2 * math.pi, 60)], 0.0032, M("黑線"))
         return [o, things.real(c)]
     return stamp("舊螢幕", f, (at[0], at[1], 0.0), 90 + turn, tilt=(7, 0))
 
