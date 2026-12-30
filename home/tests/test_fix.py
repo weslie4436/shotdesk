@@ -238,6 +238,26 @@ class Flow(Desk):
         self.assertEqual(core.clip_id(self.take, self.cut), TID + "_fix01")
         self.assertIsNone(self.c.stale())
 
+    def test_cut_short(self):
+        """修到一半關機或按了停止：號碼不回收，半成品會一直留在硬碟上。下次修同一支的時候收掉，別支的不要動到。"""
+        self.put(TID + "_fix07", "video", self.takes, ".mp4")
+        for f in (TID + "_fix07.bare.mp4", TID + "_fix08.mp4.part.mp4", TID + "0_fix01.mp4"):
+            write(os.path.join(self.takes, f))
+        good = [TID + "_fix01" + x for x in (".bare.mp4", ".move.mp4", ".mp4", "_tail.png")]
+        self.go()
+        self.assertEqual(self.files(), sorted(good + [TID + "0_fix01.mp4"]))
+        self.assertIsNone(self.s.media_path(TID + "_fix07"))
+        # 修片程式自己當掉的也一樣，已經修好的那支留著
+        self.boom = "記憶體不夠"
+        write(os.path.join(self.takes, TID + "_fix02.mp4.part.mp4"))
+        self.edit(lambda sc: sc["signs"]["背景螢幕"].update(pic="F001_SC01_U0002"))
+        with open(os.devnull, "w") as no:
+            sys.stderr, was = no, sys.stderr
+            self.go(self.c.stale())
+            sys.stderr = was
+        self.assertEqual(self.files(), sorted(good + [TID + "0_fix01.mp4"]))
+        self.assertTrue(self.s.media_path(TID + "_fix01"))
+
     def test_where_it_was_filmed(self):
         """拍的時候在哪裡，記在那支上。之後這場換地方、空景重拍，都不能拿新的去蓋舊片。"""
         t = self.take

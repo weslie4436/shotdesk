@@ -6,6 +6,7 @@
 import json
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -198,6 +199,7 @@ class Checker:
                 traceback.print_exc()
                 new = {**new, **was, "not": [{"key": "", "text": "修補沒跑成：%s" % str(e)[:120]}]}
         self.store.patch_take(tid, fix={**new, "key": job["key"]})
+        self.tidy(tid, os.path.dirname(job["video"]), was.get("id"), new)
 
     def make(self, t, film, sc, i, lib, job, was):
         """真的去修。own 是「沒貼字、但背景或顏色修過」那份的名字，下一個 cut 接的是它；只貼字的沒有 own，接原來那支。"""
@@ -216,23 +218,20 @@ class Checker:
                 rows = sorted([r for r in t.get("qa") or [] if r["key"] not in AGAIN] + seen, key=lambda r: qa.RANK[r["level"]])
             except Exception:                          # 沒檢查成，就看原來那支的
                 traceback.print_exc()
-        self.tidy(folder, was, own)
         return {"id": new if got["did"] else "", "own": own, "did": got["did"], "not": got["not"], **({"qa": rows} if rows else {})}
 
-    def tidy(self, folder, was, own):
-        """上一次修的收掉。下一個 cut 可能已經接了它的最後一格，那張圖留著。"""
-        old, stem = was.get("id"), was.get("own")
-        at = lambda name: os.path.join(folder, name)
-        if old and old == own and not os.path.isfile(at(old + ".bare.mp4")):      # 上次沒有字，修好的那支就是「沒貼字」的那份，換個名字留著
-            try:
-                proc.swap(at(old + ".mp4"), at(old + ".bare.mp4"))
-            except OSError:                            # 正在播，搬不動就抄一份
-                shutil.copyfile(at(old + ".mp4"), at(old + ".bare.mp4"))
-        elif old:
-            proc.wipe(at(old + ".mp4"))
-        if old:
+    def tidy(self, tid, folder, old, new):
+        """這支片只留用得到的：修好的那支，和下一個 cut 要接的「沒貼字」那份。上次修的、修到一半關機留下來的，都收掉。最後一格的圖留著，下一個 cut 可能已經接了它。"""
+        now, own, at = new["id"], new["own"], lambda name: os.path.join(folder, name)
+        if old and old != now:
+            if old == own and not os.path.isfile(at(own + ".bare.mp4")):      # 上次沒有字，修好的那支就是「沒貼字」的那份，換個名字留著
+                try:
+                    proc.swap(at(old + ".mp4"), at(old + ".bare.mp4"))
+                except OSError:                        # 正在播，搬不動就抄一份
+                    shutil.copyfile(at(old + ".mp4"), at(old + ".bare.mp4"))
             self.store.drop_media(old)
-        if stem and stem != own:
-            for f in os.listdir(folder):
-                if f.startswith(stem + ".") and f.endswith(".mp4"):
-                    proc.wipe(at(f))
+        for f in os.listdir(folder):
+            stem = f.split(".")[0]
+            if f.endswith(".mp4") and stem != now and (stem != own or f == own + ".mp4") and re.fullmatch(re.escape(tid) + r"_fix\d+", stem):
+                proc.wipe(at(f))
+                self.store.drop_media(stem)
