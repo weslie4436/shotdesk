@@ -154,6 +154,34 @@ def pile(n=8, size=(0.21, 0.297), mats=None, seed=1, loose=1.0, step=0.0009, cur
     return out
 
 
+def booklet(w=0.145, d=0.092, color="#5f7f78", band="#46625d", seed=1, curl=0.011, leaves=6):
+    """薄薄一本小冊子（存摺、保險手冊）：書背在 +y 那條長邊，翻過很多次所以蓋不平。沒有字，只有色塊。
+    每一層用同一個彎度、上面的彎多一點，內頁才不會穿出封面"""
+    a, r = Wave(seed, lo=0.4, hi=1.3), 0.005
+    cv = surface("小冊封面 " + color, color, "Paper001", 0.25, detail=0.4, rough=(0.3, 0.46), dirt=0.22, smudge=("Fingerprints006", 0.25, 0.35), scratch=("Scratches002", 0.3, 0.25))
+    bd, pl = surface("小冊色塊 " + band, band, rough=(0.3, 0.46), dirt=0.2), surface("小冊留白", "#b9bfb2", rough=(0.4, 0.56), dirt=0.2)
+    pg = paper("表格", "#cfccbc", 2)
+
+    def layer(name, z, k, m, box_=(0.0, 1.0, 0.0, 1.0), nu=30, nv=22):
+        u0, u1, v0, v1 = box_
+
+        def f(u, v):
+            u, v = u0 + (u1 - u0) * u, v0 + (v1 - v0) * v
+            x, y = (u - 0.5) * w, (v - 0.5) * d
+            cx, cy = max(abs(x) - (w / 2 - r), 0), max(abs(y) - (d / 2 - r), 0)
+            if cx and cy and math.hypot(cx, cy) > r:             # 圓角
+                q = r / math.hypot(cx, cy)
+                x, y = math.copysign(w / 2 - r + cx * q, x), math.copysign(d / 2 - r + cy * q, y)
+            return x, y, z + k * curl * (1 - v) ** 2 * (0.45 + 0.3 * (1 + a(u * 1.4)) / 2 + 0.4 * u ** 3)
+        return sheet(name, f, nu, nv, m, 0.00012)
+    out = [layer("小冊封底", 0.0003, 0.04, cv)]
+    out += [layer("小冊內頁", 0.0007 + 0.0003 * i, 0.10 + 0.72 * (i / max(1, leaves - 1)) ** 1.6, pg, (0.006, 0.994, 0.012, 1.0)) for i in range(leaves)]
+    top = 0.0007 + 0.0003 * leaves + 0.0003
+    out += [layer("小冊封面", top, 1.0, cv), layer("小冊色塊", top + 0.00022, 1.0, bd, (0.05, 0.95, 0.70, 0.90)), layer("小冊留白", top + 0.00022, 1.0, pl, (0.05, 0.56, 0.14, 0.34))]
+    out.append(box("小冊書背", (0, d / 2 - 0.0006, top / 2), (w - 0.008, 0.0022, top), cv, r=0.0008))
+    return [group("小冊子", [things.real(o) if o.modifiers else o for o in out])]
+
+
 # ---------- 書 ----------
 def book(w=0.19, d=0.26, h=0.014, color="#5b7a86", seed=1, hard=False):
     """一本闔起來的書。書背在 -x"""
