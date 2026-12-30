@@ -344,7 +344,7 @@ class Script:
             if w not in had and (own or not body or body not in pics):
                 about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) and not (body and body in pics) else []
                 wear = self.wears(w) or ("" if (own or {}).get("img") in pics else (own or {}).get("text"))
-                about += ["%s wears %s." % (cap(self.short(w)), self.en(wear).rstrip("。."))] if wear else []
+                about += ["%s wears %s." % (cap(self.short(w)), low(self.en(wear)).rstrip("。."))] if wear else []
         pose = self.posed(which, self.short, who)
         tall = [(self.people.get(w) or {}).get("height") for w in who]
         if len(who) > 1 and all(tall) and max(tall) - min(tall) >= 4:
@@ -609,6 +609,11 @@ SIDE, CAMS = {m["id"] for m in STUDIO["marks"] if m.get("room")}, {c["id"]: c fo
 
 def cap(s):
     return s[:1].upper() + s[1:]
+
+
+def low(s):
+    """接在句子中間的：第一個字母改小寫。T-shirt、ID 這種本來就要大寫的不動。"""
+    return s if s[1:2] == "-" or s[1:2].isupper() else s[:1].lower() + s[1:]
 
 
 def join(xs):

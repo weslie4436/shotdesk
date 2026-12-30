@@ -113,6 +113,12 @@ class PromptTest(unittest.TestCase):
         self.assertIn("the same clothes except for the change described below", text)
         self.assertEqual(prompt.cast(a, "view_front", wear=CLOTHES[1])[1], ["ACT01_anchor_head"], "沒有圖就只用寫的")
 
+    def test_reads_like_one_sentence(self):
+        for said, want in (("a white shirt", "The woman wears a white shirt."), ("T-shirt", "The woman wears T-shirt."), ("ID card", "The woman wears ID card.")):
+            s = self.cut([who(1, wear="白襯衫")])
+            s.say = lambda t: said
+            self.assertIn(want, s.still("first")[0])
+
     def suited(self, people, wear, *more, **k):
         """在分鏡挑好這場誰穿哪一套。"""
         s = self.cut(people, *more, **k)
