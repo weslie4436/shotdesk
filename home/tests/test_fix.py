@@ -419,6 +419,19 @@ class Paint(unittest.TestCase):
         r, _ = self.mend(self.shoot(self.wall))
         self.assertEqual((r["did"], r["not"], r["own"]), ([], [], False))
 
+    def test_edge(self):
+        """手持的時候畫面會晃，門框、桌角從旁邊露出一條，不是背景變了，不要動它。同樣寬的一條冒在牆中間，才是真的多出來的。"""
+        self.stage(hand=True)
+
+        def strip(x):
+            thing = self.wall.copy()
+            thing[int(self.h * 0.1):int(self.h * 0.6), x:x + 14] = (40, 50, 70)
+            return self.shoot(lambda k: thing if k > 12 else self.wall)
+        r, _ = self.mend(strip(2))
+        self.assertEqual((r["did"], r["not"]), ([], []))
+        r, _ = self.mend(strip(60))
+        self.assertEqual([d["key"] for d in r["did"]], ["scene"], r)
+
     def test_wipe(self):
         """你沒給字、模型自己亂畫：擦乾淨就好。有人從電視前面走過去不算亂畫。"""
         self.stage()

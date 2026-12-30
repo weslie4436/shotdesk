@@ -337,10 +337,12 @@ class Mend:
         if len(far) > 1:
             wide |= stays(far[1], max(lim["differ"], 3 * usual))[0] & reach(seed, self.w // 10)       # 旁邊還有東西在變就一起收，不然補丁的邊會切在它上面
         n, lab = cv.connectedComponents(cv.morphologyEx((wide | seed).astype(np.uint8), cv.MORPH_CLOSE, np.ones((5, 5), np.uint8)))
-        out = []
+        out, rim = [], np.ones((self.h, self.w), bool)
+        r = 0 if self.fixed else self.w // 24                                  # 鏡頭會晃的：貼著畫面邊邊的一細條，多半是晃過去才露出來的門框、桌角，不是背景變了
+        rim[r:self.h - r, r:self.w - r] = False
         for i in range(1, n):
             deep = (lab == i) & seed
-            if deep.sum() >= (self.w / lim["small"]) ** 2:
+            if deep.sum() >= (self.w / lim["small"]) ** 2 and (deep & rim).sum() < 0.8 * deep.sum():
                 out.append((lab == i, int(np.percentile(at[deep], 10))))
         return sorted(out, key=lambda r: -r[0].sum())
 
