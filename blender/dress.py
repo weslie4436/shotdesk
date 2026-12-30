@@ -5,7 +5,7 @@ import math
 import random
 
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 import cloth
 import hall
@@ -311,7 +311,7 @@ def place(p, obs, dz=0.0):
 
 
 def film():
-    """霧面塑膠：西裝套那種。後面的東西糊糊的看得到，有捲起來收過的摺線和細細的皺"""
+    """霧面塑膠：西裝套那種。後面的東西看得到但霧霧的，有捲起來收過的摺線和細細的皺"""
     if "西裝套塑膠" in kit.MATS:
         return kit.MATS["西裝套塑膠"]
     m = kit.bpy.data.materials.new("西裝套塑膠")
@@ -323,7 +323,7 @@ def film():
     q = N.add("ShaderNodeSeparateXYZ")
     N.link(uv, q.inputs[0])
     h = 0.0
-    for scale, deep, seed in ((9.0, 0.0011, 0.0), (23.0, 0.0004, 4.0)):      # 揉過的塑膠膜：一塊一塊小平面，中間是尖尖的摺線
+    for scale, deep, seed in ((9.0, 0.0016, 0.0), (23.0, 0.0006, 4.0)):      # 揉過的塑膠膜：一塊一塊小平面，中間是尖尖的摺線
         k = N.add("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=scale)
         w = N.add("ShaderNodeVectorMath", operation="ADD")
         N.link(uv, w.inputs[0])
@@ -341,19 +341,24 @@ def film():
         h = N.math("ADD", h, N.ramp(d, 0.0, 0.007, 0.0016, 0.0))
     bn = N.add("ShaderNodeBump", i_Strength=1.0, i_Distance=1.0)
     N.link(h, bn.inputs["Height"])
-    c = N.mix(1.0, kit.lin("#dcdcd6"), N.ramp(N.noise(uv, 5, 4, 0.6), 0.3, 0.7, 0.9, 1.0), "MULTIPLY")
+    face = N.add("ShaderNodeLayerWeight", i_Blend=0.5).outputs["Facing"]           # 0 正對著看，1 斜著看：越斜越不透明、越亮
+    c = N.mix(1.0, kit.lin("#e4e4de"), N.ramp(N.noise(uv, 5, 4, 0.6), 0.3, 0.7, 0.9, 1.0), "MULTIPLY")
     last = None
-    for kind, much in (("ShaderNodeBsdfDiffuse", 0), ("ShaderNodeBsdfTranslucent", 0.45), ("ShaderNodeBsdfTransparent", 0.4), ("ShaderNodeBsdfGlossy", 0.11)):
+    # 霧面塑膠反光不多，光大半是穿過去散開的：後面是深色就深，後面是牆就白。反光給太多，整片變成灰灰的板子
+    for kind, much in (("ShaderNodeBsdfDiffuse", 0), ("ShaderNodeBsdfTranslucent", 0.79), ("ShaderNodeBsdfTransparent", N.ramp(face, 0.1, 0.95, 0.62, 0.34)), ("ShaderNodeBsdfGlossy", N.ramp(face, 0.3, 1.0, 0.06, 0.26))):
         s = N.add(kind)
         if "Normal" in s.inputs:
             N.link(bn.outputs[0], s.inputs["Normal"])
         if kind.endswith(("Diffuse", "Translucent")):
             N.link(c, s.inputs[0])
         elif kind.endswith("Glossy"):
-            s.inputs["Roughness"].default_value = 0.17
+            s.inputs["Roughness"].default_value = 0.2
         if last is not None:
             mx = N.add("ShaderNodeMixShader")
-            mx.inputs[0].default_value = much
+            if isinstance(much, (int, float)):
+                mx.inputs[0].default_value = much
+            else:
+                N.link(much, mx.inputs[0])
             N.link(last, mx.inputs[1])
             N.link(s.outputs[0], mx.inputs[2])
             s = mx
@@ -363,8 +368,8 @@ def film():
 
 
 def wrapped(V, W, low, n=81, m=125, gap=0.004):
-    """一片薄膜繃在 V 這堆點外面，四邊縫起來：碰到裡面的東西就貼著，沒碰到的地方拉直。
-    傳回 (前後兩片各多凸, 每一直行的上緣多高)。W 半寬、low 下緣多深，原點在領口"""
+    """一片薄膜繃在 V 這堆點外面，四邊縫起來：碰到裡面的東西就貼著，沒碰到的地方拉直。這是還沒放手之前的樣子。
+    傳回 (前後兩片各多凸, 裡面那件自己多凸、沒東西的地方是 0, 每一直行的上緣多高)。W 半寬、low 下緣多深，原點在領口"""
     ys = np.linspace(-W, W, n)
     peak = np.array([max(V[np.abs(V[:, 1] - y) < 0.011, 2], default=-9.0) + 0.012 for y in ys])
     peak[[0, -1]] = -0.15
@@ -388,14 +393,38 @@ def wrapped(V, W, low, n=81, m=125, gap=0.004):
     t = fat.copy()
     for _ in range(5000):
         t[:, 1:-1, 1:-1] = np.maximum(fat[:, 1:-1, 1:-1], near(t).mean(0))
-    return t, top
+    return t, fat, top
+
+
+def lump(fat, top, W, low):
+    """裡面那件變成一塊包得起來的實心東西，罩在外面的塑膠才不會穿進去"""
+    _, m, n = fat.shape
+    both = (fat[0] > 0) | (fat[1] > 0)
+    x = np.where(both, np.maximum(fat, 0.004), 0)
+    ys = np.linspace(-W, W, n)
+    no, V, F = {}, [], []
+
+    def dot(s, i, j):
+        if (s, i, j) not in no:
+            no[s, i, j] = len(V)
+            V.append(((-1, 1)[s] * x[s, i, j], ys[j], top[j] - (top[j] + low) * i / (m - 1)))
+        return no[s, i, j]
+    cell = both[:-1, :-1] & both[1:, :-1] & both[:-1, 1:] & both[1:, 1:]
+    for i, j in zip(*np.nonzero(cell)):
+        for s in (0, 1):
+            F.append([dot(s, i, j), dot(s, i, j + 1), dot(s, i + 1, j + 1), dot(s, i + 1, j)][::1 if s else -1])
+        for di, dj, a, b in ((-1, 0, (i, j), (i, j + 1)), (1, 0, (i + 1, j), (i + 1, j + 1)), (0, -1, (i, j), (i + 1, j)), (0, 1, (i, j + 1), (i + 1, j + 1))):
+            q = (i + di, j + dj)
+            if not (0 <= q[0] < m - 1 and 0 <= q[1] < n - 1 and cell[q]):
+                F.append([dot(0, *a), dot(0, *b), dot(1, *b), dot(1, *a)])
+    return V, F
 
 
 @part("今天要穿的外套，還在套子裡（穿上之前才掛著）")
 def today(p, S, M):
     """外套裝在霧面的塑膠西裝套裡：看得出裡面有一件深色的，看不清楚是哪一件，所以她穿哪一套都對得上。
+    套子是真的罩上去、放手讓它垂下來的，不是照形狀捏的。捏出來的邊太直、太飽，看起來像燙衣板。
     跟「空衣架（身上這套的）」是同一支衣架，衣架不在這裡做。原點在領口高度。"""
-    from things import sheet
     W, H = p["size"][1] / 2, p["size"][2]
     f = fabric("今天", "#23262c")
     J = cloth.Top("today", L=0.7, sw=0.182, cw=0.17, ww=0.153, hw=0.177, seed=5, half=0.042, puff=0.8)
@@ -407,41 +436,55 @@ def today(p, S, M):
         co = np.empty(len(me.vertices) * 3, dtype=np.float32)
         me.vertices.foreach_get("co", co)
         V.append(co.reshape(-1, 3) @ np.array(q.matrix_world.to_3x3()).T + np.array(q.matrix_world.translation))
-    fat, top = wrapped(np.concatenate(V), W, H)
-    m, n = fat.shape[1:]
-    g = random.Random(12)
-    lines = [[(g.uniform(-0.2, 0.2), g.uniform(-0.05, 0.05), g.uniform(0.007, 0.016), g.uniform(0.003, 0.008), g.uniform(0.05, 0.5)) for _ in range(11)] for _ in (0, 1)]
+    V = np.concatenate(V)
+    out, fat, top = wrapped(V, W, H)
+    m, n = 92, 63                                                # 套子每一格大約 8.5 公釐
 
-    def skin(side):
-        s = -1 if side == 0 else 1
-
-        def at(u, v):
-            y = -W + 2 * W * u
-            z0 = float(np.interp(u * (n - 1), np.arange(n), top))
-            z = z0 + (-H + 0.005 * math.sin(y * 31 + 1) - z0) * v
-            i, j = v * (m - 1), u * (n - 1)
-            a, b = min(int(i), m - 2), min(int(j), n - 2)
-            i, j, q = i - a, j - b, fat[side]
-            t = (q[a, b] * (1 - i) + q[a + 1, b] * i) * (1 - j) + (q[a, b + 1] * (1 - i) + q[a + 1, b + 1] * i) * j
-            edge = max(0.0, min(1.0, (W - abs(y)) / 0.04, v / 0.1, (1 - v) / 0.05))
-            for y0, lean, w, amp, start in lines[side]:                     # 往下的長摺子，只往外凸，不會碰到裡面
-                t += amp * edge * min(1.0, max(0.0, (v - start) / 0.25)) * math.exp(-((y - y0 - lean * v) / w) ** 2)
-            free = min(1.0, max(0.0, (-z - 0.69) / 0.1))                     # 外套下擺以下沒有東西撐，整片微微的彎
-            return s * (t + 0.0012) + free * (0.006 * math.sin(y * 17 + 0.8) + 0.003 * math.sin(y * 41 + 2)), y, z
-        return at
+    def bulge(s, a, b):
+        """還沒放手的時候，這一點離中間多遠"""
+        i, j = a * (out.shape[1] - 1), b * (out.shape[2] - 1)
+        r, c = min(int(i), out.shape[1] - 2), min(int(j), out.shape[2] - 2)
+        i, j, q = i - r, j - c, out[s]
+        return float((q[r, c] * (1 - i) + q[r + 1, c] * i) * (1 - j) + (q[r, c + 1] * (1 - i) + q[r + 1, c + 1] * i) * j)
+    P, uv, no = [], [], {}
+    for s in (0, 1):
+        for i in range(m):
+            for j in range(n):
+                k = (0 if i == 0 or j in (0, n - 1) else s, i, j)               # 上面和兩邊是縫在一起的，前後共用。下面開口
+                if k in no:
+                    continue
+                no[k] = len(P)
+                a, b = i / (m - 1), j / (n - 1)
+                y, z0 = -W + 2 * W * b, float(np.interp(b * 80, range(81), top))
+                x = 0 if i == 0 or j in (0, n - 1) else (-1, 1)[s] * (bulge(s, a, b) + 0.004)
+                P.append((x, y, z0 - (z0 + H) * a))
+                uv.append((b * 2 * W, -a * H))
+    at = lambda s, i, j: no[(0 if i == 0 or j in (0, n - 1) else s, i, j)]
+    F = [[at(s, i, j), at(s, i, j + 1), at(s, i + 1, j + 1), at(s, i + 1, j)][::1 if s else -1] for s in (0, 1) for i in range(m - 1) for j in range(n - 1)]
+    pin = [no[0, 0, j] for j in range(n) if abs(P[no[0, 0, j]][1]) < 0.03]
+    Q = cloth.fall("西裝套", P, F, pin, lump(fat, top, W, H), seed=4, gust=0.6, bend=0.05, loose=0.0)
     fm = film()
-    a, b = skin(0), skin(1)
-    for q in (a, b):
-        o.append(sheet("西裝套", q, 100, 140, fm, uv=lambda u, v: (u * 2 * W, -v * H)))
+    skin = kit.new("西裝套", Q, F, fm, True, uv=np.array(uv), sharp=180)
+    sub = skin.modifiers.new("s", "SUBSURF")
+    sub.levels = sub.render_levels = 1
+    o.append(skin)
     band, zipc = surface("西裝套滾邊", "#a5a59e", rough=(0.35, 0.5), dirt=0.15), hall_m("鐵灰")
-    rim = [tuple((np.array(a(u, v)) + np.array(b(u, v))) / 2) for u, v in [(0, 1 - i / 40) for i in range(41)] + [(i / 50, 0) for i in range(1, 51)] + [(1, i / 40) for i in range(1, 41)] + [(1 - i / 50, 1) for i in range(1, 50)]]
-    o.append(tube("西裝套滾邊", rim, 0.0021, band, cyclic=True))
+    ring = [(i, 0) for i in range(m - 1, 0, -1)] + [(0, j) for j in range(n - 1)] + [(i, n - 1) for i in range(m)]
+    o.append(tube("西裝套滾邊", [tuple(Q[at(0, *k)]) for k in ring], 0.0015, band))
     # 拉鍊：正面中間一條，拉到底，拉頭在上面
-    mid = [np.array(a(0.5, v)) + np.array((-0.0014, 0, 0)) for v in np.linspace(0.05, 0.985, 60)]
-    o += [kit.new("西裝套拉鍊", [tuple(q + np.array((0, dy, 0))) for q in mid for dy in (-0.009, 0.009)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(59)], band, True, sharp=180),
-          tube("西裝套拉鍊", [tuple(q + np.array((-0.001, 0, 0))) for q in mid], 0.0014, zipc)]
-    q = mid[2]
-    o += [box("西裝套拉頭", (q[0] - 0.003, 0, q[2] - 0.006), (0.004, 0.008, 0.012), hall_m("鍍鉻"), r=0.001), slab("西裝套拉頭", (q[0] - 0.005, 0.001, q[2] - 0.024), (0.0012, 0.007, 0.026), hall_m("鍍鉻"), 0.003, 0.0003, face="x", tilt=(0, 4))]
+    c = n // 2
+    mid = []
+    for i in range(3, m - 1):
+        across = Vector(Q[at(0, i, c + 1)] - Q[at(0, i, c - 1)]).normalized()
+        nor = across.cross(Vector(Q[at(0, i + 1, c)] - Q[at(0, i - 1, c)]).normalized())
+        nor = nor if nor.x < 0 else -nor
+        mid.append((Vector(Q[at(0, i, c)]) + nor * 0.0016, across, nor))
+    k = len(mid)
+    o += [kit.new("西裝套拉鍊", [tuple(q + a * dy) for q, a, _ in mid for dy in (-0.009, 0.009)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(k - 1)], band, True, sharp=180),
+          tube("西裝套拉鍊", [tuple(q + v * 0.001) for q, _, v in mid], 0.0014, zipc)]
+    q, _, v = mid[2]
+    q = q + v * 0.003
+    o += [box("西裝套拉頭", (q.x, q.y, q.z - 0.006), (0.004, 0.008, 0.012), hall_m("鍍鉻"), r=0.001), slab("西裝套拉頭", (q.x - 0.002, q.y + 0.001, q.z - 0.024), (0.0012, 0.007, 0.026), hall_m("鍍鉻"), 0.003, 0.0003, face="x", tilt=(0, 4))]
     return place(p, o)
 
 

@@ -94,6 +94,59 @@ def drape(key, V, F, pin, frames=70, half=0.045, seed=1, mass=0.25, bend=0.6, te
     return out
 
 
+def fall(key, V, F, pin, body, frames=90, seed=1, mass=0.12, bend=0.25, tension=15, damp=1.5, loose=0.01, gap=0.0025, gust=0.0):
+    """薄薄一層（塑膠套）罩在 body（頂點、面，要包得起來）外面，放手讓它自己垂。pin 不動。
+    V 一開始就要在 body 外面。gust 是一開始晃它一下，兩邊才不會垂得一模一樣"""
+    sig = hashlib.sha1(json.dumps([key, frames, seed, mass, bend, tension, damp, loose, gap, gust, 1, [int(i) for i in pin], [[int(i) for i in f] for f in F]]).encode() + np.asarray(V).round(5).tobytes() + np.asarray(body[0]).round(4).tobytes()).hexdigest()[:16]
+    path = os.path.join(CACHE, f"cloth_{sig}.npz")
+    if os.path.exists(path):
+        return np.load(path)["v"]
+    sc, g = bpy.context.scene, np.random.default_rng(seed)
+    ob = kit.new("fall", np.asarray(V) + g.normal(0, 0.0004, (len(V), 3)), F, None, True, sharp=180)
+    ob.vertex_groups.new(name="pin").add([int(i) for i in pin], 1.0, "REPLACE")
+    wall = kit.new("wall", *body)
+    wall.modifiers.new("c", "COLLISION")
+    wall.collision.thickness_outer, wall.collision.cloth_friction = gap, 3
+    extra = [wall]
+    if gust:
+        w = bpy.data.objects.new("gust", None)
+        sc.collection.objects.link(w)
+        bpy.context.view_layer.objects.active = w
+        w.select_set(True)
+        with bpy.context.temp_override(object=w, active_object=w):
+            bpy.ops.object.forcefield_toggle()
+        w.field.type, w.field.strength, w.field.size, w.field.noise, w.field.seed = "TURBULENCE", gust, 0.35, 0.5, seed
+        w.field.keyframe_insert("strength", frame=1)
+        w.field.strength = 0
+        w.field.keyframe_insert("strength", frame=max(2, frames // 2))
+        extra.append(w)
+    md = ob.modifiers.new("cloth", "CLOTH")
+    s = md.settings
+    s.quality, s.mass = 8, mass
+    s.tension_stiffness, s.compression_stiffness, s.shear_stiffness, s.bending_stiffness = tension, tension, tension * 0.4, bend
+    s.tension_damping = s.compression_damping = 6
+    s.bending_damping, s.air_damping = 0.5, damp
+    s.vertex_group_mass, s.pin_stiffness = "pin", 1
+    s.shrink_min = s.shrink_max = -loose
+    c = md.collision_settings
+    c.use_collision, c.distance_min, c.collision_quality = True, 0.002, 4
+    c.use_self_collision, c.self_distance_min = True, 0.002
+    md.point_cache.frame_start, md.point_cache.frame_end = 1, frames + 1
+    sc.frame_start, sc.frame_end = 1, frames + 1
+    for f in range(1, frames + 1):
+        sc.frame_set(f)
+    ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    out = np.empty(len(ev.data.vertices) * 3, dtype=np.float32)
+    ev.data.vertices.foreach_get("co", out)
+    out = out.reshape(-1, 3).copy()
+    for o in [ob, *extra]:
+        bpy.data.objects.remove(o)
+    sc.frame_set(1)
+    os.makedirs(CACHE, exist_ok=True)
+    np.savez_compressed(path, v=out)
+    return out
+
+
 class Top:
     """上衣：外套、襯衫、大衣。先是平的版型，模擬完用 at() 問「版型上這一點現在在哪裡」，領子、口袋、釦子就能貼上去"""
 

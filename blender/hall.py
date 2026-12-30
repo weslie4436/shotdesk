@@ -389,7 +389,7 @@ def screen(p, S, M):
         ex = N.ramp(N.math("ABSOLUTE", s.outputs[0]), w * 0.36, w * 0.5, 1, 0.86)
         ez = N.ramp(N.math("ABSOLUTE", s.outputs[2]), h * 0.34, h * 0.5, 1, 0.86)
         return N.math("MULTIPLY", n, N.math("MULTIPLY", ex, ez))
-    lit = kit.new("背景螢幕畫面", [(-w / 2 + m, 0, -h / 2 + m + 0.004), (w / 2 - m, 0, -h / 2 + m + 0.004), (w / 2 - m, 0, h / 2 - m), (-w / 2 + m, 0, h / 2 - m)], [(0, 1, 2, 3)], glow("螢幕光", kelvin(6900), 1.0, dim=dim))
+    lit = kit.new("背景螢幕畫面", [(-w / 2 + m, 0, -h / 2 + m + 0.004), (w / 2 - m, 0, -h / 2 + m + 0.004), (w / 2 - m, 0, h / 2 - m), (-w / 2 + m, 0, h / 2 - m)], [(0, 1, 2, 3)], glow("螢幕光", kelvin(6900), 1.0, dim=dim, glass=True))
     put(lit, (x, y - d / 2 - 0.0006, z))
     lit["glow"] = "螢幕"
     out.append(lit)
@@ -777,7 +777,7 @@ def monitor(p, S, M):
         out.append(box("螢幕插頭", (xx, -0.036, -h * 0.32), (0.018, 0.02, 0.026), M["黑塑膠"], r=0.002))
         out.append(tube("螢幕的線", [(xx, -0.04, -h * 0.36), (xx - 0.004, -0.05, -h * 0.55), (0.014 + 0.008 * i, -0.045, -0.4), (0.0 + 0.016 * i, -0.04, -0.52), (0.02 - 0.01 * i, -0.044, -0.68), (0.03 + 0.05 * i, -0.1, -0.88), (0.06 + 0.07 * i, -0.2, -z + 0.056), (0.09 + 0.08 * i, -0.26, -z + r + 0.001), (e[0] * 0.7 + 0.03, e[1] * 0.7 - 0.06, -z + r + 0.001), (*e, -z + 0.009)], r, M["灰線" if i else "黑線"]))
     g = put(group("回傳螢幕", out), (x, y, z), t)
-    lit = kit.new("回傳螢幕畫面", [(-w / 2 + 0.01, 0, -h / 2 + 0.012), (w / 2 - 0.01, 0, -h / 2 + 0.012), (w / 2 - 0.01, 0, h / 2 - 0.01), (-w / 2 + 0.01, 0, h / 2 - 0.01)], [(3, 2, 1, 0)], glow("小螢幕光", kelvin(6900), 1.0))
+    lit = kit.new("回傳螢幕畫面", [(-w / 2 + 0.01, 0, -h / 2 + 0.012), (w / 2 - 0.01, 0, -h / 2 + 0.012), (w / 2 - 0.01, 0, h / 2 - 0.01), (-w / 2 + 0.01, 0, h / 2 - 0.01)], [(3, 2, 1, 0)], glow("小螢幕光", kelvin(6900), 1.0, glass=True))
     a = math.radians(t)
     put(lit, (x - math.sin(a) * 0.0232, y + math.cos(a) * 0.0232, z), t)
     lit["glow"] = "小螢幕"
@@ -924,7 +924,7 @@ def crew_desk(p, S, M):
 def crew_monitor(p, S, M):
     (x, y, z), (w, d, h) = p["at"], p["size"]
     out = [slab(p["name"], p["at"], (w, d * 0.6, h), M["黑塑膠"], 0.008, 0.003, face="y"), box("螢幕腳", (x, y - 0.02, z - h / 2 - 0.02), (0.05, 0.03, 0.12), M["黑塑膠"]), slab("螢幕腳", (x, y, 0.727), (0.22, 0.16, 0.012), M["黑塑膠"], 0.03, 0.003)]
-    lit = kit.new("工作人員的螢幕畫面", [(x - w / 2 + 0.01, y + d * 0.3 + 0.0006, z - h / 2 + 0.012), (x + w / 2 - 0.01, y + d * 0.3 + 0.0006, z - h / 2 + 0.012), (x + w / 2 - 0.01, y + d * 0.3 + 0.0006, z + h / 2 - 0.01), (x - w / 2 + 0.01, y + d * 0.3 + 0.0006, z + h / 2 - 0.01)], [(3, 2, 1, 0)], glow("小螢幕光", kelvin(6900), 1.0))
+    lit = kit.new("工作人員的螢幕畫面", [(x - w / 2 + 0.01, y + d * 0.3 + 0.0006, z - h / 2 + 0.012), (x + w / 2 - 0.01, y + d * 0.3 + 0.0006, z - h / 2 + 0.012), (x + w / 2 - 0.01, y + d * 0.3 + 0.0006, z + h / 2 - 0.01), (x - w / 2 + 0.01, y + d * 0.3 + 0.0006, z + h / 2 - 0.01)], [(3, 2, 1, 0)], glow("小螢幕光", kelvin(6900), 1.0, glass=True))
     lit["glow"] = "小螢幕"
     return out + [lit]
 
@@ -1030,12 +1030,20 @@ def spot(p, S, M):
         a, L2 = w * 0.36, 0.085
         o = 0.05
         V = [(sx * a + sz * a, 0.088, sz * a + sx * a), (sx * a - sz * a, 0.088, sz * a - sx * a), (sx * (a + o) - sz * a * 0.8, 0.088 + L2, sz * (a + o) - sx * a * 0.8), (sx * (a + o) + sz * a * 0.8, 0.088 + L2, sz * (a + o) + sx * a * 0.8)]
-        leaf = kit.new("遮光葉", V, [(0, 1, 2, 3)], m)
+        leaf = kit.new("遮光葉", V, [(0, 1, 2, 3)], kit.surface("遮光葉", "#121213", rough=(0.62, 0.8), spec=0.3))
         so = leaf.modifiers.new("t", "SOLIDIFY")
         so.thickness = 0.0012
         body.append(leaf)
     g = group("背光", body)
-    lens = lathe("背光鏡片", [(w * 0.37, 0), (w * 0.2, 0.006), (0, 0.009)], (0, 0, 0), glow("背光", kelvin(L["kelvin"]), 1.0), 32)
+
+    def ahead(N, vec):                                          # 聚光燈往前最亮，斜到葉子張開的角度就幾乎沒有光。四面八方一樣亮的話，黑葉子也會被照成白的
+        g = N.add("ShaderNodeNewGeometry")
+        c = N.add("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+        N.link(g.outputs["Normal"], c.inputs[0])
+        N.link(g.outputs["Incoming"], c.inputs[1])
+        return N.ramp(c.outputs["Value"], 0.75, 0.91, 0.005, 1.0)
+
+    lens = lathe("背光鏡片", [(w * 0.37, 0), (w * 0.2, 0.006), (0, 0.009)], (0, 0, 0), glow("背光", kelvin(L["kelvin"]), 1.0, dim=ahead), 32)
     lens.data.transform(kit.Matrix.Rotation(-math.pi / 2, 4, "X"))
     lens.data.transform(kit.Matrix.Translation((0, 0.072, 0)))
     lens["glow"] = "背光"
@@ -1046,6 +1054,9 @@ def spot(p, S, M):
     a = math.radians(turn)
     r = (math.cos(a) * k, math.sin(a) * k)
     yo = [tube("背光吊架", [(x + r[0], y + r[1], z - 0.03), (x + r[0], y + r[1], z + 0.075), (x - r[0], y - r[1], z + 0.075), (x - r[0], y - r[1], z - 0.03)], 0.0065, m, smooth=False), box("背光夾具", (x, y, pole - 0.02), (0.05, 0.075, 0.09), M["深灰塑膠"], r=0.006), rod("背光夾具", (x, y - 0.03, pole - 0.03), (x, y - 0.085, pole - 0.03), 0.006, M["鐵灰"])]
+    for q in (-1, 1):                                           # 燈身兩邊的轉軸和旋鈕，不然燈像飄在架子中間
+        at = lambda d: (x + q * math.cos(a) * d, y + q * math.sin(a) * d, z - 0.03)
+        yo += [rod("背光吊架", at(w * 0.38), at(k + 0.006), 0.0075, m), rod("背光旋鈕", at(k + 0.005), at(k + 0.023), 0.015, M["黑塑膠"])]
     yo.append(cable("背光的線", [(x, y + 0.02, z - 0.02), (x + 0.03, y + 0.1, z - 0.05), (x + 0.1, y + 0.05, z + 0.04), (x + 0.17, y + 0.02, pole)], 0.004, M["黑線"], wob=0.01, seed=61))
     return [g, lens, group("背光吊架", yo)]
 

@@ -480,8 +480,8 @@ def surface(name, color="#808080", tex=None, size=1.0, keep=0.0, detail=1.0, rou
     return m
 
 
-def glow(name, color, power, side="both", dim=None):
-    """會發光的面。power 之後照燈光狀態開關"""
+def glow(name, color, power, side="both", dim=None, glass=False):
+    """會發光的面。power 之後照燈光狀態開關。glass 是螢幕：關掉就是一片黑玻璃，不是白塑膠"""
     if name in MATS:
         return MATS[name]
     m = bpy.data.materials.new(name)
@@ -502,6 +502,10 @@ def glow(name, color, power, side="both", dim=None):
     N.link(s, e.inputs[1])
     off = N.add("ShaderNodeBsdfPrincipled", i_Roughness=0.35)     # 沒亮的時候是一片霧霧的塑膠
     off.inputs["Base Color"].default_value = (0.62, 0.62, 0.6, 1)
+    if glass:
+        off.inputs["Base Color"].default_value = (0.006, 0.006, 0.007, 1)
+        co = N.add("ShaderNodeTexCoord")
+        N.link(N.ramp(N.noise(co.outputs["Object"], 7.0, 4), 0.35, 0.7, 0.07, 0.17), off.inputs["Roughness"])       # 擦過、摸過，反光不會每個地方一樣清楚
     add = N.add("ShaderNodeAddShader")
     N.link(e.outputs[0], add.inputs[0])
     N.link(off.outputs[0], add.inputs[1])
