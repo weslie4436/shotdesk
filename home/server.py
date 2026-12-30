@@ -39,12 +39,13 @@ def script_ok(j):
 
 
 def seen_ok(l, lib):
-    """站位圖帶來的「誰在畫面的哪裡」（app/data.js 的 whereAll）。寫給機器看的句子會照它寫，所以只收認得的人、代號和正常的數字；不對就整份不要，照站位算。"""
+    """站位圖帶來的「誰在畫面的哪裡」（app/data.js 的 whereAll）。寫給機器看的句子會照它寫，所以只收認得的人、代號和正常的數字；不對就整份不要，照站位算。
+    不認得的欄位丟掉就好：網頁一推就是新的，主機要重開才會新，為了多一個欄位整份不收，會連本來看得懂的也弄丟。"""
     word, num = (lambda x: isinstance(x, str) and re.fullmatch(r"\w{1,16}", x)), (lambda x, a, b: isinstance(x, (int, float)) and not isinstance(x, bool) and a <= x <= b)
-    kind = {"who": lambda x: x in lib, "pose": word, "mark": word, "turn": word, "x": lambda x: num(x, -9, 9), "y": lambda x: num(x, -9, 9), "far": lambda x: num(x, 0, 999), "size": lambda x: num(x, 0, 1), "head": lambda x: num(x, 0, 1),
+    kind = {"who": lambda x: x in lib, "pose": word, "mark": word, "turn": word, "x": lambda x: num(x, -9, 9), "y": lambda x: num(x, -9, 9), "far": lambda x: num(x, 0, 999), "m": lambda x: num(x, 0, 99), "size": lambda x: num(x, 0, 1), "head": lambda x: num(x, 0, 1),
             "out": lambda x: isinstance(x, bool), "torso": lambda x: isinstance(x, bool), "body": lambda x: num(x, -180, 180), "look": lambda x: num(x, -180, 180)}
-    good = isinstance(l, list) and len(l) <= 12 and all(isinstance(r, dict) and "who" in r and "size" in r and all(k in kind and kind[k](v) for k, v in r.items()) for r in l)
-    return l if good else None
+    good = isinstance(l, list) and len(l) <= 12 and all(isinstance(r, dict) and "who" in r and "size" in r and all(kind[k](v) for k, v in r.items() if k in kind) for r in l)
+    return [{k: v for k, v in r.items() if k in kind} for r in l] if good else None
 
 
 class Say(Exception):

@@ -363,7 +363,7 @@
     const K = SD.kit(SD.placeOf(spec)), S = K.S, cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
     const real = SD.realOf(spec), light = spec.light || "L1", set = real && { cam, light, kit: K }, pic = real || spec.pic;
     if (real) try { await plate(real); } catch (e) { lost.set(real, Date.now() + 60000); return SD.grayPicture(owner, spec); }      /* 空景圖拿不到，就送灰模 */
-    const id = owner + "_G" + SD.hash(JSON.stringify([2, ...(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])])).slice(0, 8);      /* 2：這張有帶 seen。以前存的沒有，要重做一張 */
+    const id = owner + "_G" + SD.hash(JSON.stringify([3, ...(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])])).slice(0, 8);      /* 3：這張有帶 seen，裡面有 m。以前存的沒有，要重做一張 */
     if (A.media.has(id)) return id;
     const blob = await (set || spec.photo ? compose(pic, cast, w, h, set).then((c) => toFile(c, "image/jpeg")) : toFile(paint(K.render(cast, cam, light, w, h, 1)), "image/png"));
     return SD.putMedia({ id, kind: "layout", w, h, seen: whereAll(K, spec, cast, cam, light, w, h), ...(set ? { real: true } : {}) }, blob);
@@ -373,14 +373,17 @@
     const l = spec.photo ? SD.PV.seenOn(cast.map((p) => ({ ...p, yaw: yawOf(p) })), w, h) : SD.PV.seen(K.scene(cast, cam, light), cam, w, h);
     return (spec.people || []).map((p, i) => ({ who: p.who, pose: p.pose, ...(p.mark ? { mark: p.mark } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(l[i] || { size: 0 }) }));      /* size 0：整個人都拍不到 */
   };
-  /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠 */
+  /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠。AT 是人在圖上哪裡：腳踩在 y，一公尺佔畫面高的 m 倍 */
+  const AT = { x: 0.5, y: 0.965, m: 0.47 };
   SD.bodyPicture = async (p, view) => {
     const yaw = { view_front: 180, view_side: 270, view_back: 0 }[view], who = body(p.id), w = 440, h = 592, id = p.id + "_G" + SD.hash(JSON.stringify([who, yaw, w, h])).slice(0, 8);
     if (A.media.has(id)) return id;
     const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = w; c.height = h; g.fillStyle = "#d6d6d6"; g.fillRect(0, 0, w, h);
-    g.drawImage(paint(SD.PV.solo(who, { pose: "stand", yaw, x: 0.5, y: 0.965, m: 0.47 }, w, h).draw(2)), 0, 0);
+    g.drawImage(paint(SD.PV.solo(who, { pose: "stand", yaw, ...AT }, w, h).draw(2)), 0, 0);
     return SD.putMedia({ id, kind: "layout", w, h }, await toFile(c, "image/png"));
   };
+  /* 他的全身照上，一公尺佔照片高的幾成（m）、頭頂在哪（top）。本地出的照上面那張灰模擺；核准的種子圖是從頭裁到腳的，33 張量過，人佔 0.92 到 1 */
+  SD.bodyAt = (p, id) => { const tall = (p.height || 165) / 100, m = A.media.get(id) || {}; return m.model ? { m: AT.m, top: AT.y - AT.m * tall } : { m: 0.957 / tall, top: 0.04 }; };
   const body = (id) => { const p = SD.who(id) || {}; return { height: p.height || 165, sex: p.sex || "F", hair: p.hair || "long", build: p.build || {}, tone: toneOf(id) }; };
   /* 臉和手大概在畫面哪裡（0 到 1），放大檢查的時候一按就到 */
   SD.spotOf = (scene, i, which, what) => {
