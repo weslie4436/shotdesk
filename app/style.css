@@ -221,6 +221,7 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 /* ---------- 手機 ---------- */
 @media (max-width: 719px) {
   .signs { grid-template-columns: minmax(0, 1fr); } .signs .stage { width: 168px; margin: 0 auto; }
+  dialog .in > .acts:last-child { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 16px; margin: -12px 0 -16px; }      /* 內容比手機高的時候，「好」還是在手邊 */
   :root { --f: 15px; --f1: 13px; --f2: 16px; --fn: 34px; --row: 40px; }
   .app, .app.noside { grid-template: "top" calc(48px + env(safe-area-inset-top)) "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
   input:not([type]), input[type="text"], input[type="number"], input[type="time"], input[type="search"], select, textarea { font-size: 16px; }

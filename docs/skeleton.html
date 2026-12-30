@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>專案骨架</title>
-<meta name="claude:search" content="Shotdesk 短片產線的專案骨架說明：一句想法怎麼讓副導補成整場、劇本的四種行怎麼寫、GitHub 和家裡電腦各放什麼、檔名 F001_SC01_C010_T02 怎麼看、七種狀態怎麼來、33 位角色的種子庫怎麼整理和匯入，以及可以改的設定。">
+<meta name="claude:search" content="Shotdesk 短片產線的專案骨架說明：一句想法怎麼讓副導補成整場、劇本的四種行怎麼寫、GitHub 和家裡電腦各放什麼、檔名 F001_SC01_C010_T02 怎麼看、七種狀態怎麼來、36 位角色的種子庫怎麼整理和匯入，以及可以改的設定。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">
 </head>
@@ -53,6 +53,7 @@
 <h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
 <ul class="tree">
 <li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。場景在旁邊：攝影棚是 <code>SET01\</code>，學校、銀行、辦公室、店面是 <code>SET11\</code> 到 <code>SET61\</code>，你自己拍的從 <code>SET02\</code> 開始</span></li>
+<li><span class="mono">data\library\kept\</span><span>每支片拍好時順手留的一份空景。以後空景換新的，舊片子上貼的字也不會不見，不用管它</span></li>
 <li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
 <li><span class="mono">data\trash\</span><span>刪掉的片子先放這，在網頁按「放回來」就會回去</span></li>
@@ -97,7 +98,7 @@
 </tbody>
 </table>
 
-<h2 id="seeds">把 33 位角色放進來</h2>
+<h2 id="seeds">把 36 位角色放進來</h2>
 <ol>
 <li>做一個資料夾，裡面放身高設定表 <code>people.csv</code>。Excel 存成 CSV 就好，一般的和 UTF-8 的都讀得到。</li>
 <li>每位角色一個子資料夾，名字用編號開頭，例如 <code>ACT01_王小姐</code>，圖丟進去。表上用英文代號（<code>slug</code>）的，資料夾名字就用那個代號。分成好幾包的，解壓縮在同一個地方，整個拖進去就好。</li>
@@ -206,10 +207,10 @@
 <h2 id="tested">測過什麼、還沒測什麼</h2>
 <ul>
 <li class="good">編號、長度換算、缺料判斷、重跑上限：網頁和主機兩邊各算一次，逐項比對一致。</li>
-<li class="good">角色匯入：用假的角色資料測過缺圖、重複編號、壞圖、Big5 編碼、重複匯入。真正的 33 位也匯入過一次，419 張圖和 113 套衣服都對得上。</li>
+<li class="good">角色匯入：用假的角色資料測過缺圖、重複編號、壞圖、Big5 編碼、重複匯入。真正的 33 位也匯入過一次，419 張圖和 113 套衣服都對得上；後來疊上補充包，36 位、166 套也對得上。</li>
 <li class="good">兩台裝置同時改同一支片：後存的那台會被擋下來問你，不會默默蓋掉。</li>
 <li class="warn">沒有在 Windows 上跑過，這裡是 Linux。電腦回來第一件事就是在那台上把同一套測試跑一遍。</li>
-<li class="warn">33 位都還沒在本地出過圖，出來像不像、衣服抄得準不準，要等顯示卡才知道。其中 9 位認臉的圖只有 330 點寬左右，放大會糊，要換大張的，或在選角板請機器照它出一張大的。</li>
+<li class="warn">在雲端用處理器真的出過三位：衣服抄得準；男生的臉一次就像，兩位女生的臉不夠像，程式會把核准的臉貼回去給你挑。其他人還沒出過，顯示卡上也還沒跑過。其中 9 位認臉的圖只有 330 點寬左右，放大會糊，要換大張的，或在選角板請機器照它出一張大的。</li>
 </ul>
 </main>
 <script src="../app/rules.js"></script>

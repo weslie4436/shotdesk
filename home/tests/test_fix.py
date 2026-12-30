@@ -252,18 +252,55 @@ class Flow(Desk):
         self.put("SET01_B_L1", "still", self.s.path("library", "SET01"), ".png", made=t["made"] + 1)
         self.assertIsNone(job()["plate"])
 
+    def test_plate_taken_again(self):
+        """空景整包重算、重新匯入，檔名一樣、圖不一樣。拍過的片照它拍的時候那張修：不用重修，字不會不見，之後要換字也還換得了。新拍的才用新的。"""
+        lib, sc = self.s.library()[1], self.s.film("F001")[1]["scenes"][0]
+        lib["places"][0]["img"]["B_L3"] = "SET01_B_L3"
+        self.put("SET01_B_L3", "still", self.s.path("library", "SET01"), ".png", b"dark")
+        at = fix.hold(self.s, lib, fix.spot_of(sc, self.cut, lib))
+        self.assertEqual(sorted(at["kept"]), ["L3", "plate"])
+        self.s.patch_take(TID, where=at)
+        self.go()
+        was = self.take["fix"]
+        self.put("SET01_B_L1", "still", self.s.path("library", "SET01"), ".png", b"new", made=self.take["made"] + 1)
+        self.assertIsNone(self.c.stale())
+        self.edit(lambda sc: sc["signs"]["背景螢幕"].update(pic="F001_SC01_U0002"))
+        self.assertEqual(self.go(self.c.stale()), ["fix.py"])
+        with open(self.asked[0][1]["plate"], "rb") as f:
+            self.assertEqual(f.read(), b"x")
+        self.assertEqual((self.take["fix"]["own"], [r["key"] for r in self.take["fix"]["did"]]), (was["own"], ["color", "text"]))
+        new = fix.hold(self.s, lib, fix.spot_of(sc, self.cut, lib))
+        self.assertNotEqual(new["kept"]["plate"], at["kept"]["plate"])
+        self.assertEqual(new["kept"]["L3"], at["kept"]["L3"], "一樣的只留一份")
+        self.assertEqual(len(os.listdir(self.s.path("library", "kept"))), 3)
+        self.assertIsNone(self.s.kept("../SET01/SET01_B_L1.png"))
+
     def test_dark_screen_brings_the_lit_shot(self):
-        """收工的那幾場電視是關的，修片單多帶一張同一個機位、電視開著的空景。平常用不到，不帶；開著的那張後來重拍過，也不帶。"""
+        """收工的那幾場電視是關的，修片單多帶一張同一個機位、電視開著的空景。平常用不到，不帶；開著的那張後來重拍過，也不帶。鐵捲門放下來看不到螢幕的，不能拿來比。"""
         job = lambda: fix.job(self.s, self.s.film("F001")[1], self.s.film("F001")[1]["scenes"][0], 0, self.s.library()[1], self.take, self.c.small())
         rev, lib = self.s.library()
         lib["places"][0]["img"]["B_L3"] = "SET01_B_L3"
         self.s.save_library(lib, rev)
         self.put("SET01_B_L3", "still", self.s.path("library", "SET01"), ".png")
-        self.assertIsNone(job()["lit"])
+        tv = lambda: next(b for b in job()["signs"] if "螢幕" in b["name"] or "電視" in b["name"])
+        self.assertEqual((tv()["lit"], "other" in tv(), "free" in tv()), (True, False, False))
+        was = job()["key"]
         self.edit(lambda sc: sc.update(light="L3"))
-        self.assertEqual([os.path.basename(job()[x]) for x in ("plate", "lit")], ["SET01_B_L3.png", "SET01_B_L1.png"])
+        self.assertEqual([os.path.basename(x) for x in (job()["plate"], tv()["other"])], ["SET01_B_L3.png", "SET01_B_L1.png"])
+        self.assertEqual((tv()["lit"], len(tv()["free"])), (False, 8))
+        self.assertNotEqual(job()["key"], was)
         self.put("SET01_B_L1", "still", self.s.path("library", "SET01"), ".png", made=self.take["made"] + 1)
-        self.assertEqual((os.path.basename(job()["plate"]), job()["lit"]), ("SET01_B_L3.png", None))
+        self.assertEqual((os.path.basename(job()["plate"]), tv()["other"]), ("SET01_B_L3.png", None))
+        rev, lib = self.s.library()
+        lib["places"] += [{"id": p, "studio": p, "img": {"%s_%s" % (c, l): "%s_%s_%s" % (p, c, l) for l in ("L1", "L3")}} for p, c in (("SET41", "E"), ("SET61", "F"))]
+        self.s.save_library(lib, rev)
+        for p, c, dark in (("SET41", "E", None), ("SET61", "F", "SET61_F_L3.png")):      # 這兩台開著的時候本來就有畫面，要關著的那張來比
+            for l in ("L1", "L3"):
+                self.put("%s_%s_%s" % (p, c, l), "still", self.s.path("library", p), ".png")
+            self.edit(lambda sc: sc.update(place=p, light="L1") or sc["cuts"][0].update(cam=c))
+            self.assertEqual((tv()["lit"], tv()["art"], tv()["other"] and os.path.basename(tv()["other"])), (True, True, dark), p)
+        self.edit(lambda sc: sc.update(place="SET41", light="L3") or sc["cuts"][0].update(cam="E"))
+        self.assertEqual([b["name"] for b in job()["signs"] if "螢幕" in b["name"]], [])
 
     def test_settled(self):
         """接著拍的 cut 會等這支修好；卡太久就不等了。"""
@@ -295,11 +332,12 @@ class Tone(unittest.TestCase):
 class Paint(unittest.TestCase):
     """假片：一面有東西的牆、一台留白的電視、一個人。人在哪裡是自己畫的，所以知道正確答案。"""
     N = 40
+    phone, over = 0, (0, 0)                                                  # 空景照手機的樣子銳利化多少、螢幕實際比尺寸表大多少
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir, True)
-        self.lit = None                                                      # 同一個機位、螢幕開著的空景
+        self.how = {"lit": True, "art": False}                               # 這台螢幕現在開著嗎、本來有沒有畫面、前面擋著什麼、另一張空景
         self.real, fix.cutout = fix.cutout, lambda path, x: self.a if len(x) == self.N else self.a[:1]
         self.addCleanup(setattr, fix, "cutout", self.real)
 
@@ -313,12 +351,22 @@ class Paint(unittest.TestCase):
         for _ in range(26):
             x, y, a, b = int(r.integers(0, w)), int(r.integers(0, h)), int(r.integers(14, 70)), int(r.integers(14, 70))
             cv2.rectangle(wall, (x, y), (x + a, y + b), [int(v) for v in r.integers(60, 200, 3)], -1)
-        cv2.fillConvexPoly(wall, np.int32(self.q), (228, 228, 228), cv2.LINE_AA)
-        cv2.polylines(wall, [np.int32(self.q)], True, (44, 44, 46), 3, cv2.LINE_AA)
-        self.wall = cv2.GaussianBlur(wall, (0, 0), 0.8).astype(np.float32)
+        self.brick = wall
+        self.wall = self.built(np.full((300, 520, 3), 228, np.uint8))
         x, y = self.q.mean(0)[0], self.q[:, 1].max()
         self.a = np.stack([self.warp(self.him(x + 7 * np.sin(k / 6), y + 0.03 * h), k, hand) for k in range(self.N)])
         self.hand, self.moves = hand, "hand" if hand else "still"
+
+    def built(self, pic):
+        """牆上掛好電視的樣子，電視裡是 pic（520×300）。片子和「貼好應該長怎樣」都從這裡來，邊邊才比得準。"""
+        x, y = 520 * self.over[0], 300 * self.over[1]
+        M = cv2.getPerspectiveTransform(np.float32([[0, 0], [520, 0], [520, 300], [0, 300]]), self.q)
+        q = np.int32(cv2.perspectiveTransform(np.float32([[[-x, -y], [520 + x, -y], [520 + x, 300 + y], [-x, 300 + y]]]), M)[0].round())
+        self.hung, m = cv2.fillConvexPoly(np.zeros((self.h, self.w), np.uint8), q, 1), cv2.fillConvexPoly(np.zeros((self.h, self.w), np.uint8), q, 255, cv2.LINE_AA)[..., None] / 255
+        wall = (self.brick * (1 - m) + cv2.warpPerspective(pic, M, (self.w, self.h), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE) * m).round().astype(np.uint8)
+        cv2.polylines(wall, [q], True, (44, 44, 46), 3, cv2.LINE_AA)
+        wall = cv2.GaussianBlur(wall, (0, 0), 0.8).astype(np.float32)
+        return np.clip(wall + self.phone * (wall - cv2.GaussianBlur(wall, (0, 0), 1.2)), 0, 255)
 
     def him(self, x, y):
         m, s = np.zeros((self.h, self.w), np.uint8), min(self.w, self.h) / 480
@@ -357,12 +405,36 @@ class Paint(unittest.TestCase):
         p.stdin.write(x.tobytes())
         p.stdin.close()
         self.assertEqual(p.wait(), 0)
-        job = {"only": "all", "video": self.file("raw.mp4"), "sound": self.file("raw.mp4"), "size": [self.w, self.h], "move": self.moves, "act": act, "models": self.dir, "aim": [self.file("first.png")], "plate": self.file("plate.png"), "loud": True, "lit": self.lit,
-               "signs": [{"name": "背景螢幕", "quad": self.b["quad"], "screen": True, "tone": 1.0, "pic": self.file("card.png") if pic else None}], "out": self.file("out.mp4"), "bare": self.file("bare.mp4"), "tail": self.file("tail.png"), "move_to": self.file("move.mp4")}
+        job = {"only": "all", "video": self.file("raw.mp4"), "sound": self.file("raw.mp4"), "size": [self.w, self.h], "move": self.moves, "act": act, "models": self.dir, "aim": [self.file("first.png")], "plate": self.file("plate.png"), "loud": True,
+               "signs": [{"name": "背景螢幕", "quad": self.b["quad"], "screen": True, "tone": 1.0, "pic": self.file("card.png") if pic else None, **self.how}], "out": self.file("out.mp4"), "bare": self.file("bare.mp4"), "tail": self.file("tail.png"), "move_to": self.file("move.mp4")}
         r = fix.Mend(job).run()
         self.assertEqual(os.path.isfile(self.file("out.mp4")), bool(r["did"]))
         self.assertEqual(os.path.isfile(self.file("tail.png")), r["own"])
         return r, self.read("out.mp4") if r["did"] else None
+
+    def cells(self, hide=None):
+        """螢幕切成小格，前面有沒有東西擋著。hide 是擋著的那塊。"""
+        M, n = cv2.getPerspectiveTransform(np.float32([[0, 0], [1, 0], [1, 1], [0, 1]]), self.q), (12, 8)
+        at = lambda i, j: cv2.perspectiveTransform(np.float32([[[(i + .5) / n[0], (j + .5) / n[1]]]]), M)[0, 0].astype(int)
+        return [[int(hide is None or not hide[at(i, j)[1], at(i, j)[0]]) for i in range(n[0])] for j in range(n[1])]
+
+    def seen(self, wall, pic):
+        """這塊螢幕上貼了 pic（520×300）的牆。"""
+        M = cv2.getPerspectiveTransform(np.float32([[0, 0], [520, 0], [520, 300], [0, 300]]), self.q)
+        return np.where(self.tv[..., None], cv2.warpPerspective(pic, M, (self.w, self.h), flags=cv2.INTER_AREA), wall).astype(np.float32)
+
+    def bright(self, where, x):
+        """平均多亮。where 是開頭那格的位置，人站的地方不算。"""
+        return float(np.mean([x[k][(self.warp(where.astype(np.float32), k, self.hand) > 0.95) & (self.a[k] < 3)].mean() for k in range(4, self.N, 4)]))
+
+    def seam(self, x):
+        """深色字卡的邊有沒有透出原本的底：裡面三格到框的中間這一圈，最亮的那些點比字卡的底色亮多少。"""
+        ring, out = cv2.dilate(self.hung, np.ones((3, 3), np.uint8)) - cv2.erode(self.tv.astype(np.uint8), np.ones((7, 7), np.uint8)), []
+        flat, on = self.inner & (self.seen(self.wall, self.card)[..., 0] < 125), lambda m, k: (self.warp(m.astype(np.float32), k, self.hand) > 0.9) & (self.a[k] < 3)
+        for k in range(2, self.N, 4):
+            y = x[k].mean(2)
+            out.append(np.percentile(y[on(ring, k)], 97) - np.median(y[on(flat, k)]))
+        return float(np.mean(out))
 
     def sweep(self):
         """上一次修好的收掉，再修一次才看得出有沒有存。"""
@@ -531,42 +603,84 @@ class Paint(unittest.TestCase):
         for hand in (False, True):
             self.stage(hand=hand)
             self.sweep()
-            px, py = int(self.q[0][0]), int(self.q[2][1])
-            pot = np.s_[py - 60:py + 30, px + 6:px + 40]                         # 電視前面本來就有一盆東西
+            px, py, pot = int(self.q[0][0]), int(self.q[2][1]), np.zeros((self.h, self.w), bool)
+            pot[py - 60:py + 30, px + 6:px + 40] = True                          # 電視前面本來就有一盆東西
             self.wall[pot] = (52, 96, 60)
-            self.lit = self.file("lit.png")
-            cv2.imwrite(self.lit, self.wall)
+            cv2.imwrite(self.file("lit.png"), self.wall)
+            self.how = {"lit": False, "art": False, "free": self.cells(pot), "other": self.file("lit.png")}
             black = self.wall * 0.8
             glass = np.float32([20, 18, 17]) + 60 * np.clip(1 - np.abs(np.arange(self.w) - self.q[:, 0].mean() - 40) / 16, 0, 1)[None, :, None] * np.float32([1, .95, .8])      # 一道日光燈的倒影
-            clear = np.ones((self.h, self.w), bool)
-            clear[pot] = False
-            black[self.tv & clear] = np.broadcast_to(glass, black.shape)[self.tv & clear]
+            black[self.tv & ~pot] = np.broadcast_to(glass, black.shape)[self.tv & ~pot]
             self.wall = cv2.GaussianBlur(black, (0, 0), 0.6)
             x0 = self.shoot(self.wall)
             r, _ = self.mend(x0)
             self.assertEqual((r["did"], r["not"]), ([], []))
             r, x = self.mend(x0, pic=True)
             self.assertEqual(([d["key"] for d in r["did"]], r["own"]), (["text"], False), r)      # 倒影是本來就有的，不是亂畫
-            M = cv2.getPerspectiveTransform(np.float32([[0, 0], [520, 0], [520, 300], [0, 300]]), self.q)
-            card = cv2.warpPerspective(self.card, M, (self.w, self.h), flags=cv2.INTER_AREA)
-            far = self.inner & (cv2.dilate((~clear).astype(np.uint8), np.ones((15, 15), np.uint8)) == 0)
+            card, far = self.seen(self.wall, self.card), self.inner & (cv2.dilate(pot.astype(np.uint8), np.ones((15, 15), np.uint8)) == 0)
             word, plain = far & (card.min(2) > 250), far & (card[..., 0] < 125)
             self.assertGreater(min(word.sum(), plain.sum()), 300)
-            bright = lambda m, v: np.mean([v[k][(self.warp(m.astype(np.float32), k, hand) > 0.95) & (self.a[k] < 3)].mean() for k in range(4, self.N, 4)])
-            self.assertGreater(bright(word, x), 190, "字要亮")
-            self.assertLess(bright(plain, x), 90, "深藍底還是深的")
-            keep = np.zeros_like(self.tv)
-            keep[py - 52:py + 24, px + 12:px + 34] = True
+            self.assertGreater(self.bright(word, x), 190, "字要亮")
+            self.assertLess(self.bright(plain, x), 90, "深藍底還是深的")
+            keep = cv2.erode((pot & self.tv).astype(np.uint8), np.ones((13, 13), np.uint8)) > 0
             self.assertLess(self.off(x, x0, keep), 4, "前面那盆要留著")
-            self.lit = None
+            self.how["other"] = None
             r, x = self.mend(x0, pic=True)                                   # 沒有開著的那張可以比：亮度用猜的，一樣要亮
-            self.assertGreater(bright(word, x), 170)
+            self.assertGreater(self.bright(word, x), 170)
             self.sweep()
             ink = lambda k: cv2.putText(self.wall.clip(0, 255).astype(np.uint8), "NQVR", (int(self.q[:, 0].mean()) - 76, int(self.q[:, 1].mean()) + 10), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (215, 215, 220), 5, cv2.LINE_AA) if k > 12 else self.wall
-            self.lit = self.file("lit.png")
+            self.how["other"] = self.file("lit.png")
             r, x = self.mend(self.shoot(ink))                                # 沒放字、模型自己在黑螢幕上亂寫：擦回黑的
             self.assertEqual(([d["key"] for d in r["did"]], r["own"]), (["text"], True), r)
             self.assertLess(self.off(x, x0, far, slice(-12, None)), 8)
+
+    def test_edges(self):
+        """真的空景照手機的樣子銳利化過，白底靠近框的地方多一條更白的線，尺寸表也不會剛好準到半格。貼上深色的字卡，不能鑲一圈亮點。本來就有畫面的螢幕也一樣。"""
+        self.phone = 1.2
+        for hand in (False, True):
+            for art in (False, True):
+                self.over = (.0145, .0276) if art else (.004, .006)
+                self.stage(hand=hand)
+                self.sweep()
+                self.how = {"lit": True, "art": art, "free": self.cells(), "other": None} if art else {"lit": True, "art": False}
+                old = np.tile(np.uint8([[[235, 235, 235], [40, 120, 235]]]).repeat(65, 1), (300, 4, 1))      # 一直一直的亮條，一直頂到邊
+                if art:
+                    self.wall = self.built(old)
+                r, x = self.mend(self.shoot(self.built(old[:, ::-1]) if art else self.wall), pic=True)
+                self.assertEqual([d["key"] for d in r["did"]], ["text"], r)
+                self.assertLess(self.seam(x), 12, (hand, art))
+
+    def test_screen_has_a_picture(self):
+        """叫號螢幕、健身房的電視，開著的時候本來就有畫面，模型又不會畫得一模一樣。他放了字，就整塊換掉，舊的不能露出來；沒放字的不要動它。"""
+        def art(off=0):
+            im = np.full((300, 520, 3), (52, 42, 36), np.uint8)
+            cv2.rectangle(im, (0, 0), (519, 62), (40, 120, 235), -1)
+            cv2.rectangle(im, (14 + off, 78), (330 + off, 286), (226, 226, 222), -1)
+            for i in range(4):
+                cv2.rectangle(im, (346 - off, 80 + 52 * i), (506 - off, 120 + 52 * i), (205, 208, 206), -1)
+            return im
+        for hand, dark in ((False, None), (True, "dark.png")):               # 打烊那張不一定有得比：鐵捲門放下來就看不到了
+            self.stage(hand=hand)
+            self.sweep()
+            empty = self.wall
+            cv2.imwrite(self.file("dark.png"), self.seen(empty * 0.7, np.full((300, 520, 3), (30, 27, 26), np.uint8)))
+            self.how = {"lit": True, "art": True, "free": self.cells(), "other": dark and self.file(dark)}
+            self.wall, x0 = self.seen(empty, art()), self.shoot(self.seen(empty, art(22)))
+            r, _ = self.mend(x0)
+            self.assertEqual((r["did"], r["not"]), ([], []))
+            r, x = self.mend(x0, pic=True)
+            self.assertEqual(([d["key"] for d in r["did"]], r["own"]), (["text"], False), r)      # 底下那份沒動，下一個 cut 照樣接原來的
+            card = self.seen(empty, self.card)
+            word, plain = self.inner & (card.min(2) > 250), self.inner & (card[..., 0] < 125)
+            self.assertGreater(self.bright(plain, x0), 120)
+            self.assertLess(self.bright(plain, x), 100, "舊的畫面要蓋掉")
+            self.assertGreater(self.bright(word, x), 190)
+            flat = cv2.erode(plain.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
+            for k in range(2, self.N, 6):                                    # 底色是一整片，沒有舊的格子，頭旁邊也沒有剩一點一點的
+                y = x[k][(self.warp(flat, k, hand) > 0.95) & (self.a[k] < 3)].astype(int)
+                self.assertLess(np.abs(y - np.median(y, 0)).max(), 26, k)
+            him = self.a > 250
+            self.assertLess(np.abs(x[him].astype(int) - x0[him]).mean(), 3, "人不能動到")
 
     def test_box(self):
         """有人搬了一個箱子擋在電視前面，一直沒拿走：箱子是戲，電視前面那半截不能擦掉，字也不能被這麼大的東西帶歪。"""

@@ -35,7 +35,7 @@ def _open(s, kinds):
             c, z = math.cos(math.radians(turn)), math.sin(math.radians(turn))
             at = [p["at"][0] + (k % nx) * dx + _off(k, 1) * sx, p["at"][1] + (k // nx) * dy + _off(k, 2) * sx, p["at"][2] if len(p["at"]) > 2 else 0]
             out += [{"part": p, "of": "%d/%d" % (i, k), "many": len(many), "lamp": bool(b.get("lamp")), "main": bool(b.get("main")), "size": b["size"], "turn": turn + (b.get("turn") or 0), "hide": p.get("hide"),
-                     "at": [at[0] + b["at"][0] * c - b["at"][1] * z, at[1] + b["at"][0] * z + b["at"][1] * c, at[2] + b["at"][2]], "thin": bool(p.get("see") or p.get("only") or b.get("only"))} for b in many]
+                     "at": [at[0] + b["at"][0] * c - b["at"][1] * z, at[1] + b["at"][0] * z + b["at"][1] * c, at[2] + b["at"][2]], "thin": bool(p.get("see")), "when": [x for x in (p.get("only"), b.get("only")) if x]} for b in many]
     return out
 
 
@@ -55,7 +55,7 @@ def _walls(s):
         def slab(u0, u1, z0, z1):
             if u1 - u0 > 1e-3 and z1 - z0 > 1e-3:
                 u, z = (u0 + u1) / 2, (z0 + z1) / 2
-                out.append({"at": [u, line, z] if flat else [line, u, z], "size": [u1 - u0, w["t"], z1 - z0] if flat else [w["t"], u1 - u0, z1 - z0], "turn": 0, "hide": w.get("hide"), "thin": bool(w.get("only")), "of": None})
+                out.append({"at": [u, line, z] if flat else [line, u, z], "size": [u1 - u0, w["t"], z1 - z0] if flat else [w["t"], u1 - u0, z1 - z0], "turn": 0, "hide": w.get("hide"), "thin": False, "when": [x for x in (w.get("only"),) if x], "of": None})
         cut = sorted(u for u in {a, b, *(u for o in holes for u in o["span"])} if a - 1e-6 <= u <= b + 1e-6)
         for u0, u1 in zip(cut, cut[1:]):
             z = base
@@ -86,6 +86,11 @@ def _hits(o, to, b):
     return True
 
 
+def _here(b, light):
+    """這種燈光的時候在不在：打烊的鐵捲門、白天才擺出來的立牌。"""
+    return all(light in x for x in b["when"])
+
+
 def _name(p):
     return re.sub("（[^）]*）", "", p.get("name") or p["kind"]).strip()
 
@@ -93,10 +98,12 @@ def _name(p):
 def _blanks(s):
     if s["id"] not in _memo:
         every, by, count, n, out = _open(s, {**core.kinds(), **(s.get("kinds") or {})}), {}, {}, {}, []
-        lit = {b["of"] for b in every if b["lamp"]}
+        lit, body = {b["of"] for b in every if b["lamp"]}, {b["of"]: b["at"] for b in reversed(every) if b["main"]}
         for b in every:
             p = b["part"]
             if p.get("blank") and not (p.get("kind") and not b["lamp"] and (b["main"] or b["many"] > 2 or b["of"] in lit)):
+                if b["lamp"] and b["of"] in body and math.hypot(*(b["at"][i] - body[b["of"]][i] for i in (0, 1))) > 1e-3:      # 螢幕只有一面會亮，從後面看到的是外殼
+                    b["face"] = [b["at"][i] - body[b["of"]][i] for i in (0, 1)]
                 by.setdefault(b["of"], []).append(b)
         for x in by.values():
             count[_name(x[0]["part"])] = count.get(_name(x[0]["part"]), 0) + 1
@@ -113,7 +120,7 @@ def _front(b, cam):
     (w, d, tall), a, p = b["size"], math.radians(b["turn"]), cam["pos"]
     slim = w < d
     wide, thick = (d, w) if slim else (w, d)
-    if tall < thick:
+    if tall < thick or b.get("face") and sum((p[i] - b["at"][i]) * b["face"][i] for i in (0, 1)) <= 0:
         return None
     n = [math.cos(a), math.sin(a)] if slim else [-math.sin(a), math.cos(a)]
     s = (p[0] - b["at"][0]) * n[0] + (p[1] - b["at"][1]) * n[1]
@@ -125,15 +132,41 @@ def _front(b, cam):
     return s, wide, tall, lambda u, v: [c[0] + r[0] * wide * u / 2, c[1] + r[1] * wide * u / 2, c[2] + tall * v / 2]
 
 
-def seen(s, cam_id, ratio):
-    """這個機位拍得到哪幾塊：[{key, quad 四個角 0～1 從左上角順時針, ratio 寬比高, screen 會發光的螢幕, tone 底色深淺}]"""
-    k = (s["id"], cam_id, ratio)
+def _view(x, cam, light):
+    """這一塊最靠近鏡頭的那一面。"""
+    f = sorted((f for f in (_front(b, cam) for b in x["faces"] if _here(b, light)) if f), key=lambda f: f[0])
+    return f[0] if f else None
+
+
+def _open_to(p, x, cam, light, solid):
+    """從這個機位看得到那一點嗎，中間有沒有東西擋著。"""
+    return not any(b["of"] != x["of"] and _here(b, light) and cam["id"] not in _list(b["hide"]) and _hits(cam["pos"], p, b) for b in solid)
+
+
+def _lit(p, light):
+    return light in p["on"] if p.get("on") else (p["glow"].get(light) or 0) > 0.35 if isinstance(p.get("glow"), dict) else light != "L3"
+
+
+def clear(s, cam_id, key, light="L1", n=(12, 8)):
+    """把這一塊切成小格，從左上角一排一排看：1 是看得到，0 是照尺寸表前面有東西擋著。"""
+    k = ("clear", s["id"], cam_id, key, light)
     if k not in _memo:
-        _memo[k] = _seen(s, cam_id, ratio)
+        every, solid = _blanks(s)
+        cam, x = next(c for c in s["cams"] if c["id"] == cam_id), next(x for x in every if x["key"] == key)
+        on = _view(x, cam, light)[3]
+        _memo[k] = [[int(_open_to(on((2 * i + 1) / n[0] - 1, 1 - (2 * j + 1) / n[1]), x, cam, light, solid)) for i in range(n[0])] for j in range(n[1])]
     return _memo[k]
 
 
-def _seen(s, cam_id, ratio):
+def seen(s, cam_id, ratio, light="L1"):
+    """這個機位、這種燈光拍得到哪幾塊：[{key, quad 四個角 0～1 從左上角順時針, ratio 寬比高, screen 會發光的螢幕, lit 這時候開著, art 開著的時候本來就有畫面, tone 底色深淺}]"""
+    k = (s["id"], cam_id, ratio, light)
+    if k not in _memo:
+        _memo[k] = _seen(s, cam_id, ratio, light)
+    return _memo[k]
+
+
+def _seen(s, cam_id, ratio, light):
     cam, (w, h), out = next((c for c in s["cams"] if c["id"] == cam_id), None), core.R["sizes"].get(ratio) or core.R["sizes"]["9:16"], []
     if not cam:
         return out
@@ -150,10 +183,10 @@ def _seen(s, cam_id, ratio):
     for x in every:
         if cam["id"] in _list(x["part"].get("hide")):
             continue
-        f = sorted((f for f in (_front(b, cam) for b in x["faces"]) if f), key=lambda f: f[0])
+        f = _view(x, cam, light)
         if not f:
             continue
-        _, wide, tall, on = f[0]
+        _, wide, tall, on = f
         p = [on(*q) for q in ((-1, 1), (1, 1), (1, -1), (-1, -1))]
         if min(map(deep, p)) < 0.1:
             continue
@@ -162,11 +195,12 @@ def _seen(s, cam_id, ratio):
         if b - a < 0.03 or d - c < 0.01:
             continue
         pts = [i for i in (on(u, v) for u, v in NINE) if all(0 <= t <= 1 for t in flat(i))]
-        free = [i for i in pts if not any(b["of"] != x["of"] and cam["id"] not in _list(b["hide"]) and _hits(cam["pos"], i, b) for b in solid)]
+        free = [i for i in pts if _open_to(i, x, cam, light, solid)]
         if not pts or len(free) * 3 < len(pts):
             continue
-        tone = x["part"].get("tone")
-        out.append({"key": x["key"], "quad": [[float(i), float(j)] for i, j in q], "ratio": wide / tall, "screen": any(b["lamp"] for b in x["faces"]) or bool(re.search("螢幕|電視", x["key"])), "tone": tone if isinstance(tone, (int, float)) else 0.9})
+        tone, art = x["part"].get("tone"), any(b["lamp"] for b in x["faces"])
+        screen = art or bool(re.search("螢幕|電視", x["key"]))
+        out.append({"key": x["key"], "quad": [[float(i), float(j)] for i, j in q], "ratio": wide / tall, "screen": screen, "lit": not screen or _lit(x["part"], light), "art": art, "tone": tone if isinstance(tone, (int, float)) else 0.9})
     return out
 
 

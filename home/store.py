@@ -7,6 +7,7 @@
 
 時間一律是毫秒，跟網頁同一種。每筆資料有一個只會變大的流水號 seq，網頁拿著上次的號碼來問，就只回後來變過的。
 """
+import hashlib
 import json
 import os
 import re
@@ -382,6 +383,23 @@ class Store:
         with self.lock:
             r = self.db.execute("SELECT path FROM media WHERE id=?", (mid,)).fetchone()
         p = self.path(*r[0].split("/")) if r else None
+        return p if p and os.path.isfile(p) else None
+
+    def keep(self, path):
+        """一份檔案另外留著，回傳它的名字。名字照內容取，所以一樣的只有一份，原來那個檔之後換掉也不影響。"""
+        with open(path, "rb") as f:
+            data = f.read()
+        name = hashlib.sha256(data).hexdigest()[:16] + os.path.splitext(path)[1].lower()
+        to = self.path("library", "kept", name)
+        if not os.path.isfile(to):
+            os.makedirs(os.path.dirname(to), exist_ok=True)
+            with open(to + ".part", "wb") as f:
+                f.write(data)
+            proc.swap(to + ".part", to)
+        return name
+
+    def kept(self, name):
+        p = self.path("library", "kept", name) if re.fullmatch(r"[0-9a-f]{16}\.\w+", name or "") else ""
         return p if p and os.path.isfile(p) else None
 
     # ---------------------------------------------------------------- 這台電腦拍一支要多久

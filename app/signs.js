@@ -16,7 +16,7 @@
       for (let k = 0; k < nx * ny; k++) {
         if (list(p.skip).includes(k) || (p.keep && !p.keep.includes(k))) continue;
         const turn = (p.turn || 0) + off(k, 3) * sa, c = Math.cos(turn * D), s = Math.sin(turn * D), at = [p.at[0] + (k % nx) * dx + off(k, 1) * sx, p.at[1] + Math.floor(k / nx) * dy + off(k, 2) * sx, p.at[2] || 0];
-        many.forEach((b, n) => out.push({ part: p, of: i + "/" + k, n, many: many.length, lamp: !!b.lamp, main: !!b.main, at: [at[0] + b.at[0] * c - b.at[1] * s, at[1] + b.at[0] * s + b.at[1] * c, at[2] + b.at[2]], size: b.size, turn: turn + (b.turn || 0), hide: p.hide, thin: !!(p.see || p.only || b.only) }));
+        many.forEach((b, n) => out.push({ part: p, of: i + "/" + k, n, many: many.length, lamp: !!b.lamp, main: !!b.main, at: [at[0] + b.at[0] * c - b.at[1] * s, at[1] + b.at[0] * s + b.at[1] * c, at[2] + b.at[2]], size: b.size, turn: turn + (b.turn || 0), hide: p.hide, thin: !!p.see, when: [p.only, b.only].filter(Boolean) }));
       }
     });
     return out;
@@ -27,7 +27,7 @@
     for (const w of all) {
       const flat = Array.isArray(w.x), [a, b] = flat ? w.x : w.y, line = flat ? w.y : w.x, base = w.z || 0, top = base + w.h;
       const holes = list(w.holes).filter((o) => o.fill === undefined && !list(o.leaf).some((l) => !l.glass && !l.open));
-      const slab = (u0, u1, z0, z1) => { if (u1 - u0 > 1e-3 && z1 - z0 > 1e-3) { const u = (u0 + u1) / 2, z = (z0 + z1) / 2; out.push({ at: flat ? [u, line, z] : [line, u, z], size: flat ? [u1 - u0, w.t, z1 - z0] : [w.t, u1 - u0, z1 - z0], turn: 0, hide: w.hide, thin: !!w.only }); } };
+      const slab = (u0, u1, z0, z1) => { if (u1 - u0 > 1e-3 && z1 - z0 > 1e-3) { const u = (u0 + u1) / 2, z = (z0 + z1) / 2; out.push({ at: flat ? [u, line, z] : [line, u, z], size: flat ? [u1 - u0, w.t, z1 - z0] : [w.t, u1 - u0, z1 - z0], turn: 0, hide: w.hide, when: [w.only].filter(Boolean) }); } };
       const cut = [...new Set([a, b, ...holes.flatMap((o) => o.span)])].filter((u) => u >= a - 1e-6 && u <= b + 1e-6).sort((p, q) => p - q);
       for (let i = 0; i + 1 < cut.length; i++) {
         let z = base;
@@ -51,6 +51,8 @@
     }
     return true;
   };
+  /* 這種燈光的時候在不在：打烊的鐵捲門、白天才擺出來的立牌 */
+  const here = (b, light) => b.when.every((l) => l.includes(light));
   const bare = (n) => n.replace(/（[^）]*）/g, "").trim();
   /* 每一塊留白有自己的名字，同名的加號碼。設定照這個名字存，場景裡多一張椅子也不會跑掉 */
   const cache = new Map();
@@ -60,6 +62,8 @@
       for (const b of all) {
         if (!b.part.blank || (b.part.kind && !b.lamp && (b.main || b.many > 2))) continue;
         if (b.part.kind && !b.lamp && all.some((x) => x.of === b.of && x.lamp)) continue;
+        const body = b.lamp && all.find((x) => x.of === b.of && x.main);         /* 螢幕只有一面會亮，從後面看到的是外殼 */
+        if (body && Math.hypot(b.at[0] - body.at[0], b.at[1] - body.at[1]) > 1e-3) b.face = [b.at[0] - body.at[0], b.at[1] - body.at[1]];
         if (!by.has(b.of)) by.set(b.of, []);
         by.get(b.of).push(b);
       }
@@ -74,34 +78,36 @@
   /* 朝鏡頭那一面的四個角，從左上角順時針。太斜、在鏡頭後面的回 null */
   const front = (b, cam) => {
     const [w, d, tall] = b.size, a = b.turn * D, slim = w < d, wide = slim ? d : w, thick = slim ? w : d, p = cam.pos;
-    if (tall < thick) return null;
+    if (tall < thick || (b.face && (p[0] - b.at[0]) * b.face[0] + (p[1] - b.at[1]) * b.face[1] <= 0)) return null;
     let n = slim ? [Math.cos(a), Math.sin(a)] : [-Math.sin(a), Math.cos(a)], s = (p[0] - b.at[0]) * n[0] + (p[1] - b.at[1]) * n[1];
     if (s < 0) { n = [-n[0], -n[1]]; s = -s; }
     if ((s - thick / 2) / Math.hypot(p[0] - b.at[0], p[1] - b.at[1], p[2] - b.at[2]) < 0.12) return null;
     const c = [b.at[0] + (n[0] * thick) / 2, b.at[1] + (n[1] * thick) / 2, b.at[2]], r = [-n[1], n[0]];
     return { near: s, wide, tall, on: (u, v) => [c[0] + (r[0] * wide * u) / 2, c[1] + (r[1] * wide * u) / 2, c[2] + (tall * v) / 2] };
   };
-  /* 這個機位拍得到哪幾塊：[{key, name, quad 四個角 0～1, ratio 寬比高, screen 會發光的螢幕, tone 底色深淺}] */
-  SG.seen = (S, id, ratio) => {
+  /* 這個機位、這種燈光拍得到哪幾塊：[{key, quad 四個角 0～1, ratio 寬比高, screen 會發光的螢幕, lit 這時候開著, art 開著的時候本來就有畫面, tone 底色深淺}] */
+  const lit = (p, light) => (p.on ? p.on.includes(light) : p.glow && typeof p.glow === "object" ? (p.glow[light] || 0) > 0.35 : light !== "L3");
+  SG.seen = (S, id, ratio, light = "L1") => {
     const cam = S.cams.find((c) => c.id === id), [w, tall] = ratio === "16:9" ? [864, 480] : [480, 864], out = [];
     if (!cam) return out;
     const { out: all, solid } = blanks(S);
     for (const x of all) {
       if (list(x.part.hide).includes(cam.id)) continue;
-      const f = x.faces.map((b) => front(b, cam)).filter(Boolean).sort((a, b) => a.near - b.near)[0];
+      const f = x.faces.filter((b) => here(b, light)).map((b) => front(b, cam)).filter(Boolean).sort((a, b) => a.near - b.near)[0];
       if (!f) continue;
       const q = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) => SD.PV.project(cam, w, tall, f.on(u, v)));
       if (q.some((p) => p.z < 0.1)) continue;
       const xs = q.map((p) => p.x / w), ys = q.map((p) => p.y / tall), cl = (v) => Math.min(1, Math.max(0, v));
       if (cl(Math.max(...xs)) - cl(Math.min(...xs)) < 0.03 || cl(Math.max(...ys)) - cl(Math.min(...ys)) < 0.01) continue;
       const pts = NINE.map(([u, v]) => f.on(u, v)).filter((p) => { const s = SD.PV.project(cam, w, tall, p); return s.x >= 0 && s.x <= w && s.y >= 0 && s.y <= tall; });
-      const free = pts.filter((p) => !solid.some((b) => b.of !== x.of && !list(b.hide).includes(cam.id) && hits(cam.pos, p, b)));
+      const free = pts.filter((p) => !solid.some((b) => b.of !== x.of && here(b, light) && !list(b.hide).includes(cam.id) && hits(cam.pos, p, b)));
       if (!pts.length || free.length * 3 < pts.length) continue;
-      out.push({ key: x.key, quad: q.map((p) => [p.x / w, p.y / tall]), ratio: f.wide / f.tall, screen: x.faces.some((b) => b.lamp) || /螢幕|電視/.test(x.key), tone: typeof x.part.tone === "number" ? x.part.tone : 0.9 });
+      const art = x.faces.some((b) => b.lamp), screen = art || /螢幕|電視/.test(x.key);
+      out.push({ key: x.key, quad: q.map((p) => [p.x / w, p.y / tall]), ratio: f.wide / f.tall, screen, lit: !screen || lit(x.part, light), art, tone: typeof x.part.tone === "number" ? x.part.tone : 0.9 });
     }
     return out;
   };
-  SG.on = (s, cam) => { const pl = SD.placeOf(s); return pl.cams ? [] : SG.seen(SD.kit(pl).S, cam, A.film.ratio); };
+  SG.on = (s, cam) => { const pl = SD.placeOf(s); return pl.cams ? [] : SG.seen(SD.kit(pl).S, cam, A.film.ratio, s.light || "L1"); };
 
   /* ---------- 這一場上面寫什麼：自己有設過照自己的，沒有就跟前面最近一場同一個地方的一樣 ---------- */
   SG.of = (film, s, key, before) => {                                             /* before：不看自己這場，只看前面的 */
@@ -121,13 +127,15 @@
     for (let i = 0; i < 12; i++) { const a = i * 30 * D, k = i % 3 ? 0.8 : 0.74; g.lineWidth = (i % 3 ? 0.03 : 0.05) * r; g.beginPath(); g.moveTo(r + Math.cos(a) * r * k, r + Math.sin(a) * r * k); g.lineTo(r + Math.cos(a) * r * 0.88, r + Math.sin(a) * r * 0.88); g.stroke(); }
     g.lineCap = "round"; hand((hh % 12) * 30 + mm / 2, 0.46, 0.075); hand(mm * 6, 0.7, 0.05);
   };
+  /* 關著的螢幕、本來就有畫面的螢幕，貼上去是整塊換掉，不是印在原本的底上 */
+  const glows = (b) => b.screen && (b.art || !b.lit);
   /* b 是哪一塊，v 是 {text, bg, image}。回傳畫布，沒有底色的地方是透明的 */
   SG.draw = (b, v) => {
     const c = document.createElement("canvas"), g = c.getContext("2d"), big = 1200;
     c.width = Math.round(b.ratio >= 1 ? big : big * b.ratio); c.height = Math.round(b.ratio >= 1 ? big / b.ratio : big);
     const w = c.width, tall = c.height, ground = (GROUND.find((x) => x[0] === (v.bg || "")) || [])[2];
     if (v.image) { const k = Math.max(w / v.image.naturalWidth, tall / v.image.naturalHeight), iw = v.image.naturalWidth * k, ih = v.image.naturalHeight * k; g.drawImage(v.image, (w - iw) / 2, (tall - ih) / 2, iw, ih); return c; }
-    if (ground) { g.fillStyle = ground; g.fillRect(0, 0, w, tall); }
+    if (ground || glows(b)) { g.fillStyle = ground || "#f4f3ee"; g.fillRect(0, 0, w, tall); }
     if (/時鐘/.test(b.key)) { clock(g, w, v.text || ""); return c; }
     const lines = (v.text || "").split("\n").map((x) => x.trim()).filter((x, i, l) => x || (i && i < l.length - 1)), hand = /黑板|白板/.test(b.key) && !ground, dark = ground ? v.bg !== "white" : b.tone < 0.42;
     if (!lines.some(Boolean)) return c;
@@ -159,7 +167,7 @@
   SG.pick = (s, c) => {
     const all = SG.on(s, c.cam || "A").map((b) => ({ ...b, v: SG.of(A.film, s, b.key) })).sort((a, b) => !!b.v - !!a.v || area(b) - area(a)), few = A.ui.signs ? all : all.filter((b, i) => i < 2 || b.v);
     return all.length > 0 && h("div", { class: "field wears", key: "signs" }, h("span", null, "背景上的字（整場）"), few.map((b) => h("div", { key: b.key, class: "row" },
-      h("div", { class: "grow" }, h("div", null, b.key), h("div", { class: "sm " + (b.v ? "" : "dim") }, b.v ? (b.v.from ? `跟 ${b.v.from} 一樣，${says(b.v)}` : says(b.v)) : "留白")),
+      h("div", { class: "grow" }, h("div", null, b.key), h("div", { class: "sm " + (b.v ? "" : "dim") }, b.v ? (b.v.from ? `跟 ${b.v.from} 一樣，${says(b.v)}` : says(b.v)) : b.lit ? "留白" : "留白，這時候是關著的")),
       SD.btn(b.v ? "改" : "放字", () => SG.open(s, c, b.key), { title: "寫字，或放一張圖" }))),
     all.length > few.length && h("div", null, SD.btn(`還有 ${all.length - few.length} 塊`, () => SD.go({ signs: true }), { txt: true })),
     h("small", null, "拍好之後主機才貼上去，墊在人的後面。首尾幀上看不到，留白是正常的。"));
@@ -186,8 +194,9 @@
     SD.ask(() => [h("h2", null, key + "放什麼"), h("div", { class: "signs" + (wide ? " wide" : "") },
       h("div", { class: "stage" }, SD.pic(SD.gray({ ...SD.block(A.film, s, s.cuts.indexOf(c), "first"), people: [] }, 540), { alt: SD.camName(c, s) }), h("canvas", { "aria-label": key + "擺上去的樣子" })),
       h("div", { class: "col" }, form.image ? h("p", null, "用你給的圖，會裁成這一塊的形狀。") : [SD.field("字", SD.text(form.text, (text) => touch({ text }), { area: 3, place: /時鐘/.test(key) ? "例：8:45，指針就指那裡" : b.screen ? "例：晚間新聞" : "例：請抽號碼牌" }), "可以換行，字的大小自己會配。"),
-        !/時鐘/.test(key) && SD.field("底色", SD.pickOne(form.bg, GROUND.slice(1).map(([k, label]) => ({ key: k, label })), (bg) => touch({ bg }), { none: GROUND[0][1] }))],
+        !/時鐘/.test(key) && SD.field("底色", SD.pickOne(form.bg, GROUND.slice(1).map(([k, label]) => ({ key: k, label })), (bg) => touch({ bg }), { none: glows(b) ? "亮著的白" : GROUND[0][1] }))],
         h("div", { class: "row wrap" }, SD.btn(form.image ? "換一張圖" : "改放一張圖", () => SD.file("image/*", false, ([f]) => SD.guard(load(f).then((image) => touch({ image })))), { icon: "upload" }), form.image && SD.btn("改成打字", () => touch({ image: null }), { txt: true })),
+        !b.lit && h("p", { class: "sm" }, "這場的燈光下它是關著的。放了東西，它就會亮起來。"),
         h("p", { class: "sm dim" }, `這場的每個機位都會貼。後面同一個地方的場，沒另外設就跟這場一樣。`))),
     h("div", { class: "acts" }, (own || before) && SD.btn("留白", () => { set(s.id, key, before ? { pic: "" } : null); SD.shut(); }), SD.btn("不要", SD.shut), SD.btn("好", () => SD.guard(save()), { pri: true }))]);
     show();

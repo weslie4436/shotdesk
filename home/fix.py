@@ -35,6 +35,14 @@ def spot_of(sc, c, lib):
             "plate": (c.get("refs") or {}).get("plate") or core.plate_of(pl, c.get("cam") or "", sc.get("light") or "L1", (c.get("block") or {}).get("first"))}
 
 
+def hold(store, lib, at):
+    """片子拍好的那一刻，把那張空景留一份。空景之後重拍、換成別張，這支還是照它拍的時候那張修，貼上去的字才不會不見。"""
+    pl = next((p for p in (lib or {}).get("places") or [] if p.get("id") == at["place"]), {})
+    ours = at["plate"] in (pl.get("img") or {}).values()                      # 建好的場景算出來的，不是你自己挑的照片
+    want = [("plate", at["plate"])] + [(l, core.plate_of(pl, at["cam"], l)) for l in ("L1", "L2", "L3") if ours and l != at["light"]]      # 其他燈光的也留：螢幕關著的那場要拿開著的來比
+    return {**at, "ours": ours, "kept": {name: store.keep(store.media_path(mid)) for name, mid in want if store.media_path(mid)}}
+
+
 def job(store, film, sc, i, lib, t, small, only="all"):
     """主機把一支 take 變成修片單。路徑都先查好，修片程式不碰資料庫。
     key 變了就要重修。點的前面是背景和顏色怎麼修，後面是貼了哪些字：只換字的時候前面不會變，下一個 cut 已經接的那一格就不用換。"""
@@ -42,25 +50,36 @@ def job(store, film, sc, i, lib, t, small, only="all"):
     at = t.get("where") or spot_of(sc, c, lib)
     pl = next((p for p in (lib or {}).get("places") or [] if p.get("id") == at["place"]), {})
 
-    def fits(mid):                                                           # 空景後來重拍過，拍這支的時候不是長那樣，不能拿來對
-        return mid if find(mid) and next((m["made"] for m in store.media(mid) if m["id"] == mid), 0) <= (t.get("made") or 0) else ""
-    plate, lit = fits(at["plate"]), ""
-    if plate and at["light"] not in ("L1", "L2") and plate in (pl.get("img") or {}).values():      # 收工、打烊的時候螢幕是關的：同一個機位、螢幕開著的那張也帶著
-        lit = next(filter(None, (fits(core.plate_of(pl, at["cam"], x)) for x in ("L1", "L2"))), "")
-    said, boards = [], []
-    for b in signs.seen(core.set_of(at["place"]), at["cam"], film.get("ratio")) if pl.get("cams") is None else []:
+    def shot(name, mid):                                                     # (記號, 檔案)。拍的時候留的那份優先；沒留到的，空景後來又重拍過就不能拿來對
+        old = (at.get("kept") or {}).get(name)
+        if store.kept(old):
+            return old, store.kept(old)
+        return (mid, find(mid)) if find(mid) and next((m["made"] for m in store.media(mid) if m["id"] == mid), 0) <= (t.get("made") or 0) else ("", None)
+    (plate, view), light, said, boards, others = shot("plate", at["plate"]), at.get("light") or "L1", [], [], []
+    ours = at["ours"] if "ours" in at else plate in (pl.get("img") or {}).values()
+    spec = core.set_of(at["place"]) if pl.get("cams") is None else None
+    look = lambda l: signs.seen(spec, at["cam"], film.get("ratio"), l) if spec else []
+
+    def other(b):                                                            # 螢幕關著、開著，同一個機位的另一張空景：少了反光或少了畫面，才量得準前面有什麼
+        return next((x for x in (shot(l, core.plate_of(pl, at["cam"], l)) for l in ("L1", "L2", "L3") if l != light and any(x["key"] == b["key"] and x["lit"] != b["lit"] for x in look(l))) if x[1]), ("", None))
+    for b in look(light):
         v = signs.of(film, sc, b["key"]) if (sc.get("place") or "SET01") == at["place"] else None
         pic = find(v["pic"]) if v else None                                  # 圖還沒從手機傳回來的，先當沒有，傳到了 key 會變
         if pic:
             said.append([b["key"], v["pic"]])
-        boards.append({"name": b["key"], "quad": b["quad"], "screen": b["screen"], "tone": b["tone"], "pic": pic})
+        more = {}
+        if view and ours and b["screen"] and (b["art"] or not b["lit"]):
+            mark, more = other(b)
+            others.append(mark)
+            more = {"free": signs.clear(spec, at["cam"], b["key"], light), "other": more}
+        boards.append({"name": b["key"], "quad": b["quad"], "screen": b["screen"], "lit": b["lit"], "art": b["art"], "tone": b["tone"], "pic": pic, **more})
     ready, root, been = os.path.isfile(os.path.join(small, CUTOUT)), t, {t["id"]}
     while root.get("src") and root["src"] not in been and store.take(root["src"]):      # 一支接一支拍的，顏色都對齊最前面那張，不然會一支比一支偏
         root = store.take(root["src"])
         been.add(root["id"])
-    return {"key": "%s.%s" % (core.hash16(json.dumps([VER, ready, only, at["place"], at["cam"], plate] + [lit] * bool(lit))), core.hash16(json.dumps(said, ensure_ascii=False)) if said else ""), "ready": ready, "only": only,
+    return {"key": "%s.%s" % (core.hash16(json.dumps([VER, ready, only, at["place"], at["cam"], plate] + [x for x in others if x])), core.hash16(json.dumps(said, ensure_ascii=False)) if said else ""), "ready": ready, "only": only,
             "video": find(t["id"]), "sound": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "move": at["move"], "act": at["act"], "models": small,
-            "aim": [p for p in dict.fromkeys(map(find, (root.get("first"), t.get("first")))) if p], "plate": find(plate), "lit": find(lit), "signs": boards}
+            "aim": [p for p in dict.fromkeys(map(find, (root.get("first"), t.get("first")))) if p], "plate": view, "signs": boards}
 
 
 def lin(x):
@@ -461,9 +480,9 @@ class Mend:
     # ------------------------------------------------------------ 留白的地方：螢幕、招牌、公告
     def signs(self):
         """每一塊留白：找到它在這支片裡的位置、看得到的範圍、打在上面的光。有給圖的就貼，沒給的只在模型亂畫的時候擦乾淨。"""
-        P, L = (im[..., :3] if im is not None and im.ndim == 3 else im for im in (self.picture(self.job.get(x), raw=True) for x in ("plate", "lit")))
+        P = self.shot(self.job.get("plate"))
         for s in self.job.get("signs") or []:
-            b = self.board(P, s, L) if P is not None else "沒有這個機位的空景圖可以對"
+            b = "沒有這個機位的空景圖可以對" if P is None else self.board(P, s) if abs(P.shape[1] / P.shape[0] / (self.w / self.h) - 1) < 0.1 else "空景圖是直的、片子是橫的，對不起來" if self.w > self.h else "空景圖是橫的、片子是直的，對不起來"
             if isinstance(b, str):
                 if s.get("pic"):
                     self.not_.append({"key": "text", "text": "%s沒有貼：%s" % (s["name"], b)})
@@ -488,10 +507,17 @@ class Mend:
                 b["edge"] = R.astype(np.float32), (b["area"] & (seen < k - FPS // 2)).astype(np.uint8)
             self.did.append({"key": "text", "text": "%s貼上去了" % s["name"] if b["pic"] is not None else "%s自己長出東西，擦乾淨了" % s["name"], **({"at": round(k / FPS, 2)} if b["dirty"] else {})})
 
-    def board(self, P, s, L=None):
+    def shot(self, path):
+        """一張空景圖。黑白的當沒有。"""
+        im = self.picture(path, raw=True)
+        return im[..., :3] if im is not None and im.ndim == 3 else None
+
+    def board(self, P, s):
         cv, w, h = self.cv, self.w, self.h
         big = P.shape[1] / w                                                   # 空景圖有兩倍大的，邊緣比較準
         Q = np.float64(s["quad"]) * (w, h)
+        if s.get("art"):                                                       # 本來的畫面比尺寸表寫的大一點點，多蓋一圈，舊的邊才不會露出來
+            Q = np.float64(cv.perspectiveTransform(np.float32([[[-.015, -.027], [1.015, -.027], [1.015, 1.027], [-.015, 1.027]]]), cv.getPerspectiveTransform(np.float32([[0, 0], [1, 0], [1, 1], [0, 1]]), np.float32(Q)))[0])
         x0, y0, x1, y1 = Q[:, 0].min(), Q[:, 1].min(), Q[:, 0].max(), Q[:, 1].max()
         m = max(24, 0.35 * max(x1 - x0, y1 - y0))
         a, b, c, d = int(max(0, x0 - m)), int(max(0, y0 - m)), int(min(w, x1 + m)), int(min(h, y1 + m))
@@ -501,9 +527,10 @@ class Mend:
         near, home = np.float64([[1, 0, -a], [0, 1, -b], [0, 0, 1]]), np.float64([[1, 0, a], [0, 1, b], [0, 0, 1]])
         small = cv.resize(P, (w, h), interpolation=cv.INTER_AREA)
         ga, gb, free = self.grey(small)[b:d, a:c], self.grey(self.x[0])[b:d, a:c], (~self.fat[0][b:d, a:c]).astype(np.uint8) * 255
+        ring = 255 - cv.erode(cv.fillConvexPoly(np.zeros((h, w), np.uint8), np.int32(np.round(Q)), 255), np.ones((9, 9), np.uint8))[b:d, a:c]      # 只看框和旁邊：裡面是會變的，模型畫的又不一樣，會把位置帶歪
         best, W = 0.0, np.eye(3)
         for kind in (cv.MOTION_TRANSLATION, cv.MOTION_AFFINE, cv.MOTION_HOMOGRAPHY):
-            cc, V = self.ecc(ga, gb, np.full(ga.shape, 255, np.uint8), free, W, kind, 120)
+            cc, V = self.ecc(ga, gb, ring, free, W, kind, 120)
             if V is not None and cc > best + (0.003 if best else 0):
                 best, W = cc, V
         M = home @ W @ near
@@ -511,16 +538,16 @@ class Mend:
         if best < self.limit["match"] or np.abs(q - Q).max() > 0.12 * w:
             return "這支片裡找不到它在哪（背景跟空景圖差太多）"
         # 打在上面的光、看得到的範圍：在空景圖上量，那裡一定是乾淨的
-        r, got, glow, calm = self.rim, self.blank(P, Q, big), None, None
-        if s.get("screen"):
-            got, glow, calm = self.dark(P, L, Q, big, float(s.get("tone") or 1.0), got)
+        r, got, glow, rest, calm = self.rim, self.blank(P, Q, big), None, None, None
+        if s.get("screen") and "free" in s:
+            got, glow, rest, calm = self.screen(P, s, Q, big, got)
         if isinstance(got, str):
             return got
         flat, see = got
         U = np.float64([[1, 0, r], [0, 1, r], [0, 0, 1]]) @ M @ np.float64([[1 / big, 0, -r], [0, 1 / big, -r], [0, 0, 1]])      # 空景圖的點 → 開頭那格（外面多一圈）的點
         size, inner = (w + 2 * r, h + 2 * r), np.s_[r:-r, r:-r]
         see, calm = (None if v is None else np.clip(cv.warpPerspective(cv.GaussianBlur(v.astype(np.float32), (0, 0), 0.45 * big) if big > 1.2 else v.astype(np.float32), U, size), 0, 1) for v in (see, calm))
-        flat, glow = (None if v is None else cv.warpPerspective(np.ascontiguousarray(v), U, size, borderMode=cv.BORDER_REPLICATE) for v in (flat, glow))
+        flat, glow, rest = (None if v is None else cv.warpPerspective(np.ascontiguousarray(v), U, size, borderMode=cv.BORDER_REPLICATE) for v in (flat, glow, rest))
         # 這支片如果比空景圖亮或暗，光也跟著改。拿開頭那格還是素色的地方量
         z, f = self.toned(0), np.maximum(flat[inner], 1)
         look = (see[inner] > 0.95) & ~self.fat[0]
@@ -529,8 +556,9 @@ class Mend:
             flat = np.clip(flat * np.clip(np.median(z[look] / f[look], 0), 0.55, 1.5), 1, 255)
         flat = flat.astype(np.float32)
         area = cv.dilate((see[inner] > 0.02).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
-        me = {"name": s["name"], "pic": None, "q": q, "flat": flat, "glow": glow, "calm": calm, "area": area, "screen": bool(s.get("screen")), "still": None, "edge": None, "tone": max(0.02, float(s.get("tone") or 1.0))}
-        me["soft"] = self.softness(cv.warpPerspective(small, M, (w, h), flags=cv.INTER_CUBIC, borderMode=cv.BORDER_REPLICATE), area & ~self.fat[0])
+        me = {"name": s["name"], "pic": None, "q": q, "flat": flat, "glow": glow, "rest": rest, "calm": calm, "area": area, "screen": bool(s.get("screen")), "still": None, "edge": None, "tone": max(0.02, float(s.get("tone") or 1.0))}
+        edge = area if glow is None else (cv.dilate(area.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0) & (see[inner] < 0.5)
+        me["soft"] = self.softness(cv.warpPerspective(small, M, (w, h), flags=cv.INTER_CUBIC, borderMode=cv.BORDER_REPLICATE), edge & ~self.fat[0])
         me["see"] = cv.GaussianBlur(see.astype(np.float32), (0, 0), me["soft"])                    # 片子多糊，邊緣就暈開多少，不然白邊會露出來
         me["move"] = self.follow(area, me["see"][inner] > 0.5)
         if not self.there(me):
@@ -579,31 +607,46 @@ class Mend:
             see = np.where((deep <= 2.5 * big) & (out < 2.5 * big) & (gap > 1600) & real, mix, see)
         return flat, np.where(out < 2.5 * big, see, 0)
 
-    def dark(self, P, L, Q, big, tone, got):
-        """收工、打烊時螢幕是關的，一片會反光的黑玻璃（量過，底色 44～118，開著的 214～225）。在上面放字，就是把它打開。
-        回傳 (底色和看得到的範圍, 亮起來多亮, 哪裡沒有倒影)。本來就開著的，後面兩個是 None。L 是同一個機位、螢幕開著的空景。"""
-        cv, t = self.cv, int(round(self.rim * big))
-        lit = self.blank(L, Q, big) if L is not None and L.shape == P.shape else ""
-        lit, bad = None if isinstance(lit, str) else lit, isinstance(got, str)
-        edge = cv.copyMakeBorder(P, t, t, t, t, cv.BORDER_REPLICATE)
-        here = lit[1] > 0.95 if lit else cv.fillConvexPoly(np.zeros(edge.shape[:2], np.uint8), np.int32(np.round(Q * big + t)), 1) > 0
-        mid = np.median(edge[here], 0).astype(np.float32)
-        full = float(lin(np.median(lit[0][here], 0) / 255).mean()) if lit else 0.8 * tone      # 沒有開著的那張可以比，亮度用猜的
-        if lin(mid / 255).mean() >= 0.5 * full:
-            return got, None, None
-        if not lit:
-            return got, None if bad else np.full(got[0].shape, 255 * srgb(full), np.float32), None
-        # 黑玻璃反光，量不出哪裡被東西擋住，拿開著的那張量。本來就有倒影的地方，不能算模型亂畫
-        return (np.broadcast_to(mid, lit[0].shape) if bad else got[0], lit[1]), lit[0], np.zeros(here.shape) if bad else got[1]
+    def screen(self, P, s, Q, big, got):
+        """會亮的螢幕有兩種不能照著原本的底貼，要整塊換掉，而且是它自己在亮：關著的（收工、打烊，一片會反光的黑玻璃。量過，底色 44～118，開著的 214～225），
+        還有開著、可是本來就有畫面的（叫號、健身房的電視）。got 是 blank 量的。
+        回傳 (原本的樣子和看得到的範圍, 白的地方多亮, 黑的地方是什麼樣子（None 就是原本的樣子）, 哪裡本來是素的)。照一般的貼就好的，後面三個是 None。"""
+        cv, t, full = self.cv, int(round(self.rim * big)), 0.8 * max(0.02, float(s.get("tone") or 1.0))
+        E = cv.copyMakeBorder(P, t, t, t, t, cv.BORDER_REPLICATE).astype(np.float32)
+        free = cv.warpPerspective(cv.resize(np.float32(s["free"]), (240, 160)), cv.getPerspectiveTransform(np.float32([[-.5, -.5], [239.5, -.5], [239.5, 159.5], [-.5, 159.5]]), np.float32(Q * big + t)), E.shape[1::-1])
+        here, L = free > 0.9, self.shot(s.get("other"))                        # free：照尺寸表，前面沒有東西擋著的地方
+        if here.sum() < 40:
+            return got, None, None, None
+        plain = lambda g: not isinstance(g, str) and (g[1][here] > 0.9).mean() > 0.75
+        level = lambda im: float(lin(np.median(im[here], 0) / 255).mean())
+        other = self.blank(L, Q, big) if L is not None and L.shape == P.shape else ""      # 同一個機位，螢幕換成關著或開著的那張
+        see = other[1] if plain(other) else free
+        white = lambda v: np.full(E.shape, 255 * srgb(v), np.float32)
+        if s.get("lit"):
+            if plain(got):
+                return got, None, None, None
+            dark = np.percentile(E[here], 4, axis=0).astype(np.float32)        # 開著的時候最黑有多黑，看它自己的畫面。關著那張的反光是另一種燈下的，比這個亮的不算
+            return (E, see), white(full), np.minimum(other[0], dark) if plain(other) else np.broadcast_to(np.minimum(dark, 255 * srgb(0.03)), E.shape), np.zeros(here.shape)
+        full = level(other[0]) if plain(other) else full
+        if level(E) >= 0.5 * full:                                             # 說是關著，圖上卻是亮的，照圖
+            return got, None, None, None
+        ok = not isinstance(got, str)                                          # 本來就有倒影的地方，不能算模型亂畫
+        see = other[1] if plain(other) else got[1] if plain(got) else free
+        return (got[0] if ok else np.broadcast_to(np.median(E[here], 0).astype(np.float32), E.shape), see), other[0] if plain(other) else white(full), None, got[1] if ok else np.zeros(here.shape)
 
     def softness(self, plate, ok):
-        """這支片有多糊：把空景圖糊幾種程度，看哪一種最像。貼上去的字要跟著一樣糊，太利會像貼紙。"""
-        cv, z = self.cv, self.x[0].astype(np.float32)
+        """這支片有多糊：把空景圖糊幾種程度，看哪一種最像。貼上去的字要跟著一樣糊，太利會像貼紙。
+        只看有輪廓的地方：空景圖照手機的樣子加了雜訊，素的牆比起來，糊掉的一定比較像，會以為片子很糊。"""
+        cv, z, plate = self.cv, self.x[0].astype(np.float32), plate.astype(np.float32)
         if ok.sum() < 200:
             return 0.7
+        g = cv.GaussianBlur(plate, (0, 0), 1.5)
+        g = np.hypot(cv.Sobel(g, cv.CV_32F, 1, 0), cv.Sobel(g, cv.CV_32F, 0, 1)).max(2)
+        line = ok & (g > np.percentile(g[ok], 80))
+        ok = line if line.sum() > 120 else ok
         best = (1e9, 0.7)
         for s in (0.01, 0.4, 0.6, 0.8, 1.0, 1.3, 1.7):
-            y = cv.GaussianBlur(plate.astype(np.float32), (0, 0), s) if s > 0.1 else plate.astype(np.float32)
+            y = cv.GaussianBlur(plate, (0, 0), s) if s > 0.1 else plate
             y, t = y[ok], z[ok]
             y = (y - y.mean(0)) * (t.std(0) / np.maximum(y.std(0), 1)) + t.mean(0)
             best = min(best, (float(np.minimum(np.abs(y - t), 40).mean()), s))
@@ -706,8 +749,9 @@ class Mend:
                 ink = 0.03 + 0.97 * ink                                       # 螢幕開著的時候，黑也不是全黑
             if b["glow"] is None:
                 y = lin(under / 255) / b["tone"] * ink
-            else:                                                            # 本來關著的螢幕，貼圖就是把它打開：它自己會亮，不是照到光才看得見。圖上透明的地方是亮著的白
-                y, cover = lin(under / 255) + lin(put(b["glow"], cv.BORDER_REPLICATE)[y0:y1, x0:x1] / 255) / b["tone"] * (ink * cover + 1 - cover), 1
+            else:                                                            # 整塊換掉的螢幕：反光加上它自己的光。圖上透明的地方是亮著的白
+                off, on = under if b["rest"] is None else put(b["rest"], cv.BORDER_REPLICATE)[y0:y1, x0:x1], put(b["glow"], cv.BORDER_REPLICATE)[y0:y1, x0:x1]
+                y, cover = lin(off / 255) + lin(on / 255) * (ink / b["tone"] * cover + 1 - cover), 1
             new = base.copy()
             new[y0:y1, x0:x1] = cv.GaussianBlur((under + (srgb(y) * 255 - under) * cover).astype(np.float32), (0, 0), b["soft"])
         out = new, see.astype(np.float32), base
@@ -800,15 +844,37 @@ class Mend:
                 out = np.where(odd[..., None], q * F + (1 - q) * N, out)
             if dirty:                                                        # 剩下一兩點、沒有連著人的，是沒擦乾淨的筆畫
                 body = grow(solid, 3)
-                n, lab = cv.connectedComponents((body | (np.abs(out - N).max(2) > 40) & (M > 0.98)).astype(np.uint8))
-                loose = ~np.isin(lab, np.unique(lab[body])) & (lab > 0)
-                out = np.where(loose[..., None], N, out)
+                for more, few in ((40, 1e9), (16, 14)):                      # 很明顯的不管多大；淡淡的只收一兩點那種，免得擦到飛起來的頭髮
+                    n, lab, stat, _ = cv.connectedComponentsWithStats((body | (np.abs(out - N).max(2) > more) & (M > 0.98)).astype(np.uint8))
+                    loose = ~np.isin(np.arange(n), np.unique(lab[body])) & (np.arange(n) > 0) & (stat[:, cv.CC_STAT_AREA] <= few)
+                    out = np.where(loose[lab][..., None], N, out)
         out = Z + M[..., None] * (out - Z)
         if edge is not None:                                                 # 亂畫的常常畫到框上去：那一圈用開頭乾淨的框
             out = np.where((edge[1][box] & (A < 0.02) & (M <= 0.98))[..., None], edge[0][box] + M[..., None] * (N - B), out)
+        if base is not None and new is not base:
+            clean = np.ones(M.shape, bool) if plain else edge[1][box] if edge is not None else np.zeros(M.shape, bool)
+            out = self.trim(out, Z if edge is None else np.where(edge[1][box][..., None], edge[0][box], Z), D if plain else B, N, M, A < 0.02, clean)
         z = z.copy()
         z[box] = out
         return z
+
+    def trim(self, out, Z, B, N, M, bare, clean):
+        """貼上去的東西，邊邊那一圈。對位只要差不到半格，或原片的邊有銳利化的白線，原本的底就會從縫裡透出來，深色的字卡看起來像鑲了一圈亮點。
+        框是暗的、底是亮的（clean 的地方），那一點自己看得出底佔幾成、框佔幾成，照那個比例換成新的底色；本來就有畫面的看不出來，拿外面的顏色接。"""
+        cv, box = self.cv, lambda r: np.ones((r, r), np.uint8)
+        grow = lambda v, r: cv.dilate(v.astype(np.uint8), box(r)) > 0
+        line = bare & grow(M > 0.5, 3) & grow(M < 0.9, 5)                       # 裡面兩格到外面一格。再外面就是牆了，不能動
+        if not line.any():
+            return out
+        F = cv.erode(Z, box(5))                                               # 旁邊最暗的：框
+        v = B - F
+        part = np.clip(((Z - F) * v).sum(2) / np.maximum((v * v).sum(2), 1), 0, 1)[..., None]
+        out = np.where((line & clean & (v.mean(2) > 45))[..., None], F + part * (N - F), out)
+        far = bare & ~grow(M > 0.02, 5)
+        if (line & ~clean).any() and far.any():
+            frame = cv.erode(np.where((bare & (M < 0.5))[..., None], Z, 255).astype(np.float32), box(5))      # 只看外面那半邊，裡面是舊的畫面
+            out = np.where((line & ~clean & (M < 0.98))[..., None], M[..., None] * N + (1 - M[..., None]) * np.minimum(self.spread(Z, far, 9), frame), out)
+        return out
 
     def draw(self, k):
         """第 k 格修好的樣子，兩份：貼字之前（給下一個 cut 接）、貼字之後（片子裡用）。"""
@@ -819,8 +885,8 @@ class Mend:
         for b in self.boards:
             new, m, base = self.paint(b, k)
             edge = (self.to(b["edge"][0], k, move=b["move"]), self.to(b["edge"][1], k, self.cv.INTER_NEAREST, self.cv.BORDER_CONSTANT, b["move"]) > 0) if b["now"][k] and b["edge"] else None
-            if b["pic"] is not None:
-                full = self.under(k, full, a, new, m, base, b["now"][k], edge)
+            if b["pic"] is not None:                                         # 本來就有畫面的螢幕，模型不會畫得一模一樣，整塊換掉
+                full = self.under(k, full, a, new, m, base, b["now"][k] or b["rest"] is not None, edge)
             if b["now"][k]:
                 z = self.under(k, z, a, base, m, base, True, edge)
                 full = full if b["pic"] is not None else self.under(k, full, a, base, m, base, True, edge)

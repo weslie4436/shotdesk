@@ -447,10 +447,14 @@ class NightTest(unittest.TestCase):
 
     def test_remembers_where_it_was_shot(self):
         """修片要知道拍的那一刻是哪個機位、哪種燈光、用哪張空景。之後你把 cut 換了機位，也不能拿新的去對舊片。"""
+        self.s.save_library({"v": 1, "people": [], "places": [{"id": "SET01", "name": "小新聞棚", "studio": "SET01", "img": {"B_L1": "SET01_B_L1"}}]}, self.s.library()[0])
+        self.pic("SET01_B_L1")
         self.film(self.cut(1, takes=1, cam="B", move="hand"))
         self.go()
         w = self.s.takes("F001")[0]["where"]
-        self.assertEqual((w["cam"], w["move"], w["act"]), ("B", "hand", "動作1"))
+        self.assertEqual((w["cam"], w["move"], w["act"], list(w["kept"])), ("B", "hand", "動作1", ["plate"]))
+        with open(self.s.kept(w["kept"]["plate"]), "rb") as a, open(self.s.media_path("SET01_B_L1"), "rb") as b:
+            self.assertEqual(a.read(), b.read(), "拍的時候那張空景要留一份")
         self.n.plan({"mend": "text"})
         self.assertEqual(self.n.settings()["mend"], "text")
         self.n.plan({"mend": "亂寫的"})

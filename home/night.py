@@ -898,7 +898,12 @@ class Night:
         for f in files:
             if os.path.isfile(f):
                 proc.wipe(f)
-        self.store.patch_take(t["id"], state="done", took=round(took), frames=len(use), gen=clip["length"], tail=t["id"] + "_tail", made=now())
+        where = t.get("where")
+        try:
+            where = where and fix.hold(self.store, self.store.library()[1], where)
+        except OSError as e:                          # 留不下來就算了，片子要緊
+            print("空景沒留到一份：%s" % e)
+        self.store.patch_take(t["id"], state="done", took=round(took), frames=len(use), gen=clip["length"], tail=t["id"] + "_tail", made=now(), **({"where": where} if where else {}))
 
     # ------------------------------------------------------------ 接成一支
     def do_join(self, j):

@@ -153,6 +153,15 @@ step("分鏡：背景螢幕要放的字，寫好存成一張圖；後面同一�
   await p.click('dialog button:text-is("留白")'); await waitDraw(p); assert.deepEqual(await signs(1), { "背景螢幕": { pic: "" } }); assert.match(await row.innerText(), /留白/); await at("SC03", "C010"); assert.match(await row.innerText(), /留白/, "寫明留白的，後面的場也不貼");
   await app(p, () => SD.undo()); await waitDraw(p); assert.equal(await signs(1), null); assert.match(await row.innerText(), /跟 SC01 一樣/); await app(p, () => SD.undo()); await waitDraw(p); assert.equal(await signs(0), null); await app(p, () => SD.go({ board: "pick", scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
 });
+step("分鏡：收工之後電視是關的，講清楚；放了字就是把它打開，沒選底色也不會是透明的", async (p) => {
+  const row = p.locator(".side .wears .row", { hasText: "背景螢幕" }), undone = await app(p, () => SD.canUndo());
+  await app(p, () => { SD.go({ board: "board", scene: "SC01", cut: "C010" }); SD.editScene("換燈光", (s) => { s.light = "L3"; }); }); await waitDraw(p);
+  assert.match(await row.innerText(), /留白，這時候是關著的/); await row.locator('button:text-is("放字")').click(); await see(p, "dialog >> text=放了東西，它就會亮起來");
+  await p.selectOption("dialog select", { label: "亮著的白" }); await waitDraw(p); await p.waitForTimeout(150);
+  assert(await app(p, () => { const c = document.querySelector("dialog .signs canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let white = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && d[i] > 220) white++; return white; }) > 2000, "螢幕要是亮的");
+  await p.click('dialog button:text-is("不要")'); await app(p, () => SD.undo()); await waitDraw(p); assert.doesNotMatch(await row.innerText(), /關著/); assert.equal(await app(p, () => SD.canUndo()), undone);
+  await app(p, () => SD.go({ board: "pick", scene: "SC01", cut: "C020", take: "" })); await waitDraw(p);
+});
 step("挑片：兩支都判不行，cut 變失敗，會出現修法", async (p) => {
   await p.click("text=臉漂移"); await waitDraw(p); await see(p, "text=先換一張臉更清楚的首幀");
   await app(p, () => SD.go({ take: "F000_SC01_C020_T02" })); await p.click("text=嘴型不同步"); await waitDraw(p);

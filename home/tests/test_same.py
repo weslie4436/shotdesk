@@ -167,21 +167,31 @@ console.log(JSON.stringify(out));""")
                 self.assertEqual([x for x in told(sid, lib) if "open metal frame" in x or "chair" in x], [], sid)
 
     def test_screens(self):
-        """電視、招牌、公告：每個場景、每個機位、直式橫式，拍得到哪幾塊、四個角在哪，網頁給你看的和主機貼的要是同一個地方。"""
+        """電視、招牌、公告：每個場景、每個機位、每種燈光、直式橫式，拍得到哪幾塊、四個角在哪、螢幕開著還是關著，網頁給你看的和主機貼的要是同一個地方。"""
         web = self.page("""vm.runInContext(fs.readFileSync(process.argv[1] + "/app/signs.js", "utf8"), w); const out = {};
-for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) for (const c of S.cams) for (const r of ["9:16", "16:9"]) out[[S.id, c.id, r].join(" ")] = w.SD.SG.seen(S, c.id, r);
+for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) for (const c of S.cams) for (const r of ["9:16", "16:9"]) for (const l of ["L1", "L2", "L3"]) out[[S.id, c.id, r, l].join(" ")] = w.SD.SG.seen(S, c.id, r, l);
 console.log(JSON.stringify(out));""")
         import signs
         n = 0
         for k, theirs in web.items():
-            sid, cam, ratio = k.split()
-            mine = signs.seen(core.set_of(sid), cam, ratio)
-            self.assertEqual([(b["key"], b["screen"], b["tone"]) for b in mine], [(b["key"], b["screen"], b["tone"]) for b in theirs], k)
+            sid, cam, ratio, light = k.split()
+            mine = signs.seen(core.set_of(sid), cam, ratio, light)
+            what = lambda l: [[b[x] for x in ("key", "screen", "lit", "art", "tone")] for b in l]
+            self.assertEqual(what(mine), what(theirs), k)
             for a, b in zip(mine, theirs):
                 n += 1
                 self.assertLess(max([abs(x - y) for p, q in zip(a["quad"], b["quad"]) for x, y in zip(p, q)] + [abs(a["ratio"] - b["ratio"])]), 1e-6, (k, a["key"]))
-        self.assertGreater(n, 100)
+        self.assertGreater(n, 300)
         self.assertEqual({k.split()[0] for k in web}, {"SET01", *core.sets()})
+        see = lambda k: {b["key"]: b["lit"] for b in web[k]}
+        self.assertIn("叫號螢幕", see("SET41 E 9:16 L1"))
+        self.assertNotIn("叫號螢幕", see("SET41 B 9:16 L1"), "從櫃檯後面看到的是螢幕的背面")
+        self.assertIn("櫃檯上方的吊牌", see("SET41 B 9:16 L1"), "吊牌兩面都是亮的")
+        self.assertFalse({"叫號螢幕", "櫃檯上方的吊牌"} & set(see("SET41 E 9:16 L3")), "打烊了，鐵捲門擋在前面")
+        self.assertIn("門口招牌", see("SET41 E 9:16 L3"))
+        self.assertTrue(any("對面" in x for x in see("SET21 B 9:16 L1")) and not any("對面" in x for x in see("SET21 B 9:16 L2")), "銀行關門以後看不到對街")
+        self.assertEqual([see("%s 9:16 %s" % (c, l))[x] for c, x in (("SET01 B", "背景螢幕"), ("SET61 F", "牆上電視")) for l in ("L1", "L2", "L3")], [True, True, False] * 2)
+        self.assertEqual({len(signs.clear(core.set_of("SET61"), "F", "牆上電視")), sum(map(sum, signs.clear(core.set_of("SET61"), "F", "牆上電視"))) / 12}, {8, 8.0}, "前面沒有東西擋著")
 
     def test_what_is_on_the_screen(self):
         """這一場上面寫什麼：自己設的、沿用前面同一個地方的、寫明不要的，兩邊要一樣。"""
