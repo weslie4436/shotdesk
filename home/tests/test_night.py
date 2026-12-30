@@ -444,6 +444,24 @@ class NightTest(unittest.TestCase):
         self.go()
         self.assertEqual((self.v.made, [j["id"] for j in self.s.jobs()]), (["ACT02"] * 3, ["p2"]))     # 編三個聲音給他挑；不在的人直接收掉
 
+    def test_clothes_and_given_words(self):
+        """服裝庫挑的那一套會放進引擎；給過英文的句子不去問副導；換上去的那張記得是哪一套。"""
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "wear": "白襯衫", "marks": "左臉有痣", "dress": "W01", "img": {"anchor_head": "ACT01_anchor_head"}, "local": False},
+                  {"id": "ACT02", "name": "乙", "sex": "F", "age": 30, "height": 165, "img": {"anchor_head": "ACT02_anchor_head", "view_front": "ACT02_view_front"}, "local": True})
+        os.makedirs(self.s.path("library", "W01"))
+        Image.new("RGB", (200, 400), (40, 60, 90)).save(self.s.path("library", "W01", "W01_pic.png"))
+        self.s.add_media("W01_pic", "still", self.s.path("library", "W01", "W01_pic.png"), type="image/png")
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍色西裝", "sex": "F", "img": "W01_pic"}], "words": {"白襯衫": "a white shirt", "藍色西裝": "a navy suit"}}, rev)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.s.add_job("", "still", "p1", person="ACT01", view="view_front", count=1)
+        self.s.add_job("", "still", "p2", person="ACT02", view="outfit", wear="W01", count=1)
+        self.go()
+        self.assertEqual((self.s.jobs(), self.w.asked), ([], ["左臉有痣"]))
+        self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets], [2, 3])
+        self.assertEqual([(m["view"], m["label"], m.get("wear")) for m in self.s.media("ACT") if "_S" in m["id"]], [("view_front", "", None), ("outfit", "藍套裝", "W01")])
+
     def test_follow_his_acting(self):
         """自己演一次再換聲音：檔案還在手機上就等，到了才做；別句的錄音不能拿來用。"""
         self.film(self.cut(1, first=None, last=None, takes=1, on=False))

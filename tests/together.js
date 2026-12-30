@@ -277,12 +277,19 @@ step("選角：照頭部錨點和你調的體型在本地重新出，挑一張�
   const slot = (name) => p.locator("figure", { has: p.locator("figcaption", { hasText: name }) }), who = (x) => app(x, () => { const a = SD.app.lib.people.find((y) => y.id === "ACT01"); return { front: a.img.view_front, side: a.img.view_side, local: !!a.local, wear: a.wear }; });
   await slot("頭部錨點").waitFor(); if (await slot("頭部錨點").locator(".none").count()) { const [f] = await Promise.all([p.waitForEvent("filechooser"), slot("頭部錨點").locator("button.none").click()]); await f.setFiles({ name: "head.png", mimeType: "image/png", buffer: png(600, 800, 170) }); }
   await until(p, () => SD.app.lib.people.find((x) => x.id === "ACT01").img.anchor_head); await slot("全身側面").locator("text=機器出").click(); await until(p, () => /先出全身正面/.test((SD.app.toast || {}).text)); assert.equal(await app(p, () => SD.app.jobs.filter((j) => j.person).length), 0, "還沒挑正面，不能先出側面");
-  await app(p, () => SD.editLib("穿著", (l) => { l.people.find((x) => x.id === "ACT01").wear = "灰色帽T、牛仔褲"; })); await p.click("text=在本地重新出全身"); await until(p, () => document.querySelectorAll(".views .slot").length === 4); await shot(p, "21-選角候選");
+  await app(p, () => SD.editLib("穿著", (l) => { l.people.find((x) => x.id === "ACT01").wear = "灰色帽T、牛仔褲"; })); await p.click("text=照現在的設定出全身"); await until(p, () => document.querySelectorAll(".views .slot").length === 4); await shot(p, "21-選角候選");
   await p.locator(".views .slot").nth(1).click(); await p.waitForSelector("dialog >> text=你設定的體型"); await p.click("dialog >> text=下一張"); await until(p, () => /3 \/ 4/.test(document.querySelector("dialog").innerText)); await shot(p, "22-選角並排"); await p.click("dialog >> text=用這張"); await sent(p, "library");
   const a = await who(p); assert.match(a.front, /^ACT01_S\d+$/); assert(a.local); await until(q, (id) => { const x = SD.app.lib.people.find((y) => y.id === "ACT01"); return x.img.view_front === id && x.local && SD.app.media.has(id); }, a.front);
   await slot("全身側面").locator("text=機器出").click(); await until(p, () => SD.mediaOf("ACT01", "still").filter((m) => m.view === "view_side").length === 4);      /* 側面照剛才挑的那張正面 */
   const m = (await api("GET", "/api/sync?film=F999&since=0")).media.filter((x) => /^ACT01_S/.test(x.id)); assert.deepEqual([m.length, m.filter((x) => x.view === "view_side").length], [8, 4]);
   await app(p, () => SD.open("F000")); assert.equal(await app(p, () => SD.app.jobs.filter((j) => j.person).length), 0); await app(p, () => SD.open("F001"));
+});
+step("服裝庫：手機加的衣服送得回家；身材定案的人換上去出 4 張，挑好就多一種衣服狀態，名字跟著那一套", async (p) => {
+  await app(p, () => SD.go({ board: "people", tab: "wear" })); const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=加衣服")]); await f.setFiles({ name: "米白套裝.png", mimeType: "image/png", buffer: png(300, 720, 190) });
+  await until(p, () => (SD.app.lib.wardrobe || []).length === 1); await sent(p, "library"); await until(p, () => SD.app.media.get(SD.app.lib.wardrobe[0].img).sent);
+  await app(p, () => SD.go({ tab: "people", person: "ACT01", view: "" })); await p.click('button:text-is("從服裝庫挑")'); await p.locator("dialog .slot").first().click(); await until(p, () => SD.mediaOf("ACT01", "still").filter((m) => m.view === "outfit").length === 4);
+  const m = (await api("GET", "/api/sync?film=F999&since=0")).media.filter((x) => x.view === "outfit"); assert.deepEqual([m.length, m[0].label], [4, "米白套裝"]); await until(p, () => document.querySelectorAll(".views .slot").length === 4); await p.locator(".views .slot").first().click(); await p.click("dialog >> text=加進衣服狀態");
+  await until(p, () => (SD.app.lib.people.find((x) => x.id === "ACT01").outfits || []).some((o) => o.name === "米白套裝")); await shot(p, "22b-換衣服"); await sent(p, "library");
 });
 step("自己拍的房間：放空景照片、把灰模拖到照片上，出首尾幀拿那張照片當底", async (p) => {
   const photo = await app(p, async () => { const c = document.createElement("canvas"), g = c.getContext("2d"); c.width = 900; c.height = 1600; g.fillStyle = "#3c78b4"; g.fillRect(0, 0, 900, 1600); return [...new Uint8Array(await (await new Promise((ok) => c.toBlob(ok, "image/png"))).arrayBuffer())]; });

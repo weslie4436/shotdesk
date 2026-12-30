@@ -42,6 +42,27 @@ def person(p, name=False):
     return "%s-year-old Taiwanese %s%s" % (p.get("age") or 30, noun, " with " + hair if hair else "")
 
 
+FACES = ("anchor_head", "anchor_face", "face_front")          # 認臉先看哪張：頭部錨點沒有拍到身體和衣服，最乾淨。切好的單張太小，最後才用
+
+
+def face_of(p, first=FACES):
+    img = (p or {}).get("img") or {}
+    return next((img[k] for k in first if img.get(k)), None)
+
+
+def outfit_of(lib, p):
+    """他現在穿服裝庫的哪一套。沒挑就是 None。"""
+    return next((w for w in lib.get("wardrobe") or [] if w.get("id") == (p or {}).get("dress")), None) if (p or {}).get("dress") else None
+
+
+def traits(p, say):
+    """認人的特徵，和不能變的地方。"""
+    return " ".join(x.rstrip("。.") + "." for x in (cap(say(p[k]).strip()) for k in ("marks", "keep") if (p.get(k) or "").strip()) if x)
+
+
+GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and nothing else from that picture: not the body shape, not the height, not the person."
+
+
 class Script:
     """一個 cut 的提示詞。clip 是 machine 算好的時間：head 前面要剪掉幾格、keep 留幾格、length 總共生幾格。"""
 
@@ -49,7 +70,7 @@ class Script:
         self.film, self.scene, self.i, self.clip = film, scene, i, clip
         place = next((p for p in lib.get("places") or [] if p.get("id") == scene.get("place")), None)
         self.photo = bool(place) and place.get("cams") is not None    # 你自己拍的空景，不是照規格算的攝影棚
-        self.cut = scene["cuts"][i]
+        self.cut, self.lib = scene["cuts"][i], lib
         self.people = {p["id"]: p for p in lib.get("people", [])}
         self.say = say or (lambda t: t)
         self.route, self.lock = self.cut.get("route", "fl"), self.cut.get("lock") is not False
@@ -167,7 +188,10 @@ class Script:
         for j, w in enumerate(self.cut.get("who") or []):
             p = self.people.get(w)
             src = [at[k] for k in ("%s:face" % w, "%s:body" % w, "%s:expr" % w) if k in at]
-            define.append("<Subject %d> is the %s%s." % (j + 1, person(p), " in " + join(src) if src else ""))
+            define.append(" ".join(["<Subject %d> is the %s%s." % (j + 1, person(p), " in " + join(src) if src else "")] + [t for t in [traits(p or {}, self.en)] if t]))
+            loose = p and "%s:body" % w not in at and shape(p)          # 身材還沒定案，沒有全身照可以看，用寫的
+            if loose:
+                define[-1] += " The body: %s.%s" % (loose, " Clothes: %s." % self.en(p["wear"]) if p.get("wear") else "")
             keep.append("<Subject %d> (appears in [Shot 1]): fully_preserved - the same face, age, hairstyle, build and clothing are retained." % (j + 1))
         room = ""
         if "plate" in at:
@@ -214,13 +238,19 @@ class Script:
         add(layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
                     "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if self.photo or real else
             "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
+        about = []
         for j, w in enumerate(who):
-            img = (self.people.get(w) or {}).get("img") or {}
-            face = (refs.get("face") if j == 0 else None) or img.get("anchor_face") or img.get("face_front") or img.get("anchor_head")
-            body = (refs.get("body") if j == 0 else None) or img.get("view_front")
+            p = self.people.get(w) or {}
+            face, body, own = (refs.get("face") if j == 0 else None) or face_of(p), (refs.get("body") if j == 0 else None) or self.own_body(p), outfit_of(self.lib, p)
             add(face, "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
-            if not before:
+            if traits(p, self.en):
+                about.append("%s: %s" % (cap(self.short(w)), traits(p, self.en)))
+            if not before and body:
                 add(body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
+            elif not before:                         # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫
+                add((own or {}).get("img"), GARMENT % (" of " + name[w]))
+                about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) else []
+                about += ["%s wears %s." % (cap(self.short(w)), self.en(p["wear"]))] if p.get("wear") else []
         if not before:
             add(refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
         pose = ["%s %s." % (cap(self.short(b["who"])), stance(b)) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b)]
@@ -235,8 +265,12 @@ class Script:
         if face and who:
             pose.append("%s %s." % (cap(self.short(who[0])), face[0 if which == "first" else -1]))
         note = self.en((self.film.get("look") or {}).get("note"))
-        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + pose
+        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + about + pose
                         + [x for x in (open_desk(c, self.photo),) if x] + ["Screens, papers and signs are blank."]), pics
+
+    def own_body(self, p):
+        """身材定案的人才有全身照可以照抄。還沒定案的那張是雲端的，每個人身材都一樣，不能拿來拍。"""
+        return (p.get("img") or {}).get("view_front") if p.get("local") else None
 
     def spare(self, which):
         """副位的椅子不在空景圖裡，圖上那張是灰模，也要講。沒特別擺的話，第二個人就是坐副位（跟 app/data.js 的 SD.fitPeople 一樣）。更衣室沒有副位。"""
@@ -265,8 +299,8 @@ class Script:
             return [x for x in ends if x[1]]
         refs, who, out = c.get("refs") or {}, c.get("who") or [], []
         for j, w in enumerate(who):
-            img = (self.people.get(w) or {}).get("img") or {}
-            mine = {k: refs.get(k) for k in ("face", "body", "expr")} if j == 0 else {"face": img.get("anchor_face") or img.get("face_front"), "body": img.get("view_front")}
+            p = self.people.get(w) or {}
+            mine = {k: refs.get(k) for k in ("face", "body", "expr")} if j == 0 else {"face": face_of(p), "body": self.own_body(p)}
             out += [("%s:%s" % (w, k), mine[k]) for k in ("face", "body", "expr") if mine.get(k)]
         if refs.get("plate"):
             out.append(("plate", refs["plate"]))
@@ -292,7 +326,7 @@ VIEW = {
 def shape(p):
     """體型寫成字。灰模已經照比例畫了還要再講，因為出圖的模型會把每個人都往同一個身材靠。"""
     out = ["%g cm tall" % p["height"]] if p.get("height") else []
-    for b in R["build"]:
+    for b in core.build_of(p):
         v = (p.get("build") or {}).get(b["key"]) or 0
         say = b["en"][v > 0]
         if abs(v) > 0.4 and say:
@@ -300,35 +334,40 @@ def shape(p):
     return join(out)
 
 
-def cast(p, view, text="", layout=None, say=None):
-    """在本地重新出這個人的一個角度、一個表情或一種衣服狀態。回傳 (提示詞, [要給它看的圖])。
+def cast(p, view, text="", layout=None, say=None, wear=None):
+    """在本地重新出這個人的一個角度、一個表情或一種衣服狀態。回傳 (提示詞, [要給它看的圖])。wear 是服裝庫的那一套：只抄衣服，不抄身材和人。
     雲端的全身照不拿來用：那邊每個人都往同一個身材靠，拿來參考就白調了。在本地挑過的正面，才拿去出側面和背面。"""
     say, img, pics, out = say or (lambda t: t), p.get("img") or {}, [], []
     name, man, body, dress = "the " + person(p), p.get("sex") == "M", view.startswith("view_"), view == "outfit"
     own = img.get("view_front") if dress or (body and p.get("local") and view != "view_front") else None
-    head, face = (next((img[k] for k in ks if img.get(k)), None) for ks in (("anchor_head", "anchor_face", "face_front"), ("anchor_face", "face_front", "anchor_head")))
+    head, face = face_of(p), face_of(p, ("anchor_face", "anchor_head", "face_front"))
 
     def add(mid, words):
         if mid and mid not in pics:
             pics.append(mid)
             out.append(words.replace("@", "Image %d" % len(pics)))
     if own:
-        add(own, "@ shows %s from head to shoes. Keep the same body and the same clothes%s." % (name, " except for the change described below" if dress else ""))
+        add(own, "@ shows %s from head to shoes. Keep the same body%s." % (name, ", height and build, but take off these clothes and dress the person as described below" if dress and wear else " and the same clothes" + (" except for the change described below" if dress else "")))
     if body:
-        add(layout, "@ is a grey mannequin with the exact body of this person. Copy its head-to-body ratio, shoulder width, waist, hips, leg length, posture, direction and size in the frame. "
+        add(layout, "@ is a grey mannequin with the exact body of this person. Copy its head-to-body ratio, shoulder width, chest, waist, hips, leg length, posture, direction and size in the frame. "
                     "Ignore the clothes of the mannequin. Do not make the body slimmer, taller or more model-like than it is.")
     for mid in [head, img.get("face_side") if view == "view_side" else None] if body or dress else [face, head]:
         add(mid, "@ shows the head of %s. Keep this exact face, age, skin and hair." % name)
+    if wear and (dress or body and not own):
+        add(wear.get("img"), GARMENT % "")
 
     end = ["In the picture: %s. %s" % (name, "The same framing and pose as Image 1." if dress else VIEW.get(view, "Head and shoulders, facing the camera."))]
     if (body or dress) and shape(p):
         end.append("The body: %s." % shape(p))
     if body and not own:
-        end.append("%s clothes: %s." % ("His" if man else "Her", say(p["wear"]) if p.get("wear") else "plain everyday clothes that fit an ordinary person"))
+        now = p.get("wear") or (wear or {}).get("text")
+        end.append("%s clothes: %s." % ("His" if man else "Her", say(now).rstrip("。.") if now else "exactly the ones in the clothes picture" if wear else "plain everyday clothes that fit an ordinary person"))
+    if dress and wear and wear.get("text"):
+        end.append("The new clothes: %s." % say(wear["text"]).rstrip("。."))
     if text:
         end.append(("The clothes right now: %s. Everything else stays the same." if dress else "The expression: %s.") % say(text).rstrip("。."))
-    if p.get("marks"):
-        end.append("Distinctive marks: %s." % say(p["marks"]).rstrip("。."))
+    if traits(p, say):
+        end.append("Distinctive marks: %s" % traits(p, say))
     if p.get("age"):
         end.append("%s looks exactly %d years old, not older and not younger." % ("He" if man else "She", p["age"]))
     return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics

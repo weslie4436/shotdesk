@@ -28,6 +28,11 @@ def table(key):
     return {x["key"]: x for x in R[key]}
 
 
+def build_of(p):
+    """這個人有哪幾條體型。有的欄位只有女生有。跟網頁的 SD.buildOf 一樣。"""
+    return [b for b in R["build"] if b.get("sex") in (None, p.get("sex") or "F")]
+
+
 def studio():
     """攝影棚和更衣室的尺寸、機位、站位。網頁的灰模看同一份。"""
     return js_json(os.path.join(ROOT, "specs", "studio.js"))

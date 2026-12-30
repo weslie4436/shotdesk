@@ -9,15 +9,37 @@
   Object.assign(SD, { HOW, FACE, LINK, ROUTE, STATE, FAIL });
   const r2 = (n) => Math.round(n * 100) / 100;
   SD.r2 = r2;
+  /* 這個人有哪幾條體型。有的欄位只有女生有 */
+  SD.buildOf = (p) => R.build.filter((b) => !b.sex || b.sex === ((p || {}).sex || "F"));
+  /* 兩個人的體型差多少：每條滑桿的差，加上身高差（3 公分算一格） */
+  const apart = (a, b) => Math.sqrt(R.build.reduce((s, x) => s + Math.pow(((a.build || {})[x.key] || 0) - ((b.build || {})[x.key] || 0), 2), Math.pow(((a.height || 165) - (b.height || 165)) / 3, 2)));
+  SD.plain = (p) => !p.local && SD.buildOf(p).every((b) => !(p.build || {})[b.key]);
+  /* 體型一條都還沒調的人，幫他們各配一種身材類型，身高差不多的盡量配不一樣的。特徵裡寫了的照特徵。
+     這只是建議，畫給他看、他點了才用。回傳 { 角色編號: 類型 } */
+  SD.spread = (people) => {
+    const out = {};
+    for (const sex of ["F", "M"]) {
+      const types = R.bodies.filter((t) => t.sex === sex), all = people.filter((p) => (p.sex || "F") === sex), got = all.filter((p) => !SD.plain(p)), used = {};
+      const give = (p, t) => { out[p.id] = t; used[t.key] = (used[t.key] || 0) + 1; got.push({ height: p.height, build: t.build }); };
+      const said = (p) => types.find((t) => t.words && new RegExp(t.words).test(p.marks || "")), rest = all.filter(SD.plain).sort((a, b) => (b.height || 0) - (a.height || 0) || (a.id < b.id ? -1 : 1));
+      for (const p of rest) if (said(p)) give(p, said(p));
+      for (const p of rest) if (!said(p)) {
+        const cm = p.height || 165, score = (t) => Math.min(9, ...got.map((q) => apart(q, { height: cm, build: t.build }))) - (used[t.key] || 0) * 1.2 - (t.tall && (cm < t.tall[0] || cm > t.tall[1]) ? 3 : 0);
+        give(p, types.map((t) => [score(t), t]).reduce((a, b) => (b[0] > a[0] + 1e-9 ? b : a))[1]);
+      }
+    }
+    return out;
+  };
 
   /* ---------- 命名：F001_SC01_C010_T03 ----------
      F 片、SC 場、C 鏡頭、L 台詞；最後一段：T 影片、S 機器出的靜圖、V 機器出的聲音、X 接好的片、U 你傳的圖、R 你錄的聲音 */
   const num = (id) => parseInt((/(\d+)[A-Z]?$/.exec(id || "") || [0, 0])[1], 10);
   /* 片子的號碼只是座位，born 才是身分：每支片開的時候發一個，一輩子不變。救回備份之後號碼會重新發，同一個 F004 可能是兩支片 */
   SD.other = (a, b) => !!(a && b && a.born && b.born && a.born !== b.born);
-  /* 演員的 98、99 號留給驗證片頂替用的兩個人，不算進去，不然下一位會跳到 100 */
+  /* 只看同一種號碼：拿掉的清單裡人、場景、衣服混在一起，拿掉 W41 不能讓下一位演員變成 ACT42。
+     演員的 98、99 號留給驗證片頂替用的兩個人，不算進去，不然下一位會跳到 100 */
   SD.nextId = (list, prefix, width = 2, step = 1) => {
-    const top = list.reduce((m, x) => { const n = num(x.id || x); return prefix === "ACT" && n > 97 ? m : Math.max(m, n); }, 0);
+    const top = list.reduce((m, x) => { const id = String(x.id || x), n = num(id); return !new RegExp("^" + prefix + "\\d").test(id) || (prefix === "ACT" && n > 97) ? m : Math.max(m, n); }, 0);
     return prefix + String((Math.floor(top / step) + 1) * step).padStart(width, "0");
   };
   /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 import itertools
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -198,8 +199,8 @@ class SeedTest(unittest.TestCase):
             f.write(text.encode(enc))
 
     def test_big5_table_and_chinese_file_names(self):
-        self.table("編號,名字,性別,年齡,身高,肩寬\r\nACT01,小安,女,30,163,1\r\n", "cp950")
-        for n in ("臉錨點", "頭部錨點", "全身正面", "全身側面", "全身背面", "臉正面", "臉斜側", "臉側面", "表情1", "表情2", "表情3", "表情4"):
+        self.table("編號,名字,性別,年齡,身高,髮型,肩寬\r\nACT01,小安,女,30,163,長髮,1\r\n", "cp950")
+        for n in ("臉錨點", "頭部錨點", "全身正面", "全身側面", "全身背面", "臉正面", "臉斜側", "臉側面", "表情1", "微笑", "表情3", "說話", "設定圖"):
             png(os.path.join(self.dir, "ACT01_小安", n + ".png"), 600, 800)
         people, problems = seeds.scan(self.dir)
         self.assertEqual(problems, [])
@@ -276,6 +277,107 @@ class SeedTest(unittest.TestCase):
         s.save_library(lib, rev)
         seeds.bring_in(s, seeds.scan(self.dir)[0])
         self.assertEqual([p["wear"] for p in s.library()[1]["people"]], ["灰色帽T、牛仔褲", "白襯衫"])
+        s.db.close()
+
+    def pack(self, *rows, head="slug,名稱,性別,身高cm,年齡,招牌特徵,不可變動事項", big=("head-anchor", "face-anchor-approved"), at=None):
+        """英文代號的那種包：一人一個資料夾，表格沒有編號。"""
+        at = at or self.dir
+        os.makedirs(at, exist_ok=True)
+        with open(os.path.join(at, "people.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("\n".join([head, *rows]) + "\n")
+        for r in rows:
+            d = os.path.join(at, r.split(",")[0])
+            os.makedirs(d, exist_ok=True)
+            for n in ("head-anchor", "face-anchor-approved", "character-sheet", "view-front", "view-side", "view-back", "face-front", "face-three-quarter", "face-side", "expr-neutral", "expr-smile", "expr-surprised", "expr-speaking"):
+                png(os.path.join(d, n + ".png"), *((600, 700) if n in big or n == "character-sheet" else (200, 400)))
+
+    def test_a_pack_with_english_names_and_worded_ages(self):
+        shutil.rmtree(os.path.join(self.dir, "ACT01_小安"))
+        self.pack("tall-one,高個子,女,171,二十幾歲後半,左眉有痣；長直黑髮側分,頭髮不可剪短", "old-man,老伯,男,158,六十幾歲後段,禿頭；駝背,", "who,看不出來,女,160,成年,圓臉,")
+        people, problems = seeds.scan(self.dir)
+        self.assertEqual([(p["id"], p["seed"], p["age"], p["height"], p["hair"], p["keep"], len(p["files"])) for p in people],
+                         [("ACT01", "tall-one", 27, 171, "long", "頭髮不可剪短", 13), ("ACT02", "old-man", 67, 158, "thin", "", 13), ("ACT03", "who", None, 160, "long", "", 13)])
+        text = [t for _, t in problems]
+        self.assertFalse([k for k, _ in problems if k == "擋"])
+        self.assertEqual(len([t for t in text if "短邊不到 512" in t]), 1, "太小的圖併成一行，不要一張一行洗版")
+        self.assertTrue(any("高個子 27、老伯 67" in t for t in text), "年齡是猜的要講")
+        self.assertTrue(any("看不出髮型" in t and "看不出來" in t and "高個子" not in t for t in text))
+        self.pack("tall-one,高個子,女,171,30,,", big=())
+        self.assertTrue(any("認臉的那張只有 200×400" in t for _, t in seeds.scan(self.dir)[1]))
+
+    def test_packs_unzipped_side_by_side(self):
+        """四包各自解壓縮，拖最外面那層也要能匯入。"""
+        out, rows = os.path.join(self.tmp.name, "all"), ("a-one,甲,女,160,30,長髮,", "b-two,乙,男,185,40,短髮,")
+        for part, one in (("part-a", rows[0]), ("part-b", rows[1])):
+            self.pack(one, at=os.path.join(out, part))
+            with open(os.path.join(out, part, "people.csv"), "w", encoding="utf-8-sig") as f:       # 每包的表格都是全部的人
+                f.write("slug,名稱,性別,身高cm,年齡,招牌特徵,不可變動事項\n" + "\n".join(rows) + "\n")
+        people, problems = seeds.scan(out)
+        self.assertEqual([(p["name"], len(p["files"])) for p in people], [("甲", 13), ("乙", 13)])
+        self.assertFalse([t for _, t in problems if "資料夾" in t])
+
+    def test_page_changes_win_unless_the_table_changed(self):
+        """在網頁上調過的身材、身高、年齡，再匯入一次不能被表格洗掉。表格真的改過的那一格才照表格。順序換了也認得是同一位。"""
+        a, b = "a-one,甲,女,160,二十幾歲,長髮,", "b-two,乙,女,165,30,短髮,"
+        self.pack(a, b)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        self.assertEqual(seeds.bring_in(s, seeds.scan(self.dir)[0]), [])
+        rev, lib = s.library()
+        lib["people"][0].update(height=171, age=24, wear="灰色帽T")
+        lib["people"][0]["build"].update(bust=-1.2, waist=0.7)
+        s.save_library(lib, rev)
+        self.pack("b-two,乙,女,167,30,短髮,", a)
+        self.assertEqual(seeds.bring_in(s, seeds.scan(self.dir)[0]), [])
+        p = {x["seed"]: x for x in s.library()[1]["people"]}
+        self.assertEqual([(k, p[k]["id"], p[k]["height"], p[k]["age"]) for k in ("a-one", "b-two")], [("a-one", "ACT01", 171, 24), ("b-two", "ACT02", 167, 30)])
+        self.assertEqual((p["a-one"]["build"]["bust"], p["a-one"]["build"]["waist"], p["a-one"]["wear"]), (-1.2, 0.7, "灰色帽T"))
+        s.db.close()
+
+    def test_bodies_that_are_final_and_not(self):
+        """表格寫身材定案的，種子圖的身體就是他。沒寫的還沒定，在本地挑過之後，種子圖的身體不能再混進來。"""
+        head = "slug,名稱,性別,身高cm,年齡,身材定案,身材類型,腰"
+        self.pack("a-one,甲,女,160,30,,很瘦、骨感,", "b-two,乙,男,185,40,是,高壯、骨架大,1.5", head=head)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        rev, lib = s.library()
+        a, b = lib["people"]
+        self.assertEqual(([a["local"], b["local"]], b["img"]["view_front"], b["build"]["shoulder"], b["build"]["waist"]), ([False, True], "ACT02_view_front", 1.7, 1.5))
+        self.assertEqual((a["build"]["bust"], "bust" in b["build"]), (-1.5, False), "胸部那兩欄只有女生有")
+        a.update(local=True, img={"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_S02"})
+        s.save_library(lib, rev)
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual(s.library()[1]["people"][0]["img"], {"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_S02"})
+        s.db.close()
+
+    def test_wardrobe(self):
+        """服裝庫：一件一張，照表格的順序，表格沒寫的排最後。表格的「衣服」對得到檔名或名稱。改過的名字留著，拿掉的號碼不再發。"""
+        self.pack("a-one,甲,女,160,30,藍套裝", "b-two,乙,女,165,30,", head="slug,名稱,性別,身高cm,年齡,衣服")
+        d = os.path.join(self.dir, "服裝庫")
+        os.makedirs(d)
+        for n in ("suit", "dress", "loose"):
+            png(os.path.join(d, n + ".png"), 200, 400)
+        with open(os.path.join(d, "服裝.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("圖檔,名稱,性別,說明,原本誰穿\nsuit.png,藍套裝,女,淺藍西裝外套和窄裙,甲\ndress.png,黑洋裝,女,黑色及膝洋裝,\nlost.png,不見的,女,,\n")
+        with open(os.path.join(self.dir, "英文對照.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("中文,英文\n黑色及膝洋裝,a black knee-length dress\n")
+        clothes, problems = seeds.scan_clothes(self.dir)
+        self.assertEqual(([c["name"] for c in clothes], [t for _, t in problems]), (["藍套裝", "黑洋裝", "loose"], ["服裝庫的表格寫了、但是沒有圖：lost.png。"]))
+        s = Store(os.path.join(self.tmp.name, "data"))
+        rev, lib = s.library()
+        s.save_library({**lib, "gone": ["W04"]}, rev)
+        for turn in range(2):
+            people, problems = seeds.scan(self.dir)
+            self.assertFalse([t for _, t in problems if "服裝庫" in t])
+            seeds.bring_in(s, people, seeds.scan_clothes(self.dir)[0], seeds.dictionary(self.dir))
+            rev, lib = s.library()
+            ward = {w["seed"]: w for w in lib["wardrobe"]}
+            self.assertEqual(sorted(w["id"] for w in ward.values()), ["W05", "W06", "W07"])
+            self.assertTrue(all(s.media_path(w["img"]) for w in ward.values()))
+            self.assertEqual((lib["people"][0]["dress"], lib["people"][1]["dress"]), (ward["suit"]["id"], "" if not turn else ward["loose"]["id"]))
+            self.assertEqual(ward["dress"]["name"], "黑洋裝" if not turn else "喪服")
+            self.assertEqual(lib["words"], {"黑色及膝洋裝": "a black knee-length dress"})
+            ward["dress"]["name"], lib["people"][1]["dress"] = "喪服", ward["loose"]["id"]
+            s.save_library(lib, rev)
         s.db.close()
 
     def test_import_again_keeps_what_you_did_on_the_page(self):

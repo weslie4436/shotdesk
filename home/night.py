@@ -348,7 +348,7 @@ class Night:
 
     def words(self, text):
         """翻譯：翻過的直接用，沒翻過就請副導翻。副導不在、或怎麼翻都不對，就照用中文，同一晚不再試。"""
-        got = self.writer.known(text)
+        got = self.known(text)
         if got is not None or self.no_writer or text in self.raw:
             return text if got is None else got
         try:
@@ -362,8 +362,12 @@ class Night:
 
     def quick(self, text):
         """引擎已經開著的時候用：只拿翻過的，不把副導叫起來搶顯示卡。"""
-        got = self.writer.known(text)
+        got = self.known(text)
         return text if got is None else got
+
+    def known(self, text):
+        """已經有的翻譯。你給的那份英文對照先用，再來才是副導翻過的。"""
+        return (self.store.library()[1].get("words") or {}).get((text or "").strip()) or self.writer.known(text)
 
     def first_id(self, film, sc, i):
         """這個 cut 的首幀是哪張圖。接前一支影片的，就是那支的最後一格。回傳 (圖, 前一支)。"""
@@ -458,8 +462,11 @@ class Night:
             raise Broken("要先有全身正面，才出得了衣服狀態")
         if not any(img.get(k) for k in ("anchor_head", "anchor_face", "face_front")):
             raise Broken("還沒有頭部錨點，出來會是另一個人")
-        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words)
-        return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {"view": view, "label": j.get("text") or ""}
+        lib = self.store.library()[1]
+        wear = next((w for w in lib.get("wardrobe") or [] if w["id"] == j["wear"]), None) if j.get("wear") else prompt.outfit_of(lib, p)
+        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=wear if view != "outfit" or j.get("wear") else None)
+        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else "")}
+        return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {**more, "wear": j["wear"]} if j.get("wear") else more
 
     def picture(self, mid, name, size=None):
         """素材圖放進引擎。size 有給就裁成剛好那個大小，沒給就只轉正、縮到夠用。"""

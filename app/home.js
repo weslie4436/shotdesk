@@ -105,7 +105,7 @@
   /* 家裡已經有同一個編號，可是不是同一支（各自在沒連線的時候開的，或救回備份之後號碼重新發過）：兩支都留著，這台的換號碼，不用問 */
   const join = async (id, home) => {
     const shown = A.film.id, d = await SD.box.get("doc", id);
-    if (id === "library") { await SD.box.put("doc", id, { id, rev: home.rev, dirty: true, updated: Date.now(), doc: await SD.mergeLib(home.doc) }); if (!A.film.demo) await SD.open(shown); SD.say("這台加的角色，跟家裡的合在一起了"); return; }
+    if (id === "library") { const m = await SD.mergeLib(home.doc); await SD.box.put("doc", id, { id, rev: home.rev, dirty: true, updated: Date.now(), doc: m.doc }); if (!A.film.demo) { await SD.open(shown); SD.askUnlike(m.differ, "這台的", "家裡的"); } SD.say("這台加的角色，跟家裡的合在一起了"); return; }
     if (d.rev) await SD.keepFilm(id);      /* 存回家過的：拍好的影片不在家裡了，清單先清掉，不要帶去新號碼 */
     const to = await SD.moveFilm(id);
     await SD.box.put("doc", id, { id, rev: home.rev, dirty: false, updated: home.updated, doc: home.doc }); await SD.listFilms();

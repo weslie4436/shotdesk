@@ -79,31 +79,41 @@
 <h2 id="seeds">把 21 位角色放進來</h2>
 <ol>
 <li>做一個資料夾，裡面放身高設定表 <code>people.csv</code>。Excel 存成 CSV 就好，一般的和 UTF-8 的都讀得到。</li>
-<li>每位角色一個子資料夾，名字用編號開頭，例如 <code>ACT01_王小姐</code>，圖丟進去。</li>
+<li>每位角色一個子資料夾，名字用編號開頭，例如 <code>ACT01_王小姐</code>，圖丟進去。表上用英文代號（<code>slug</code>）的，資料夾名字就用那個代號。分成好幾包的，解壓縮在同一個地方，整個拖進去就好。</li>
 <li>電腦裝好以後，把整個資料夾拖到 <code>setup</code> 裡的「匯入角色」上放開。它會先檢查，有問題會列出來，沒問題才匯入。</li>
-<li>到選角板按「都出全身」，機器會在本地幫每個人重新出全身，一位 4 張。你挑一張，再叫它照那張出側面和背面。</li>
+<li>到選角板調身高、身材，從服裝庫挑一套衣服。這些都還沒花到顯示卡，灰模馬上看得到。</li>
+<li>按「都出全身」，機器在本地幫每個人出全身，一位 4 張。你挑好一張，那個人的身材就定案，再叫它照那張出側面和背面。</li>
 </ol>
-<p>第 4 步是為了把身材拉開。雲端的全身照每個人都往同一個身材靠，所以這一步只拿頭部錨點認臉，身材照你在表上填的肩寬、骨架、腰、臀、腿長。挑的時候，臉、你設定的體型、候選圖會並排給你比。</p>
-<p class="dim">你原本的檔案不會動，是複製一份進去。之後重新匯入也不會蓋掉已經在本地重新選角的人。</p>
+<p>身材為什麼要在本地重出：雲端的全身照每個人都往同一個身材靠。所以身材沒定案之前，那幾張全身照只給你看，不會拿去拍。出圖的時候臉照頭部錨點，身材照你拉的那幾條，衣服照你挑的那一套。挑的時候，臉、你設定的體型、候選圖會並排給你比。</p>
+<p class="dim">你原本的檔案不會動，是複製一份進去。之後重新匯入，你在選角板改過的不會被蓋掉。只有表上那一格後來又改了，才會照新的表。</p>
+
+<h3>服裝庫</h3>
+<p>資料夾裡多放一個叫「服裝庫」的子資料夾，一套衣服一張圖，匯入後就出現在選角板的「服裝庫」，誰都能挑去穿。圖要裁到脖子以下，別人的臉才不會混進去。</p>
+<p>要取名字的話，旁邊放一張 <code>服裝.csv</code>，欄位是：圖檔、名稱、性別、說明、原本誰穿。說明寫顏色、長短、布料、鞋子，提示詞會照這段寫。沒有這張表就用檔名當名字。</p>
 
 <h3>身高設定表的欄位</h3>
-<p>一定要填的只有<b>編號</b>和<b>身高</b>。年齡強烈建議填，不然「年齡感跑掉」沒有東西可以對。</p>
+<p>一定要填的只有<b>編號</b>（或英文代號）和<b>身高</b>。年齡強烈建議填，不然「年齡感跑掉」沒有東西可以對。</p>
 <table class="stack">
 <thead><tr><th>欄位</th><th>怎麼填</th></tr></thead>
 <tbody>
-<tr><td class="nw">編號</td><td>ACT01 到 ACT21</td></tr>
-<tr><td class="nw">名字、性別、年齡、身高</td><td>身高用公分。年齡未滿 18 會擋下來。</td></tr>
-<tr><td class="nw">髮型</td><td>短髮、長髮、及肩、包頭、光頭、帽子、蒙面</td></tr>
+<tr><td class="nw">編號</td><td>ACT01 到 ACT21。用英文代號的話，照表上的順序自動編號</td></tr>
+<tr><td class="nw">名字、性別、年齡、身高</td><td>身高用公分。年齡未滿 18 會擋下來。寫「二十後半」這種也看得懂，它會說它當成幾歲。</td></tr>
+<tr><td class="nw">髮型</td><td>短髮、長髮、及肩、鮑伯頭、馬尾、雙馬尾、包頭、禿頭、光頭、帽子、蒙面。空白就從特徵裡找</td></tr>
+<tr><td class="nw">身材類型</td><td>選一種，下面那幾條一次帶好：女角：很瘦、骨感；高挑長腿；嬌小、骨架小；梨形，下半身寬；上下寬、腰細；肩寬、常運動；腰腹有肉；豐滿；骨架大；直筒，沒什麼曲線；上半身豐滿、腿細。男角：瘦、單薄；肩寬、常運動；高壯、骨架大；矮胖、圓肚；中年發福；瘦小、駝背</td></tr>
 <tr><td class="nw">肩寬、骨架、腰、臀、腿長、駝背</td><td>-2 到 2，空白就是一般。例如肩寬 2 是很寬，腰 -1 是偏細。這幾欄就是把每個人拉開、不要同一個模子的地方。</td></tr>
-<tr><td class="nw">特徵、備註</td><td>自己看得懂就好，例如「左眉尾有一顆小痣」</td></tr>
-<tr><td class="nw">穿著</td><td>平常穿什麼，例如「灰色帽T、牛仔褲」。在本地重新出全身的時候照這個穿，空白就是普通的便服</td></tr>
+<tr><td class="nw">胸部大小、胸部形狀</td><td>女角才有，一樣是 -2 到 2。大小從小到大，形狀從自然垂到圓挺</td></tr>
+<tr><td class="nw">特徵、不能變的</td><td>例如「左眉尾有一顆小痣」「頭髮不能剪短」。每張圖的提示詞都會帶進去</td></tr>
+<tr><td class="nw">穿著</td><td>用寫的，例如「灰色帽T、牛仔褲」。空白就是普通的便服</td></tr>
+<tr><td class="nw">衣服</td><td>服裝庫裡那張圖的檔名，不用副檔名。有填就照那張圖穿</td></tr>
+<tr><td class="nw">身材定案</td><td>寫「是」，就照他自己的全身照拍。空白就是還沒定</td></tr>
+<tr><td class="nw">備註</td><td>自己看得懂就好，不會進提示詞</td></tr>
 </tbody>
 </table>
 <p><button type="button" id="copy">複製空白表（21 列）</button> <span id="copied" class="dim sm" role="status"></span></p>
 <p class="dim sm">複製後在 Excel 的 A1 貼上，再存成 CSV。專案裡也有一份：<code>templates\people.csv</code>。</p>
 
 <h3>圖檔名稱</h3>
-<p>檔名裡有下面任何一個字就認得出來，前後加別的字沒關係。副檔名 png、jpg、webp 都可以。</p>
+<p>檔名裡有下面任何一個字就認得出來，前後加別的字沒關係，底線寫成減號也可以。副檔名 png、jpg、webp 都可以。</p>
 <table class="stack">
 <thead><tr><th>哪一張</th><th>檔名裡要有</th></tr></thead>
 <tbody id="views">
@@ -113,15 +123,18 @@
 <tr><td class="nw">全身側面</td><td><span class="mono">全身側、三視側、view_side</span></td></tr>
 <tr><td class="nw">全身背面</td><td><span class="mono">全身背、三視背、view_back</span></td></tr>
 <tr><td class="nw">臉正面</td><td><span class="mono">臉正、face_front</span></td></tr>
-<tr><td class="nw">臉斜側</td><td><span class="mono">臉斜、臉45、臉四分之三、face_3q</span></td></tr>
+<tr><td class="nw">臉斜側</td><td><span class="mono">臉斜、臉45、臉四分之三、face_3q、face_three_quarter</span></td></tr>
 <tr><td class="nw">臉側面</td><td><span class="mono">臉側、face_side</span></td></tr>
-<tr><td class="nw">表情 1</td><td><span class="mono">表情1、expr_1</span></td></tr>
-<tr><td class="nw">表情 2</td><td><span class="mono">表情2、expr_2</span></td></tr>
-<tr><td class="nw">表情 3</td><td><span class="mono">表情3、expr_3</span></td></tr>
-<tr><td class="nw">表情 4</td><td><span class="mono">表情4、expr_4</span></td></tr>
+<tr><td class="nw">平靜</td><td><span class="mono">表情1、expr_1、expr_neutral</span></td></tr>
+<tr><td class="nw">微笑</td><td><span class="mono">表情2、expr_2、expr_smile</span></td></tr>
+<tr><td class="nw">驚訝</td><td><span class="mono">表情3、expr_3、expr_surprised</span></td></tr>
+<tr><td class="nw">說話</td><td><span class="mono">表情4、expr_4、expr_speaking</span></td></tr>
+<tr><td class="nw">整張設定圖</td><td><span class="mono">設定圖、character_sheet</span>，只給人看，不餵模型</td></tr>
 </tbody>
 </table>
-<p>不齊也能匯入，會告訴你缺哪幾張。短邊小於 512 像素會提醒，因為當參考圖臉會糊。</p>
+<p>不齊也能匯入，會告訴你缺哪幾張。短邊小於 512 像素會提醒，因為當參考圖臉會糊。最要緊的是頭部錨點，那張一定要大張。</p>
+<h3>英文對照，要不要都可以</h3>
+<p>模型看的是英文，平常由家裡的副導翻。同一個資料夾放一張 <code>英文對照.csv</code>，欄位是中文、英文，上面有的句子就照你給的，不再翻一次。</p>
 
 <h2 id="set">放攝影棚的空景圖</h2>
 <p>攝影棚和更衣室已經建好，空景圖是一整包：29 張空景，加上深度圖、前景遮罩和機位資料。兩種放法，選一種就好：</p>
@@ -157,15 +170,15 @@
 <h2 id="tested">測過什麼、還沒測什麼</h2>
 <ul>
 <li class="good">編號、長度換算、缺料判斷、重跑上限：網頁和主機兩邊各算一次，逐項比對一致。</li>
-<li class="good">角色匯入：用假的角色資料測過缺圖、重複編號、壞圖、Big5 編碼、重複匯入。</li>
+<li class="good">角色匯入：用假的角色資料測過缺圖、重複編號、壞圖、Big5 編碼、重複匯入。真正的 21 位也匯入過一次，271 張圖和 41 套衣服都對得上。</li>
 <li class="good">兩台裝置同時改同一支片：後存的那台會被擋下來問你，不會默默蓋掉。</li>
 <li class="warn">沒有在 Windows 上跑過，這裡是 Linux。電腦回來第一件事就是在那台上把同一套測試跑一遍。</li>
-<li class="warn">沒有用你真正的 21 位角色試過。</li>
+<li class="warn">21 位都還沒在本地出過全身，出來像不像、衣服抄得準不準，要等顯示卡才知道。</li>
 </ul>
 </main>
 <script>
-const COLS = "編號,名字,性別,年齡,身高,髮型,肩寬,骨架,腰,臀,腿長,駝背,特徵,穿著,備註".split(",");
-const rows = [COLS]; for (let i = 1; i <= 21; i++) rows.push(["ACT" + String(i).padStart(2, "0"), "", i < 19 ? "女" : "男", ...Array(12).fill("")]);
+const COLS = "編號,名字,性別,年齡,身高,髮型,身材類型,肩寬,骨架,胸部大小,胸部形狀,腰,臀,腿長,駝背,特徵,不能變的,穿著,衣服,身材定案,備註".split(",");
+const rows = [COLS]; for (let i = 1; i <= 21; i++) rows.push(["ACT" + String(i).padStart(2, "0"), "", i < 19 ? "女" : "男", ...Array(COLS.length - 3).fill("")]);
 document.getElementById("copy").addEventListener("click", async () => {
   const say = document.getElementById("copied");
   try { await navigator.clipboard.writeText(rows.map((r) => r.join("\t")).join("\n")); say.textContent = "已複製，到 Excel 貼上"; }

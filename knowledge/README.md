@@ -6,6 +6,7 @@
 |---|---|
 | [h3.md](h3.md) | 改拍法、工作單、記憶體設定；MiniMax H3、ComfyUI |
 | [voice.md](voice.md) | 台灣腔、氣音、注音、演戲、自己演再換聲音、唸完自動聽一遍 |
+| [casting.md](casting.md) | 角色匯入、身材、服裝庫、認臉用哪張圖 |
 | [studio.md](studio.md) | 攝影棚、更衣室、空景圖；Blender、布料 |
 | [writer.md](writer.md) | 本地副導：Ollama、Gemma，寫劇本、中翻英 |
 | [checks.md](checks.md) | 自動檢查片子、對嘴、讓 AI 看圖 |

@@ -1,4 +1,4 @@
-/* 選角：身高排排站，點進去看三視圖、表情、服裝。場景也放這裡。 */
+/* 選角：身高排排站，點進去看三視圖、表情、服裝。服裝庫和場景也放這裡。 */
 (() => {
   const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
   const SORT = [{ key: "height", label: "身高" }, { key: "id", label: "編號" }, { key: "age", label: "年齡" }];
@@ -8,21 +8,31 @@
   const put = (label, f, key, who = A.ui.person) => SD.editLib(label, (lib) => { const p = lib.people.find((x) => x.id === who); if (p) f(p); }, key ? key + who : "");
   const say = (v) => (v <= -1.25 ? 0 : v < -0.4 ? 1 : v <= 0.4 ? 2 : v < 1.25 ? 3 : 4);
 
-  /* 兩個人的體型有多像：身高差 3 公分以內，而且六項體型都差不多，就提醒 */
+  /* 兩個人的體型有多像：身高差 3 公分以內，而且每一條體型都差不多，就提醒 */
   const alike = (a, b) => { if (Math.abs((a.height || 0) - (b.height || 0)) > 3) return false; let d = 0; for (const x of R.build) d += Math.pow((a.build[x.key] || 0) - (b.build[x.key] || 0), 2); return Math.sqrt(d) < 1.05; };
+  const kindOf = (p) => (R.bodies.find((t) => t.sex === (p.sex || "F") && SD.buildOf(p).every((b) => Math.abs((p.build[b.key] || 0) - (t.build[b.key] || 0)) < 0.01)) || {}).key;
   const twins = (p) => A.lib.people.filter((q) => q !== p && q.sex === p.sex && alike(p, q));
 
+  /* 灰模。新的還沒畫好就先留著上一張，拉滑桿才不會閃；一次只排一張，拉得快也不會越積越多 */
+  const shown = new Map(), figure = (p, h, tall, yaw) => {
+    const k = [p.id, h, yaw].join(), f = shown.get(k) || { src: "", wait: null };
+    shown.set(k, f);
+    if (f.wait) { const s = f.wait(); if (!s) return f.src; f.src = s; f.wait = null; }
+    const now = { ...p, build: { ...p.build } }, ask = () => SD.mannequin(now, h, tall, yaw), s = ask();
+    if (s) f.src = s; else f.wait = ask;
+    return f.src;
+  };
   const lineup = (list) => {
-    const heads = list.some(headOf), foot = heads ? 104 : 38, H = SD.small() ? 210 : 240, lo = 0, hi = 200, y = (cm) => ((cm - lo) / (hi - lo)) * H, marks = [150, 160, 170, 180, 190];
+    const heads = list.some(headOf), foot = (heads ? 104 : 38) + (list.some((p) => p.name.length > 5) ? 14 : 0), H = SD.small() ? 210 : 240, lo = 0, hi = 200, y = (cm) => ((cm - lo) / (hi - lo)) * H, marks = [150, 160, 170, 180, 190];
     return h("div", { class: "lineup", style: `--foot:${foot}px` }, h("div", { class: "lineup-in" }, marks.map((m) => h("div", { key: "m" + m, class: "cm", style: `bottom:${foot + y(m)}px` }, (!SD.small() || m % 20 === 10) && h("span", null, m))),
-      list.map((p) => h("button", { type: "button", key: p.id, "aria-pressed": String(p.id === A.ui.person), title: `${p.name} ${p.height} 公分`, onclick: () => SD.go({ person: p.id, sheet: false }) }, h("img", { class: "fig", src: SD.mannequin(p, H * 2), alt: "", draggable: "false" }), h("div", { class: "id" }, headOf(p) ? SD.pic(SD.url(headOf(p), 160), { alt: p.name + "的臉" }) : heads && h("div", { class: "pic none" }, "沒有臉"), h("span", null, p.name), h("span", { class: "dim" }, p.height || "沒填"))))));
+      list.map((p) => h("button", { type: "button", key: p.id, "aria-pressed": String(p.id === A.ui.person), title: `${p.name} ${p.height} 公分`, onclick: () => SD.go({ person: p.id, sheet: false }) }, h("img", { class: "fig", src: figure(p, H * 2), alt: "", draggable: "false" }), h("div", { class: "id" }, headOf(p) ? SD.pic(SD.url(headOf(p), 160), { alt: p.name + "的臉" }) : heads && h("div", { class: "pic none" }, "沒有臉"), h("span", { class: "dim" }, p.height || "沒填"), h("span", { class: "nm" }, p.name))))));
   };
   const headOf = (p) => p.img.anchor_head || p.img.anchor_face || p.img.face_front;
   const pictures = (p) => {
-    const groups = [...new Set(R.views.map((v) => v.group))];
+    const groups = [...new Set(R.views.filter((v) => !v.look || p.img[v.key]).map((v) => v.group))];
     return h("div", { class: "groups" }, groups.map((g) => h("div", { key: g, class: "col" }, h("h3", null, g), h("div", { class: "views" }, R.views.filter((v) => v.group === g).map((v) => {
       const id = p.img[v.key], up = () => SD.file("image/*", false, ([f]) => SD.guard(SD.addPicture(p.id, f, { view: v.key }).then((m) => put("換" + v.label, (x) => { x.img[v.key] = m; }, "", p.id))));
-      return h("figure", { key: v.key }, id ? h("div", { onclick: () => SD.look(id, v.label) }, SD.pic(SD.url(id, 400), { alt: v.label })) : h("button", { type: "button", class: "pic none", style: "width:100%;height:auto;aspect-ratio:3/4", onclick: up }, "放圖"), h("figcaption", null, h("div", null, v.label), h("div", { class: "row g12" }, id && SD.btn("換圖", up, { txt: true, cls: "sm" }), v.group !== "錨點" && (waiting(p, v.key) ? h("span", { class: "dim" }, "出圖中") : SD.btn("機器出", () => ask(p, v), { txt: true, cls: "sm" })))));
+      return h("figure", { key: v.key }, id ? h("div", { onclick: () => SD.look(id, v.label) }, SD.pic(SD.url(id, 400), { alt: v.label })) : h("button", { type: "button", class: "pic none", style: "width:100%;height:auto;aspect-ratio:3/4", onclick: up }, "放圖"), h("figcaption", null, h("div", null, v.label), h("div", { class: "row g12" }, id && SD.btn("換圖", up, { txt: true, cls: "sm" }), v.group !== "錨點" && !v.look && (waiting(p, v.key) ? h("span", { class: "dim" }, "出圖中") : SD.btn("機器出", () => ask(p, v), { txt: true, cls: "sm" })))));
     })))));
   };
 
@@ -51,20 +61,70 @@
   const compare = (who, id) => SD.ask(() => {
     const p = A.lib.people.find((x) => x.id === who), one = A.media.get(id), list = p && one ? cands(p, one.view) : [], k = list.findIndex((m) => m.id === id);
     if (k < 0) return [h("p", null, "這張圖不在了"), SD.btn("關掉", SD.shut)];
-    const m = list[k], step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
+    const m = list[k], suit = m.wear && ward().find((w) => w.id === m.wear), step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
     return [h("div", { class: "row" }, h("h2", { class: "grow" }, viewOf(m.view).label), h("span", { class: "dim" }, `${k + 1} / ${list.length}`)), m.label && h("p", { class: "dim" }, m.label),
-      h("div", { class: "beside" }, h("div", { class: "col g4" }, SD.pic(SD.url(headOf(p), 300), { alt: "頭部錨點" }), h("span", { class: "sm dim" }, "頭部錨點"), full && h("div", { class: "pic body" }, h("img", { src: SD.mannequin(p, 440, 2.05, yaw), alt: "體型灰模" })), full && h("span", { class: "sm dim" }, "你設定的體型")), SD.pic(SD.url(m.id, 900), { alt: "候選", cls: "cand" })),
+      h("div", { class: "beside" }, h("div", { class: "col g4" }, SD.pic(SD.url(headOf(p), 300), { alt: "頭部錨點" }), h("span", { class: "sm dim" }, "頭部錨點"), suit && suit.img ? SD.pic(SD.url(suit.img, 400), { alt: "要穿的那套" }) : full && h("div", { class: "pic body" }, h("img", { src: SD.mannequin(p, 440, 2.05, yaw), alt: "體型灰模" })), full && h("span", { class: "sm dim" }, suit && suit.img ? "要穿的那套" : "你設定的體型")), SD.pic(SD.url(m.id, 900), { alt: "候選", cls: "cand" })),
       h("div", { class: "acts" }, used(p, m) ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn(m.view === "outfit" ? "加進衣服狀態" : "用這張", () => { use(p, m); SD.shut(); }, { pri: true }), SD.btn("上一張", () => step(-1), { off: list.length < 2 }), SD.btn("下一張", () => step(1), { off: list.length < 2 }), SD.btn("關掉", SD.shut))];
   });
   /* 剛匯入的時候一位一位按太慢：有臉、還沒重新選角、也還沒出過的，一次排進去 */
   const rest = () => A.lib.people.filter((p) => headOf(p) && !p.local && !cands(p, "view_front").length && !waiting(p, "view_front"));
-  const bulk = () => { const l = rest(); return l.length > 1 && h("div", { class: "row wrap pad note" }, h("p", { class: "grow" }, `還有 ${l.length} 位沒在本地重新選角。`, h("span", { class: "dim sm" }, ` 每位 4 張，全部大概 ${SD.mins(l.length * 4 * R.guess_minutes.still)}，你沒在用顯示卡的時候才出。`)), SD.btn(`${l.length} 位都出全身`, () => SD.guard((async () => { for (const p of l) await order(p, "view_front"); told(); })()))); };
+  /* 合在一起的時候，同一個人兩邊寫的不一樣：列出來讓他選 */
+  SD.askUnlike = (list, that, here) => list.length && SD.ask(() => [h("h2", null, `${list.length} 位的設定，兩邊不一樣`), h("p", { class: "dim" }, `現在用的是${here}。要換成${that}嗎？只換下面寫到的，換了可以復原。`),
+    h("div", { class: "col" }, list.map((x) => h("p", { key: x.id }, x.name + "：" + x.what.map((w) => (w === "身高" ? `身高 ${x.set.height}` : w)).join("、")))),
+    h("div", { class: "acts" }, SD.btn("換成" + that, () => { SD.editLib("換成" + that + "設定", (lib) => { for (const x of list) Object.assign(lib.people.find((p) => p.id === x.id) || {}, JSON.parse(JSON.stringify(x.set))); }); SD.shut(); SD.say("換好了", { label: "復原", run: SD.undo }); }, { pri: true }), SD.btn("留著" + here, SD.shut))], true);
+  /* 體型都還沒調的人，灰模全部一樣。給一組建議：畫出來給他看，不要的點掉，按了才套用 */
+  const offer = () => {
+    const plan = SD.spread(A.lib.people), list = sorted().filter((p) => plan[p.id]), off = new Set();
+    SD.ask(() => [h("h2", null, "建議的身材"), h("p", { class: "dim" }, "身高差不多的人，盡量配不一樣的身材。不要的點掉。套用之後每一條滑桿都還能改，也可以復原。"),
+      h("div", { class: "views types" }, list.map((p) => h("button", { type: "button", key: p.id, class: "slot", "aria-pressed": String(!off.has(p.id)), onclick: () => { if (!off.delete(p.id)) off.add(p.id); SD.draw(); } }, h("div", { class: "pic" }, h("img", { src: SD.mannequin({ ...p, build: plan[p.id].build }, 440, 1.9), alt: "" })), h("span", null, p.name), h("span", { class: "dim sm" }, (p.height ? p.height + "，" : "") + plan[p.id].label)))),
+      h("div", { class: "acts" }, SD.btn(`套用這 ${list.length - off.size} 位`, () => { SD.editLib("套用建議的身材", (lib) => { for (const p of lib.people) if (plan[p.id] && !off.has(p.id)) p.build = { ...plan[p.id].build }; }); SD.shut(); SD.say("套用了，還是可以一個一個改", { label: "復原", run: SD.undo }); }, { pri: true, off: off.size === list.length }), SD.btn("先不要", SD.shut))]);
+  };
+  const same = () => { const n = A.lib.people.filter(SD.plain).length; return n > 2 && h("div", { class: "row wrap pad note" }, h("p", { class: "grow" }, `${n} 位的體型一條都還沒調，出來會像同一個模子。`), SD.btn("看建議的身材", offer)); };
+  const bulk = () => { const l = rest(); return l.length > 1 && h("div", { class: "row wrap pad note" }, h("p", { class: "grow" }, `還有 ${l.length} 位的身材沒定案。`, h("span", { class: "dim sm" }, ` 每位 4 張，全部大概 ${SD.mins(l.length * 4 * R.guess_minutes.still)}，你沒在用顯示卡的時候才出。`)), SD.btn(`${l.length} 位都出全身`, () => SD.guard((async () => { for (const p of l) await order(p, "view_front"); told(); })()))); };
   const tray = (p) => {
     const keys = [...new Set(cands(p).map((m) => m.view))], at = keys.includes(A.ui.view) ? A.ui.view : keys[keys.length - 1];
     return keys.length > 0 && h("div", { class: "col" }, h("div", { class: "row wrap" }, h("h3", null, "機器出的候選"), keys.length > 1 ? SD.pickOne(at, keys.map((k) => ({ key: k, label: `${viewOf(k).label}（${cands(p, k).length}）` })), (v) => SD.go({ view: v }), { label: "看哪一種" }) : h("span", { class: "dim" }, viewOf(at).label), h("span", { class: "dim sm" }, "點一張放大來比，再決定要不要用")),
       h("div", { class: "views" }, cands(p, at).map((m) => h("button", { type: "button", key: m.id, class: "slot", "aria-pressed": String(used(p, m)), title: m.id, onclick: () => compare(p.id, m.id) }, SD.pic(SD.url(m.id, 400), { alt: "候選", tag: used(p, m) ? "用這張" : "" })))));
   };
   SD.look = (id, name) => { const src = SD.url(id, 900); SD.ask(() => [h("img", { src, alt: name, style: "max-width:100%;max-height:72dvh;margin:0 auto;object-fit:contain" }), h("div", { class: "row" }, h("span", { class: "grow dim" }, name + " " + id), SD.btn("關掉", SD.shut))]); };
+
+  /* ---------- 服裝庫：一套一張圖，誰都能挑去穿 ---------- */
+  const ward = () => A.lib.wardrobe || [];
+  const suitOf = (p) => p.dress && ward().find((w) => w.id === p.dress);
+  const dress = (p, w) => {
+    if (!p.local) { put("換衣服", (x) => { x.dress = w.id; x.wear = w.text || w.name; }, "", p.id); return SD.say(`${p.name}換成「${w.name}」，出全身的時候會穿這套`, { label: "復原", run: SD.undo }); }
+    if (!p.img.view_front) return SD.say("先有全身正面，才換得了衣服");
+    SD.addJob("still", { person: p.id, view: "outfit", count: 4, wear: w.id }); A.ui.view = "outfit"; told();
+  };
+  const rack = (list, on, pick) => h("div", { class: "views tall" }, list.map((w) => h("button", { type: "button", key: w.id, class: "slot", "aria-pressed": String(on === w.id), title: w.name, onclick: () => pick(w) }, SD.pic(w.img ? SD.url(w.img, 400) : null, { alt: w.name, none: "沒有圖" }), h("span", { class: "sm" }, w.name))));
+  const dressing = (who) => { let all = false; SD.ask(() => {
+    const p = A.lib.people.find((x) => x.id === who), list = ward().filter((w) => all || !w.sex || !p || w.sex === p.sex);
+    return p && [h("h2", null, "挑一套給" + p.name), h("p", { class: "dim" }, p.local ? "機器照這個人定案的身材換上去，出 4 張給你選。" : "只是先穿上，之後隨時能換。出全身的時候照這套穿。"),
+      list.length ? rack(list, p.dress, (w) => { SD.shut(); dress(p, w); }) : h("p", null, "服裝庫裡還沒有衣服。到「服裝庫」加幾張，或等電腦接上後跟角色一起匯入。"),
+      h("div", { class: "acts" }, SD.tick(all, (v) => { all = v; SD.draw(); }, "男裝女裝都看"), SD.btn("關掉", SD.shut))];
+  }); };
+  const wearing = (p) => { const w = suitOf(p); return h("div", { class: "col" }, h("h3", null, p.local ? "換一套衣服" : "穿什麼"), h("div", { class: "row top", style: "gap:12px" }, !p.local && w && w.img && h("div", { class: "views tall", style: "width:92px;flex:none" }, h("div", { onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 400), { alt: w.name }))),
+    h("div", { class: "col grow" }, !p.local && h("p", null, w ? w.name : p.wear || "還沒挑"), h("p", { class: "dim sm" }, p.local ? "身材定案了。從服裝庫挑一套，機器照這個身材換上去，出 4 張給你選，選好的放進下面的衣服狀態。" : "出全身的時候穿這套。只抄衣服，不抄圖上那個人的身材。"),
+      h("div", { class: "row wrap" }, SD.btn("從服裝庫挑", () => dressing(p.id)), !p.local && w && SD.btn("不穿這套", () => put("不穿這套", (x) => { x.dress = ""; x.wear = ""; }, "", p.id), { txt: true }))))); };
+  const piece = () => ward().find((w) => w.id === A.ui.wear) || ward()[0];
+  const putWear = (label, f, key, id) => SD.editLib(label, (lib) => { const x = (lib.wardrobe || []).find((q) => q.id === id); if (x) f(x); }, key ? key + id : "");
+  const addWear = () => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = SD.nextWear(A.lib); await SD.guard(SD.addPicture(id, f, { view: "wear" }).then((m) => { SD.editLib("加衣服到服裝庫", (lib) => { (lib.wardrobe = lib.wardrobe || []).push({ id, name: f.name.replace(/\.\w+$/, ""), sex: "", text: "", img: m }); }); one = one || id; })); } if (one) SD.go({ wear: one, sheet: SD.small() }); });
+  const closet = () => {
+    const sex = A.ui.wsex || "", list = ward().filter((w) => !sex || !w.sex || w.sex === sex), now = piece();
+    return h("div", { class: "body", key: "closet" }, h("div", { class: "pad col", style: "gap:16px" }, h("div", { class: "row wrap" }, SD.seg(sex, [{ key: "", label: "全部" }, { key: "F", label: "女裝" }, { key: "M", label: "男裝" }], (v) => SD.go({ wsex: v }), { label: "看哪一種" }), SD.btn("加衣服", addWear, { icon: "plus" })),
+      h("p", { class: "dim" }, "誰都能挑去穿。出圖的時候只抄衣服，不抄圖上那個人的身材。自己加圖的話，裁到脖子以下，臉才不會混進去。"),
+      list.length ? rack(list, now && now.id, (w) => SD.go({ wear: w.id, sheet: SD.small() })) : h("p", null, ward().length ? "這一類還沒有衣服。" : "還沒有衣服。加幾張照片，或等電腦接上後跟角色一起匯入。")));
+  };
+  const pieceSide = () => {
+    const w = piece(), users = w ? A.lib.people.filter((p) => p.dress === w.id) : [];
+    if (!w) return h("div", { class: "insp" });
+    return h("div", { class: "insp", key: w.id }, h("div", { class: "row" }, h("h2", { class: "grow" }, w.name), SD.btn("", () => { SD.editLib("拿掉衣服", (lib) => { lib.wardrobe = lib.wardrobe.filter((x) => x.id !== w.id); lib.gone = [...new Set([...(lib.gone || []), w.id])]; for (const p of lib.people) if (p.dress === w.id) p.dress = ""; }); SD.go({ wear: "", sheet: false }); SD.say("拿掉了 " + w.name, { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "拿掉這一套" })),
+      w.img && h("div", { class: "views tall", style: "grid-template-columns:minmax(0,160px)" }, h("div", { onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 600), { alt: w.name }))),
+      SD.field("給誰穿", SD.pickOne("", sorted().map((p) => ({ key: p.id, label: p.name + (p.dress === w.id ? "（穿著）" : "") })), (v) => { const p = A.lib.people.find((x) => x.id === v); if (p) dress(p, w); }, { none: "挑一個人" }), users.length ? "現在穿著的：" + users.map((p) => p.name).join("、") : w.from ? "原本穿在" + w.from + "身上" : ""),
+      SD.field("名字", SD.text(w.name, (v) => putWear("改衣服名字", (x) => { x.name = v; }, "wname", w.id))),
+      SD.field("長什麼樣子", SD.text(w.text, (v) => putWear("改衣服說明", (x) => { x.text = v; }, "wtext", w.id), { area: 3, place: "例：淺藍西裝外套、同色窄裙到膝蓋、膚色高跟鞋" }), "提示詞照這段寫。顏色、長短、布料、鞋子寫清楚會比較準。"),
+      SD.field("男裝女裝", SD.pickOne(w.sex, [{ key: "F", label: "女裝" }, { key: "M", label: "男裝" }], (v) => putWear("改男裝女裝", (x) => { x.sex = v; }, "", w.id), { none: "都可以" })));
+  };
 
   const outfits = (p) => h("div", { class: "col" }, h("h3", null, "衣服狀態"), h("p", { class: "dim sm" }, "同一套衣服的每種狀態各放一張（外套穿著、脫到一半、只剩襯衫、袖子捲起來）。衣服有變化的 cut 會拿這裡的圖當參考，不讓模型自己想。"),
     h("div", { class: "views" }, (p.outfits || []).map((o, k) => h("figure", { key: o.id }, h("div", { onclick: () => SD.look(o.id, o.name) }, SD.pic(SD.url(o.id, 400), { alt: o.name })), h("figcaption", { class: "row g4" }, h("input", { type: "text", value: o.name, "aria-label": "衣服狀態的名字", style: "border-color:transparent;padding:0;background:none", oninput: (e) => put("改衣服名字", (x) => { x.outfits[k].name = e.target.value; }, "outfit" + k) }), SD.btn("", () => put("拿掉衣服", (x) => x.outfits.splice(k, 1)), { icon: "x", bare: true, title: "拿掉" })))),
@@ -100,10 +160,10 @@
     })));
 
   const detail = (p) => {
-    const have = R.views.filter((v) => p.img[v.key]).length;
+    const need = R.views.filter((v) => !v.look), have = need.filter((v) => p.img[v.key]).length;
     return h("div", { class: "pad col", style: "gap:20px", key: p.id }, h("div", { class: "row top wrap", style: "gap:16px" }, p.img.anchor_head ? SD.pic(SD.url(p.img.anchor_head, 400), { alt: "頭部錨點", style: "width:150px;height:200px" }) : h("div", { class: "row", style: "gap:0" }, [180, 215, 270].map((y) => h("img", { key: y, src: SD.mannequin(p, 440, 1.95, y), alt: "灰模", style: "height:220px;aspect-ratio:0.42;margin:0 -6px" }))),
-      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", null, p.name), h("p", { class: "dim" }, [p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", p.height && p.height + " 公分"].filter(Boolean).join("，")), h("p", null, R.build.filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => b.label + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || "體型都是一般，跟別人容易撞"), p.marks && h("p", null, "特徵：" + p.marks), twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${R.views.length} 張`, p.local ? "，已在本地重新選角" : "，還沒在本地重新選角"), !p.local && headOf(p) && h("div", { class: "row wrap" }, SD.btn(waiting(p, "view_front") ? "全身正面出圖中" : "在本地重新出全身", () => ask(p, viewOf("view_front")), { off: waiting(p, "view_front") }), h("span", { class: "dim sm" }, "拿頭部錨點配你設定的體型，出 4 張給你挑")))),
-      tray(p), pictures(p), outfits(p), voices(p));
+      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", null, p.name), h("p", { class: "dim" }, [p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", p.height && p.height + " 公分"].filter(Boolean).join("，")), h("p", null, SD.buildOf(p).filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => (b.short || b.label) + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || "體型都是一般，跟別人容易撞"), p.marks && h("p", null, "特徵：" + p.marks), p.keep && h("p", null, "不能變：" + p.keep), p.note && h("p", null, "備註：" + p.note), twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${need.length} 張，`, p.local ? "身材定案了" : "身高、身材、衣服都還能改"), !p.local && headOf(p) && h("div", { class: "row wrap" }, SD.btn(waiting(p, "view_front") ? "全身正面出圖中" : "照現在的設定出全身", () => ask(p, viewOf("view_front")), { off: waiting(p, "view_front") }), h("span", { class: "dim sm" }, "頭部錨點配你設定的體型和衣服，出 4 張。挑好一張，身材就定案")))),
+      tray(p), wearing(p), pictures(p), outfits(p), voices(p));
   };
 
   /* ---------- 場景 ---------- */
@@ -146,16 +206,17 @@
   };
 
   const view = () => {
-    const tab = A.ui.tab === "places" ? "places" : "people", list = sorted(), p = me();
-    const add = () => { SD.editLib("加角色", (lib) => { const id = SD.nextId([...lib.people, ...(lib.gone || [])], "ACT"); lib.people.push({ id, name: "還沒取名", sex: "F", age: 30, height: 163, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false }); A.ui.person = id; A.ui.sheet = SD.small(); }); };
+    const tab = ["places", "wear"].includes(A.ui.tab) ? A.ui.tab : "people", list = sorted(), p = me(), many = (l) => (l.length && !SD.small() ? " " + l.length : "");
+    const add = () => { SD.editLib("加角色", (lib) => { const id = SD.nextId([...lib.people, ...(lib.gone || [])], "ACT"); lib.people.push({ id, name: "還沒取名", sex: "F", age: 30, height: 163, hair: "long", build: {}, marks: "", keep: "", wear: "", dress: "", note: "", img: {}, outfits: [], voice: {}, local: false }); A.ui.person = id; A.ui.sheet = SD.small(); }); };
     return [
-      h("div", { class: "head" }, SD.seg(tab, [{ key: "people", label: "角色 " + list.length }, { key: "places", label: "場景" }], (v) => SD.go({ tab: v })), tab === "people" && h("span", { class: "end row" }, h("label", { class: "tick" }, !SD.small() && h("span", { class: "dim" }, "排序"), SD.pickOne(A.ui.sort || "height", SORT, (v) => SD.go({ sort: v }), { label: "排序" })), SD.btn(SD.small() ? "" : "加角色", add, { icon: "plus", title: "加角色" }), SD.small() && p && SD.btn("", () => SD.go({ sheet: true }), { icon: "edit", title: "改這個人的設定" }))),
-      tab === "people" && bulk(),
-      tab === "places" ? places() : list.length ? [lineup(list), h("div", { class: "body", key: "detail" }, p && detail(p))] : h("div", { class: "empty" }, h("h2", null, "還沒有角色"), h("p", { class: "dim" }, "21 位種子角色放在你電腦裡，等主機接上後一次匯入。現在也可以先手動加幾位，把身高和體型填好。"), SD.btn("加角色", add, { pri: true }))
+      h("div", { class: "head" }, SD.seg(tab, [{ key: "people", label: "角色" + many(list) }, { key: "wear", label: "服裝庫" + many(ward()) }, { key: "places", label: "場景" }], (v) => SD.go({ tab: v })), tab === "people" && h("span", { class: "end row" }, h("label", { class: "tick" }, !SD.small() && h("span", { class: "dim" }, "排序"), SD.pickOne(A.ui.sort || "height", SORT, (v) => SD.go({ sort: v }), { label: "排序" })), SD.btn(SD.small() ? "" : "加角色", add, { icon: "plus", title: "加角色" }), SD.small() && p && SD.btn("", () => SD.go({ sheet: true }), { icon: "edit", title: "改這個人的設定" }))),
+      tab === "people" && same(), tab === "people" && bulk(),
+      tab === "places" ? places() : tab === "wear" ? closet() : list.length ? [lineup(list), h("div", { class: "body", key: "detail" }, p && detail(p))] : h("div", { class: "empty" }, h("h2", null, "還沒有角色"), h("p", { class: "dim" }, "21 位種子角色放在你電腦裡，等主機接上後一次匯入。現在也可以先手動加幾位，把身高和體型填好。"), SD.btn("加角色", add, { pri: true }))
     ];
   };
   const side = () => {
     const p = me();
+    if (A.ui.tab === "wear") return pieceSide();
     if (A.ui.tab === "places" && where().cams) return h("div", { class: "insp" }, h("h2", null, where().name), h("p", { class: "dim" }, where().cams.length ? `${where().cams.length} 個機位。` : "還沒有照片。"), h("p", { class: "dim" }, "要在這裡拍的場次，到分鏡板的「場景」選它。"), inUse(where()).length > 0 && h("p", null, "這支片用到：" + inUse(where()).join("、")));
     if (A.ui.tab === "places") { const S = window.SD_STUDIO, size = (r) => `${SD.r2(r.x[1] - r.x[0])} × ${SD.r2(r.y[1] - r.y[0])} 公尺，挑高 ${r.h}`; return h("div", { class: "insp" }, h("h2", null, "尺寸"), h("p", null, "攝影棚 " + size(S.room), h("br"), "更衣室 " + size(S.side)), h("p", { class: "dim" }, `主播桌高 ${S.desk.top * 100} 公分，底下是空的，看得到腿和鞋。椅子照每個人的腿長調，${S.seat.min * 100} 到 ${S.seat.max * 100} 公分。`), h("hr"), [["", "攝影棚的站位"], ["side", "更衣室的站位"]].map(([r, t]) => h("div", { key: t, class: "col" }, h("h3", null, t), h("ul", { class: "col g4" }, S.marks.filter((m) => (m.room || "") === r).map((m) => h("li", { key: m.id }, m.name)))))); }
     if (!p) return h("div", { class: "insp" });
@@ -163,11 +224,13 @@
       h("div", { class: "row" }, h("h2", null, "基本資料"), h("span", { class: "dim3 grow" }, p.id), SD.btn("", () => { const n = p.name; SD.editLib("拿掉角色", (lib) => { lib.people = lib.people.filter((x) => x.id !== p.id); lib.gone = [...new Set([...(lib.gone || []), p.id])]; }); SD.go({ person: "", sheet: false }); SD.say("拿掉了 " + n, { label: "復原", run: SD.undo }); }, { icon: "trash", bare: true, title: "拿掉這個角色" })),
       SD.field("名字", SD.text(p.name, (v) => put("改名字", (x) => { x.name = v; }, "name"))),
       h("div", { class: "pair" }, SD.field("身高（公分）", SD.num(p.height, (v) => put("改身高", (x) => { x.height = v; }), { min: 140, max: 210, label: "身高" })), SD.field("年齡", SD.num(p.age, (v) => put("改年齡", (x) => { x.age = v; }), { min: 18, max: 99, label: "年齡" }))),
-      h("div", { class: "pair" }, SD.field("性別", SD.pickOne(p.sex, [{ key: "F", label: "女" }, { key: "M", label: "男" }], (v) => put("改性別", (x) => { x.sex = v; }))), SD.field("頭髮", SD.pickOne(p.hair, [["long", "長髮"], ["bob", "及肩"], ["bun", "包頭"], ["short", "短髮"], ["cap", "戴帽子"], ["mask", "蒙面"], ["bald", "光頭"]].map(([key, label]) => ({ key, label })), (v) => put("改頭髮", (x) => { x.hair = v; })))),
-      h("div", { class: "col sec" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。左邊的灰模會跟著變。"), R.build.map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { x.build[b.key] = +e.target.value; }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high)))),
+      h("div", { class: "pair" }, SD.field("性別", SD.pickOne(p.sex, [{ key: "F", label: "女" }, { key: "M", label: "男" }], (v) => put("改性別", (x) => { x.sex = v; }))), SD.field("頭髮", SD.pickOne(p.hair, [["long", "長髮"], ["mid", "及肩"], ["bob", "鮑伯頭"], ["tail", "馬尾"], ["tails", "雙馬尾"], ["bun", "包頭"], ["short", "短髮"], ["cap", "戴帽子"], ["mask", "蒙面"], ["thin", "禿頭，剩一點"], ["bald", "光頭"]].map(([key, label]) => ({ key, label })), (v) => put("改頭髮", (x) => { x.hair = v; })))),
+      h("div", { class: "col sec" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。"), h("div", { class: "turns" }, [[180, "正面"], [270, "側面"], [0, "背面"]].map(([yaw, t]) => h("img", { key: yaw, src: figure(p, 360, 1.95, yaw), alt: t, draggable: "false" }))), SD.pickOne(kindOf(p), R.bodies.filter((t) => t.sex === (p.sex || "F")), (v) => v && put("換身材類型", (x) => { x.build = { ...(R.bodies.find((t) => t.key === v && t.sex === (x.sex || "F")) || { build: {} }).build }; }), { label: "身材類型", none: Object.values(p.build || {}).some(Boolean) ? "自己調的" : "先挑一種身材，再細調" }), SD.buildOf(p).map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { x.build[b.key] = +e.target.value; }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high)))),
       SD.field("特徵", SD.text(p.marks, (v) => put("改特徵", (x) => { x.marks = v; }, "marks"), { area: 2, place: "痣、疤、眉形。一眼認得出來的地方" }), "年齡感要準。寫實際歲數，不要寫「成熟」「年輕」。"),
-      SD.field("平常穿什麼", SD.text(p.wear || "", (v) => put("改穿著", (x) => { x.wear = v; }, "wear"), { area: 2, place: "例：灰色帽T、牛仔褲、白布鞋" }), "在本地重新出全身的時候照這個穿。"),
-      SD.tick(!!p.local, (v) => put("改選角狀態", (x) => { x.local = v; }), "已經在本地重新選角，種子圖不要蓋掉"));
+      SD.field("不能變的", SD.text(p.keep || "", (v) => put("改不能變的", (x) => { x.keep = v; }, "keep"), { area: 2, place: "例：頭髮不能剪短、珍珠項鍊不能拿掉" }), "特徵和這一欄，每張圖的提示詞都會帶進去。"),
+      SD.field("穿什麼", SD.text(p.wear || "", (v) => put("改穿著", (x) => { x.wear = v; }, "wear"), { area: 2, place: "例：灰色帽T、牛仔褲、白布鞋" }), suitOf(p) ? "圖照服裝庫的「" + suitOf(p).name + "」，字照這裡寫。" : "出全身的時候照這個穿。也可以從服裝庫挑一套。"),
+      SD.field("備註", SD.text(p.note || "", (v) => put("改備註", (x) => { x.note = v; }, "note"), { area: 2 }), "給自己看的，不會進提示詞。"),
+      SD.tick(!!p.local, (v) => put("改身材定案", (x) => { x.local = v; }), "身材定案。之後出圖照現在的全身正面，重新匯入也不會蓋掉"));
   };
   SD.boards.push({ key: "people", label: "選角", icon: "people", view, side, count: () => 0 });
 })();

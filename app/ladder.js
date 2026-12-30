@@ -62,7 +62,8 @@
     const p = lib.people.find((x) => x.id === c.who[0]), pl = lib.places.find((x) => x.id === s.place) || lib.places[0];
     if (key === "plate" && pl && pl.cams) return (pl.cams.find((x) => x.id === c.cam) || pl.cams[0] || {}).pic || null;
     if (key === "plate") return (pl && SD.plateOf(pl, c.cam || "A", s.light, (c.block || {}).first)) || null;
-    return (p && { face: p.img.face_front || p.img.anchor_face, body: p.img.view_front, expr: p.img.expr_1 }[key]) || null;
+    /* 臉先用頭部錨點：最大張，也沒拍到身體。身材還沒定案的人，全身照是雲端的，不自動帶 */
+    return (p && { face: p.img.anchor_head || p.img.anchor_face || p.img.face_front, body: p.local && p.img.view_front, expr: p.img.expr_1 }[key]) || null;
   };
 
   /* ---------- 算成績：只算「現在這套設定」拍的。改過東西就是新的一輪 ---------- */

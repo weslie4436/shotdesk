@@ -85,7 +85,7 @@ window.SD_RULES = {
     "en": "Live-action, unpolished everyday footage. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center.",
     "still": "An unpolished everyday photo taken on a phone. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center."
   },
-  "hair": { "short": "short hair", "long": "long hair", "bob": "a chin-length bob", "bun": "hair tied up in a bun", "bald": "a shaved head", "cap": "a cap", "mask": "a cloth mask covering the face" },
+  "hair": { "short": "short hair", "long": "long hair", "bob": "a chin-length bob", "mid": "shoulder-length hair", "bun": "hair tied up in a bun", "bald": "a shaved head", "tail": "hair tied back in a low ponytail", "tails": "two low ponytails", "thin": "thinning, balding hair", "cap": "a cap", "mask": "a knitted balaclava that leaves only the eyes and mouth visible" },
   "links": [
     { "key": "none", "label": "不接", "hint": "自己的首幀，跟前一個 cut 沒關係" },
     { "key": "still", "label": "接前一張尾幀", "hint": "首幀直接用前一個 cut 的尾幀靜圖。整夜可以一起跑，不用等。" },
@@ -120,19 +120,41 @@ window.SD_RULES = {
     { "key": "view_side", "label": "全身側面", "group": "三視圖", "words": ["全身側", "三視側", "view_side", "body_side"] },
     { "key": "view_back", "label": "全身背面", "group": "三視圖", "words": ["全身背", "三視背", "view_back", "body_back"] },
     { "key": "face_front", "label": "臉正面", "group": "臉部", "words": ["臉正", "face_front"] },
-    { "key": "face_3q", "label": "臉斜側", "group": "臉部", "words": ["臉斜", "臉45", "臉四分之三", "face_3q", "face_45"] },
+    { "key": "face_3q", "label": "臉斜側", "group": "臉部", "words": ["臉斜", "臉45", "臉四分之三", "face_3q", "face_45", "three_quarter"] },
     { "key": "face_side", "label": "臉側面", "group": "臉部", "words": ["臉側", "face_side"] },
-    { "key": "expr_1", "label": "表情 1", "group": "表情", "words": ["表情1", "expr_1", "expr1"], "say": "淺淺地笑" },
-    { "key": "expr_2", "label": "表情 2", "group": "表情", "words": ["表情2", "expr_2", "expr2"], "say": "皺著眉，有點不耐煩" },
-    { "key": "expr_3", "label": "表情 3", "group": "表情", "words": ["表情3", "expr_3", "expr3"], "say": "嚇一跳" },
-    { "key": "expr_4", "label": "表情 4", "group": "表情", "words": ["表情4", "expr_4", "expr4"], "say": "很累，眼皮有點垂" }
+    { "key": "expr_1", "label": "平靜", "group": "表情", "words": ["表情1", "平靜", "expr_1", "expr1", "neutral"], "say": "臉很平靜，嘴巴閉著" },
+    { "key": "expr_2", "label": "微笑", "group": "表情", "words": ["表情2", "微笑", "expr_2", "expr2", "smile"], "say": "淺淺地笑" },
+    { "key": "expr_3", "label": "驚訝", "group": "表情", "words": ["表情3", "驚訝", "expr_3", "expr3", "surprise"], "say": "嚇一跳" },
+    { "key": "expr_4", "label": "說話", "group": "表情", "words": ["表情4", "說話", "expr_4", "expr4", "speaking"], "say": "正在講話，嘴巴微微張開" },
+    { "key": "sheet", "label": "整張設定圖", "group": "總覽", "words": ["設定圖", "character_sheet"], "look": true }
   ],
   "build": [
     { "key": "shoulder", "label": "肩寬", "low": "窄", "high": "寬", "en": ["@narrow shoulders", "@broad shoulders"] },
     { "key": "frame", "label": "骨架", "low": "細", "high": "粗", "en": ["a @small, fine-boned frame", "a @large, heavy-boned frame"] },
+    { "key": "bust", "sex": "F", "label": "胸部大小", "short": "胸部", "low": "小", "high": "大", "en": ["a @small bust", "a @full bust"] },
+    { "key": "bust_shape", "sex": "F", "label": "胸部形狀", "short": "胸形", "low": "自然垂", "high": "圓挺", "en": ["a @low, soft, natural bust line", "a @high, round bust line"] },
     { "key": "waist", "label": "腰", "low": "細", "high": "粗", "en": ["a @slim waist", "a @thick waist and belly"] },
     { "key": "hip", "label": "臀", "low": "窄", "high": "寬", "en": ["@narrow hips", "@wide hips"] },
     { "key": "legs", "label": "腿長", "low": "短", "high": "長", "en": ["@short legs for the height", "@long legs for the height"] },
     { "key": "stoop", "label": "駝背", "low": "直", "high": "駝", "en": ["", "a @stooped, rounded upper back"] }
+  ],
+  "bodies": [
+    { "key": "slim", "sex": "F", "label": "很瘦、骨感", "words": "骨感|很瘦|非常瘦|瘦小", "build": { "shoulder": -0.4, "frame": -1.8, "bust": -1.5, "bust_shape": 0, "waist": -1.6, "hip": -1.4, "legs": 0.3 } },
+    { "key": "leggy", "sex": "F", "label": "高挑長腿", "tall": [164, 210], "build": { "shoulder": 0.2, "frame": -0.9, "bust": -0.7, "bust_shape": 0.4, "waist": -0.8, "hip": -0.6, "legs": 1.6 } },
+    { "key": "petite", "sex": "F", "label": "嬌小、骨架小", "tall": [0, 159], "build": { "shoulder": -1.5, "frame": -1.2, "bust": -0.2, "bust_shape": 0.5, "waist": -0.5, "hip": -0.2, "legs": -0.5 } },
+    { "key": "pear", "sex": "F", "label": "梨形，下半身寬", "build": { "shoulder": -0.8, "frame": -0.2, "bust": -0.6, "bust_shape": -0.5, "waist": -0.1, "hip": 1.6, "legs": -0.3 } },
+    { "key": "hour", "sex": "F", "label": "上下寬、腰細", "build": { "shoulder": 0.3, "frame": 0.1, "bust": 1.3, "bust_shape": 0.8, "waist": -1.0, "hip": 1.2, "legs": 0.2 } },
+    { "key": "sport", "sex": "F", "label": "肩寬、常運動", "build": { "shoulder": 1.4, "frame": 0.5, "bust": -0.7, "bust_shape": 1.0, "waist": 0, "hip": -0.3, "legs": 0.6 } },
+    { "key": "apple", "sex": "F", "label": "腰腹有肉", "build": { "shoulder": 0.3, "frame": 0.4, "bust": 0.9, "bust_shape": -1.2, "waist": 1.5, "hip": 0.2, "legs": -0.3 } },
+    { "key": "full", "sex": "F", "label": "豐滿", "build": { "shoulder": 0.6, "frame": 0.9, "bust": 1.7, "bust_shape": -0.6, "waist": 0.9, "hip": 1.5, "legs": -0.5 } },
+    { "key": "big", "sex": "F", "label": "骨架大", "tall": [161, 210], "words": "骨架大|大骨架", "build": { "shoulder": 1.3, "frame": 1.6, "bust": 0.2, "bust_shape": -0.2, "waist": 0.6, "hip": 0.6, "legs": 0.3 } },
+    { "key": "flat", "sex": "F", "label": "直筒，沒什麼曲線", "build": { "shoulder": 0.1, "frame": -0.2, "bust": -1.2, "bust_shape": 0, "waist": 0.7, "hip": -1.0, "legs": 0 } },
+    { "key": "top", "sex": "F", "label": "上半身豐滿、腿細", "build": { "shoulder": 0.2, "frame": -0.4, "bust": 1.6, "bust_shape": 0.2, "waist": -0.3, "hip": -0.7, "legs": 0.4 } },
+    { "key": "slim", "sex": "M", "label": "瘦、單薄", "build": { "shoulder": -0.6, "frame": -1.4, "waist": -1.4, "hip": -1.0, "legs": 0.5, "stoop": 0 } },
+    { "key": "sport", "sex": "M", "label": "肩寬、常運動", "build": { "shoulder": 1.5, "frame": 0.5, "waist": -0.7, "hip": -0.4, "legs": 0.2, "stoop": 0 } },
+    { "key": "big", "sex": "M", "label": "高壯、骨架大", "tall": [174, 210], "words": "骨架大|大骨架|寬肩|粗脖", "build": { "shoulder": 1.7, "frame": 1.8, "waist": 0.6, "hip": 0.5, "legs": 0.2, "stoop": 0 } },
+    { "key": "round", "sex": "M", "label": "矮胖、圓肚", "tall": [0, 168], "words": "矮胖|肥胖|圓肚", "build": { "shoulder": 0.5, "frame": 0.8, "waist": 2, "hip": 1.2, "legs": -1.3, "stoop": 0 } },
+    { "key": "belly", "sex": "M", "label": "中年發福", "build": { "shoulder": 0.1, "frame": 0.2, "waist": 1.3, "hip": 0.4, "legs": -0.3, "stoop": 0.3 } },
+    { "key": "old", "sex": "M", "label": "瘦小、駝背", "tall": [0, 168], "words": "駝背", "build": { "shoulder": -1.1, "frame": -1.1, "waist": -0.6, "hip": -0.9, "legs": -0.5, "stoop": 1.6 } }
   ]
 };

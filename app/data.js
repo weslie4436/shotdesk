@@ -541,24 +541,43 @@
   /* 選角：同一個編號同一個名字當成同一個人，家裡有的為準、缺的補上；名字不同就是兩個人，這台的換新號碼 */
   SD.mergeLib = async (home) => {
     const mine = (await box.get("doc", "library")).doc, out = copy(home);
-    await addPeople(out, mine, async (was, to) => {
+    const worn = await addPeople(out, mine, async (was, to) => {
       await moveMedia(was, to);
       for (const d of (await box.all("doc")).filter(isFilm)) if (!d.rev) await box.put("doc", d.id, { ...swapId(d, was, to), dirty: true });
     });
     if (mine.gone) out.gone = [...new Set([...(out.gone || []), ...mine.gone])];
-    return out;
+    return { doc: out, differ: SD.unlike(out, mine, worn) };
   };
+  /* 同一個人，兩邊的設定不一樣的地方，要拿去問他（SD.askUnlike），不自己決定。沒寫的不算：空的不等於要清掉。身材定案的人不比身體和衣服 */
+  const SET = [["height", "身高"], ["age", "年齡"], ["sex", "性別"], ["hair", "髮型"], ["build", "體型"], ["wear", "衣服"], ["dress", "衣服"], ["marks", "特徵"], ["keep", "不能變的"], ["note", "備註"]], BODY = ["height", "hair", "build", "wear", "dress"];
+  const flat = (v) => (v && typeof v === "object" ? Object.keys(v).filter((k) => v[k]).sort().map((k) => k + v[k]).join() : String(v === undefined || v === null ? "" : v));
+  SD.unlike = (lib, more, worn = {}) => (more.people || []).map((x) => {
+    const a = lib.people.find((q) => q.id === x.id && q.name === x.name), b = { ...x, dress: worn[x.dress] || x.dress }, set = {};
+    if (a) for (const [k] of SET) if (flat(b[k]) && flat(a[k]) !== flat(b[k]) && !(a.local && BODY.includes(k))) set[k] = b[k];
+    return Object.keys(set).length ? { id: a.id, name: a.name, set, what: [...new Set(SET.filter(([k]) => k in set).map((s) => s[1]))] } : null;
+  }).filter(Boolean);
   /* 把 more 裡的人和場景加進 out。moved(原本, 新號碼)：撞號的換了號碼，跟著他的東西也要改 */
   const addPeople = async (out, more, moved) => {
-    for (const kind of ["people", "places"]) for (const p of more[kind] || []) {
+    const worn = {};                                         /* 衣服換了號碼，穿著它的人也要跟著改 */
+    if (more.words) out.words = { ...more.words, ...(out.words || {}) };
+    for (const w of more.wardrobe || []) {
+      const all = (out.wardrobe = out.wardrobe || []), h = all.find((x) => x.id === w.id), same = all.find((x) => (w.seed ? x.seed === w.seed : x.id === w.id && x.name === w.name));
+      if (same) { if (!same.img) same.img = w.img; if (same.id !== w.id) worn[w.id] = same.id; continue; }
+      if (!h && !(out.gone || []).includes(w.id)) { all.push(w); continue; }
+      const to = SD.nextWear(out, more.wardrobe);
+      await moved(w.id, to); all.push(swapId(w, w.id, to)); worn[w.id] = to;
+    }
+    for (const kind of ["people", "places"]) for (const p0 of more[kind] || []) {
       out[kind] = out[kind] || [];
-      const h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
+      const p = worn[p0.dress] ? { ...p0, dress: worn[p0.dress] } : p0, h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
       if (!h && !used) { out[kind].push(p); continue; }
       if (h && h.name === p.name && p.name !== "還沒取名" && JSON.stringify(h.cams) === JSON.stringify(p.cams)) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
-      const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])].filter((x) => String(x.id || x).startsWith(p.id.slice(0, 3))), p.id.slice(0, 3));
+      const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])], p.id.slice(0, 3));
       await moved(p.id, to); out[kind].push(swapId(p, p.id, to));
     }
+    return worn;
   };
+  SD.nextWear = (lib, more = []) => SD.nextId([...(lib.wardrobe || []), ...more, ...(lib.gone || [])], "W");
   /* 不是在選角板上改、是程式自己要加人進選角（匯入、開驗證片）。手上那份也一起換，不然你接著改一筆，剛加的人就不見了 */
   SD.changeLib = async (f) => {
     await SD.flush();
@@ -605,16 +624,16 @@
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
     const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
     delete first.film.demo; delete first.film.stamp; first.film.born = mark();      /* 匯進來的是另外一份，不是原本那支 */
-    let x = first;
+    let x = first, worn = {};
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
-    await SD.changeLib((lib) => { x = first; return addPeople(lib, copy(j.library || {}), async (a, b) => { x = swapId(x, a, b); }); });
+    await SD.changeLib(async (lib) => { x = first; worn = await addPeople(lib, copy(j.library || {}), async (a, b) => { x = swapId(x, a, b); }); });
     if (taken) x = swapId(x, was, await nextFilm()); else await SD.usedFilm(was);
     const id = x.film.id;
     for (const [k, m] of x.media.entries()) { const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec); }
     for (const t of x.takes) await box.put("take", t.id, { ...t, film: id });
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: x.film });
     await SD.open(id);
-    return x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length;
+    return { lost: x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length, differ: SD.unlike(A.lib, j.library || {}, worn) };
   };
 
   /* was：預覽頁換版時留下來的東西，正式網址用不到 */

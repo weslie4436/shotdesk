@@ -13,13 +13,17 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
+  /* 兩圈之間的一圈。v 是離胸口多高（身高的幾倍），有的圈才有 */
+  const between = (a, b, t) => ({ c: mix3(a.c, b.c, t), x: mix3(a.x, b.x, t), y: mix3(a.y, b.y, t), v: mix(a.v || 0, b.v || 0, t) });
+
   /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
   class Mesh {
     constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：1 是人和人帶來的椅子，0 是棚本來就有的
     tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); this.own.push(this.o); }
     quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
-    /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑 */
-    loft(rings, tone, n = 14, sq = 2, cap = true) {
+    /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑。
+       push(圈, 橫的位置 -1 到 1)：正面這一點再往前推多少公尺 */
+    loft(rings, tone, n = 14, sq = 2, cap = true, push = null) {
       const pts = rings.map((r) => {
         const out = [];
         for (let i = 0; i < n; i++) {
@@ -27,10 +31,14 @@
           const px = Math.sign(c) * Math.pow(Math.abs(c), 2 / sq), py = Math.sign(s) * Math.pow(Math.abs(s), 2 / sq);
           const lx = len(r.x) || 1e-6, ly = len(r.y) || 1e-6;
           const nn = unit(add(add([0, 0, 0], r.x, c / (lx * lx) * lx), r.y, s / (ly * ly) * ly));
-          out.push([...add(add(r.c, r.x, px), r.y, py), ...nn]);
+          out.push([...add(add(add(r.c, r.x, px), r.y, py), r.y, push && s > 0 ? push(r, px) / ly : 0), ...nn]);
         }
         return out;
       });
+      if (push) for (let k = 1; k + 1 < pts.length; k++) {        // 推過的面，光影要照新的形狀重算
+        const at = (q, i) => pts[q][(i + n) % n].slice(0, 3), now = pts[k].map((p, i) => { const u = unit(cross(sub(at(k, i + 1), at(k, i - 1)), sub(at(k + 1, i), at(k - 1, i)))), old = p.slice(3); return dot(u, old) < 0 ? u.map((v) => -v) : u; });
+        pts[k].forEach((p, i) => { if (push(rings[k], 0.45) > 1e-4) p.splice(3, 3, ...now[i]); });
+      }
       for (let k = 0; k + 1 < pts.length; k++)
         for (let i = 0; i < n; i++) { const j = (i + 1) % n; this.quad(pts[k][i], pts[k][j], pts[k + 1][j], pts[k + 1][i], tone); }
       if (cap) for (const [k, sgn] of [[0, -1], [pts.length - 1, 1]]) {
@@ -42,15 +50,15 @@
       }
     }
     /* 貼在管子表面的一片（外套領口露出來的襯衫）。from/to 是第幾圈，wide(t) 是左右各開幾度 */
-    decal(rings, from, to, wide, tone, sq = 2, out = 0.004) {
-      const rows = 7, cols = 6, at = (L) => { const k = Math.min(rings.length - 2, Math.floor(L)), t = L - k, a = rings[k], b = rings[k + 1]; return { c: mix3(a.c, b.c, t), x: mix3(a.x, b.x, t), y: mix3(a.y, b.y, t) }; };
+    decal(rings, from, to, wide, tone, sq = 2, out = 0.004, push = null) {
+      const rows = push ? 18 : 7, cols = push ? 10 : 6, at = (L) => { const k = Math.min(rings.length - 2, Math.floor(L)); return between(rings[k], rings[k + 1], L - k); };
       const P = [];
       for (let i = 0; i <= rows; i++) {
         const r = at(mix(from, to, i / rows)), w = wide(i / rows) * D, row = [];
         for (let j = 0; j <= cols; j++) {
           const a = Math.PI / 2 + mix(-w, w, j / cols), c = Math.cos(a), q = Math.sin(a), px = Math.sign(c) * Math.pow(Math.abs(c), 2 / sq), py = Math.pow(Math.abs(q), 2 / sq);
           const nn = unit(add(add([0, 0, 0], unit(r.x), c), unit(r.y), q));
-          row.push([...add(add(add(r.c, r.x, px), r.y, py), nn, out), ...nn]);
+          row.push([...add(add(add(add(r.c, r.x, px), r.y, py), r.y, push ? push(r, px) / (len(r.y) || 1e-6) : 0), nn, out), ...nn]);
         }
         P.push(row);
       }
@@ -158,7 +166,8 @@
       hips: H * (m ? 0.096 : 0.101) * (1 + 0.075 * g("hip") + 0.03 * g("waist")) * k,
       dep: H * 0.062 * (1 + 0.1 * g("waist") + 0.06 * fr), belly: H * 0.057 * (1 + 0.2 * g("waist")),
       arm: H * 0.0255 * (1 + 0.12 * fr + 0.05 * g("waist")), leg: H * 0.047 * (1 + 0.08 * fr + 0.06 * g("hip") + 0.05 * g("waist")),
-      neck: H * (m ? 0.035 : 0.029) * (1 + 0.06 * fr), head: 0.1 + 0.074 * H, stoop: Math.max(0, g("stoop"))
+      neck: H * (m ? 0.035 : 0.029) * (1 + 0.06 * fr), head: 0.1 + 0.074 * H, stoop: Math.max(0, g("stoop")),
+      bust: m ? 0 : H * (0.022 + 0.0095 * g("bust")), perk: g("bust_shape")       /* bust：女生胸口往前多少。perk：負的自然垂，正的圓挺 */
     };
   };
   /* 坐下時椅子調多高：小腿長決定，超出椅子範圍就停在上下限 */
@@ -179,7 +188,7 @@
     const b0 = PV.body(who);
     let k = 1, top = 0; const spot = { head: null, hands: [] };
     const make = (mesh) => {
-      const b = { ...b0 }; for (const n of ["H", "hip", "sho", "chest", "waist", "hips", "dep", "belly", "arm", "leg", "neck"]) b[n] = b0[n] * k;
+      const b = { ...b0 }; for (const n of ["H", "hip", "sho", "chest", "waist", "hips", "dep", "belly", "arm", "leg", "neck", "bust"]) b[n] = b0[n] * k;
       const H = b.H, seatZ = PV.seat(set, who), y0 = yaw * D;
       const fw = [-Math.sin(y0), Math.cos(y0), 0], rt = [Math.cos(y0), Math.sin(y0), 0];
       const W = (x, y, z) => [at[0] + rt[0] * x + fw[0] * y, at[1] + rt[1] * x + fw[1] * y, z];
@@ -209,8 +218,13 @@
         ring(chest, b.chest * slack, b.dep * 1.08 * slack, rs, hi), ring(add(chest, dirOf(hi), 0.05 * H), b.sho * 0.9, b.dep * 0.98, rs, hi),
         ring(add(chest, dirOf(hi), 0.083 * H), b.sho * 0.77, b.dep * 0.8, rs, hi), ring(add(chest, dirOf(hi), 0.104 * H), b.sho * 0.5, b.dep * 0.62, rs, hi),
         ring(add(neck, dirOf(hi), 0.004 * H), b.neck * 1.12, b.neck * 1.12, rs, hi)];
-      mesh.loft(torso, body, 20, 2.2);
-      if (body !== shirt && who.hair !== "mask") mesh.decal(torso, 4.05, 8, (t) => 4 + 52 * Math.pow(t, 1.5), shirt, 2.2, 0.003 * H);
+      /* 胸部是隔著衣服的輪廓：大小看往前多少，形狀看最高點的高低、上面飽不飽 */
+      for (const r of torso) r.v = dot(sub(r.c, chest), dirOf(hi)) / H;
+      const hill = (t) => (t >= 1 ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * t)), top0 = 0.004 + 0.0055 * b.perk, up = 0.066 - 0.005 * b.perk, low = 0.046 + 0.004 * b.perk;
+      const push = b.bust > 0 ? (r, x) => { const a = Math.abs(x), d = r.v - top0; return b.bust * Math.pow(hill(d > 0 ? d / up : -d / low), 1 - 0.16 * b.perk) * (a < 0.46 ? mix(0.7, 1, 0.5 - 0.5 * Math.cos((Math.PI * a) / 0.46)) : hill((a - 0.46) / 0.54)); } : null;
+      const fine = push ? torso.flatMap((r, i) => { const q = torso[i + 1], m = q && i >= 3 && i <= 6 ? 7 : 1; return Array.from({ length: m }, (_, j) => (j ? between(r, q, j / m) : r)); }) : torso;
+      mesh.loft(fine, body, push ? 28 : 20, 2.2, true, push);
+      if (body !== shirt && who.hair !== "mask") mesh.decal(torso, 4.05, 8, (t) => 4 + 52 * Math.pow(t, 1.5), shirt, 2.2, (push ? 0.0045 : 0.003) * H, push);
       mesh.limb(add(neck, dirOf(hi), -0.02 * H), b.neck, add(hc, hu, -h * 0.25), b.neck * 0.94, skin);
 
       /* 頭：上寬下窄，加鼻子和耳朵就看得出往哪邊看。平常不畫五官，免得被當成角色長相；示範片（eyes）才畫眼睛眉毛，自動檢查要認得出是臉 */
@@ -225,10 +239,14 @@
         if (who.hair !== "mask") mesh.ball(add(add(hc, hr, s * hw * 1.0), hu, -h * 0.03), sv(hr, h * 0.03), sv(hf, h * 0.055), sv(hu, h * 0.09), skin - 0.06, 8);
       }
       const hair = who.hairTone === undefined ? 0.17 : who.hairTone, big = [sv(hr, hw * 1.2), sv(hf, hd * 1.16), sv(hu, h * 0.6)];
-      if (who.hair !== "bald" && who.hair !== "mask")
+      if (who.hair === "thin") mesh.ball(add(add(hc, hu, h * 0.0), hf, -h * 0.03), ...big, hair + 0.22, 18, (u) => u[1] < 0.35 && u[2] > -0.6 && u[2] < (u[1] < -0.3 ? 0.6 : 0.3));      // 頭頂沒有，兩邊和後面剩一點
+      if (who.hair === "tail") mesh.limb(add(add(hc, hf, -hd * 1.12), hu, -h * 0.22), h * 0.12, add(add(hc, hf, -hd * 1.3), hu, -h * 0.95), h * 0.05, hair, 10);
+      if (who.hair === "tails") for (const s of [-1, 1]) mesh.limb(add(add(add(hc, hr, s * hw * 0.98), hf, -h * 0.2), hu, -h * 0.3), h * 0.1, add(add(add(hc, hr, s * hw * 1.28), hf, -h * 0.16), hu, -h * 0.68), h * 0.05, hair, 10);
+      if (who.hair !== "bald" && who.hair !== "mask" && who.hair !== "thin")
         mesh.ball(add(add(hc, hu, h * 0.02), hf, -h * 0.035), ...big, hair, 18, (u) => u[2] > 0.62 || (u[1] < 0.5 && u[2] > 0.1) || (u[1] < 0.18 && u[2] > -0.3) || (u[1] < -0.2 && u[2] > -0.7));
       if (who.hair === "long") mesh.loft([[0.15, 1.08, 0.72], [-0.3, 1.2, 0.66], [-0.7, 1.14, 0.46], [-0.95, 0.85, 0.24]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.26), [0, 0, 1], h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);
       if (who.hair === "bob") mesh.loft([[0.2, 1.12, 0.74], [-0.05, 1.24, 0.74], [-0.3, 1.24, 0.66], [-0.42, 1.12, 0.5]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.17), hu, h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);
+      if (who.hair === "mid") mesh.loft([[0.2, 1.12, 0.74], [-0.1, 1.24, 0.74], [-0.45, 1.24, 0.6], [-0.68, 1.05, 0.38]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.2), hu, h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);
       if (who.hair === "bun") mesh.ball(add(add(hc, hf, -hd * 1.12), hu, h * 0.12), sv(hr, h * 0.16), sv(hf, h * 0.15), sv(hu, h * 0.16), hair, 10);
       if (who.hair === "cap") mesh.ball(add(add(hc, hu, h * 0.3), hf, hd * 0.75), sv(hr, hw * 0.95), sv(hf, h * 0.24), sv(hu, h * 0.025), hair, 12);
 

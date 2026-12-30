@@ -1,4 +1,4 @@
-/* 用真的瀏覽器走一遍主要流程。跑法：node tests/ui.js（需要 playwright）。
+/* 用真的瀏覽器走一遍主要流程。跑法：node tests/ui.js（需要 playwright）。後面加幾個字只跑名字裡有那些字的，例如 node tests/ui.js "選角|服裝庫"。
    檢查的是「使用者做一件事，結果對不對」，不檢查長相。 */
 const { chromium, devices } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path"), assert = require("assert");
@@ -228,7 +228,7 @@ step("選角：一覽看得到每個人的臉；沒有臉不給出，先正面�
   await put("頭部錨點"); await p.waitForSelector(".lineup .id img"); assert.equal(await p.locator(".lineup .id .none").count(), 3); await slot("全身側面").locator("text=機器出").click(); await say("先出全身正面");
   /* 頭部錨點、名字、身高都在自己那個人的正下方，不會疊到旁邊 */
   const boxes = await app(p, () => [...document.querySelectorAll(".lineup button")].map((b) => { const r = b.getBoundingClientRect(), i = b.querySelector(".id").getBoundingClientRect(); return [i.left - r.left, r.right - i.right, i.top - r.bottom]; })); for (const [a, b, c] of boxes) assert(a > -1 && b > -1 && c >= 0 && c < 6, JSON.stringify(boxes));
-  await p.click("text=在本地重新出全身"); await p.waitForFunction(() => SD.app.jobs.some((j) => j.person)); const j = await app(p, () => { const j = SD.app.jobs.find((x) => x.person), m = SD.app.media.get(j.layout); return [j.film, j.view, j.count, m.kind, m.w, m.h]; }); assert.deepEqual(j, ["", "view_front", 4, "layout", 440, 592]);
+  await p.click("text=照現在的設定出全身"); await p.waitForFunction(() => SD.app.jobs.some((j) => j.person)); const j = await app(p, () => { const j = SD.app.jobs.find((x) => x.person), m = SD.app.media.get(j.layout); return [j.film, j.view, j.count, m.kind, m.w, m.h]; }); assert.deepEqual(j, ["", "view_front", 4, "layout", 440, 592]);
   await see(p, "text=全身正面出圖中"); await app(p, () => SD.newFilm("別支片")); assert.equal(await app(p, () => SD.app.jobs.filter((x) => x.person).length), 1, "選角的單子不屬於哪支片");
 });
 step("選角：候選放大跟臉、體型並排，用這張才換上去，復原回得來", async (p) => {
@@ -237,6 +237,36 @@ step("選角：候選放大跟臉、體型並排，用這張才換上去，復�
   await p.click("dialog >> text=用這張"); const at = () => app(p, () => { const x = SD.app.lib.people[0]; return [x.img.view_front || null, !!x.local, (x.outfits || []).map((o) => o.name)]; }); assert.deepEqual(await at(), ["ACT01_S02", true, []]);
   await app(p, () => SD.undo()); assert.deepEqual(await at(), [null, false, []]); await app(p, () => SD.redo());
   await app(p, () => SD.go({ view: "outfit" })); await p.locator(".views .slot").first().click(); await p.click("dialog >> text=加進衣服狀態"); assert.deepEqual(await at(), ["ACT01_S02", true, ["外套脫一半"]]);
+});
+step("選角：女角多胸部大小和形狀，男角沒有；身材類型一次帶好再細調；建議的身材按了才套用", async (p) => {
+  await app(p, async () => { await SD.newFilm("身材"); SD.editLib("換一批", (l) => { const one = (id, name, sex, height, marks = "") => ({ id, name, sex, age: 30, height, hair: "long", build: {}, marks, note: "", img: {}, outfits: [], voice: {}, local: false }); l.people = [one("ACT01", "甲", "F", 160), one("ACT02", "乙", "F", 161), one("ACT03", "丙", "F", 160, "骨感非常瘦"), one("ACT04", "丁", "M", 160)]; }); SD.go({ board: "people", tab: "people", person: "ACT01" }); }); await waitDraw(p);
+  const bars = () => app(p, () => [...document.querySelectorAll(".slide")].map((x) => x.firstChild.innerText)), of = (id) => app(p, (k) => SD.app.lib.people.find((x) => x.id === k).build, id);
+  assert.deepEqual(await bars(), ["肩寬", "骨架", "胸部大小", "胸部形狀", "腰", "臀", "腿長", "駝背"]); const gray = () => app(p, () => document.querySelector('.lineup button[aria-pressed="true"] .fig').src), was = await gray();
+  await app(p, () => { const i = [...document.querySelectorAll(".slide")][2].querySelector("input"); i.value = 1.5; i.dispatchEvent(new Event("input", { bubbles: true })); }); await p.waitForFunction((x) => document.querySelector('.lineup button[aria-pressed="true"] .fig').src !== x, was); assert.equal((await of("ACT01")).bust, 1.5); assert.match(await p.innerText(".body"), /胸部大/);
+  /* 滑桿上面的三個灰模跟著變，中途不能閃成空白 */
+  const drag = await app(p, async () => { const im = () => [...document.querySelectorAll(".turns img")].map((x) => x.getAttribute("src") || ""), i = [...document.querySelectorAll(".slide")][2].querySelector("input"), was = im(); let blank = 0; for (let k = 0; k <= 20; k++) { i.value = -1.8 + k * 0.05; i.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((ok) => setTimeout(ok, 20)); blank += im().filter((x) => !x).length; } for (let k = 0; k < 40 && im()[1] === was[1]; k++) await new Promise((ok) => setTimeout(ok, 50)); const now = im(); i.value = 1.5; i.dispatchEvent(new Event("input", { bubbles: true })); return [was.length, blank, now[1] !== was[1]]; }); assert.deepEqual(drag, [3, 0, true]);
+  await p.selectOption('select[aria-label="身材類型"]', { label: "梨形，下半身寬" }); await waitDraw(p); const pear = await of("ACT01"); assert(pear.hip > 1 && pear.bust < 0, JSON.stringify(pear)); await app(p, () => { SD.undo(); SD.undo(); }); assert.deepEqual(await of("ACT01"), {});
+  await app(p, () => SD.go({ person: "ACT04" })); await waitDraw(p); assert.deepEqual(await bars(), ["肩寬", "骨架", "腰", "臀", "腿長", "駝背"]);
+  await p.click("text=看建議的身材"); await see(p, "dialog .types .slot"); assert.deepEqual(await of("ACT01"), {}, "還沒按，什麼都不能改"); assert.match(await p.innerText("dialog .types"), /丙\s+160，很瘦、骨感/); await p.locator("dialog .types .slot", { hasText: "乙" }).click(); await waitDraw(p); await p.click("dialog >> text=套用這 3 位");
+  const now = await app(p, () => SD.app.lib.people.map((x) => JSON.stringify(x.build))); assert.equal(now[1], "{}", "點掉的不能動"); assert.notEqual(now[0], now[2]); assert(now[0] !== "{}" && now[3] !== "{}"); await app(p, () => SD.undo()); assert(await app(p, () => SD.app.lib.people.every((x) => !Object.keys(x.build).length)));
+});
+step("服裝庫：自己加、給誰穿；身材沒定案只是先穿上，定案了才開單子換；拿掉之後號碼不重發", async (p) => {
+  await app(p, () => SD.go({ board: "people", tab: "wear" })); await waitDraw(p); const [f] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=加衣服")]); const pic = (name) => ({ name, mimeType: "image/png", buffer: makePng(60, 144) });
+  await f.setFiles([pic("灰帽T.png"), pic("西裝.png")]); await p.waitForFunction(() => (SD.app.lib.wardrobe || []).length === 2); await waitDraw(p); assert.deepEqual(await app(p, () => SD.app.lib.wardrobe.map((w) => [w.id, w.name, w.img.slice(0, 5)])), [["W01", "灰帽T", "W01_U"], ["W02", "西裝", "W02_U"]]);
+  await p.locator(".views.tall .slot").first().click(); await waitDraw(p); await p.fill('.insp textarea', "灰色連帽上衣、深藍牛仔褲"); await p.locator(".insp select").first().selectOption({ label: "甲" }); await waitDraw(p);
+  assert.deepEqual(await app(p, () => { const x = SD.app.lib.people[0]; return [x.dress, x.wear, SD.app.jobs.filter((j) => j.view === "outfit").length]; }), ["W01", "灰色連帽上衣、深藍牛仔褲", 0]); assert.match(await p.innerText(".insp"), /現在穿著的：甲/);
+  await app(p, () => { SD.editLib("甲定案", (l) => { l.people[0].local = true; l.people[0].img.view_front = "ACT01_X"; }); SD.go({ tab: "people", person: "ACT01" }); }); await waitDraw(p); await p.click('button:text-is("從服裝庫挑")'); await see(p, "dialog .slot"); await p.locator("dialog .slot").nth(1).click(); await p.waitForFunction(() => SD.app.jobs.some((j) => j.view === "outfit"));
+  assert.deepEqual(await app(p, () => { const j = SD.app.jobs.find((x) => x.view === "outfit"); return [j.person, j.wear, j.count, SD.app.lib.people[0].dress]; }), ["ACT01", "W02", 4, "W01"], "定案的人是開單子，身上那套不動");
+  await app(p, () => SD.go({ tab: "wear", wear: "W02" })); await waitDraw(p); await p.click('button[title="拿掉這一套"]'); await waitDraw(p); assert.deepEqual(await app(p, () => [SD.app.lib.wardrobe.map((w) => w.id), SD.nextWear(SD.app.lib)]), [["W01"], "W03"]);
+});
+step("匯入：同一個人兩邊寫得不一樣會問，按了才換；衣服撞號換號碼，穿的人跟著改；定案的身材不問", async (p) => {
+  const r = await app(p, async () => {
+    const lib = (f) => { const l = JSON.parse(JSON.stringify(SD.app.lib)); f(l); return l; }, file = (l) => new File([JSON.stringify({ kind: "shotdesk", v: 1, film: { ...SD.app.film, id: "F777", title: "別台的" }, library: l, takes: [], media: [] })], "x.shotdesk");
+    const theirs = lib((l) => { l.people[0].height = 170; l.people[1].height = 165; l.people[1].build = { bust: 1.2 }; l.people[1].dress = "W01"; l.people[2].marks = ""; l.wardrobe = [{ id: "W01", name: "別人的洋裝", sex: "F", text: "", img: "" }]; l.words = { 珍珠項鍊: "a pearl necklace" }; });
+    const x = await SD.importFilm(file(theirs)); SD.askUnlike(x.differ, "檔案裡的", "這裡的"); return { differ: x.differ.map((d) => [d.name, d.what.join()]), wear: SD.app.lib.wardrobe.map((w) => w.id + w.name), words: SD.app.lib.words, was: SD.app.lib.people[1].height };
+  }); assert.deepEqual(r, { differ: [["乙", "身高,體型,衣服"]], wear: ["W01灰帽T", "W03別人的洋裝"], words: { 珍珠項鍊: "a pearl necklace" }, was: 161 });
+  await see(p, "dialog"); assert.match(await p.innerText("dialog"), /乙：身高 165、體型、衣服/); await p.click('dialog button:text-is("換成檔案裡的")'); assert.deepEqual(await app(p, () => { const x = SD.app.lib.people[1]; return [x.height, x.build, x.dress]; }), [165, { bust: 1.2 }, "W03"]);
+  await app(p, () => SD.undo()); assert.equal(await app(p, () => SD.app.lib.people[1].height), 161); await app(p, () => SD.editLib("收尾", (l) => { l.wardrobe = []; l.people = window.SD_DEMO.library().people.slice(0, 4); }));
 });
 step("程式加人加到一半、你剛好也在改選角，兩邊都留著；別台刪片的時候你剛改完，片子留著", async (p) => {
   const r = await app(p, async () => {
@@ -315,7 +345,8 @@ step("iPhone：匯出走「分享」，手指按下去那一刻才叫；匯入�
   p.on("pageerror", (e) => bad.push(e.message)); p.on("console", (m) => m.type() === "error" && !/\/media\/SET01_A_L1\?/.test(m.location().url) && bad.push(m.text() + " " + m.location().url));      /* 那張是故意弄丟的 */
   await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".nav button"));
   let fail = 0;
-  for (const [name, f] of steps) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 4).join("\n    ")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }
+  const run = steps.filter(([name]) => new RegExp(process.argv[2] || "").test(name));
+  for (const [name, f] of run) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 40).join("\n    ")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }
   if (bad.length) { fail++; console.log("網頁錯誤：\n" + bad.slice(0, 10).join("\n")); }
-  await b.close(); srv.close(); console.log(fail ? `有 ${fail} 項沒過` : `${steps.length} 項都過`); process.exit(fail ? 1 : 0);
+  await b.close(); srv.close(); console.log(fail ? `有 ${fail} 項沒過` : `${run.length} 項都過`); process.exit(fail ? 1 : 0);
 })();
