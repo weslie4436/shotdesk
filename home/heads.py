@@ -29,6 +29,7 @@ LIMIT = {"like": 0.7, "gain": 0.03, "turn": 15, "fit": 4.0, "lips": 3.2, "gaze":
 KNOWN = ("anchor_face", "face_front", "face_3q", "anchor_head")                                 # 拿來比像不像的
 FROM = KNOWN + ("expr_1", "expr_2", "expr_3", "expr_4", "face_side")                            # 拿來貼的：表情、角度愈多，愈挑得到合的
 
+FLIP = "~"                                                 # 左右翻過來的那張，代號後面加這個
 
 # ---------------------------------------------------------------- 主機這頭
 class Heads:
@@ -199,15 +200,17 @@ class Person:
         self.id, self.codes, self.pics, self.round = w["id"], {}, [], []
         for k, path in w["img"].items():
             im = read(path)
-            f = eye.faces(im)
-            if not len(f):
-                continue
-            p = eye.mesh(im, f[0])
-            if k in KNOWN:
-                self.codes[k] = eye.code(im, f[0])
-                self.round.append((turned(p)[0], chubby(p)))
-            if (p[RING, :2] > 1).all() and (p[RING, :2] < (im.shape[1] - 2, im.shape[0] - 2)).all():        # 下巴或額頭被裁掉的，不能拿來貼
-                self.pics.append((k, im, p, turned(p), look(p)))
+            for flip in (False, True):                     # 核准的半側臉只有朝一邊的，左右翻過來就有另一邊
+                x = im[:, ::-1].copy() if flip else im
+                f = eye.faces(x)
+                if not len(f):
+                    continue
+                p = eye.mesh(x, f[0])
+                if k in KNOWN and not flip:
+                    self.codes[k] = eye.code(x, f[0])
+                    self.round.append((turned(p)[0], chubby(p)))
+                if (p[RING, :2] > 1).all() and (p[RING, :2] < (x.shape[1] - 2, x.shape[0] - 2)).all():        # 下巴或額頭被裁掉的，不能拿來貼
+                    self.pics.append((k + FLIP * flip, x, p, turned(p), look(p)))
 
 
 def match(eye, im, people, order=None):
@@ -267,7 +270,7 @@ def pick(eye, p, person):
         elif big > limit["big"]:
             why[2] = "臉太大，核准的照片放大會糊"
         else:
-            cost = fit + 2 * lips + 10 * lids + 20 * gaze
+            cost = fit + 2 * lips + 10 * lids + 20 * gaze + 1000 * k.endswith(FLIP)                     # 有原本的可以用，就不用翻過來的：痣、瀏海的邊會反
             if best is None or cost < best[0]:
                 best = (cost, k, im, m, r, big)
     return best[1:] if best else why[max(why)] if why else "沒有核准的照片"
@@ -393,7 +396,7 @@ def one(eye, job, people, order=None):
         if isinstance(got, str):
             why[person.id] = got
             continue
-        rest = [c for k, c in person.codes.items() if k != got[1]] or list(person.codes.values())             # 拿來貼的那張不算，不然是自己跟自己比
+        rest = [c for k, c in person.codes.items() if k != got[1].removesuffix(FLIP)] or list(person.codes.values())             # 拿來貼的那張不算，不然是自己跟自己比
         g = eye.faces(got[0])
         g = min(g, key=lambda g: abs(g[0] + g[2] / 2 - f[0] - f[2] / 2) + abs(g[1] + g[3] / 2 - f[1] - f[3] / 2)) if len(g) else None
         new = eye.like(eye.code(got[0], g), rest) if g is not None else -1

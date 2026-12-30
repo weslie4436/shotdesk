@@ -307,9 +307,10 @@ class Script:
             "non_diegetic_music: N/A"])
 
     # ------------------------------------------------------------ 出首尾幀靜圖
-    def still(self, which, layout=None, before=None, real=False, most=6):
+    def still(self, which, layout=None, before=None, real=False, most=6, room=False):
         """靜圖的提示詞和要給它看的圖。回傳 (提示詞, [圖的編號])。most 是那顆模型一次看得懂幾張，多的從最不要緊的開始拿掉，改用寫的。
-        layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。"""
+        layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。
+        room 是只畫人站的地方、背景蓋回空景原圖（home/room.py），空景就不用再給它看一次。"""
         c, lead = self.cut, (self.cut.get("who") or [None])[0]
         who = self.here = self.on(which)[:3]
         refs, some = c.get("refs") or {}, []
@@ -334,7 +335,7 @@ class Script:
                 add(4, body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])
                 add(3, (own or {}).get("img"), GARMENT % (" of " + name[w]))
             bodies[w] = (p, body, own)
-        if not before:                               # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
+        if not before and not room:                  # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
             add(7 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
         pics, say = fewer(some, most)
         for w, (p, body, own) in bodies.items():

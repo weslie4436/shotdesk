@@ -98,12 +98,13 @@ def video(names, shot):
     return g
 
 
-# 靜圖模型一家一種用法，都照官方範本。most 一次給它看幾張參考圖；name 提示詞裡怎麼叫第幾張（從 base 開始數）；step 圖的邊長要是幾的倍數
+# 靜圖模型一家一種用法，都照官方範本。most 一次給它看幾張參考圖；name 提示詞裡怎麼叫第幾張（從 base 開始數）；step 圖的邊長要是幾的倍數；
+# skip 從空景加灰模開始畫的時候，前面跳過幾步。那一兩步是從一片空白想構圖，走了人就不照灰模的大小和位置（實測過：坐著的人縮成小孩那麼小）。跳到剩 0.9 到 0.97 的雜訊；klein 是真的試過的，另外三家照各自的步數算
 STILL = {
-    "flux2": {"clip": "flux2", "most": 6, "name": "Image %d", "base": 1, "step": 16},
-    "flux3": {"clip": "flux3", "most": 6, "name": "<ref_image_%d>", "base": 0, "step": 16},
-    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16},
-    "qwen21": {"clip": "qwen_image", "most": 6, "name": "<image%d>", "base": 1, "step": 32},
+    "flux2": {"clip": "flux2", "most": 6, "name": "Image %d", "base": 1, "step": 16, "skip": 1},
+    "flux3": {"clip": "flux3", "most": 6, "name": "<ref_image_%d>", "base": 0, "step": 16, "skip": 2},
+    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16, "skip": 1},
+    "qwen21": {"clip": "qwen_image", "most": 6, "name": "<image%d>", "base": 1, "step": 32, "skip": 2},
 }
 
 
@@ -115,7 +116,8 @@ def canvas(size, step):
 
 def still(names, shot):
     """首尾幀和選角的候選圖。names["still"] 是用哪一顆：{like 照哪一家的做法, model, encoder, vae, lora}。
-    shot 要有 prompt（圖都寫成 Image 1、Image 2）、size、refs（檔名清單，第一張最重要）、seed、count、prefix。回傳 (工作單, 真的會出多大)。"""
+    shot 要有 prompt（圖都寫成 Image 1、Image 2）、size、refs（檔名清單，第一張最重要）、seed、count、prefix。回傳 (工作單, 真的會出多大)。
+    room 只畫人站的那一塊，其他地方用空景原圖（room.make 給的四張圖）；沒有就整張從頭畫。"""
     g, use = Graph(), names["still"]
     kind = STILL[use["like"]]
     w, h = canvas(shot["size"], kind["step"])
@@ -125,11 +127,20 @@ def still(names, shot):
     vae = g.add("VAELoader", vae_name=use["vae"])
     pics = [g.add("LoadImage", image=x) for x in shot["refs"][:kind["most"]]]
     model, pos, neg, sigmas, empty = {"flux2": _flux2, "flux3": _flux3, "qwen25": _qwen25, "qwen21": _qwen21}[use["like"]](g, use, model, clip_, vae, text, pics, w, h)
+    room = shot.get("room")
+    if room:
+        model = g.add("DifferentialDiffusion", model=model, strength=1.0)            # 可以畫的地方，愈外圈愈晚放開，跟旁邊才接得起來
+        sigmas = [g.add("SplitSigmas", sigmas=sigmas, step=kind["skip"])[0], 1]
+        empty = g.add("SetLatentNoiseMask", samples=g.add("VAEEncode", pixels=g.add("LoadImage", image=room["base"]), vae=vae), mask=g.add("LoadImageMask", image=room["mask"], channel="red"))
+        bare, soft = g.add("LoadImage", image=room["room"]), g.add("LoadImageMask", image=room["soft"], channel="red")
     guide = g.add("CFGGuider", model=model, positive=pos, negative=neg, cfg=1.0)
     sampler = g.add("KSamplerSelect", sampler_name="euler")
     for k in range(shot.get("count", 4)):
         out = g.add("SamplerCustomAdvanced", noise=g.add("RandomNoise", noise_seed=shot["seed"] + k), guider=guide, sampler=sampler, sigmas=sigmas, latent_image=empty)
-        g.add("SaveImage", images=g.add("VAEDecode", samples=out, vae=vae), filename_prefix="%s_%d" % (shot.get("prefix", "still"), k + 1))
+        pic = g.add("VAEDecode", samples=out, vae=vae)
+        if room:
+            pic = g.add("ImageCompositeMasked", destination=bare, source=pic, x=0, y=0, resize_source=False, mask=soft)
+        g.add("SaveImage", images=pic, filename_prefix="%s_%d" % (shot.get("prefix", "still"), k + 1))
     return g, (w, h)
 
 

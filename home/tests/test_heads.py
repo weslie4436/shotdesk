@@ -28,13 +28,13 @@ def unit(*v):
 
 
 class Fake:
-    """假的眼睛：圖左上角那一點寫著這是哪一張，臉在哪、怎麼轉照 card 記的。左臉頰有黑點是甲，右臉頰有黑點是乙，都沒有就照 card 寫的。"""
+    """假的眼睛：圖左上角那一點寫著這是哪一張，臉在哪、怎麼轉照 card 記的。左臉頰有黑點是甲，右臉頰有黑點是乙，兩邊都有是丙，都沒有就照 card 寫的。"""
 
     def __init__(self, limit=None):
         self.cv, self.limit, self.card = cv2, {**heads.LIMIT, **(limit or {})}, {}
 
     def draw(self, path, *faces, size=(400, 500), over=None):
-        """faces：{box: (x, y, 寬, 高), mark: 甲或乙, turn: 轉幾度, grin: 嘴角翹多少, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
+        """faces：{box: (x, y, 寬, 高), mark: 甲、乙或丙, turn: 轉幾度, grin: 嘴角翹多少, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
         k, im = len(self.card) + 1, np.full((size[1], size[0], 3), (128, 122, 118), np.uint8)
         for f in faces:
             x, y, w, h = f["box"]
@@ -48,23 +48,28 @@ class Fake:
             cv2.ellipse(im, (mid[0], int(y + h * 0.76)), (int(w * 0.17), int(h * 0.04)), 0, 0, 360, (110, 110, 200), -1)
             if f.get("shine"):
                 cv2.circle(im, (int(mid[0] + w * 0.25), int(y + h * 0.62)), int(w * 0.08), f["shine"], -1)
-            if f.get("mark"):
-                cv2.circle(im, (int(mid[0] + (-1 if f["mark"] == "甲" else 1) * w * 0.25), int(y + h * 0.62)), int(w * 0.07), (30, 30, 34), -1)
+            for s in {"甲": (-1,), "乙": (1,), "丙": (-1, 1)}.get(f.get("mark"), ()):
+                cv2.circle(im, (int(mid[0] + s * w * 0.25), int(y + h * 0.62)), int(w * 0.07), (30, 30, 34), -1)
         if over:
             cv2.rectangle(im, *over, (60, 200, 60), -1)
-        im[0, 0] = (k, 0, 0)
+        im[0, 0], im[0, -1] = (k, 0, 0), (k, 1, 0)
         self.card[k] = faces
         heads.write(path, im)
         return path
 
+    def those(self, im):
+        """這張圖上的臉。左右翻過來的圖，右上角那一點會跑到左上角。"""
+        got = self.card[int(im[0, 0, 0])]
+        return [{**c, "box": (im.shape[1] - c["box"][0] - c["box"][2], *c["box"][1:]), "turn": -c.get("turn", 0)} for c in got] if im[0, 0, 1] else got
+
     def faces(self, im):
-        out = np.zeros((len(self.card[int(im[0, 0, 0])]), 15), np.float32)
-        for r, f in zip(out, self.card[int(im[0, 0, 0])]):
+        out = np.zeros((len(self.those(im)), 15), np.float32)
+        for r, f in zip(out, self.those(im)):
             r[:4] = f["box"]
         return out[np.argsort(-out[:, 2] * out[:, 3])]
 
     def of(self, im, f):
-        return next(c for c in self.card[int(im[0, 0, 0])] if c["box"][0] == int(round(float(f[0]))))
+        return next(c for c in self.those(im) if c["box"][0] == int(round(float(f[0]))))
 
     def code(self, im, f):
         x, y, w, h = [float(v) for v in f[:4]]
@@ -166,6 +171,16 @@ class Back(unittest.TestCase):
         a = self.person("甲", expr_2={"grin": 0.05}, face_front={"turn": 9})
         pic = heads.read(self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124)}))
         self.assertEqual(heads.pick(self.eye, self.eye.mesh(pic, self.eye.faces(pic)[0]), a)[0], "face_front", "抿著嘴的不要貼成在笑的，差幾度沒關係")
+
+    def test_other_side(self):
+        """核准的半側臉只朝一邊：頭轉到另一邊，就把那張左右翻過來貼。有原本的可以用，就不用翻過來的。"""
+        a = self.person("丙", face_front={}, face_3q={"turn": -30})
+        for turn, want in ((30, "face_3q~"), (-30, "face_3q"), (6, "face_front")):
+            with self.subTest(turn=turn):
+                pic = self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124), "turn": turn})
+                im = heads.read(pic)
+                self.assertEqual(heads.pick(self.eye, self.eye.mesh(im, self.eye.faces(im)[0]), a)[0], want)
+                self.assertGreater(heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"]["丙"], 0.99, "翻過來還是他")
 
     def test_two_people(self):
         a, b = self.person("甲", face_front={}), self.person("乙", face_front={})

@@ -689,6 +689,45 @@ class NightTest(unittest.TestCase):
             self.assertTrue(all(self.s.media_path(m["id"]) and m["w"] for m in got))
         self.assertEqual([(m["id"], m.get("like")) for m in self.s.media("ACT01_S") if m["view"] == "view_back"], [("ACT01_S04", None)])
 
+    def test_room_stays(self):
+        """背景是真的空景：只讓模型畫人站的那一塊，其他地方蓋回空景。空景不在、換過燈光、或尾幀有人會去動東西，就整張畫。"""
+        def pic(mid, *box, tone=(150, 140, 128)):
+            im = Image.new("RGB", (480, 864), tone)
+            for b, c in box:
+                im.paste(c, b)
+            p = self.s.path("library", mid + ".png")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            im.save(p)
+            self.s.add_media(mid, "layout", p, type="image/png")
+        desk = ((20, 500, 470, 540), (170, 124, 84))
+        pic("SET01_A_L1", desk)
+        pic("SET01_A_L2", tone=(20, 24, 40))
+        pic("F001_SC01_C010_G01", desk, ((200, 200, 320, 500), (90, 90, 90)))
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "places": [{"id": "SET01", "name": "攝影棚", "img": {"A_L1": "SET01_A_L1", "A_L2": "SET01_A_L2"}}]}, rev)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+
+        def shoot(which="first", real=True, light="L1", **cut):
+            rev, d = self.s.film("F001")
+            d["scenes"][0]["light"] = light
+            d["scenes"][0]["cuts"][0].update(cut)
+            self.s.save_film(d, rev)
+            self.s.add_job("F001", "still", "s%d" % len(self.e.sheets), scene="SC01", cut="C010", which=which, count=2, layout="F001_SC01_C010_G01", real=real)
+            self.go()
+            return self.e.sheets[-1]
+        kinds = lambda g: [x["class_type"] for x in g.values()]
+        g = shoot()
+        start = {str(x["inputs"]["latent_image"][0]) for x in g.values() if x["class_type"] == "SamplerCustomAdvanced"}
+        self.assertEqual([g[k]["class_type"] for k in start], ["SetLatentNoiseMask"], "要從空景加灰模那張開始畫")
+        self.assertEqual({g[x["inputs"]["images"][0]]["class_type"] for x in g.values() if x["class_type"] == "SaveImage"}, {"ImageCompositeMasked"}, "每一張都要蓋回空景")
+        mask = Image.open(os.path.join(self.e.work, "input", next(x["inputs"]["image"] for x in g.values() if x["class_type"] == "LoadImageMask"))).convert("L")
+        w, h = mask.size
+        self.assertEqual([mask.getpixel((round(w * x), round(h * y))) for x, y in ((0.54, 0.4), (0.1, 0.1), (0.9, 0.9))], [255, 0, 0])
+        self.assertIn("SetLatentNoiseMask", kinds(shoot("last", act="站著聽")))
+        for why, more in (("尾幀有人去拿東西", {"which": "last", "act": "伸手拿杯子"}), ("背景不是空景", {"real": False}), ("排好站位才換燈光", {"light": "L2"}), ("沒有這個機位的空景", {"cam": "B"})):
+            self.assertNotIn("SetLatentNoiseMask", kinds(shoot(**{"act": "站著", "cam": "A", **more})), why)
+
     def test_stills_remember_the_suit(self):
         """分鏡挑的那一套放進引擎，出好的首尾幀記得當時誰穿哪一套。尾幀照挑好的首幀記，不是照後來換的。"""
         self.film(self.cut(1, who=["ACT01"], first=None, last=None, takes=1, on=False))

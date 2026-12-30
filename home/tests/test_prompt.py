@@ -67,6 +67,9 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(room([a], 6), pics, "位子夠就通通給")
         self.assertEqual(room([a], 4), ["G1", "ACT01_mine", "ACT01_face_front", "W03_pic"], "站位圖上已經是真的房間，先拿掉的是空景圖")
         self.assertEqual(room([a, b], 6), ["G1", "ACT01_mine", "ACT01_face_front", "W03_pic", "ACT02_anchor_head", "W05_pic"])
+        bare = self.cut([a], refs=plate).still("first", layout="G1", real=True, room=True)
+        self.assertEqual(bare[1], pics[:-1], "只畫人站的地方，背景會蓋回空景原圖，不用再給它看空景")
+        self.assertNotIn("the empty room", bare[0])
         self.assertEqual(self.cut([a]).still("last", before="FIRST")[1], ["FIRST", "ACT01_anchor_head"], "首幀上已經有的人照首幀")
         suit = CLOTHES[0]
         self.assertEqual(prompt.cast(a, "view_front", layout="G1", wear=suit)[1], ["G1", "ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W03_pic"])

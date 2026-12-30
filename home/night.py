@@ -27,6 +27,7 @@ import models
 import parts as kit
 import proc
 import prompt
+import room
 import writer
 from store import now
 
@@ -462,7 +463,7 @@ class Night:
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
-        order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})
+        order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still", "room": self.room(j, size, use)})
 
         def keep(mid, path, note):
             self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, model=use["still"]["model"], **more, **note)
@@ -476,6 +477,25 @@ class Night:
         extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"))       # 臉不像的多放一張換回本人的；出什麼問題，上面那幾張都已經收好了
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
+
+    def plate(self, j):
+        """只畫人站的地方的話，背景要用哪張空景。背景不是真的空景、空景不在或跟站位圖對不上、或這個 cut 會動到桌上的東西（尾幀），就回 None，整張畫。"""
+        if not j.get("layout") or not j.get("real"):
+            return None
+        film, lib = self.film(j["film"])
+        sc, i = core.find(film, j.get("scene"), j.get("cut"))
+        c, which = sc["cuts"][i], "last" if j.get("which") == "last" else "first"
+        if which == "last" and fix.TOUCH.search(c.get("act") or ""):
+            return None
+        pl = next((p for p in lib.get("places") or [] if p.get("id") == (sc.get("place") or "SET01")), {})
+        plate = (c.get("refs") or {}).get("plate") or core.plate_of(pl, c.get("cam") or "", sc.get("light") or "L1", (c.get("block") or {}).get("first"))
+        a, b = self.store.media_path(j["layout"]), plate and self.store.media_path(plate)
+        return plate if a and b and room.match(a, b) else None
+
+    def room(self, j, size, use):
+        """只畫人站的地方要用的那幾張圖。不能這樣畫就回 None。"""
+        plate = self.plate(j)
+        return room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, graph.STILL[use["still"]["like"]]["step"]), os.path.join(self.engine.work, "input")) if plate else None
 
     def faces(self, j):
         """這張圖看得到誰的臉、從左到右怎麼排。"""
@@ -502,7 +522,7 @@ class Night:
         before = self.first_id(film, sc, i)[0] if which == "last" else None
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
         before = before if before and self.store.media_path(before) else None
-        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most())
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(), room=bool(self.plate(j)))
         kept = next((m.get("suit") or {} for m in self.store.media(before) if m["id"] == before), {}) if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01"}
