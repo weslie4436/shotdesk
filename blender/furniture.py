@@ -222,7 +222,7 @@ def backpack(color="#2b2e33", accent="#2b2e33", seed=1, w=0.3, h=0.42, d=0.15, s
 def steelbox(name, w, d, h, m, inside, t=0.012, foot=0.05, shelves=()):
     """鐵櫃的殼：背靠 +y、開口朝 -y"""
     H = h - foot
-    out = [box(name, (s * (w / 2 - t / 2), 0, foot + H / 2), (t, d, H), m, r=0.002) for s in (-1, 1)]
+    out = [box(name, (s * (w / 2 - t / 2), 0, foot + H / 2 - 0.0004), (t, d - 0.0012, H - 0.0008), m, r=0.002) for s in (-1, 1)]      # 側板比頂板縮一點點，兩個面不要疊在同一個平面上
     out += [box(name, (0, 0, h - t / 2), (w - 0.001, d, t), m, r=0.002), box(name, (0, 0, foot + t / 2), (w - 2 * t, d - 0.002, t), m, r=0.001), box(name, (0, d / 2 - 0.003, foot + H / 2), (w - 2 * t, 0.004, H - 2 * t), inside, r=0)]
     out += [box(name + "層板", (0, 0.004, z), (w - 2 * t, d - 0.03, 0.012), inside, r=0.001) for z in shelves]
     if foot:

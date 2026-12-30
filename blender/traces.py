@@ -109,7 +109,7 @@ def sunpaper(w, h, color="#c9b98f", seed=1, sheets=1, curl=0.05):
             return cx + (u - 0.5) * ww, -0.001 - 0.0006 * i - wave - lift, h / 2 * (2 * v - 1) + dz + lift * 0.5
         out.append(real(sheet("擋太陽的紙", f, 22, 26, m)))
     spots = [(-w / 2 + 0.01, h / 2 - 0.02, 38), (w / 2 - 0.01, h / 2 - 0.02, -38), (0, h / 2, 90), (-w / 2, 0.02, 0), (w / 2, -0.04, 0), ((-1 if seed % 2 else 1) * w / 2, -h / 2 + 0.03, 40 if seed % 2 else -40)]
-    out += [put(box("膠帶", (0, 0, 0), (g.uniform(0.055, 0.11), 0.0006, 0.024 if i % 3 else 0.044), tp, r=0), (x + g.uniform(-0.03, 0.03) * (t == 90), -0.0066, z + g.uniform(-0.05, 0.05) * (t == 0)), 0, (0, t + g.uniform(-9, 9))) for i, (x, z, t) in enumerate(spots)]
+    out += [put(box("膠帶", (0, 0, 0), (g.uniform(0.055, 0.11), 0.0006, 0.024 if i % 3 else 0.044), tp, r=0), (x + g.uniform(-0.03, 0.03) * (t == 90), -0.0066 - 0.0007 * i, z + g.uniform(-0.05, 0.05) * (t == 0)), 0, (0, t + g.uniform(-9, 9))) for i, (x, z, t) in enumerate(spots)]
     return [group("擋太陽的紙", out)]
 
 
@@ -214,7 +214,7 @@ def phonerack(w=0.58, h=0.74, cols=6, rows=4, seed=1):
     out += [box("手機架", (-w / 2 + cw * i, -d / 2 + 0.004, 0), (0.005, d - 0.012, h), wd, r=0.0008) for i in range(1, cols)]
     for j in range(rows):
         z = -h / 2 + rh * j
-        out += [box("手機架", (0, -d / 2, z), (w, d, 0.008), wd, r=0.001), box("手機架前緣", (0, -d + 0.003, z + 0.013), (w, 0.006, 0.026), wd, r=0.0012)]
+        out += [box("手機架", (0, -d / 2 + 0.001, z), (w, d - 0.002, 0.008), wd, r=0.001), box("手機架前緣", (0, -d + 0.003, z + 0.013), (w, 0.006, 0.026), wd, r=0.0012)]
         for i in range(cols):
             x = -w / 2 + cw * (i + 0.5)
             out.append(box("號碼（留白）", (x, -d - 0.0004, z + 0.013), (0.03, 0.0006, 0.015), tag, r=0))

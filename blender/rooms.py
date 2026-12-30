@@ -862,7 +862,7 @@ def shell(S, skin):
     stretch：名字 → (從哪, 到哪)，看得到盡頭的走廊要拉長；fill：霧面玻璃的名字 → 每種時段多亮；portal(w, h) → 光從這裡進來的話，房間在哪個方向"""
     out = []
     far = skin.get("stretch", {})
-    for r in S["rooms"]:
+    for k, r in enumerate(S["rooms"]):
         (x0, x1), (y0, y1) = far.get(r["id"], (r["x"], r["y"]))
         m = skin["floor"].get(r["id"])
         if m:
@@ -870,7 +870,7 @@ def shell(S, skin):
             out.append(new("地板", [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], m))
         m = skin["ceil"].get(r["id"])
         if m and r.get("h"):
-            e, z = 0.06, r["h"]
+            e, z = 0.06, r["h"] + 0.0005 * k                 # 隔壁間的天花板會伸過牆頭一點，錯開半公釐才不會疊在一起變黑
             out.append(new("天花板", [(x0 - e, y0 - e, z), (x1 + e, y0 - e, z), (x1 + e, y1 + e, z), (x0 - e, y1 + e, z)], [(3, 2, 1, 0)], m))
     for w in S["walls"]:
         mats = skin["wall"](w)

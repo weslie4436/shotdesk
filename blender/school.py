@@ -426,7 +426,7 @@ def class_out(S):
         x, y = g.uniform(-75, -42), -52 + i * 8.5
         c = g.choice(("#a7a097", "#b5a894", "#8f9290", "#b0a7a0", "#9a8f83"))
         out.append(box("遠處的房子", (x, y, -7.5 + h / 2), (d, w, h), surface("遠處外牆" + c, c, g.choice(("Facade018A", "Facade022A", "Facade018B")), 14, keep=0.35, detail=0.9, rough=(0.6, 0.85), dirt=0.3), r=0))
-        out += [box("遠處的窗", (x + d / 2 + 0.03, y + g.uniform(-w / 2 + 1, w / 2 - 1), -7.5 + g.uniform(2, h - 2)), (0.02, 1.3, 1.1), win, r=0) for _ in range(4)]
+        out += [box("遠處的窗", (x + d / 2 + 0.03 + 0.012 * q, y + g.uniform(-w / 2 + 1, w / 2 - 1), -7.5 + g.uniform(2, h - 2)), (0.02, 1.3, 1.1), win, r=0) for q in range(4)]
     return out
 
 
@@ -837,7 +837,7 @@ def staff_out(S):
         w, d, h = g.uniform(7, 14), g.uniform(8, 12), g.uniform(9, 22)
         x, y, c = -48 + i * 8.6, g.uniform(42, 70), g.choice(("#a7a097", "#b5a894", "#8f9290", "#b0a7a0", "#9a8f83"))
         out.append(box("遠處的房子", (x, y, -7.5 + h / 2), (w, d, h), surface("遠處外牆" + c, c, g.choice(("Facade018A", "Facade022A", "Facade018B")), 14, keep=0.35, detail=0.9, rough=(0.6, 0.85), dirt=0.3), r=0))
-        out += [box("遠處的窗", (x + g.uniform(-w / 2 + 1, w / 2 - 1), y - d / 2 - 0.03, -7.5 + g.uniform(2, h - 2)), (0.8, 0.02, 0.9), win, r=0) for _ in range(4)]
+        out += [box("遠處的窗", (x + g.uniform(-w / 2 + 1, w / 2 - 1), y - d / 2 - 0.03 - 0.012 * q, -7.5 + g.uniform(2, h - 2)), (0.8, 0.02, 0.9), win, r=0) for q in range(4)]
     return out
 
 

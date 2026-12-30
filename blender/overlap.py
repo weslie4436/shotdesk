@@ -1,0 +1,171 @@
+"""蓋好之後查一遍：有沒有兩個面疊在同一個平面上，而且真的有機位看得到。
+
+兩個面疊在一起，算圖的時候光會被另外那一面擋住，照片裡就是一塊黑（門框的角、櫃子的邊、柱子的頂）。
+用眼睛找很容易漏，這支一個場景一兩分鐘查完，不用拍照。
+
+    python overlap.py --stuff 材質資料夾 SET11 SET21      不寫場景就全部查
+
+找到的會印出多大、哪兩樣東西、在哪裡、哪些機位的哪種時段看得到（A21 = A2 機位的 L1）。
+修法：讓其中一個縮進去或凸出來半公釐以上。
+"""
+import argparse
+import collections
+import math
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+SEE_THROUGH = ("玻璃", "壓克力")
+
+
+def clip(P, Q):
+    """兩個凸多邊形重疊的那一塊，還有它的面積"""
+    def area(p):
+        return sum(p[i][0] * p[(i + 1) % len(p)][1] - p[(i + 1) % len(p)][0] * p[i][1] for i in range(len(p))) / 2
+    if area(Q) < 0:
+        Q = Q[::-1]
+    out = list(P)
+    for i in range(len(Q)):
+        a, b = Q[i], Q[(i + 1) % len(Q)]
+        old, out = out, []
+        for j in range(len(old)):
+            p, q = old[j], old[(j + 1) % len(old)]
+            s, t = ((b[0] - a[0]) * (v[1] - a[1]) - (b[1] - a[1]) * (v[0] - a[0]) for v in (p, q))
+            if s >= 0:
+                out.append(p)
+            if (s >= 0) != (t >= 0):
+                k = s / (s - t)
+                out.append((p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k))
+        if len(out) < 3:
+            return [], 0
+    return out, abs(area(out))
+
+
+def faces():
+    """場景裡每一個平的、比 4 平方公分大的面：朝哪、離原點多遠、四個角、是誰、什麼材質、只在哪些時段出現"""
+    import bpy
+    dg, out = bpy.context.evaluated_depsgraph_get(), []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.get("proto") or o.get("cutter"):
+            continue
+        e = o.evaluated_get(dg)
+        m = e.to_mesh()
+        if m.polygons:
+            ar, co, M = np.empty(len(m.polygons)), np.empty(len(m.vertices) * 3), np.array(o.matrix_world)
+            m.polygons.foreach_get("area", ar)
+            m.vertices.foreach_get("co", co)
+            co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+            for i in np.nonzero(ar * abs(np.linalg.det(M[:3, :3])) ** (2 / 3) > 0.0004)[0]:
+                p = m.polygons[i]
+                v = co[list(p.vertices)]
+                n = np.cross(v[1] - v[0], v[2] - v[0])
+                if len(v) > 8 or np.linalg.norm(n) < 1e-9:
+                    continue
+                n /= np.linalg.norm(n)
+                if np.abs((v - v[0]) @ n).max() < 2e-5:
+                    s = o.material_slots
+                    mt = s[min(p.material_index, len(s) - 1)].material if s else None
+                    out.append((n, float(n @ v[0]), v, f"{o.get('part') or o.name}/{mt.name if mt else ''}", o.get("only") or ""))
+        e.to_mesh_clear()
+    return out
+
+
+def pairs(F):
+    """疊在同一個平面上、又朝同一邊的兩個面"""
+    box, seen, out = collections.defaultdict(list), set(), []
+    for k, f in enumerate(F):
+        d = f[1] / 6e-5
+        for q in {math.floor(d), math.floor(d + 0.5) + 10 ** 9}:
+            box[(*np.round(f[0] * 400).astype(int), q)].append(k)
+    for ks in box.values():
+        if len(ks) < 2 or len(ks) > 4000:
+            continue
+        n = F[ks[0]][0]
+        u = np.cross(n, (0, 0, 1) if abs(n[2]) < 0.9 else (1, 0, 0))
+        u /= np.linalg.norm(u)
+        w = np.cross(n, u)
+        P = [(k, F[k][2] @ u, F[k][2] @ w) for k in ks]
+        B = np.array([(a.min(), a.max(), b.min(), b.max()) for _, a, b in P])
+        for i in range(len(P) - 1):
+            R = B[i + 1:]
+            for j in np.nonzero((R[:, 0] < B[i, 1] - 1e-3) & (R[:, 1] > B[i, 0] + 1e-3) & (R[:, 2] < B[i, 3] - 1e-3) & (R[:, 3] > B[i, 2] + 1e-3))[0] + i + 1:
+                key = tuple(sorted((P[i][0], P[j][0])))
+                a, b = F[key[0]], F[key[1]]
+                if key in seen or (a[4] and b[4] and not set(a[4].split(",")) & set(b[4].split(","))):
+                    continue
+                seen.add(key)
+                r, s = clip(list(zip(P[i][1], P[i][2])), list(zip(P[j][1], P[j][2])))
+                if s > 0.0003:
+                    at = [n * a[1] + u * x + w * y for x, y in r]
+                    out.append((s, a, b, np.mean(at, axis=0), at))
+    return out
+
+
+def look(S, hit):
+    """從每個機位、每種時段看過去，中間沒有東西擋著的才算。玻璃當作看得穿"""
+    import bpy
+    from bpy_extras.object_utils import world_to_camera_view as inside
+    from mathutils import Vector
+
+    import sets
+    import shoot
+    sc, out = bpy.context.scene, {}
+    for q in S["cams"]:
+        cam = shoot.camera(q)
+        for l in ("L1", "L2", "L3"):
+            sets.state(S, q["id"], l)
+            for o in bpy.data.objects:
+                o.hide_viewport = o.hide_render
+            bpy.context.view_layer.update()
+            dg, C = bpy.context.evaluated_depsgraph_get(), cam.matrix_world.translation.copy()
+
+            def seen(t):
+                v, D = inside(sc, cam, Vector(t)), Vector(t) - C
+                if not (0 < v.x < 1 and 0 < v.y < 1 and v.z > 0):
+                    return False
+                far, go = D.length, 0.0
+                D.normalize()
+                for _ in range(12):
+                    ok, p, _n, _i, ob, _m = sc.ray_cast(dg, C + D * go, D, distance=far - go + 0.01)
+                    if not ok:
+                        return False
+                    if (p - C).length > far - 0.0015:
+                        return True
+                    s = ob.material_slots
+                    if not (s and s[0].material and any(k in s[0].material.name for k in SEE_THROUGH)):
+                        return False
+                    go = (p - C).length + 0.0005
+                return False
+            for s, a, b, mid, at in hit:
+                if any(f[4] and l not in f[4].split(",") for f in (a, b)) or (np.array(C) - mid) @ a[0] <= 0:
+                    continue
+                if any(seen(t) for t in [mid] + [mid * 0.4 + x * 0.6 for x in at]):
+                    z = out.setdefault((a[3], b[3], *np.round(mid * 4).astype(int)), [0, mid, set()])
+                    z[2].add(q["id"] + l[1])
+                    if s > z[0]:
+                        z[0], z[1] = s, mid
+    return sorted(((*k[:2], *z) for k, z in out.items()), key=lambda x: -x[2])
+
+
+def main():
+    import sets
+    a = argparse.ArgumentParser()
+    a.add_argument("--stuff", required=True)
+    a.add_argument("which", nargs="*")
+    A, B, bad = a.parse_args(), sets.book(), 0
+    for S in B["sets"]:
+        if A.which and S["id"] not in A.which:
+            continue
+        sets.build(S, B, A.stuff)
+        got = look(S, pairs(faces()))
+        bad += len(got)
+        print(f"{S['id']} {S['name']}：" + (f"有 {len(got)} 處疊在一起" if got else "沒有疊在一起的面"), flush=True)
+        for x, y, s, at, cams in got:
+            print(f"   {s * 1e4:7.1f} 平方公分  {x}  ＋  {y}  在 {[round(float(v), 3) for v in at]}  看得到的：{' '.join(sorted(cams))}", flush=True)
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()

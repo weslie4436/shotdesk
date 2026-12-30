@@ -39,10 +39,10 @@ LOOK = {
         "L3": dict(ev=5.0, auto=0.42, awb=0.80, noise=0.012, lift=0.26, tint=5000, green=0.03, cams={"C": dict(ev=8.5), "C2": dict(ev=8.0), "G": dict(ev=8.5)}),
     },
     "SET21": {
-        "L1": dict(ev=2.4, auto=0.45, awb=0.92, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"E": dict(ev=2.9, hdr=0.74), "I": dict(hdr=0.72), "D2": dict(hdr=0.68)}),
+        "L1": dict(ev=2.4, auto=0.45, awb=0.92, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"E": dict(ev=2.9, hdr=0.74), "I": dict(ev=2.7, hdr=0.32), "D2": dict(hdr=0.6)}),
         "L2": dict(ev=3.2, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.01, cams={"D": dict(ev=4.6)}),
         "L3": dict(ev=9.0, auto=0.45, awb=0.72, noise=0.013, lift=0.28, tint=4900, green=0.03,
-                   cams={"A2": dict(ev=13), "C": dict(ev=18), "D": dict(ev=30), "D2": dict(ev=26)}),
+                   cams={"A2": dict(ev=13), "C": dict(ev=18), "D": dict(ev=30), "D2": dict(ev=26), "I": dict(hdr=0.72)}),
     },
     "SET31": {
         "L1": dict(ev=2.6, auto=0.45, awb=0.90, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"G": dict(ev=6.0), "E": dict(hdr=0.72), "F": dict(hdr=0.68), "J": dict(hdr=0.68)}),
