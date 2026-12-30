@@ -133,7 +133,7 @@
   };
   SD.wearPick = (s) => {
     const who = [...new Set(s.cuts.flatMap((c) => c.who))].map(SD.who).filter(Boolean), g = SD.groupAt(SD.placeOf(s)), none = g && !who.some((p) => (SD.suit(SD.wornBy(s, p.id)) || {}).group === g);
-    const late = s.cuts.filter((c, i) => [SD.firstOf(s, i).id, c.last].some((id) => SD.oldSuit(s, id).length)).map((c) => c.id);
+    const late = s.cuts.filter((c, i) => /衣服/.test(SD.oldPics(s, i))).map((c) => c.id);
     return ward().length > 0 && who.length > 0 && h("div", { class: "field wears", key: "wears" }, h("span", null, "衣服（整場）"), who.map((p) => {
       const w = SD.suit((s.wear || {})[p.id]), own = suitOf(p);
       return h("div", { key: p.id, class: "col g4" }, h("div", { class: "row" }, w && w.img && h("button", { type: "button", class: "bare thumb", title: "放大看", onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 200), { alt: w.name })),

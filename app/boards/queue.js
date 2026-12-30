@@ -44,10 +44,10 @@
     const small = SD.small(), slim = SD.slim(), laps = [...new Set(p.items.map((x) => x.lap))], span = slim ? 4 : 5;
     const row = (x) => {
       const s = A.film.scenes.find((k) => k.id === x.scene), i = s.cuts.findIndex((c) => c.id === x.cut), c = s.cuts[i], st = SD.stateOf(s, i), late = x.end > p.len;
-      const max = SD.limit(c);
+      const max = SD.limit(c), old = SD.oldPics(s, i), odd = old && h("div", { class: "sm warn" }, "首尾幀還是" + old);
       return h("tr", { key: x.job || x.scene + x.cut + x.lap, class: "pickable" + (late ? " late" : ""), onclick: () => SD.go({ board: "board", scene: x.scene, cut: x.cut }) },
-        h("td", { style: slim ? "width:100%;max-width:0" : null }, h("div", { class: "row" }, SD.pic(SD.frameOf(s, i, "first", 160).src), h("div", { class: "grow" }, h("b", { class: "nw" }, x.scene + " " + x.cut), slim && h("div", { class: "dim sm cut1" }, c.act)))),
-        !slim && h("td", { class: "dim", style: "width:100%" }, x.hold ? h("span", { class: "warn" }, x.hold) : c.act), h("td", { class: "nw" }, x.hold ? "先等著" : late ? "明晚" : SD.clock(p.from, x.end)),
+        h("td", { style: slim ? "width:100%;max-width:0" : null }, h("div", { class: "row" }, SD.pic(SD.frameOf(s, i, "first", 160).src), h("div", { class: "grow" }, h("b", { class: "nw" }, x.scene + " " + x.cut), slim && [h("div", { class: "dim sm cut1" }, c.act), odd]))),
+        !slim && h("td", { class: "dim", style: "width:100%" }, x.hold ? h("span", { class: "warn" }, x.hold) : [c.act, odd]), h("td", { class: "nw" }, x.hold ? "先等著" : late ? "明晚" : SD.clock(p.from, x.end)),
         h("td", null, h("span", { class: "tries", title: `同樣設定試過 ${st.tries} 次，最多 ${max} 次` }, Array.from({ length: max }, (_, q) => h("i", { key: q, class: q < st.tries ? "used" : "" })))),
         h("td", null, SD.btn("", (e) => { e.stopPropagation(); skip(x); }, { icon: "x", bare: true, title: "今晚不跑這支" })));
     };

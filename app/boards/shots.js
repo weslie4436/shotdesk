@@ -68,7 +68,7 @@
   SD.lightSel = (s) => !SD.placeOf(s).cams && SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.editScene("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }), { label: "燈光（整場）" });
   /* 換了場景，之前選好的首尾幀不會跟著變，要講 */
   SD.placeLate = (s) => {
-    const l = s.cuts.filter((c, i) => [SD.firstOf(s, i).id, c.last].some((id) => SD.oldPlace(s, id))).map((c) => c.id);
+    const l = s.cuts.filter((c, i) => /場景/.test(SD.oldPics(s, i))).map((c) => c.id);
     return l.length > 0 && h("p", { class: "sm warn" }, (l.length > 3 ? `${l.slice(0, 3).join("、")} 等 ${l.length} 個 cut` : l.join("、")) + " 選好的首尾幀還是原本的場景，要重出。", SD.btn("去重出", () => SD.go({ board: "frames", cut: l[0], sheet: false }), { txt: true }));
   };
   SD.placePick = (s) => [h("div", { class: "pair" }, SD.field("場景（整場）", SD.placeSel(s)), SD.lightSel(s) && SD.field("燈光（整場）", SD.lightSel(s))), SD.placeLate(s)];
