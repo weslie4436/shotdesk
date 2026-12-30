@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import contextlib
+import io
 import itertools
 import os
 import shutil
@@ -448,6 +450,31 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(seeds.bring_in_set(self.s, plates, rest), ["A_L1"])
         img = self.s.library()[1]["places"][0]["img"]
         self.assertEqual((img["A_L1"], img["A_L2"], len(img)), ("SET01_U1", "SET01_A_L2", 29))
+
+    def test_other_places(self):
+        """銀行那包放到銀行，不會混進攝影棚；好幾包放在同一個資料夾也可以；不認得的場景要擋。"""
+        def pack(name, place, keys, head=""):
+            d = os.path.join(self.tmp.name, "many", name)
+            os.makedirs(d)
+            with open(os.path.join(d, "cams.json"), "w", encoding="utf-8") as f:
+                f.write('{"set": "%s", "ver": %d}' % (place, core.set_of(place)["ver"]))
+            for k in keys:
+                png(os.path.join(d, head + k + ".960.png"), 54, 96)
+            return d
+        bank, wrong = pack("bank", "SET21", seeds.plate_list("SET21"), "SET21_"), pack("odd", "SET99", ["A_L1"])
+        plates, rest, problems = seeds.scan_set(bank)
+        self.assertEqual((sorted(plates), problems), (sorted(seeds.plate_list("SET21")), []))
+        self.assertEqual(seeds.bring_in_set(self.s, plates, rest, "SET21"), [])
+        places = self.s.library()[1]["places"]
+        self.assertEqual([(p["id"], p["name"], len(p["img"])) for p in places], [("SET01", "小新聞棚", 0), ("SET21", "小型銀行", len(plates))])
+        self.assertEqual(places[1]["img"]["B2_L3"], "SET21_B2_L3")
+        self.assertTrue(self.s.media_path("SET21_B2_L3").endswith("SET21_B2_L3.png"))
+        self.assertEqual([k for k, _ in seeds.scan_set(wrong)[2]], ["擋"])
+        png(os.path.join(bank, "SET11_A_L1.2000.png"), 200, 96)                             # 別的場景的圖混進來：不能拿來用
+        self.assertNotIn("SET11", seeds.scan_set(bank)[0]["A_L1"])
+        with contextlib.redirect_stdout(io.StringIO()) as say:
+            self.assertEqual(seeds.main(["check", os.path.join(self.tmp.name, "many")]), 1)
+        self.assertIn("這包是小型銀行的空景", say.getvalue())
 
     def test_missing_old_and_empty(self):
         os.remove(os.path.join(self.dir, "C_L2.960.png"))

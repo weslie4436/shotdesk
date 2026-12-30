@@ -262,6 +262,7 @@ step("前半段好、後半段壞：留下前面，後面從留下來的那一�
   const t = (await api("GET", "/api/sync?film=F001")).takes.find((x) => x.cut === next && x.state === "done"); assert.deepEqual([t.first, t.src, t.head], [tail, tail.replace(/_tail36$/, ""), 1]);
 });
 step("家裡從備份救回舊的：手機上比較新的不會默默不見，會問你；沒備份到的片和圖自己補送", async (p, two) => {
+  await until(p, () => SD.app.home.state === "on" && !SD.app.home.run);      /* 上一項那輪收工的時候會備份一次。不等它，備份裡就有下面改的片名 */
   const q = await two(); await until(q, () => SD.app.home.state === "on"); await app(p, () => SD.open("F001")); await app(p, () => SD.edit("改片名", (f) => { f.title = "備份之後改的"; })); await sent(p); await pull(q);
   await app(p, () => SD.newFilm("備份之後開的")); const id = await app(p, () => SD.app.film.id), pic = await app(p, async ([b, own]) => { const x = await SD.addPicture(own, new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], "a.png", { type: "image/png" })); SD.edit("放臉", (f) => { f.look.pic = x; }); return x; }, [png(480, 864, 77).toString("base64"), id + "_SC01_C010"]);
   await sent(p, id); await until(p, (x) => SD.app.media.get(x).sent, pic); await until(q, async () => (await SD.box.get("doc", "F001")).doc.title === "備份之後改的"); await q.context().setOffline(true); await stop();      /* 手機先斷線：它自己每幾秒會問一次家裡，搶在這台回答之前問到舊的那份，也會跳出來問你 */

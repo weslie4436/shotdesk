@@ -3,13 +3,12 @@
 <head>
 <meta charset="utf-8">
 <title>學校、銀行、辦公室場景規格</title>
-<meta name="claude:search" content="Shotdesk 五個場景的建模規格，等導演確認後才會建模：高中教室含走廊、男生廁所、教職員辦公室、小型銀行、小型辦公室。每個場景有固定機位、三種時段的燈光、俯視圖和尺寸，可以自己換機位、換人、換站位看構圖。圖是照尺寸即時算的灰模，版面是素的灰白說明頁。">
+<meta name="claude:search" content="Shotdesk 五個場景的建模規格，2026-12-30 已經照這份用 Blender 建好：高中教室含走廊、男生廁所、教職員辦公室、小型銀行、小型辦公室。每個場景有固定機位、三種時段的燈光、俯視圖和尺寸，可以自己換機位、換人、換站位看構圖。圖是照尺寸即時算的灰模，版面是素的灰白說明頁。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">
 <style>
 select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; min-height: 36px; padding: 4px 8px; width: 100%; } .seg { display: inline-flex; max-width: 100%; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 4px 0 0 4px; margin: 0; } .seg button:last-child { border-radius: 0 4px 4px 0; }
 .covers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px 12px; margin: 20px 0 8px; } .covers a { text-decoration: none; } .covers canvas, .cams canvas, #one { width: 100%; height: auto; border-radius: 3px; } .covers b, .cams b { display: block; font-size: 14px; line-height: 1.4; margin-top: 6px; } .covers span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink2); } .covers a:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.ask { counter-reset: n; list-style: none; padding: 0; max-width: 46em; } .ask li { counter-increment: n; display: grid; grid-template-columns: 1.7em 1fr; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--line); } .ask li::before { content: counter(n); font-weight: 650; } .ask p { margin: 0; }
 .room { border-top: 1px solid var(--line2); margin-top: 52px; } .room > h2 { margin-top: 28px; font-size: 24px; } .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 12px; } .bar p { margin: 0; }
 .cams { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 12px; margin: 0 0 8px; } .cams figure { margin: 0; } .cams p { font-size: 13px; line-height: 1.5; margin: 2px 0 0; color: var(--ink2); } .cams p.warn { color: var(--rev); } .shot { display: block; padding: 0; border: 0; min-height: 0; width: 100%; background: none; border-radius: 3px; cursor: pointer; } .shot:hover { background: none; opacity: .88; }
 .set { display: grid; grid-template-columns: 280px 1fr 270px; grid-template-areas: "top top top" "pic plan pick" "pic plan say"; grid-template-rows: auto auto 1fr; gap: 14px 24px; align-items: start; } .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .top label { display: flex; gap: 8px; align-items: center; white-space: nowrap; } .top select { width: 15em; } .pic { grid-area: pic; } #plan { grid-area: plan; } .pick { grid-area: pick; display: grid; gap: 16px; } .pick fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } .pick legend { font-weight: 650; padding: 0; margin-bottom: 6px; } .say { grid-area: say; font-size: 15px; line-height: 1.65; margin: 0; min-height: 5em; }
@@ -20,19 +19,19 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 </style>
 </head>
 <body>
-<nav class="toc"><div><a href="#classroom">教室</a><a href="#restroom">男廁</a><a href="#staffroom">教職員辦公室</a><a href="#bank">銀行</a><a href="#office">辦公室</a><a href="#sizes">尺寸哪來的</a><a href="#risk">會失敗的地方</a><a href="#next">點頭之後</a></div></nav>
+<nav class="toc"><div><a href="#classroom">教室</a><a href="#restroom">男廁</a><a href="#staffroom">教職員辦公室</a><a href="#bank">銀行</a><a href="#office">辦公室</a><a href="#sizes">尺寸哪來的</a><a href="#risk">會失敗的地方</a><a href="#next">怎麼用</a></div></nav>
 <main>
 <h1>五個場景的建模規格</h1>
-<p class="lead">你點頭之前不會動手建模。下面的圖是照尺寸即時算的灰模，看格局、比例、會不會出畫面就好。材質和光線要建好才看得到。</p>
+<p class="lead">已經照這份建好了。下面的圖還是照尺寸即時算的灰模，看格局、比例、會不會出畫面用。真的空景圖放在分鏡桌的「選角 → 場景」。</p>
 <div class="covers" id="covers"></div>
 
-<h2 id="ask">要你看的</h2>
-<ol class="ask">
-<li><p><b>格局對不對。</b>點上面的圖切換場景。少了什麼、多了什麼，直接跟我說。</p></li>
-<li><p><b>先蓋哪一間。</b>我建議男生廁所：最小、機位最少，最快知道蓋出來像不像真的。看起來假，改一間就好，不用五間重來。</p></li>
-<li><p><b>教室要多大。</b>現在是 7.5 × 9 公尺，我照老教室估的。現行技術型高中的標準是 9 × 10 公尺，比較空，人離鏡頭也遠。我建議維持小的。</p></li>
-</ol>
-<p class="dim">這五間現在只有規格，分鏡桌裡還選不到。</p>
+<h2 id="ask">照你說的改了什麼</h2>
+<ul>
+<li><b>教室縮小。</b>從 7.5 × 9 公尺改成 6.3 × 7.2 公尺，20 張桌子。人離鏡頭近，也不會一整片空椅子。</li>
+<li><b>看得出有人在用。</b>教室有書包、外套、攤開的課本、喝一半的手搖杯。廁所有拖把、水桶、漂白水、打掃表。教職員辦公室有考卷、便當盒、披著的外套、門口的雨傘。</li>
+<li><b>銀行和辦公室一樣。</b>銀行有點鈔機、印章、老花眼鏡、碎紙機、血壓計，騎樓停著機車。辦公室有還沒拆的包裹、茶水間的碗盤架、沒收的吸塵器和壞掉的椅子。</li>
+<li><b>半夜也要拍得到。</b>銀行後場留一盞燈給監視器看，辦公室的倉庫燈忘了關，窗外看得到別棟大樓亮著幾格窗。</li>
+</ul>
 
 <section class="room" id="classroom">
 <h2 id="name"></h2>
@@ -65,7 +64,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 <ul>
 <li>學校走廊至少 2.5 公尺寬，<a href="https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=H0070006">國中小</a>和<a href="https://www.rootlaw.com.tw/Attach/L-Doc/A040080081017500-1080724-7000-001.pdf">技術型高中</a>的設備基準都這樣寫。</li>
 <li>廁所隔間至少 1 × 1.2 公尺，<a href="https://www.nlma.gov.tw/uploads/files/1625f3bfce6e1a8341cd6f00e405ee87.pdf">公共廁所的設計手冊</a>寫的。</li>
-<li>現行技術型高中的教室是 9 × 10 公尺，走廊不算在內，<a href="https://www.tcvs.ilc.edu.tw/uploads/documents/add_1660559250_VXtQWZXHWd.pdf">設備基準</a>寫的。這一條我沒有照做。</li>
+<li>現行技術型高中的教室是 9 × 10 公尺，走廊不算在內，<a href="https://www.tcvs.ilc.edu.tw/uploads/documents/add_1660559250_VXtQWZXHWd.pdf">設備基準</a>寫的。這一條故意沒照做，因為你要小一點，只給拍攝用。</li>
 </ul>
 <p>這三條我看到的是搜尋結果的摘要，原文在雲端打不開，沒有逐字核對。</p>
 <p>其他都是我照常見大小估的：桌椅、黑板、小便斗、銀行櫃檯、提款機、電梯、辦公家具。差幾公分在畫面上看不出來。哪一樣你很在意，拿捲尺量給我，我改一個數字，整套就重算。</p>
@@ -82,19 +81,18 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 <h2 id="risk">最可能失敗的地方</h2>
 <p class="dim">這幾條是我的判斷，還沒在你的電腦上實測。</p>
 <ul>
-<li><b>太乾淨，像樣品屋。</b>這是最大的風險，所以一次只蓋一間，你覺得像真的才蓋下一間。</li>
+<li><b>近看還是假。</b>東西放得夠多了，但是電腦畫的東西邊緣太直、每一件都太完整。你覺得哪一張假，跟我說是哪個機位，我先修那一件。</li>
 <li><b>人多的畫面。</b>空景裡沒有人，學生和客人要一個一個放進去。驗證階梯最多只驗兩個人同框，全班坐滿先不要寫進劇本。</li>
 <li><b>全景的臉。</b>標「只交代環境」的機位臉太小，認不出是誰。講話用近的機位。</li>
 <li><b>細線條會閃。</b>磁磚縫、百葉窗、欄杆，影片模型容易每一格畫得不一樣。</li>
-<li><b>玻璃和鏡子。</b>人是後來才放進空景的，玻璃不會照出他。鏡子已經避開不拍，銀行的落地窗和公司的玻璃門要蓋好才知道明不明顯。</li>
+<li><b>玻璃和鏡子。</b>人是後來才放進空景的，玻璃不會照出他。鏡子已經避開不拍，公司的玻璃門和提款區的玻璃上只看得到燈的反光，人走近時要留意。</li>
 </ul>
 
-<h2 id="next">點頭之後</h2>
+<h2 id="next">怎麼用</h2>
 <ol>
-<li>先蓋你選的那一間，用跟新聞棚同一套做法和材質，看起來才像同一部片。在雲端蓋，不用等你的電腦。</li>
-<li>每個機位、每種時段各算一張空景給你看。五間全部是 <b id="total"></b>。</li>
-<li>你覺得像真的，再蓋下一間。</li>
-<li>最後接進分鏡桌，每個 cut 就能選場景。現在的程式只認得新聞棚一個場景，要等那邊做完再改，免得兩邊互相蓋掉。</li>
+<li>把空景圖放進分鏡桌，做法在<a href="skeleton.html#set">專案骨架</a>。五間全部是 <b id="total"></b>。</li>
+<li>到分鏡板，把那場戲的「場景」換成學校、銀行或辦公室。機位、時段、站位會跟著換成那個場景的。</li>
+<li>人會自己站到示範的位置，灰模貼在空景上。不對就在「站位」那裡換。</li>
 </ol>
 <table class="tight" id="count"><thead><tr><th>場景</th><th>機位</th><th>站位</th><th>空景</th></tr></thead><tbody></tbody></table>
 </main>
@@ -110,7 +108,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
   /* 頁面上才用得到的字：重點、尺寸表要列哪些、俯視圖上寫什麼（[x, y, 字, 靠哪邊]，R 開頭的是房間名，後面自動補大小） */
   const PAGE = {
     SET11: { hash: "classroom", tab: "教室", cover: "A2", x: [-4.3, 6.9], y: [-1.5, 10.1],
-      notes: ["教室和走廊隔著窗戶，互相看得到。可以站在走廊偷看教室，也可以靠在欄杆邊講話。", "老師和學生、教室裡和走廊上，都有一來一回的機位，對話可以直接切。", "36 張桌子每張都歪一點點，有人掛書包，有人桌上攤著課本。", "白天後門開著，傍晚前後門都開著，晚上前門開著。"],
+      notes: ["教室和走廊隔著窗戶，互相看得到。可以站在走廊偷看教室，也可以靠在欄杆邊講話。", "老師和學生、教室裡和走廊上，都有一來一回的機位，對話可以直接切。", "20 張桌子每張都歪一點點，有人掛書包，有人桌上攤著課本。", "白天後門開著，傍晚前後門都開著，晚上前門開著。"],
       dims: [["教室", "room:class"], ["走廊", "寬 2.5 公尺，畫了 27 公尺長"], ["學生桌", "kind:學生桌"], ["學生椅", "椅面高 44 公分"], ["黑板", "part:黑板"], ["講台", "高 15 公分，深 1.3 公尺"], ["欄杆", "高 1.2 公尺"]],
       names: [[-0.7, 0.95, "Rclass"], [-0.1, 9.42, "黑板"], [5.1, -0.75, "走廊寬 2.5"], [4.15, 7.7, "前門", "start"], [4.15, 0.62, "後門", "start"], [5.75, 3.45, "欄杆"], [-3.95, 4.5, "窗", "end"]] },
     SET12: { hash: "restroom", tab: "男廁", cover: "B", x: [-3.6, 3.5], y: [-1.3, 6.95],

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="doc.css">
 </head>
 <body>
-<nav class="toc"><div><a href="#where">放在哪</a><a href="#names">檔名</a><a href="#states">狀態</a><a href="#seeds">角色匯入</a><a href="#set">攝影棚空景</a><a href="#places">自己拍的場景</a><a href="#config">設定</a><a href="#tested">測過什麼</a></div></nav>
+<nav class="toc"><div><a href="#where">放在哪</a><a href="#names">檔名</a><a href="#states">狀態</a><a href="#seeds">角色匯入</a><a href="#set">空景圖</a><a href="#places">自己拍的場景</a><a href="#config">設定</a><a href="#tested">測過什麼</a></div></nav>
 <main>
 <h1>東西放哪、檔名怎麼看、角色怎麼匯入</h1>
 <p class="lead">對照用的，不用背。你真正要動手的只有「<a href="#seeds">角色匯入</a>」那一段，現在就可以先整理，不用等電腦回來。</p>
@@ -22,7 +22,7 @@
 <li><span class="mono">index.html、app\</span><span>你在手機和電腦上開的分鏡桌</span></li>
 <li><span class="mono">home\</span><span>家裡那台在跑的主機程式、設定檔</span></li>
 <li><span class="mono">setup\</span><span>安裝腳本、模型清單</span></li>
-<li><span class="mono">specs\、blender\</span><span>攝影棚規格、建棚的腳本、驗證階梯的標準</span></li>
+<li><span class="mono">specs\、blender\</span><span>攝影棚和其他場景的規格、建模的腳本、驗證階梯的標準</span></li>
 <li><span class="mono">templates\</span><span>身高設定表的空白範本</span></li>
 <li><span class="mono">docs\、knowledge\</span><span>說明頁、踩過的坑</span></li>
 <li><span class="mono">demo\、tests\</span><span>示範片、自動測試</span></li>
@@ -31,7 +31,7 @@
 <div>
 <h3><code>F:\shotdesk-home</code>：你的東西，只在家裡</h3>
 <ul class="tree">
-<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。場景在旁邊：攝影棚是 <code>SET01\</code>，你自己拍的從 <code>SET02\</code> 開始</span></li>
+<li><span class="mono">data\library\ACT01\</span><span>每位角色的圖。場景在旁邊：攝影棚是 <code>SET01\</code>，學校、銀行、辦公室是 <code>SET11\</code> 到 <code>SET31\</code>，你自己拍的從 <code>SET02\</code> 開始</span></li>
 <li><span class="mono">data\films\F001\SC01\</span><span>一場一個資料夾，裡面分 sound、stills、takes</span></li>
 <li><span class="mono">data\films\F001\out\</span><span>串好的成片</span></li>
 <li><span class="mono">data\trash\</span><span>刪掉的片子先放這，在網頁按「放回來」就會回去</span></li>
@@ -136,13 +136,21 @@
 <h3>英文對照，要不要都可以</h3>
 <p>模型看的是英文，平常由家裡的副導翻。同一個資料夾放一張 <code>英文對照.csv</code>，欄位是中文、英文，上面有的句子就照你給的，不再翻一次。</p>
 
-<h2 id="set">放攝影棚的空景圖</h2>
-<p>攝影棚和更衣室已經建好，空景圖是一整包：29 張空景，加上深度圖、前景遮罩和機位資料。兩種放法，選一種就好：</p>
+<h2 id="set">放空景圖</h2>
+<p>一個場景一包。攝影棚和更衣室 29 張，另外五個場景：</p>
+<table class="tight"><thead><tr><th>場景</th><th>檔名開頭</th><th>空景</th></tr></thead><tbody>
+<tr><td>高中教室（含走廊）</td><td><code>SET11</code></td><td>30 張</td></tr>
+<tr><td>男生廁所</td><td><code>SET12</code></td><td>21 張</td></tr>
+<tr><td>教職員辦公室</td><td><code>SET13</code></td><td>27 張</td></tr>
+<tr><td>小型銀行</td><td><code>SET21</code></td><td>42 張</td></tr>
+<tr><td>小型辦公室</td><td><code>SET31</code></td><td>39 張</td></tr>
+</tbody></table>
+<p>兩種放法，選一種就好：</p>
 <ul>
-<li><b>在電腦上：</b>把整包拖到 <code>setup</code> 裡的「匯入空景」上放開。手機之後自己會拿到。</li>
-<li><b>在手機上：</b>選角板的「場景」按「一次放進整包空景」，把圖全選。檔名認得出是哪個機位、哪種燈光。</li>
+<li><b>在電腦上：</b>把整包拖到 <code>setup</code> 裡的「匯入空景」上放開。好幾包放在同一個資料夾，拖那個資料夾就好。手機之後自己會拿到。</li>
+<li><b>在手機上：</b>選角板的「場景」按「一次放進整包空景」，把圖全選。檔名認得出是哪個場景、哪個機位、哪種燈光，幾個場景的圖一起選也會自己分。</li>
 </ul>
-<p>放好之後，分鏡板的站位圖會變成真的棚加上灰模，出首尾幀也是照這張。主播站起來的鏡頭例外，因為椅子會往後滑，空景裡的不會動，那種還是用灰模。</p>
+<p>放好之後，分鏡板的站位圖會變成真的場景加上灰模，出首尾幀也是照這張。攝影棚裡主播站起來的鏡頭例外，因為椅子會往後滑，空景裡的不會動，那種還是用灰模。</p>
 <p class="dim">空景圖算素材，不會上 GitHub。</p>
 
 <h2 id="places">拿自己拍的地方當場景</h2>

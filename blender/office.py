@@ -176,6 +176,7 @@ def office_out(S):
     out += tower("遠處的大樓", "y", -14.0, 34.0, 11.0, 9, -20, 24, "#948a7d", 2.2, 3.2, 0.35)
     out += tower("遠處的大樓", "x", 26.0, 27.0, 14.0, 9, -20, 25, "#9a917f", 2.2, 3.2, 0.35)
     out += tower("遠處的大樓", "y", 21.5, 33.0, 9.0, 8, -20, 27.5, "#8a7f70", 2.1, 3.2, 0.35) + tower("遠處的大樓", "y", 33.0, 46.0, 14.0, 9, -20, 34, "#7d8386", 2.4, 3.4, 0.35)
+    out += [rooms.veil((4.62, 10.0, 1.6), 7.6, 3.4, 90, ["L3"], 0.12), rooms.veil((0, 13.82, 1.6), 9.4, 3.4, 0, ["L3"], 0.12)]
     out.append(new("遠處的地", [(-90, -40, -20), (120, -40, -20), (120, 150, -20), (-90, 150, -20)], [(0, 1, 2, 3)], surface("遠處的地", "#5f5d57", rough=(0.8, 1.0), dirt=0.4)))
     for i in range(16):                                          # 下面的矮房子：鐵皮屋頂、水塔
         x, y, w, d, h = g.uniform(-22, 30), g.uniform(16, 34), g.uniform(5, 10), g.uniform(5, 9), g.uniform(8, 14)
@@ -369,6 +370,12 @@ def ladder(p, at, turn, k):
     return stamp("摺疊梯", f, (at[0], at[1], 0), turn - 90, tilt=(-4, 0))
 
 
+@part("電腦螢幕和鍵盤")
+def nightscreens(p, at, turn, k):
+    """沒人的半夜，螢幕幾乎都關了，只有一台忘了關、停在很暗的待機畫面"""
+    return common.DO["電腦螢幕和鍵盤"]({**p, "screen": {"L1": 0.6, "L2": 0.4 if k % 3 else 0.0, "L3": 0.1 if k == 4 else 0.0}}, at, turn, k)
+
+
 # ---------- 主管室 ----------
 @part("主管桌上的檔案夾")
 def bossfile(p, at, turn, k):
@@ -465,4 +472,4 @@ def snackbasket():
 DO["SET31"]["最後"] = [loose31]
 
 SHELL = {"SET31": office_shell}
-SKY = {"SET31": {"L1": dict(az=52, el=46), "L2": dict(sky=(0.30, 0.34, 0.6), power=0.06, sunp=0), "L3": dict(sky=(0.30, 0.34, 0.6), power=0.05, sunp=0)}}
+SKY = {"SET31": {"L1": dict(az=52, el=46), "L2": dict(sky=(0.30, 0.34, 0.6), power=0.06, sunp=0), "L3": dict(sky=(0.44, 0.40, 0.46), power=0.034, sunp=0)}}

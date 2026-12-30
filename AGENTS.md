@@ -37,8 +37,8 @@
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表，`core.js` 是算法 |
 | `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），算法 `core.py` 要跟 `app/core.js` 一致 |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
-| `specs/` | 攝影棚規格、驗證階梯的標準 |
-| `blender/` | 照規格蓋攝影棚、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |
+| `specs/` | 攝影棚規格（`studio.js`）、學校銀行辦公室五個場景的規格（`sets.js`）、驗證階梯的標準 |
+| `blender/` | 照規格蓋攝影棚和其他場景、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |
 | `docs/` | 給他看的說明頁 |
 | `tests/`、`home/tests/` | 測試 |
 | `knowledge/` | 踩過的坑。動手前先翻，踩到新的寫進去 |
@@ -53,6 +53,8 @@ node tests/together.js                網頁和主機一起排演一整天（約
 python tests/safari.py                用 Safari 同一家的核心走一遍（只能在 Linux 跑，要先裝的寫在檔頭）
 python tests/test_setup.py            安裝、啟動、停止的腳本
 python tests/test_studio.py           空景圖：機位跟網頁對得上、材料清單、手機照片的效果
+node tests/sets.js                    其他五個場景：站位、機位、有沒有被擋、剪起來會不會跳軸
+python tests/test_places.py           其他五個場景：尺寸表裡的東西是不是都有人教怎麼蓋
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```
 `test_check.py` 要用引擎自帶的 Python 跑，因為它要 torch 和 cv2。

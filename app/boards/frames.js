@@ -54,7 +54,7 @@
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
   const choices = (s, c, key) => {
-    if (key === "plate") return [SD.placeOf(s), ...A.lib.places.filter((x) => x !== SD.placeOf(s))].flatMap((pl) => (pl.cams ? pl.cams.map((x) => ({ id: x.pic, label: pl.name + " " + x.name })) : Object.entries(pl.img || {}).sort(([a]) => (a.startsWith(c.cam + "_") ? -1 : 0)).map(([k, id]) => ({ id, label: SD.plateName(k) }))));
+    if (key === "plate") return [SD.placeOf(s), ...A.lib.places.filter((x) => x !== SD.placeOf(s))].flatMap((pl) => (pl.cams ? pl.cams.map((x) => ({ id: x.pic, label: pl.name + " " + x.name })) : Object.entries(pl.img || {}).sort(([a]) => (a.startsWith(c.cam + "_") ? -1 : 0)).map(([k, id]) => ({ id, label: (pl === SD.placeOf(s) ? "" : pl.name + "，") + SD.plateName(k, pl) }))));
     const g = { face: ["錨點", "臉部"], body: ["三視圖"], expr: ["表情"] }[key];
     return c.who.flatMap((w) => { const p = SD.who(w); return p ? [...R.views.filter((v) => g.includes(v.group) && p.img[v.key]).map((v) => ({ id: p.img[v.key], label: p.name + " " + v.label + (key === "body" && !p.local ? "（身材沒定案）" : "") })), ...(key === "body" ? (p.outfits || []).map((o) => ({ id: o.id, label: p.name + " " + o.name })) : [])] : []; });
   };

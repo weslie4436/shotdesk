@@ -258,7 +258,7 @@ def bindersrow(p, at, turn, k):
 
 @common("電腦螢幕和鍵盤")
 def computers(p, at, turn, k):
-    on = p.get("screen", {"L1": 1.0, "L2": 0.9, "L3": 0.9} if k % 3 else {"L1": 1.0, "L2": 0.0, "L3": 0.9})
+    on = p.get("screen", {"L1": 0.6, "L2": 0.4, "L3": 0.4} if k % 3 else {"L1": 0.6, "L2": 0.0, "L3": 0.4})
     if isinstance(on, dict) and not any(on.values()):
         on = None
     lo = 0.0 if len(p["at"]) > 2 and p["at"][2] else 0.7405

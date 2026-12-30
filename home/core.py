@@ -38,6 +38,16 @@ def studio():
     return js_json(os.path.join(ROOT, "specs", "studio.js"))
 
 
+def sets():
+    """學校、銀行、辦公室那幾個很多間房的場景，照編號查。網頁的灰模看同一份。"""
+    return {s["id"]: s for s in js_json(os.path.join(ROOT, "specs", "sets.js"))["sets"]}
+
+
+def set_of(place):
+    """這場戲在哪個照尺寸蓋好的場景。沒寫場景的就是攝影棚。自己拍的空景沒有尺寸表，先看 photo 再來問這裡。"""
+    return sets().get(place) or studio()
+
+
 def rnd(x):
     """和 JavaScript 的 Math.round 一樣，.5 一律往上。Python 內建的 round 會四捨六入五成雙，兩邊會對不起來。"""
     return math.floor(x + 0.5)

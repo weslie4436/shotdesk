@@ -782,6 +782,12 @@ def cashcart(p, at, turn, k):
     return [put(group("運鈔的手推車", [things.real(o) if o.type != "MESH" else o for o in out]), (x, y, 0), turn + 6)]
 
 
+@part("電腦螢幕和鍵盤")
+def nightscreens(p, at, turn, k):
+    """沒人的半夜，螢幕幾乎都關了，只有一台忘了關、停在很暗的待機畫面"""
+    return common.DO["電腦螢幕和鍵盤"]({**p, "screen": {"L1": 0.6, "L2": 0.4 if k % 3 else 0.0, "L3": 0.12 if k == 1 else 0.0}}, at, turn, k)
+
+
 # ---------- 廁所 ----------
 @part("廁所洗手台檯面")
 def wcstone(p, at, turn, k):

@@ -796,10 +796,16 @@ def staff_shell(S):
 DO["SET13"]["不用做"] = ("白板框", "簽到桌的腳", "檯燈桿", "檯燈頭", "窗外的樹", "對面大樓", "對面大樓的走廊", "檯燈的光")
 
 
+@part("SET13", "電腦螢幕和鍵盤")
+def staffscreens(p, at, turn, k):
+    """傍晚、晚上的教職員辦公室比較暗，螢幕也要暗一點，不然曝光被它拉走。有幾台的人已經下班了"""
+    return common.DO["電腦螢幕和鍵盤"]({**p, "screen": {"L1": 0.6, "L2": 0.1 if k == 1 else 0.0, "L3": 0.22 if k != 1 else 0.0}}, at, turn, k)
+
+
 @part("SET13", "外面")
 def staff_out(S):
-    """走廊那邊跟男廁外面一樣；窗戶那邊是樹和圍牆外的房子"""
-    out = toilet_out(S)
+    """走廊那邊跟男廁外面一樣；窗戶那邊是樹和圍牆外的房子。傍晚從鏡頭看出去要暗，不然屋裡沒開燈，外面會像大白天"""
+    out = toilet_out(S) + [rooms.veil((0, 7.74, 1.75), 9.8, 2.6, 0, ["L2"], (0.21, 0.155, 0.2)), rooms.veil((0, -2.98, 2.0), 26, 2.6, 0, ["L2"], (0.21, 0.155, 0.2))]
     out.append(new("後面的地", [(-60, 7.7, -7.5), (60, 7.7, -7.5), (60, 90, -7.5), (-60, 90, -7.5)], [(0, 1, 2, 3)], surface("草地", "#5f6b3f", rough=(0.9, 1.0), dirt=0.5, grain=3.0)))
     for i, (x, y, z, w) in enumerate(((-3.4, 13.4, 0.1, 5.0), (2.4, 14.0, 0.5, 4.8), (7.5, 13.2, -0.2, 5.0), (-8.6, 14.5, 0.0, 5.2))):
         out += rooms.tree((x, y, z), (w, w * 0.9, 4.6), seed=70 + i)
@@ -932,4 +938,4 @@ def stafflamp(S):
 DO["SET13"]["最後"] = [loose13, stafflamp]
 
 SHELL = {"SET12": toilet_shell, "SET11": classroom_shell, "SET13": staff_shell}
-SKY = {"SET12": {"L1": dict(az=28, el=54), "L2": dict(az=24, el=14)}, "SET11": {"L1": dict(az=-68, el=47), "L2": dict(az=-78, el=13)}, "SET13": {"L1": dict(az=24, el=52), "L2": dict(sky=(0.36, 0.47, 0.85), power=0.42, sunp=0)}}
+SKY = {"SET12": {"L1": dict(az=28, el=54), "L2": dict(az=24, el=14)}, "SET11": {"L1": dict(az=-68, el=47), "L2": dict(az=-78, el=13)}, "SET13": {"L1": dict(az=24, el=52), "L2": dict(sky=(0.44, 0.53, 0.84), power=0.42, sunp=0)}}

@@ -65,11 +65,13 @@ GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric
 
 class Script:
     """一個 cut 的提示詞。clip 是 machine 算好的時間：head 前面要剪掉幾格、keep 留幾格、length 總共生幾格。"""
+    hall = True                                                   # 在攝影棚拍。主播桌、副位那張椅子、更衣室只有那裡有
 
     def __init__(self, film, scene, i, lib, clip, say=None):
         self.film, self.scene, self.i, self.clip = film, scene, i, clip
         place = next((p for p in lib.get("places") or [] if p.get("id") == scene.get("place")), None)
-        self.photo = bool(place) and place.get("cams") is not None    # 你自己拍的空景，不是照規格算的攝影棚
+        self.photo = bool(place) and place.get("cams") is not None    # 你自己拍的空景，沒有尺寸表
+        self.hall = not self.photo and scene.get("place") not in core.sets()
         self.cut, self.lib = scene["cuts"][i], lib
         self.people = {p["id"]: p for p in lib.get("people", [])}
         self.say = say or (lambda t: t)
@@ -256,7 +258,7 @@ class Script:
                 about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) else []
                 wear = p.get("wear") or ("" if own.get("img") in pics else own.get("text"))
                 about += ["%s wears %s." % (cap(self.short(w)), self.en(wear).rstrip("。."))] if wear else []
-        pose = ["%s %s." % (cap(self.short(b["who"])), stance(b)) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b)]
+        pose = ["%s %s." % (cap(self.short(b["who"])), stance(b, self.hall)) for b in (c.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b, self.hall)]
         tall = [(self.people.get(w) or {}).get("height") for w in who]
         if len(who) == 2 and all(tall) and abs(tall[0] - tall[1]) >= 4:
             pose.append("%s is %d cm tall and %s is %d cm tall; the height difference is clearly visible." % (cap(self.short(who[0])), tall[0], self.short(who[1]), tall[1]))
@@ -269,7 +271,7 @@ class Script:
             pose.append("%s %s." % (cap(self.short(who[0])), face[0 if which == "first" else -1]))
         note = self.en((self.film.get("look") or {}).get("note"))
         return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + " and ".join(name.values()) + "."] if name else []) + about + pose
-                        + [x for x in (open_desk(c, self.photo),) if x] + ["Screens, papers and signs are blank."]), pics
+                        + [x for x in (open_desk(c, not self.hall),) if x] + ["Screens, papers and signs are blank."]), pics
 
     def own_body(self, p):
         """身材定案的人才有全身照可以照抄。還沒定案的那張是雲端的，每個人身材都一樣，不能拿來拍。"""
@@ -278,7 +280,7 @@ class Script:
     def spare(self, which):
         """副位的椅子不在空景圖裡，圖上那張是灰模，也要講。沒特別擺的話，第二個人就是坐副位（跟 app/data.js 的 SD.fitPeople 一樣）。更衣室沒有副位。"""
         cam, at = self.cut.get("cam") or "A", (self.cut.get("block") or {}).get(which)
-        if CAMS.get(cam, {}).get("room"):
+        if not self.hall or CAMS.get(cam, {}).get("room"):
             return ""
         sat = len(self.cut.get("who") or []) > 1 if at is None else any(b.get("mark") == "seat2" and (b.get("pose") or "").startswith("sit") for b in at)
         return " The plain grey chair under the second mannequin is a stand-in as well: make it the same black mesh office chair as the one at the desk." if sat and not self.photo else ""
@@ -288,10 +290,10 @@ class Script:
         out = []
         block = (self.cut.get("block") or {}).get("first") or []
         for b in block:
-            if b.get("who") in (self.cut.get("who") or []) and stance(b):
-                out.append("%s %s." % (self.who(b["who"]), stance(b)))
-        if out and open_desk(self.cut, self.photo):
-            out.append(open_desk(self.cut, self.photo))
+            if b.get("who") in (self.cut.get("who") or []) and stance(b, self.hall):
+                out.append("%s %s." % (self.who(b["who"]), stance(b, self.hall)))
+        if out and open_desk(self.cut, not self.hall):
+            out.append(open_desk(self.cut, not self.hall))
         return " ".join(out) if "first" not in dict(self.pictures()) else ""
 
     def pictures(self):
@@ -386,21 +388,21 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
     return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics
 
 
-def stance(b):
-    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」；在更衣室，桌子就是化妝台。"""
+def stance(b, hall=True):
+    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」；在更衣室，桌子就是化妝台。hall：在攝影棚，別的場景也有叫同樣名字的站位。"""
     words, turn = POSE.get(b.get("pose") or "", ""), next((t["en"] for t in R["turns"] if t["key"] == b.get("turn")), "")
-    if b.get("mark") in SIDE:
+    if hall and b.get("mark") in SIDE:
         words = words.replace("at the desk facing the camera", "at the make-up table").replace("the desk", "the make-up table")
     return ", ".join(x for x in (words, turn) if x) if words else ""
 
 
-def open_desk(cut, photo):
-    """主播桌底下是空的。拍得到腿的機位要講，不然模型會自己補一片板子把腿遮起來。"""
+def open_desk(cut, away):
+    """主播桌底下是空的。拍得到腿的機位要講，不然模型會自己補一片板子把腿遮起來。away：不在攝影棚。"""
     cam = CAMS.get(cut.get("cam") or "A", {})
-    return "" if photo or not cam.get("legs") else "The desk is a thin top on an open metal frame with nothing in front of it, so the legs and shoes of the person sitting there are visible under it."
+    return "" if away or not cam.get("legs") else "The desk is a thin top on an open metal frame with nothing in front of it, so the legs and shoes of the person sitting there are visible under it."
 
 
-# 站位板的姿勢（app/previz.js 的 POSE）換成英文。左右是畫面的左右
+# 站位板的姿勢（app/previz.js 和 app/sets.js 的 POSE）換成英文。左右是畫面的左右
 POSE = {
     "sit": "sits with the hands resting on the thighs",
     "sit_phone": "sits looking down at a phone held in both hands",
@@ -427,6 +429,29 @@ POSE = {
     "sit_makeup": "sits at the make-up table touching up face powder, looking into a mirror just outside the frame",
     "sit_shoes": "sits on a stool, bending down to put on a shoe",
     "stand_rail": "stands at the clothes rail, reaching for a jacket on a hanger",
+    # 學校、銀行、辦公室才有的。這裡的左右是那個人自己的左右
+    "write_board": "stands writing on the blackboard with a raised arm",
+    "lean_rail": "stands leaning on the railing with both hands, looking out",
+    "rail_look": "stands leaning on the railing, the head turned to the person alongside",
+    "back_rail": "stands with the back against the railing, both hands resting on it",
+    "look_l": "stands with the head turned over the left shoulder",
+    "look_r": "stands with the head turned over the right shoulder",
+    "wash": "stands bent slightly over the washbasin, washing the hands",
+    "press": "stands at the machine, pressing a button with one hand",
+    "counter": "stands at the counter with both forearms resting on it",
+    "phone_ear": "stands talking on a phone held to the ear",
+    "hold_box": "stands carrying a cardboard box in both arms",
+    "reach_up": "stands reaching up with both hands to something on a high shelf",
+    "arms": "stands with the arms folded",
+    "bow": "stands bowing in apology with the head lowered",
+    "hands_up": "stands with both hands raised in the air",
+    "sit_write": "sits at the desk with the head lowered, writing by hand",
+    "sit_type": "sits at the desk typing on the keyboard",
+    "sit_hands": "sits with both hands resting on the table",
+    "sit_chin": "sits at the desk with the chin propped on one hand",
+    "sit_nap": "sits slumped over the desk, the head resting on the folded arms",
+    "sit_call": "sits at the desk talking on a phone held to the ear",
+    "sit_turn": "sits with the upper body turned around, talking to someone behind",
 }
 STUDIO = core.studio()
 SIDE, CAMS = {m["id"] for m in STUDIO["marks"] if m.get("room")}, {c["id"]: c for c in STUDIO["cams"]}

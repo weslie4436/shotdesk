@@ -713,6 +713,26 @@ def portal(P, u0, u1, z0, z1, n, into):
 
 
 # ---------- 窗外 ----------
+def veil(at, w, h, turn, lights, keep):
+    """半夜掛在窗戶外面的一片：從鏡頭看出去只剩 keep 這麼亮，照進來的光一點都不擋。屋裡暗、曝光拉高的時候，窗外的夜空才不會亮得像清晨。
+    keep 給三個數字就是紅綠藍各剩多少：天色暗了，樹不會還那麼綠"""
+    keep = tuple(keep) if isinstance(keep, (tuple, list)) else (keep,) * 3
+    m = kit.MATS.get(f"夜色{keep}")
+    if m is None:
+        m = kit.MATS[f"夜色{keep}"] = bpy.data.materials.new(f"夜色{keep}")
+        m.use_nodes = True
+        t = m.node_tree
+        t.nodes.clear()
+        N = Nodes(t)
+        tr = N.add("ShaderNodeBsdfTransparent")
+        N.link(N.mix(N.add("ShaderNodeLightPath").outputs["Is Camera Ray"], (1.0, 1.0, 1.0), keep), tr.inputs[0])
+        N.link(tr.outputs[0], N.add("ShaderNodeOutputMaterial").inputs[0])
+    ob = kit.new("夜色", [(-w / 2, 0, -h / 2), (w / 2, 0, -h / 2), (w / 2, 0, h / 2), (-w / 2, 0, h / 2)], [(0, 1, 2, 3)], m)
+    ob.location, ob.rotation_euler = at, (0, 0, math.radians(turn))
+    ob["only"] = ",".join(lights)
+    return ob
+
+
 def leafmat(name, tex, tint=(1, 1, 1), light=0.5):
     if name in kit.MATS:
         return kit.MATS[name]
@@ -726,8 +746,8 @@ def leafmat(name, tex, tint=(1, 1, 1), light=0.5):
     c, a = N.add("ShaderNodeTexImage", image=kit.image(tex, "Color", True)), N.add("ShaderNodeTexImage", image=kit.image(tex, "Opacity"))
     N.link(co.outputs["UV"], c.inputs[0])
     N.link(co.outputs["UV"], a.inputs[0])
-    info = N.add("ShaderNodeObjectInfo")
-    col = N.mix(1.0, c.outputs[0], tint, "MULTIPLY")
+    deep = N.math("SUBTRACT", 1.0, N.math("MULTIPLY", N.add("ShaderNodeAttribute", attribute_name="深淺").outputs["Fac"], 0.6))      # 每片葉子深淺不一樣，沒寫的就照原色
+    col = N.mix(1.0, N.mix(1.0, c.outputs[0], tint, "MULTIPLY"), deep, "MULTIPLY")
     df, tl, gl, tr = N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeBsdfGlossy", i_Roughness=0.35), N.add("ShaderNodeBsdfTransparent")
     N.link(col, df.inputs[0])
     N.link(col, tl.inputs[0])
@@ -744,41 +764,39 @@ def leafmat(name, tex, tint=(1, 1, 1), light=0.5):
     return m
 
 
-def tree(at, size, seed=1, n=2600, card=0.34, tex="LeafSet024", tint=(0.55, 0.62, 0.4), trunk=True):
-    """窗外的樹：一大團葉子的小卡片，中間鬆、外圍密，底下露一點樹幹"""
-    g = random.Random(seed)
-    V, F, uv = [], [], []
-    lumps = [(Vector((g.uniform(-0.55, 0.55), g.uniform(-0.55, 0.55), g.uniform(-0.45, 0.6))), g.uniform(0.38, 0.62)) for _ in range(9)]
-    for i in range(n):
-        c, r = lumps[g.randrange(len(lumps))]
-        d = Vector((g.gauss(0, 1), g.gauss(0, 1), g.gauss(0, 1))).normalized()
-        p = c + d * r * (g.random() ** 0.35)
-        p = Vector((p.x * size[0] / 2, p.y * size[1] / 2, p.z * size[2] / 2))
-        nrm = (d * 0.6 + Vector((g.gauss(0, 0.6), g.gauss(0, 0.6), g.gauss(0.5, 0.6)))).normalized()
-        a = nrm.orthogonal().normalized()
-        b = nrm.cross(a)
-        q, s = g.uniform(0, 6.28), card * g.uniform(0.6, 1.15) / 2
-        a, b = (a * math.cos(q) + b * math.sin(q)) * s, (b * math.cos(q) - a * math.sin(q)) * s
-        k = len(V)
-        V += [tuple(p - a - b), tuple(p + a - b), tuple(p + a + b), tuple(p - a + b)]
-        uv += [(0, 0), (1, 0), (1, 1), (0, 1)]
-        F.append((k, k + 1, k + 2, k + 3))
+def tree(at, size, seed=1, n=2600, leaf=0.105, tex="LeafSet024", tint=(0.44, 0.47, 0.72), trunk=True):
+    """窗外的樹：n 小把葉子，中間鬆、外圍密，底下露一點樹幹。一片葉子一個方向，大多朝天；整把用同一張九片的貼圖卡，近看會變成一排一排的圓點"""
+    g, q = random.Random(seed), np.random.default_rng(seed)
+    lumps = np.array([(g.uniform(-0.55, 0.55), g.uniform(-0.55, 0.55), g.uniform(-0.45, 0.6), g.uniform(0.38, 0.62)) for _ in range(9)])
+
+    def unit(v):
+        return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+    k, d = q.integers(0, len(lumps), n), unit(q.normal(size=(n, 3)))
+    c = (lumps[k, :3] + d * lumps[k, 3:] * q.random((n, 1)) ** 0.35) * np.array(size) / 2
+    m = n * 9
+    d, p = np.repeat(d, 9, 0), np.repeat(c, 9, 0) + q.normal(0, 0.085, (m, 3))
+    nrm = unit(d * 0.45 + q.normal(0, 0.5, (m, 3)) + np.array([0, 0, 0.65]))
+    a = unit(np.cross(nrm, unit(q.normal(size=(m, 3)))))
+    s = leaf * q.uniform(0.62, 1.15, (m, 1)) / 2
+    a, b = a * s, np.cross(nrm, a) * s
+    V = np.stack([p - a - b, p + a - b, p + a + b, p - a + b], 1).reshape(-1, 3)
+    cell = np.stack([q.integers(0, 3, m), q.integers(0, 3, m)], 1)[:, None]                      # 貼圖是三排三片，一片葉子用一格
+    uv = (cell + np.array([[0, 0], [1, 0], [1, 1], [0, 1]])) / 3
     me = bpy.data.meshes.new("樹葉")
-    me.from_pydata(V, [], F)
-    lay = me.uv_layers.new(name="UVMap")
-    lay.data.foreach_set("uv", np.array([uv[i] for f in F for i in f], dtype=np.float32).ravel())
+    me.from_pydata(V.tolist(), [], np.arange(m * 4).reshape(-1, 4).tolist())
+    me.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.astype(np.float32).ravel())
+    me.attributes.new("深淺", "FLOAT", "FACE").data.foreach_set("value", (q.random(m) ** 1.4).astype(np.float32))
     ob = bpy.data.objects.new("窗外的樹", me)
     bpy.context.scene.collection.objects.link(ob)
-    me.materials.append(leafmat("樹葉" + tex, tex, tint))
+    me.materials.append(leafmat("樹葉" + tex, tex, tint, 0.4))
     ob.location = at
     out = [ob]
     if trunk:
         bark = surface("樹皮", "#5b5043", rough=(0.8, 0.95), dirt=0.4, soft=0.01)
         lo = at[2] - size[2] * 0.5
         out.append(rod("樹幹", (at[0], at[1], lo - 6), (at[0] + 0.1, at[1], at[2]), 0.16, bark, 14, r2=0.09))
-        for i in range(5):
-            a = g.uniform(0, 6.28)
-            out.append(rod("樹枝", (at[0], at[1], lo + g.uniform(0, 0.9)), (at[0] + math.cos(a) * size[0] * 0.36, at[1] + math.sin(a) * size[1] * 0.36, at[2] + g.uniform(-0.1, 0.35) * size[2]), 0.06, bark, 10, r2=0.02))
+        for x, y, z, _ in lumps[:6]:                       # 樹枝都通到一團葉子裡，不會有禿的伸在外面
+            out.append(rod("樹枝", (at[0], at[1], lo + g.uniform(0.2, 1.0)), (at[0] + x * size[0] * 0.42, at[1] + y * size[1] * 0.42, at[2] + z * size[2] * 0.42), 0.06, bark, 10, r2=0.02))
     return out
 
 

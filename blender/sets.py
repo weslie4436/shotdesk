@@ -4,6 +4,7 @@
   python sets.py --set SET12 --raw 收到的光 --out 成品資料夾                                            只洗照片（只要 numpy）
 
 兩個都給就拍完接著洗。覺得太亮、太暗、偏色，改 LOOK 再洗一次就好，不用重新算圖。
+洗出來的檔名前面有場景編號（SET12_A_L1.960.png），好幾個場景的圖可以一起丟進選角板，它會自己分。加 --jpg 檔案小很多，要有 Pillow。
 """
 import argparse
 import json
@@ -33,19 +34,21 @@ LOOK = {
         "L3": dict(ev=15.0, auto=0.72, awb=0.70, noise=0.012, lift=0.32, tint=5000, green=0.05, cams={"A": dict(ev=22.0), "E": dict(ev=26.0)}),
     },
     "SET13": {
-        "L1": dict(ev=2.8, auto=0.45, awb=0.86, noise=0.009, lift=0.25, tint=5400, green=0.02, hdr=0.45),
-        "L2": dict(ev=13.0, auto=0.45, awb=0.78, noise=0.012, lift=0.30, tint=4600),
+        "L1": dict(ev=2.8, auto=0.45, awb=0.95, noise=0.009, lift=0.25, tint=5400, hdr=0.45),
+        "L2": dict(ev=15.0, auto=0.45, awb=0.78, noise=0.012, lift=0.32, tint=4600, cams={"B": dict(ev=20), "C": dict(ev=48), "C2": dict(ev=26)}),
         "L3": dict(ev=5.0, auto=0.42, awb=0.80, noise=0.012, lift=0.26, tint=5000, green=0.03, cams={"C": dict(ev=8.5), "C2": dict(ev=8.0), "G": dict(ev=8.5)}),
     },
     "SET21": {
         "L1": dict(ev=2.4, auto=0.45, awb=0.92, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"E": dict(ev=2.9, hdr=0.74), "I": dict(hdr=0.72), "D2": dict(hdr=0.68)}),
         "L2": dict(ev=3.2, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.01),
-        "L3": dict(ev=9.0, auto=0.45, awb=0.72, noise=0.013, lift=0.28, tint=4900, green=0.03),
+        "L3": dict(ev=9.0, auto=0.45, awb=0.72, noise=0.013, lift=0.28, tint=4900, green=0.03,
+                   cams={"C": dict(ev=18), "D": dict(ev=14), "D2": dict(ev=14)}),
     },
     "SET31": {
         "L1": dict(ev=2.6, auto=0.45, awb=0.90, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"G": dict(ev=3.4), "E": dict(hdr=0.72), "F": dict(hdr=0.68), "J": dict(hdr=0.68)}),
         "L2": dict(ev=4.0, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.015),
-        "L3": dict(ev=12.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03),
+        "L3": dict(ev=12.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03,
+                   cams={"B": dict(ev=5), "C": dict(ev=26, hdr=0.4), "D": dict(ev=26, hdr=0.4), "E": dict(ev=20, hdr=0.5), "E2": dict(ev=20, hdr=0.5), "F": dict(ev=20, hdr=0.5), "G": dict(ev=4), "I": dict(ev=26), "J": dict(ev=26, hdr=0.5)}),
     },
 }
 
@@ -63,8 +66,14 @@ def hold(x, knee, k):
     return x * np.exp2(-k * np.clip(b - math.log2(knee), 0, None))[..., None].astype(np.float32)
 
 
-def wash(S, raw, out, want=None):
-    """收到的光洗成照片"""
+def jpg(path, a):
+    from PIL import Image
+    Image.fromarray(a).save(path + ".part", "JPEG", quality=95, subsampling=0, optimize=True)
+    os.replace(path + ".part", path)
+
+
+def wash(S, raw, out, want=None, small=False):
+    """收到的光洗成照片，旁邊放一張機位資料。家裡的主機看那張認是哪個場景"""
     os.makedirs(out, exist_ok=True)
     look = LOOK[S["id"]]
     cams = {c["id"]: c for c in S["cams"]}
@@ -78,6 +87,12 @@ def wash(S, raw, out, want=None):
         g = look[light].get("green", 0)
         return phone.kelvin(look[light]["tint"]) * np.array([1 - g * 0.6, 1 + g, 1 - g * 0.7])
     phone.tint = tint
+    card = os.path.join(out, "cams.json")
+    data = {"set": S["id"], "ver": S["ver"], "cams": {}}
+    if os.path.exists(card):                                     # 只重洗幾張的時候，其他機位的資料留著
+        with open(card, encoding="utf-8") as f:
+            old = json.load(f)
+        data["cams"] = old["cams"] if (old.get("set"), old.get("ver")) == (S["id"], S["ver"]) else {}
     for f in sorted(os.listdir(raw)):
         if not f.endswith(".light.npy"):
             continue
@@ -91,9 +106,15 @@ def wash(S, raw, out, want=None):
         q = {**look[light], **look[light].get("cams", {}).get(cam, {})}
         if q.get("hdr"):
             x = hold(np.nan_to_num(x), 0.6 / q["ev"], q["hdr"])
+        if float(np.nanpercentile(x @ phone.LUM, 88)) < 1e-6:
+            print(f"{S['id']} {n} 整張是黑的，現場沒有光，先跳過", flush=True)
+            continue
         y = phone.develop(x, S, {**cams[cam], "room": key}, light, zlib.crc32((S["id"] + n).encode()))
-        for s, v in ((w, y), (w // 2, phone.half(y))) if w >= 960 else ((w, y),):
-            phone.png(os.path.join(out, f"{n}.{s}.png"), (v * 255 + 0.5).astype(np.uint8))
+        for s, v in ((w, y), (w // 2, phone.half(y))) if w >= 960 and not small else ((w, y),):
+            (jpg if small else phone.png)(os.path.join(out, f"{S['id']}_{n}.{s}.{'jpg' if small else 'png'}"), (v * 255 + 0.5).astype(np.uint8))
+        data["cams"][cam] = {k: v for k, v in phone.card({**S, "parts": []}, cams[cam], w, h).items() if k != "blank"}      # 留白的牌子在哪，貼字的時候再從尺寸表算
+    with open(card, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
 
 
 # ---------- 蓋 ----------
@@ -246,13 +267,14 @@ def main():
     a.add_argument("--crop", default="", help="只算一塊，試做用：左,上,右,下，都是 0 到 1")
     a.add_argument("--depth", action="store_true", help="順便量距離")
     a.add_argument("--again", action="store_true", help="已經有的也重拍")
+    a.add_argument("--jpg", action="store_true", help="洗成 JPG，只出一種大小，給手機放空景用")
     A = a.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
     B = book()
     S = next(s for s in B["sets"] if s["id"] == A.set)
     if A.stuff:
         film(S, A, B)
     if A.out:
-        wash(S, A.raw, A.out, [x for x in A.cams.split(",") if x])
+        wash(S, A.raw, A.out, [x for x in A.cams.split(",") if x], A.jpg)
     print("好了", flush=True)
 
 

@@ -94,6 +94,79 @@ const S = SD_STUDIO; console.log(JSON.stringify({ marks: S.marks.map((m) => [m.i
             self.assertEqual(bool(prompt.open_desk({"cam": cam}, False)), bool(prompt.CAMS[cam].get("legs")), cam)
         self.assertEqual(prompt.open_desk({"cam": "A"}, True), "")
 
+    PAGE = """const fs = require("fs"), vm = require("vm"), no = () => {}, w = { addEventListener: no, matchMedia: () => ({ addEventListener: no }), location: { hash: "", href: "http://x/" }, navigator: {}, localStorage: { getItem: () => null, setItem: no },
+  document: { addEventListener: no, createElement: () => ({ getContext: () => null, style: {} }), documentElement: { style: {}, dataset: {} }, querySelector: () => null }, setInterval: no, setTimeout, clearTimeout, console, URL, Blob };
+w.window = w.self = w; vm.createContext(w); for (const f of ["specs/studio.js", "specs/sets.js", "app/rules.js", "app/core.js", "app/previz.js", "app/sets.js", "app/dom.js", "app/data.js"]) vm.runInContext(fs.readFileSync(process.argv[1] + "/" + f, "utf8"), w, { filename: f });
+"""
+
+    def page(self, js):
+        out = subprocess.run(["node", "-e", self.PAGE + js, core.ROOT], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_other_places(self):
+        """學校、銀行、辦公室：空景的名字兩邊一樣；選得到的姿勢主機都講得出來；不會把主播桌、副位的椅子、更衣室講進去。"""
+        web = self.page("""const out = {}; for (const s of w.SD.ST.all()) { const pl = { id: s.id, studio: s.id }, K = w.SD.kit(pl), who = (l) => l.map((x) => ({ who: x, pose: "sit_read" }));
+  out[s.id] = { list: w.SD.plateList(pl), keys: [s.id + "_A_L1.960.jpg", "A_L2.png", "SET01_A_L1.jpg", "Z_L1.jpg"].map((n) => w.SD.plateKey(n, pl)), name: w.SD.plateName("A_L1", pl),
+    cams: s.cams.map((c) => ({ id: c.id, marks: K.marks(c.id).map((m) => [m.id, K.poses(m).map((p) => p.key)]), three: w.SD.fitPeople(c.id, who(["ACT01", "ACT02", "ACT03"]), pl), one: (c.show || []).map((q) => [q[1], q[2]]) })) }; }
+console.log(JSON.stringify(out));""")
+        import prompt
+        import seeds
+        self.assertEqual(set(web), set(core.sets()))
+        for sid, s in web.items():
+            self.assertEqual((s["list"], s["keys"]), (seeds.plate_list(sid), ["A_L1", "A_L2", "", ""]))
+            self.assertIn("，", s["name"])
+            for c in s["cams"]:
+                self.assertTrue(c["marks"], (sid, c["id"]))
+                for mark, poses in c["marks"]:
+                    for pose in poses:
+                        say = prompt.stance({"who": "ACT01", "mark": mark, "pose": pose}, False)
+                        self.assertTrue(say and say.isascii() and "make-up" not in say and "script" not in say, (sid, mark, pose, say))
+                have, stood = dict(c["marks"]), c["three"]
+                self.assertTrue(all(p["pose"] in have[p["mark"]] for p in stood), (sid, c["id"], stood))
+                self.assertEqual(stood[0]["mark"], c["one"][0][0], (sid, c["id"]))
+                self.assertEqual(len({p["mark"] for p in stood}), 3, (sid, c["id"], stood))                      # 沒指定的人不會站同一個地方
+        clip = {"head": 0, "keep": 96, "length": 124, "hold": False}
+
+        def told(place, lib=()):
+            sc = {"id": "SC01", "place": place, "lines": [], "cuts": [{"id": "C010", "in": 0, "out": 4, "act": "", "cam": "A", "who": ["ACT01", "ACT02"], "route": "ref", "refs": {}, "lock": True,
+                  "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit"}, {"who": "ACT02", "mark": "seat2", "pose": "sit"}]}}]}
+            people = [{"id": "ACT01", "name": "甲", "sex": "F", "height": 163}, {"id": "ACT02", "name": "乙", "sex": "M", "height": 185}]
+            s = prompt.Script({"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}, sc, 0, {"people": people, "places": list(lib)}, clip, say=lambda t: t)
+            return s.places(), s.spare("first")
+        self.assertTrue(all("desk" in x or "chair" in x for x in told("SET01")), told("SET01"))
+        for sid in web:
+            for lib in ((), ({"id": sid, "studio": sid, "img": {}},)):                                               # 手機還沒存過選角資料的時候，清單裡沒有這個場景也要認得
+                self.assertEqual([x for x in told(sid, lib) if "open metal frame" in x or "chair" in x], [], sid)
+
+    def test_height_in_other_places(self):
+        """量身高：灰模站進別的場景，照那個場景的機位換算回來，要跟設定的一樣高（講台上也是）。"""
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("這台沒有 numpy")
+        import base64
+        import qa
+        got = self.page("""const out = [], W = 240, H = 432; for (const s of w.SD.ST.all()) { let n = 0; const K = w.SD.kit({ studio: s.id }); for (const c of s.cams) for (const m of K.marks(c.id)) { if (n > 2 && !m.z) continue;
+  const tall = [158, 172, 185][n % 3], who = { height: tall, sex: "M", build: {} }, q = { who, mark: m.id, pose: "stand" }, l = w.SD.ST.look(s, c, "L1", q, W, H); if (!l.in || l.by || l.cut || l.top.y < 12 || !l.legs) continue; n++;
+  const im = K.over([q], c, "L1", W, H, 1), bit = Buffer.alloc(W * H); for (let i = 0; i < bit.length; i++) bit[i] = im.data[i * 4 + 3] > 127 ? 1 : 0; out.push({ place: s.id, cam: c.id, mark: m.id, tall, mask: bit.toString("base64") }); } }
+console.log(JSON.stringify(out));""")
+        self.assertEqual({g["place"] for g in got}, set(core.sets()))
+        self.assertTrue(any(g["mark"] in ("teach", "board") for g in got), "講台上的要量到")
+
+        class Clip:
+            w, h, n, limit = 240, 432, 8, {"body": 5}
+        for g in got:
+            v = Clip()
+            v.x, mask = [0] * 8, np.frombuffer(base64.b64decode(g["mask"]), np.uint8).reshape(432, 240)
+            v.people = lambda _: mask
+            spot = {"mark": g["mark"], "pose": "stand", "sit": False}
+            v.job = {"cam": g["cam"], "place": g["place"], "move": "still", "who": [{"id": "ACT01", "name": "甲", "height": g["tall"], "spot": [spot, spot]}]}
+            r = qa.body(v)[0]
+            self.assertEqual(r["level"], "ok", (g["place"], g["cam"], g["mark"], r))
+            seen = int(re.search(r"約 (\d+)", r["text"]).group(1))
+            self.assertLess(abs(seen - g["tall"]), 6, (g["place"], g["cam"], g["mark"], g["tall"], r["text"]))
+
     def test_every_tone_is_understood(self):
         """副導只會寫語氣的名字，網頁要認得每一個。情境先比：「小聲威脅」是威脅，不是氣音。"""
         js = """global.window = global; for (const f of ["app/rules.js", "app/core.js"]) require(process.argv[1] + "/" + f);

@@ -41,7 +41,7 @@ def job(store, film, sc, i, lib, t):
     lines = [{**l, "path": find(l["audio"])} for l in core.moved(core.lines_in(sc.get("lines"), c["in"], c["out"]), c, t.get("shift")) if l.get("audio") and l["kind"] == "say" and not (l.get("face") or "cam").startswith("off")
              and l.get("who") in (c.get("who") or [])]
     place = next((p for p in (lib or {}).get("places") or [] if p["id"] == sc.get("place")), {})
-    return {"id": t["id"], "photo": place.get("cams") is not None, "video": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "frames": t["frames"], "route": c.get("route", "fl"), "move": c.get("move") or "still", "cam": c.get("cam") or "",
+    return {"id": t["id"], "photo": place.get("cams") is not None, "place": sc.get("place") or "", "video": find(t["id"]), "size": core.R["sizes"][film.get("ratio") or "9:16"], "frames": t["frames"], "route": c.get("route", "fl"), "move": c.get("move") or "still", "cam": c.get("cam") or "",
             "lock": c.get("lock") is not False, "in": c["in"], "lines": [l for l in lines if l["path"]], "who": who, "first": find(t.get("first") or (prev["tail"] if prev else f["id"])), "last": find(c.get("last")),
             "own": f["from"] == "own", "plate": find((c.get("refs") or {}).get("plate")), "limit": {}}
 
@@ -464,7 +464,7 @@ def lips(v):
     return [row("lips", "ok", "嘴有跟上聲音，差 %d 格" % abs(lag), **num)]
 
 
-# ---------------------------------------------------------------- 身高：攝影棚用鏡頭位置換算，自己拍的場景用你擺灰模的位置和大小換算
+# ---------------------------------------------------------------- 身高：照尺寸蓋的場景用鏡頭位置換算，自己拍的場景用你擺灰模的位置和大小換算
 def height(cam, w, h, at, px, py):
     """畫面上一個點，如果它在地上 at 這個位置的正上方，離地幾公尺。跟 app/previz.js 用同一套鏡頭。"""
     pos, look = np.array(cam["pos"], float), np.array(cam["look"], float)
@@ -488,11 +488,12 @@ def body(v):
     who = [w for w in v.job["who"] if w.get("height")]
     if not who or v.job["move"] in ("in", "follow"):
         return []
-    st = {} if v.job.get("photo") else core.studio()
+    st = {} if v.job.get("photo") else core.set_of(v.job.get("place"))
     cam = next((c for c in st.get("cams") or [] if c["id"] == v.job["cam"]), None)
+    floor = {m["id"]: m.get("z") or 0 for m in st.get("marks") or []}             # 講台那種墊高的地方
     marks = {m["id"]: stood(m) for m in st.get("marks") or [] if m.get("room") == (cam or {}).get("room")}
     if st and not cam:
-        return [row("body", "none", "這個機位不在攝影棚的設定裡，身高沒辦法換算")]
+        return [row("body", "none", "這個機位不在這個場景的設定裡，身高沒辦法換算")]
     if not st and not any(s for w in who for s in w["spot"]):
         return [row("body", "none", "這個 cut 還沒擺站位，身高沒有東西可以換算")]
 
@@ -501,9 +502,9 @@ def body(v):
         if not st:
             foot, one = spot["y"] * v.h, spot["m"] * v.h
             return spot["x"] * v.w, foot - tall * one, one, lambda x, y: (foot - y) / one
-        at = marks[spot["mark"]]
-        x, y = project(cam, v.w, v.h, [*at, tall])
-        return x, y, abs(project(cam, v.w, v.h, [*at, tall - 0.5])[1] - y) / 0.5, lambda px, py: height(cam, v.w, v.h, at, px, py)
+        at, up = marks[spot["mark"]], floor[spot["mark"]]
+        x, y = project(cam, v.w, v.h, [*at, up + tall])
+        return x, y, abs(project(cam, v.w, v.h, [*at, up + tall - 0.5])[1] - y) / 0.5, lambda px, py: height(cam, v.w, v.h, at, px, py) - up
     tall = {}
     for end, ks in ((0, (0, 3, 6)), (1, (v.n - 7, v.n - 4, v.n - 1))):
         for w in who:
@@ -561,8 +562,8 @@ def project(cam, w, h, p):
 
 # ---------------------------------------------------------------- 字
 def laps(v):
-    """坐著的人，桌子底下的腿、鞋、椅腳在畫面哪一塊 [(左, 上, 右, 下)]，0～1。照攝影棚的尺寸算。"""
-    st, out = {} if v.job.get("photo") else core.studio(), []
+    """坐著的人，桌子底下的腿、鞋、椅腳在畫面哪一塊 [(左, 上, 右, 下)]，0～1。照那個場景的尺寸算。"""
+    st, out = {} if v.job.get("photo") else core.set_of(v.job.get("place")), []
     cam = next((c for c in st.get("cams") or [] if c["id"] == v.job["cam"]), None)
     for m in st.get("marks") or []:
         if not cam or m.get("room") != cam.get("room") or not any(s and s["sit"] and s.get("mark") == m["id"] for w in v.job["who"] for s in w["spot"]):

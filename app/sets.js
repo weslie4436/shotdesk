@@ -127,6 +127,7 @@
       else if (b.round) M.can(b.at, b.size, tone);
       else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
     }
+    M.o = 1;                                                 // 人。貼到空景圖上的時候只留他們
     for (const q of people) {
       const m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand;
       const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, up = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, from = M.v.length;
@@ -135,17 +136,18 @@
       if (m.z) { s.top += m.z; s.head = [s.head[0], s.head[1], s.head[2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
       M.spots.push({ ...s, foot: [up[0], up[1], m.z || 0], mark: m.id });
     }
+    M.o = 0;
     return M;
   };
   /* 三種燈光在灰模裡的樣子：[previz.js 的哪一套打光, 用它的哪一種, 整體提亮或壓暗]。只求看得出白天、傍晚、晚上，不是真的光 */
   const GRAY = { L1: [1, "L1", 1.6], L2: [0, "L1", 0.95], L3: [1, "L3", 0.8] };
-  /* 窗外和沒有東西的地方補上天色 */
+  /* 窗外和沒有東西的地方補上天色。opt.only：只要人，其他地方留透明，拿去貼在空景圖上 */
   ST.render = (set, people, cam, light, w, h, opt = {}) => {
     const [zone, as, lift] = GRAY[light] || GRAY.L1, M = ST.scene(set, people, cam, light);
     M.zone.fill(zone);
     const img = PV.render(M, cam, w, h, { ss: 2, light: as, ...opt, clear: true }), sky = 255 * (both(set.sky, light) || 0.1), d = img.data;
     const curve = Array.from({ length: 256 }, (_, v) => 255 * (lift >= 1 ? 1 - Math.pow(1 - v / 255, lift) : Math.pow(v / 255, 1 / lift)));
-    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; for (let j = 0; j < 3; j++) d[i + j] = curve[d[i + j]] * a + sky * (1 - a); d[i + 3] = 255; }
+    for (let i = 0; i < d.length; i += 4) { const a = opt.only ? 1 : d[i + 3] / 255; for (let j = 0; j < 3; j++) d[i + j] = curve[d[i + j]] * a + sky * (1 - a); if (!opt.only) d[i + 3] = 255; }
     img.spots = M.spots;
     return img;
   };
@@ -180,6 +182,31 @@
     const s = ST.scene({ rooms: [], walls: [], parts: [], marks: set.marks }, [q], cam, light).spots[0], at = (p) => PV.project(cam, w, h, p), head = at(s.head), top = at([s.head[0], s.head[1], s.top]), foot = at(s.foot), tall = PV.body(q.who).head;
     const inside = (p) => p.z > 0.2 && p.x > w * 0.01 && p.x < w * 0.99 && p.y > 0 && p.y < h;
     return { head, top, foot, face: head.z > 0.2 ? (0.654 * tall * PV.scale(cam, w, h)) / head.z : 0, in: inside(head), cut: head.z > 0.2 && top.y < 0, legs: inside(foot), by: head.z > 0.2 ? ST.blocked(set, cam, light, s.head) : null, far: head.z };
+  };
+  /* 這個機位拍得到臉的站位，示範的排前面。中等身高的人站上去（坐下去），三種燈光只要有一種看得到就算。
+     近的機位常常只有一個，再加人會疊在一起，所以不到三個就把最近的也列進來，out 是「站那裡拍不到」 */
+  const MID = { height: 165, sex: "F", build: {} }, near = new Map();
+  ST.marksOf = (set, id) => {
+    const cam = set.cams.find((c) => c.id === id) || set.cams[0], key = set.id + cam.id;
+    if (!near.has(key)) {
+      const show = [...new Set((cam.show || []).map((q) => q[1]))], at = (k) => set.marks.find((m) => m.id === k), sees = (m) => { for (const l of ST.LIGHTS) { const s = ST.look(set, cam, l, { who: MID, mark: m.id, pose: m.sit ? "sit" : "stand" }); if (!s.in) return false; if (!s.by) return true; } return false; };
+      const list = [...show.map(at).filter(Boolean), ...set.marks.filter((m) => !show.includes(m.id) && sees(m))], far = (m) => Math.hypot(m.at[0] - list[0].at[0], m.at[1] - list[0].at[1]);
+      near.set(key, [...list, ...set.marks.filter((m) => !list.includes(m)).sort((a, b) => far(a) - far(b)).slice(0, Math.max(0, 3 - list.length)).map((m) => ({ ...m, out: true }))]);
+    }
+    return near.get(key);
+  };
+  /* 給網頁其他地方用的樣子，跟 data.js 的攝影棚同一套，別的地方不用管是哪一種場景 */
+  const kits = new Map();
+  ST.kit = (id) => {
+    const set = window.SD_SETS && ST.find(id); if (!set) return null;
+    if (!kits.has(id)) kits.set(id, {
+      S: set, states: set.lights, pose: ST.poseOf, poses: ST.posesAt, marks: (cam) => ST.marksOf(set, cam), fits: () => true,
+      spare: (cam) => { const c = set.cams.find((x) => x.id === cam) || set.cams[0], show = c.show || []; return [...show.map((q) => [q[1], q[2]]), ...ST.marksOf(set, cam).filter((m) => !show.some((q) => q[1] === m.id)).map((m) => [m.id])]; },
+      scene: (cast, cam, light) => ST.scene(set, cast, cam, light),
+      render: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss }),
+      over: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss, only: true })
+    });
+    return kits.get(id);
   };
   /* a 有沒有擋住 b 的臉：a 比較近，而且 b 的頭落在 a 的頭或上半身後面 */
   ST.hides = (set, cam, a, b) => {
