@@ -4,7 +4,11 @@
 格式照 MiniMax 官方的寫法（首尾幀三段、參考圖六段）。你寫的中文動作由本地副導翻成英文；
 副導不在就照用中文，並且記在 take 上，效果不好時才知道原因。
 台詞不翻，原文放在 <d>[Chinese] …</d> 裡。
+
+兩個人以上同框，機器最會搞錯的是「誰是誰」：站位圖上兩個灰模長得差不多，只給兩張臉，它會亂配。所以每個人都講他在畫面的哪一邊、臉在第幾張圖、
+朝哪邊、看著誰。這些不是猜的，是站位圖存檔時量好、跟著圖一起回家的（app/data.js 的 whereAll），見 view()。
 """
+import math
 import re
 
 import core
@@ -33,12 +37,12 @@ def heard(line, a, b):
     return text[i:j].strip(), i > 0, j < n
 
 
-def person(p, name=False):
-    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。沒填年齡就只寫成年（角色全是成年人），不能替他編一個數字，臉看圖就好。"""
+def person(p, head=True):
+    """一個人的樣子：只寫實際歲數，不寫「成熟」「年輕」這種會讓模型跑掉的字。沒填年齡就只寫成年（角色全是成年人），不能替他編一個數字，臉看圖就好。head 是看不看得到他的頭：看不到就不要寫頭髮，寫了機器會硬畫一顆頭。"""
     if not p:
         return "a person"
     noun = "man" if p.get("sex") == "M" else "woman"
-    hair = R["hair"].get(p.get("hair") or "")
+    hair = R["hair"].get(p.get("hair") or "") if head else ""
     return "%sTaiwanese %s%s" % ("%s-year-old " % p["age"] if p.get("age") else "adult ", noun, " with " + hair if hair else "")
 
 
@@ -69,14 +73,31 @@ def suit_of(lib, scene, who):
     return next((w for w in lib.get("wardrobe") or [] if w.get("id") == k), None) if k else None
 
 
-def traits(p, say, clad=False):
-    """認人的特徵，和不能變的地方。clad 是穿什麼另外講了：裡面寫到衣服的那幾句就拿掉，不然換穿別套，兩件會打架。整句翻完才拿，你寫好的英文對照才對得上。"""
+# 特徵裡寫到臉的、寫到頭髮和頭套的、寫到身體的。背對鏡頭的人只寫後兩種
+FACIAL = re.compile(r"\b(face|facial|eyes?|eyelids?|lashes|eyelashes|eyebrows?|brows?|nose|lips?|mouth|chin|cheeks?|cheekbones?|forehead|teeth|smile|dimples?|jaw|jawline|wrinkle[sd]?)\b|臉|眼|眉|鼻|嘴|唇|下巴|額頭|法令紋|臥蠶|顴骨|牙|皺紋", re.I)
+HAIRY = re.compile(r"hair|\b(bob|bangs|fringe|ponytails?|braids?|bun|bald\w*|balaclava|mask|hat|cap|bow|ribbon)\b|髮|瀏海|馬尾|辮|禿|頭套|面罩|帽|蝴蝶結", re.I)
+BODILY = re.compile(r"\b(body|frame|shoulders?|neck|belly|waist|legs?|stocky|overweight|heavy|thin|bony|stooped|hunched|skin|ears?|earrings?|necklace|choker)\b|身|肩|脖子|肚子|腰|腿|胖|瘦|駝背|皮膚|耳|項鍊", re.I)
+
+
+def from_behind(text):
+    """背對鏡頭的時候，寫到臉的那一小段拿掉：寫了機器會把頭轉過來。"""
+    part, out = re.split(r"([；;。.\n]+)", text) + [""], ""                         # 一句、標點、一句、標點
+    for a, b in zip(part[::2], part[1::2]):
+        if FACIAL.search(a):
+            a = ", ".join(x.strip() for x in re.split(r"[，,、]", a) if HAIRY.search(x) or BODILY.search(x) and not FACIAL.search(x))
+        out += (" " if out and a.strip() else "") + a.strip() + b if a.strip() else ""
+    return out.strip(" ；;，,、。.\n")
+
+
+def traits(p, say, clad=False, back=False):
+    """認人的特徵，和不能變的地方。clad 是穿什麼另外講了：裡面寫到衣服的那幾句就拿掉，不然換穿別套，兩件會打架。back 是背對鏡頭：寫到臉的那幾句拿掉，寫了他會把頭轉過來。整句翻完才拿，你寫好的英文對照才對得上。"""
     out = []
     for text in ((p.get(k) or "").strip() for k in ("marks", "keep")):
         said = say(text).strip() if text else ""
         if clad and core.garb(text):
             part = re.split(r"([；;，,、。.\n]+)", said) + [""]                   # 一句、標點、一句、標點
             said = "".join(a + b for a, b in zip(part[::2], part[1::2]) if a.strip() and not core.garb(a)).strip(" ；;，,、。.\n")
+        said = from_behind(said) if back else said
         if said:
             out.append(cap(said).rstrip("。.") + ".")
     return " ".join(out)
@@ -89,8 +110,10 @@ class Script:
     """一個 cut 的提示詞。clip 是 machine 算好的時間：head 前面要剪掉幾格、keep 留幾格、length 總共生幾格。"""
     hall = True                                                   # 在攝影棚拍。主播桌、副位那張椅子、更衣室只有那裡有
 
-    def __init__(self, film, scene, i, lib, clip, say=None):
-        self.film, self.scene, self.i, self.clip = film, scene, i, clip
+    def __init__(self, film, scene, i, lib, clip, say=None, seen=None):
+        """seen：這個 cut 的首幀、尾幀各是照哪張站位圖出的，圖上誰在哪裡。{"first": [...], "last": [...]}。
+        某一張是 None，就是不知道圖上誰在哪（你自己傳的照片）；沒有寫那一張，就照站位和尺寸表算。"""
+        self.film, self.scene, self.i, self.clip, self.seen = film, scene, i, clip, seen or {}
         place = next((p for p in lib.get("places") or [] if p.get("id") == scene.get("place")), None)
         self.photo = bool(place) and place.get("cams") is not None    # 你自己拍的空景，沒有尺寸表
         self.hall = not self.photo and scene.get("place") not in core.sets()
@@ -103,10 +126,61 @@ class Script:
         self.end = self.cut["out"]
         self.ids = {}
         self.here = None                                          # 出靜圖的時候，只有那張圖裡的人要分得出誰是誰
+        self.tag = None                                           # 正在寫的那張圖上，同性別的人怎麼分：{誰: "on the left"}。None 就是在寫影片，看 tags()
+        self.set = None
 
     def cast(self):
         """要分得出誰是誰的那幾個人：靜圖看圖裡有誰，影片看整個 cut 有誰。"""
         return self.cut.get("who") or [] if self.here is None else self.here
+
+    # ------------------------------------------------------------ 誰在畫面的哪裡
+    def view(self, which):
+        """這一刻誰在畫面的哪裡：{誰: {x, y, far, size, head, out, torso, body, look, pose, mark, turn}}，欄位的意思見 app/previz.js 的 PV.seen。
+        站位圖自己帶著的最準。沒帶的（以前的圖、不看首幀的拍法）拿站位和尺寸表算，沒辦法算的就沒有 x。"""
+        if which in self.seen:
+            return {r["who"]: r for r in self.seen[which] or []}
+        l = [self.guess(b) for b in self.spots(which) or [] if b.get("who")]
+        for r in l:                                               # 兩個人派在同一個位置：站著的在旁邊半步，哪一邊要畫了才知道
+            if r.get("mark") and sum(x.get("mark") == r["mark"] for x in l) > 1:
+                r.pop("x", None)
+        return {r["who"]: r for r in l}
+
+    def guess(self, b):
+        """只有站位的時候，算他大概在畫面哪裡、朝哪邊。跟 app/previz.js 的 PV.seen 差一點點沒關係，分得出左右就好。"""
+        r, turn = {k: b[k] for k in ("who", "pose", "mark", "turn") if b.get(k)}, HEAD.get(b.get("pose") or "", 0)
+        if self.photo or isinstance(b.get("x"), (int, float)):
+            a = next((t["yaw"] for t in R["turns"] if t["key"] == (b.get("turn") or "front")), 180) - 180
+            r.pop("mark", None)
+            return {**r, "body": around(a), "look": around(a + turn), **({"x": b["x"], "far": 1 / (b.get("m") or 0.4)} if isinstance(b.get("x"), (int, float)) else {})}
+        S = self.set = self.set or core.set_of(self.scene.get("place"))
+        m, c = next((m for m in S.get("marks") or [] if m["id"] == b.get("mark")), None), next((c for c in S.get("cams") or [] if c["id"] == (self.cut.get("cam") or "A")), None)
+        if not m or not c:
+            return r
+        tall, sat = ((self.people.get(b.get("who")) or {}).get("height") or 165) / 100, (b.get("pose") or "").startswith("sit")
+        at = m["at"] if sat else m.get("up") or m["at"]           # 坐的位子站起來，人是站在椅子旁邊
+        x, y, far = on_screen(c, [at[0], at[1], (m.get("z") or 0) + tall * (0.715 if sat else 0.93)], (self.film.get("ratio") or "9:16") == "16:9")
+        if far < 0.3:                                             # 在鏡頭後面
+            return r
+        out = not (0 <= x <= 1 and 0 <= y <= 1)
+        return {**r, "x": x, "y": y, "far": far, "head": 0 if out else 1, **({"out": True} if out else {}), "torso": 0 <= x <= 1, "body": toward(c, at, m.get("yaw") or 0), "look": toward(c, at, (m.get("yaw") or 0) + turn)}
+
+    def tags(self):
+        """同性別的人怎麼分：{誰: "on the left"}。寫靜圖的時候看那張圖。影片看開頭：都在的看誰在哪一邊，開頭只有一個就分「一開始就在的」和「後來進來的」。"""
+        who, first = self.cut.get("who") or [], self.on("first")
+        if self.tag is not None or len(who) < 2:
+            return self.tag or {}
+        at = sides_of([(w, self.view("first").get(w) or {}) for w in first])
+        tag = {w: at[w][0] if w in at else "who is there from the start" if w in first and len(first) == 1 else "" if w in first else "who comes in" for w in who} if first else {}
+        return {w: t for w, t in tag.items() if t and not any(tag[x] == t and self.noun(x) == self.noun(w) for x in who if x != w)}      # 兩個女的都是後來進來的：這樣分不出來，照高矮、先後講
+
+    def shown(self, which):
+        """這張圖看得到誰，最多三個。整個人都拍不到的不算。"""
+        return self.on(which)[:3]
+
+    def face_seen(self, which, w):
+        """這一刻看不看得到他的臉：頭有入鏡、沒被擋住，也不是背對。"""
+        r = self.view(which).get(w) or {}
+        return (r.get("head") is None or r["head"] >= SEEN) and abs(r.get("look") or 0) <= BACK
 
     def en(self, text):
         """中文 → 英文。角色的名字先換成代號再翻，翻完換回「誰」，名字才不會被音譯，也不會變成畫面上的字。"""
@@ -130,11 +204,9 @@ class Script:
         return self.full(pid)
 
     def apart(self, pid):
-        """同一個 cut 裡有別人的性別和髮型跟他一樣，就多一個分得出來的字，不然兩個都寫「長頭髮的女生」，不知道哪張臉是誰。差 3 公分以上講高矮，不然照出場順序。"""
-        def look(w):
-            p = self.people.get(w) or {}
-            return p.get("sex") == "M", p.get("hair") or ""
-        twins = [w for w in self.cast() if look(w) == look(pid)]
+        """不知道誰在哪一邊的時候，同性別、同髮型的人怎麼分：差 3 公分以上講高矮，不然照出場順序。不分的話兩個都寫「長頭髮的女生」，不知道哪張臉是誰。"""
+        hair = lambda w: (self.people.get(w) or {}).get("hair") or ""
+        twins = [w for w in self.cast() if self.noun(w) == self.noun(pid) and (hair(w) == hair(pid) or not hair(w) or not hair(pid))]
         if len(twins) < 2 or pid not in twins:
             return ""
         tall = [(self.people.get(w) or {}).get("height") or 0 for w in twins]
@@ -142,13 +214,22 @@ class Script:
             return "taller " if tall[twins.index(pid)] == max(tall) else "shorter "
         return ("first ", "second ", "third ", "other ")[min(twins.index(pid), 3)]
 
+    def noun(self, pid):
+        return "man" if (self.people.get(pid) or {}).get("sex") == "M" else "woman"
+
     def full(self, pid):
         """第一次提到一個人：歲數和頭髮都講。"""
-        return "the " + self.apart(pid) + person(self.people.get(pid))
+        return "the " + ("" if self.tags().get(pid) else self.apart(pid)) + person(self.people.get(pid))
+
+    def tagged(self, pid):
+        """指明是哪一個：the woman on the left。只有一個人就是 the 27-year-old …。"""
+        return "the %s %s" % (self.noun(pid), self.tags()[pid]) if self.tags().get(pid) else self.full(pid)
 
     def on(self, which):
         """這一刻（first 開頭、last 結尾）畫面裡有誰。排過站位就照站位，空的就是沒人；沒排過就是這個 cut 的人都在。
         開頭接著前一個 cut 的話，看前一個 cut 結尾有誰，因為那張圖就是他的尾幀。"""
+        if self.seen.get(which) is not None:                      # 照那張圖上真的看得到誰，不是照現在的站位：圖出好之後你可能又改過站位
+            return [w for w in self.cut.get("who") or [] if (self.view(which).get(w) or {}).get("size")]
         at = self.spots(which)
         return [w for w in self.cut.get("who") or [] if at is None or any(b.get("who") == w for b in at)]
 
@@ -156,12 +237,21 @@ class Script:
         at, f = (self.cut.get("block") or {}).get(which), core.first_of(self.scene, self.i)
         return (f["prev"].get("block") or {}).get("last", at) if which == "first" and f["prev"] else at
 
+    def acts(self):
+        """動作一句一句拆開。整個 cut 都拍不到的人做的事不寫，不然會多畫一個人出來。"""
+        out = []
+        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", self.cut.get("act") or ""):
+            said = sorted((x.index(p["name"]), -len(p["name"]), w) for w, p in self.people.items() if p.get("name") and p["name"] in x)
+            if not said or said[0][2] in (self.cut.get("who") or []):          # 一句話的主角是第一個提到的人
+                out.append(x)
+        return out
+
     def moment(self, which):
         """這一刻在做什麼。首幀只寫到還沒進來的人出現之前，尾幀不寫已經走掉的人，不然圖裡會多畫一個人。"""
-        act, here = self.cut.get("act") or "", self.on(which)
+        here = self.on(which)
         away = [n for n in ((self.people.get(w) or {}).get("name") for w in self.cut.get("who") or [] if w not in here) if n]
         out = []
-        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", act):
+        for x in self.acts():
             if any(n in x or (len(n) > 2 and n[-2:] in x) for n in away):           # 「林主播」在劇本裡常常只寫「主播」
                 if which == "first":
                     break
@@ -174,23 +264,96 @@ class Script:
         a, b, out = self.on("first"), self.on("last"), []
         for w in self.cut.get("who") or []:
             if w not in a:
-                out.append("%s is not in view yet and %s." % (cap(self.who(w)), "comes into the frame during the shot" if w in b else "only passes through the frame during the shot"))
+                him = a_(person(self.people.get(w)))
+                name = self.who(w) if self.route != "fl" else "another person, %s," % him if a else him      # 首幀上沒有他，不能跟已經在的那個人用一樣的叫法
+                out.append("%s %s." % (cap(name), "is not in view yet and comes into the frame during the shot" + (", the head staying outside the frame" if headless(self.view("last").get(w) or {}) else "") if w in b else "is not in view yet and only passes through the frame during the shot" if self.passes(w)
+                                       else "stays outside the frame; at most a hand or an arm comes into view"))
             elif w not in b:
-                out.append("%s leaves the frame before the shot ends." % cap(self.who(w)))
+                out.append("%s leaves the frame before the shot ends." % cap(self.short(w)))
         return out
 
+    def passes(self, w):
+        """開始和結束都看不到的人，是從畫面裡走過去，還是只伸一隻手進來：看動作裡有沒有寫他在走。"""
+        name = (self.people.get(w) or {}).get("name")
+        return any(name in x and re.search(r"[走跑衝晃閃擠推騎]過|經過|路過|穿過|走進|跑進|衝進|走出|跑出|衝出|進來|出去|離開", x) for x in self.acts()) if name else False
+
+    def unseen(self, w):
+        """這個人的嘴在這個 cut 從頭到尾都拍不到：不在畫面裡，或頭在畫面外。"""
+        at = [self.view(k).get(w) for k, here in (("first", self.on("first")), ("last", self.on("last"))) if w in here]
+        return all(r is not None and headless(r) for r in at)
+
     def short(self, pid):
-        """第二次以後提到同一個人：畫面裡只有一個女的就說 the woman，不用每次重講一遍長相。"""
+        """第二次以後提到同一個人：畫面裡只有一個女的就說 the woman，不用每次重講一遍長相；有兩個就講是哪一邊的那個。"""
         if self.route != "fl" and pid in (self.cut.get("who") or []):
             return self.who(pid)
-        p = self.people.get(pid) or {}
-        same = [w for w in self.cast() if (self.people.get(w) or {}).get("sex") == p.get("sex")]
-        noun = "man" if p.get("sex") == "M" else "woman"
-        if pid not in self.cast():                            # 不在畫面裡的人，不要跟畫面裡的混在一起
-            return ("another " if same else "a ") + noun
+        if pid not in self.cast():                            # 不在畫面裡的人，不要跟畫面裡的混在一起，也不能讓他跑進來
+            return "someone outside the frame"
+        same = [w for w in self.cast() if self.noun(w) == self.noun(pid)]
         if len(same) < 2:
-            return "the " + noun
-        return "the %s%s with %s" % (self.apart(pid), noun, R["hair"].get(p.get("hair") or "", "short hair"))
+            return "the " + self.noun(pid)
+        if self.tags().get(pid):
+            return "the %s %s" % (self.noun(pid), self.tags()[pid])
+        hair = R["hair"].get((self.people.get(pid) or {}).get("hair") or "")
+        return "the %s%s%s" % (self.apart(pid), self.noun(pid), " with " + hair if hair else "")
+
+    # ------------------------------------------------------------ 看著誰
+    def partner(self, line):
+        """這句是對誰講的：台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個（跟 app/stage.js 轉頭的規則一樣）。
+        回傳 (角色編號, 他是不是在場)：叫了名字、講過話、或這個 cut 裡就會出聲的，都算在場；之後才走進來的不算。沒有別人就是 (None, False)。不在選角裡的人，編號是空的。"""
+        order = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and (l.get("who") or l.get("name"))), key=lambda l: l["at"])
+        me = lambda l: l.get("who") or l.get("name")
+        called = next((w for w, p in self.people.items() if w != line.get("who") and len(p.get("name") or "") > 1 and p["name"] in (line.get("text") or "")), None)
+        if called:
+            return called, True
+        k = next((n for n, l in enumerate(order) if l is line or l["at"] == line["at"] and me(l) == me(line)), 0)
+        for l in order[:k][::-1]:
+            if me(l) != me(line):
+                return l.get("who") or "", True
+        l = next((l for l in order[k + 1:] if me(l) != me(line)), None)
+        return (l.get("who") or "", l["at"] < self.cut["out"]) if l else (None, False)
+
+    def eyes(self, line, here, look=0):
+        """講這句話的人看哪裡 → 英文。here 是畫面裡看得到的人，look 是他的臉朝哪邊（0 正對鏡頭）。"""
+        face = line.get("face") or "cam"
+        if face == "cam" and self.hall and abs(look) > 25 and line.get("how") in ON_AIR:      # 從側面拍播報：她對的是棚裡那台攝影機，不是我們這台
+            return "looks straight ahead into the studio camera, which is outside the frame"
+        if face != "mate":
+            return FACE.get(face, FACE["cam"])["en"]
+        w, there = self.partner(line)
+        rest = [x for x in here if x != line.get("who")]
+        if w in rest:
+            return "looks at " + self.short(w)
+        if there:
+            return "looks at someone outside the frame"
+        return "looks at " + self.short(rest[0]) if len(rest) == 1 else "looks slightly away from the camera"      # 不知道在跟誰講、自言自語：至少不要盯著鏡頭
+
+    def gazes(self, which, who):
+        """這張圖裡每個人看哪裡，{誰: (一句話, 是不是看著畫面裡的人)}：開口的人看對方，聽的人也看他。看不到臉的、眼睛本來就在忙別的（低頭寫字、洗手）不寫。"""
+        c, out, last = self.cut, {}, which == "last"
+        said = [l for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"]) if l["kind"] == "say"]
+        for w in who:
+            r = self.view(which).get(w) or {}
+            if not self.face_seen(which, w) or r.get("pose") in BUSY:
+                continue
+            own, others = [l for l in said if l.get("who") == w and not (l.get("face") or "cam").startswith("off")], [l for l in said if l.get("who") != w]
+            if own:
+                do = self.eyes(own[-1 if last else 0], who, r.get("look") or 0)
+            elif others and not self.on_air(w):
+                l = others[-1 if last else 0]
+                do = "listens to %s, lips closed" % (self.short(l["who"]) if l.get("who") in who else "someone outside the frame")
+            else:
+                do = "keeps looking ahead, lips closed" if others and len(who) > 1 else ""
+            if others and not own and not any(l.get("who") == w for l in self.scene.get("lines") or []):      # 整場沒講過話的人，不知道他在不在聽，只講嘴巴
+                do = "keeps the lips closed"
+            if do:
+                out[w] = "%s %s." % (cap(self.short(w)), do), any(do == "looks at " + self.short(x) for x in who if x != w)
+        return out
+
+    def on_air(self, w):
+        """他這時候是不是對著鏡頭播報：旁邊有人講話也不轉頭。看他到這個 cut 為止最後一句，還沒講過就看下一句。"""
+        own = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and l.get("who") == w), key=lambda l: l["at"])
+        l = next((l for l in own[::-1] if l["at"] < self.cut["out"]), own[0] if own else {})
+        return (l.get("face") or "cam") == "cam" if l else False
 
     def speaker(self, line):
         """第一次開口時要把人講清楚，之後用同一個編號。"""
@@ -207,9 +370,13 @@ class Script:
         for l in core.lines_in(self.scene.get("lines"), self.t0, self.t1):
             if l["at"] >= self.end - 0.05 or l["kind"] in ("fx", "room"):
                 continue
-            off = (l.get("face") or "cam").startswith("off")
+            off, gone = (l.get("face") or "cam").startswith("off"), l.get("who") not in (self.cut.get("who") or [])      # gone：講話的人不在這個 cut 裡，可是沒標成畫面外
+            if l["kind"] == "breath" and not (l.get("who") or l.get("name")):                                            # 劇本沒寫是誰的氣：就是旁邊那句話的人
+                near = core.beside(self.scene, l) or {}
+                l = {**l, "who": near.get("who"), "name": near.get("name")}
+                gone = l["who"] not in (self.cut.get("who") or [])
             if l["kind"] == "breath":
-                if not off:
+                if not off and not (gone and l.get("who")):
                     act = breath(l.get("text"))["en"]
                     him = self.people.get(l.get("who"), {}).get("sex") == "M"
                     out.append("%s %s." % (cap(self.speaker(l)[0]), act.replace("her", "his") if him else act))
@@ -220,20 +387,38 @@ class Script:
             if not text:
                 continue
             who, new = self.speaker(l)
-            if core.lead(l) and not off and l["at"] >= self.t0 - 0.05:
+            if core.lead(l) and not off and not gone and l["at"] >= self.t0 - 0.05:
                 out.append("%s %s, then starts speaking." % (cap(who), breath(l["lead"])["en"]))
             how = HOW.get(l.get("how") or "chat", HOW["chat"])["en"]
-            face = FACE.get(l.get("face") or "cam", FACE["cam"])["en"]
             words = "<d>[Chinese] %s%s</d>" % (text, "<cutoff>" if cut_b else "")
-            if off:
-                out.append("%s says %s in %s: %s The on-screen person's lips stay closed." % (cap(who), face, how, words))
+            away = not off and not gone and l.get("who") not in self.on("first") + self.on("last") and not self.passes(l.get("who"))      # 人在旁邊、鏡頭沒拍到他的臉
+            if off or gone or away:
+                out.append("%s says %s in %s: %s The lips of everyone in the frame stay closed." % (cap(who), FACE[l["face"]]["en"] if off else "from off-screen", how, words))
             else:
-                out.append("%s %s and %s in %s: %s" % (cap(who), face, "keeps speaking" if cut_a else "says", how, words))
-        return out
+                at = [(self.view(k).get(l.get("who")) or {}) for k in ("first", "last")]
+                face = "" if all(r.get("pose") in BUSY for r in at) or self.unseen(l.get("who")) else self.eyes(l, self.cut.get("who") or [], at[0].get("look") or at[1].get("look") or 0)
+                out.append("%s %s%s in %s: %s" % (cap(who), face + (", and " if ", " in face else " and ") if face else "", "keeps speaking" if cut_a else "says", how, words))
+        return out + self.quiet()
+
+    def quiet(self):
+        """有人在旁邊聽：講清楚誰的嘴不要動，不然兩張嘴會一起動。"""
+        who, end = self.cut.get("who") or [], self.end
+        said = [l for l in core.lines_in(self.scene.get("lines"), self.t0, self.t1) if l["kind"] == "say" and l["at"] < end - 0.05]
+        talk = [w for w in who if any(l.get("who") == w and not (l.get("face") or "cam").startswith("off") for l in said)]
+        rest = [w for w in who if w not in talk]
+        one = lambda l: "s" if len(l) == 1 else ""
+        shut = lambda l: "%s and do%s not speak" % ("%s", "es" if len(l) == 1 else "") if any((self.view(k).get(w) or {}).get("pose") in CHEW for w in l for k in ("first", "last")) else "%s with the lips closed"
+        if talk and rest:
+            return ["%s %s." % (cap(join([self.short(w) for w in rest])), shut(rest) % ("listen" + one(rest)))]
+        if len(talk) > 1:
+            return ["Only the person who is speaking moves the lips."]
+        if who and said and not talk and (self.lock and not self.cut.get("hear")):       # 只有畫面外的聲音，那句後製才加
+            return ["%s %s." % (cap(join([self.short(w) for w in who])), shut(who) % ("listen%s to someone outside the frame" % one(who)))]
+        return []
 
     def body(self):
         c = self.cut
-        act = self.en(c.get("act"))
+        act = self.en("".join(self.acts()))
         note = self.en(c.get("note"))
         cam = MOVE.get(c.get("move") or "still", MOVE["still"])["en"]
         return [x + "." if x and x[-1] not in ".!?" else x for x in [act, cam, note] if x] + self.lines()
@@ -252,16 +437,23 @@ class Script:
     def first_last(self):
         c = self.clip
         when = (c["head"] + c["keep"]) / core.FPS
-        empty, on, off = "nobody in view" if self.cut.get("who") else "the scene", self.on("first"), self.on("last")
-        people = join([self.full(w) for w in on]) or empty
-        still = "the scene, with nobody in view," if self.cut.get("who") else "the scene"
+        on, off = self.on("first"), self.on("last")
+        people, still = self.crowd("first", on), "the scene, with nobody in view,"
         land = "%s settle%s into the pose, position and framing established by Picture 2%s" % (cap(join([self.short(w) for w in off]) or still), "" if len(off) > 1 else "s", " and %s it until the video ends." % ("hold" if len(off) > 1 else "holds") if c["hold"] else ".")
         return "\n\n".join([
             "How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; "
             "Picture 2 (from Shot 1) aligns with the %.2f-second mark of the target video." % when,
-            "integrated_multimodal_description: [Shot 1] %s The shot begins in the framing established by Picture 1 with %s. %s %s" % (self.style(), people, " ".join(self.comings() + self.body()), land),
+            "integrated_multimodal_description: [Shot 1] %s The shot begins in the framing established by Picture 1 with %s. %s %s" % (self.style(), people, " ".join(self.comings() + self.body() + ([] if on or off or self.cut.get("who") else ["Nobody comes into the frame."])), land),
             "overall_soundscape: " + self.sound(),
             "non_diegetic_music: N/A"])
+
+    def crowd(self, which, who):
+        """這一刻畫面裡有誰。兩個人以上就從左到右講，一個一個講清楚站哪裡。"""
+        at, cut = sides_of([(w, self.view(which).get(w) or {}) for w in who]), {w for w in who if headless(self.view(which).get(w) or {})}
+        rest = lambda w: ", whose head stays outside the frame" if w in cut else ""          # 不講的話，拍到一半機器會把他的頭放進來
+        if not at:
+            return join([("the " + person(self.people.get(w), False) if w in cut and len(who) == 1 else self.full(w)) + rest(w) for w in who]) or "nobody in view"
+        return "%s people in view: %s" % (COUNT[len(at)], "; ".join("%s, %s%s" % (at[w][1], a_(person(self.people.get(w), w not in cut)), rest(w)) for w in at))
 
     def reference(self):
         """參考圖六段。圖的順序由 pictures() 決定，跟送進引擎的順序是同一份。"""
@@ -312,23 +504,32 @@ class Script:
         layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。
         room 是只畫人站的地方、背景蓋回空景原圖（home/room.py），空景就不用再給它看一次。"""
         c, lead = self.cut, (self.cut.get("who") or [None])[0]
-        who = self.here = self.on(which)[:3]
-        refs, some = c.get("refs") or {}, []
+        who = self.here = self.shown(which)
+        side = sides_of([(w, self.view(which).get(w) or {}) for w in who])
+        self.tag = {w: t[0] for w, t in side.items()}
+        refs, some, base = c.get("refs") or {}, [], self.photo or real      # base：站位圖的底已經是真的房間
 
         def add(rank, mid, words):
             some.append((rank, mid, words))
-        name = {w: self.full(w) for w in who}
+        name = {w: self.tagged(w) for w in who}
         add(0, before, "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
-        add(0, layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
-                    "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if self.photo or real else
-            "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
-        about, bodies, had = [], {}, self.on("first") if before else []      # had：首幀上已經有的人，照那張抄就好。中間才走進來的，首幀上沒有他，身體和衣服要另外給
+        if who:
+            add(0, layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
+                        "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if base else
+                "@ is a grey mannequin layout. Copy its camera angle, framing, and the position, size and pose of each figure. Turn every mannequin into the real person described below and every grey surface into the real room.")
+        else:
+            add(0, layout, "@ is the real room, empty. Keep the room, its furniture, its light and the camera angle exactly as they are." if base else
+                "@ is a grey model of the empty room. Copy its camera angle and framing, and turn every grey surface into the real room.")
+        about, bodies, face, had = [], {}, {}, self.on("first") if before else []      # had：首幀上已經有的人，照那張抄就好。中間才走進來的，首幀上沒有他，身體和衣服要另外給
         for w in who:
-            p = self.people.get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
-            face, (body, own) = (refs.get("face") if w == lead else None) or face_of(p), self.dressed(w, refs.get("body") if w == lead else None)
-            add(1, face, "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
-            for k, (mid, words) in enumerate(sides(p, name[w]) if w not in had else ()):      # 位子不夠就先拿掉這兩張。首幀上有的人照首幀，不再多給
-                add(5 + k, mid, words)
+            p, r = self.people.get(w) or {}, self.view(which).get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
+            face[w], (body, own) = (refs.get("face") if w == lead else None) or face_of(p), self.dressed(w, refs.get("body") if w == lead else None)
+            if self.face_seen(which, w):
+                add(1, face[w], "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
+                for k, (mid, words) in enumerate(sides(p, name[w]) if w not in had else ()):      # 位子不夠就先拿掉這兩張。首幀上有的人照首幀，不再多給
+                    add(5 + k, mid, words)
+            elif not headless(r):                    # 背對鏡頭：臉給了它就會把人轉過來。只拿來看頭髮
+                add(4, face[w], "@ shows the head of %s, who is seen from behind here. Use it only for the hair and the skin. Do not turn the face to the camera." % name[w])
             if w not in had and body and not own:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
             elif w not in had:                       # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫。定案了、這場換一套的：全身照只看身材
@@ -336,64 +537,75 @@ class Script:
                 add(3, (own or {}).get("img"), GARMENT % (" of " + name[w]))
             bodies[w] = (p, body, own)
         if not before and not room:                  # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
-            add(7 if layout and (self.photo or real) else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
+            add(7 if layout and base else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
         pics, say = fewer(some, most)
         for w, (p, body, own) in bodies.items():
-            mark = traits(p, self.en, w in had or body in pics or own or self.wears(w))
+            mark = "" if headless(self.view(which).get(w) or {}) else traits(p, self.en, w in had or body in pics or own or self.wears(w), not self.face_seen(which, w))
             if mark:
                 about.append("%s: %s" % (cap(self.short(w)), mark))
             if w not in had and (own or not body or body not in pics):
                 about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) and not (body and body in pics) else []
                 wear = self.wears(w) or ("" if (own or {}).get("img") in pics else (own or {}).get("text"))
                 about += ["%s wears %s." % (cap(self.short(w)), low(self.en(wear)).rstrip("。."))] if wear else []
-        pose = self.posed(which, self.short, who)
-        tall = [(self.people.get(w) or {}).get("height") for w in who]
-        if len(who) > 1 and all(tall) and max(tall) - min(tall) >= 4:
-            pose.append(cap(join(["%s is %d cm tall" % (self.short(w), t) for w, t in zip(who, tall)])) + "; the height difference is clearly visible.")
+        gaze = self.gazes(which, who)
+        pose = self.posed(which, self.short, who, [w for w, g in gaze.items() if g[1]])
+        up = [w for w in who if not headless(self.view(which).get(w) or {})]
+        tall, sat = [(self.people.get(w) or {}).get("height") for w in up], {(self.view(which).get(w) or {}).get("pose", "").startswith("sit") for w in up}
+        if len(up) > 1 and all(tall) and max(tall) - min(tall) >= 4:
+            pose.append(cap(join(["%s is %d cm tall" % (self.short(w), t) for w, t in zip(up, tall)])) + ("; the height difference is clearly visible." if len(sat) == 1 else "."))      # 一個坐一個站，身高差不是這樣看的
         act = self.en(self.moment(which))
         if act:
             pose.append(("The moment this begins: %s." if which == "first" else "The moment right after this has happened: %s.") % act)
-        said = [l for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"]) if l["kind"] == "say" and l.get("who") in who and not (l.get("face") or "cam").startswith("off")]
-        if said:                                       # 開頭看第一句是誰、臉朝哪，結尾看最後一句
-            l = said[0 if which == "first" else -1]
-            pose.append("%s %s." % (cap(self.short(l["who"])), FACE.get(l.get("face") or "cam", FACE["cam"])["en"]))
+        pose += [g[0] for g in gaze.values()]
         if self.en(c.get("note")):
             pose.append("Framing: %s." % self.en(c.get("note")))
-        nobody = "Nobody %sis in the picture." % ("else " if who else "") if len(who) < len(c.get("who") or []) and len(self.on(which)) == len(who) else ""
+        nobody = "Nobody %sis in the picture." % ("else " if who else "") if not who or len(who) < len(c.get("who") or []) and len(self.on(which)) == len(who) else ""
         note = self.en((self.film.get("look") or {}).get("note"))
-        self.here = None
-        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + (["In the picture: " + join(list(name.values())) + "."] if name else []) + ([nobody] if nobody else []) + about + pose
+        where = "" if before or layout and base or refs.get("plate") in pics else self.setting()
+        roll = self.roll(which, who, side, {w: pics.index(m) + 1 for w, m in face.items() if m in pics and self.face_seen(which, w)}, bool(layout and layout in pics))
+        self.here = self.tag = None
+        return " ".join([R["look"]["still"]] + ([note + "."] if note else []) + say + roll + ([nobody] if nobody else []) + ([where] if where else []) + about + pose
                         + [x for x in (open_desk(c, not self.hall),) if x] + ["Screens, papers and signs are blank."]), pics
 
+    def roll(self, which, who, side, face, grey):
+        """圖裡有誰。兩個人以上一個一個對清楚：哪一邊的灰模是誰、他的臉在第幾張圖。grey 是有沒有給它看站位圖。"""
+        if not side:
+            return ["In the picture: " + join([self.full(w) for w in who]) + "."] if who else []
+        out = ["%s people are in the picture." % cap(COUNT[len(side)])]
+        for w, (_, where) in side.items():
+            him = a_(person(self.people.get(w), not headless(self.view(which).get(w) or {})))
+            out.append("%s is %s." % ("The mannequin " + where if grey else cap(where), "the %s in Image %d, %s" % (self.noun(w), face[w], him) if w in face else him))
+        return out
+
+    def setting(self):
+        """沒有空景照片給它看的時候，這是什麼地方、什麼光，用寫的。"""
+        place = "SET01" if self.hall else self.scene.get("place")
+        if self.photo or place not in ROOM:
+            return ""
+        cam, light, at = self.cut.get("cam") or "A", self.scene.get("light") or "L1", ROOM[place]
+        small = next((v for k, v in at.items() if cam in k.split()), None) or at[""]
+        return "The room: %s. %s" % (small[0] if isinstance(small, tuple) else small, (small[1] if isinstance(small, tuple) else LIGHT[place]).get(light, ""))
+
     def faces(self, which):
-        """這張圖看得到誰的臉：[人]，還有他們從左到右怎麼排（不知道就是 None）。背對鏡頭的不算。出好圖要比臉、把臉換回本人的時候用，見 heads.py。"""
-        at = {b.get("who"): b for b in self.spots(which) or []}
-        who = [w for w in self.on(which)[:3] if w in self.people and at.get(w, {}).get("turn") != "back"]
-        x = [(self.across(at.get(w) or {}), w) for w in who]
-        row = sorted(x) if x and all(v is not None for v, _ in x) else []
-        return [self.people[w] for w in who], [w for _, w in row] if row and all(b[0] - a[0] > 0.08 for a, b in zip(row, row[1:])) else None      # 一前一後差不多在同一條線上，誰左誰右說不準
+        """這張圖看得到誰的臉：[人]，還有他們從左到右怎麼排（不知道就是 None）。背對鏡頭的、頭沒入鏡的不算。出好圖要比臉、把臉換回本人的時候用，見 heads.py。"""
+        who = [w for w in self.shown(which) if w in self.people and self.face_seen(which, w)]
+        row = sorted(((self.view(which).get(w) or {}).get("x"), w) for w in who) if all((self.view(which).get(w) or {}).get("x") is not None for w in who) else []
+        return [self.people[w] for w in who], [w for _, w in row] if row and all(b[0] - a[0] >= APART for a, b in zip(row, row[1:])) else None      # 一前一後差不多在同一條線上，誰左誰右說不準
 
-    def across(self, b):
-        """他在畫面上偏左還是偏右，愈右邊數字愈大。自己拍的空景寫在站位裡；照尺寸蓋的場景，拿站位點和機位算。不知道就是 None。"""
-        if isinstance(b.get("x"), (int, float)):
-            return b["x"]
-        S = {} if self.photo else core.set_of(self.scene.get("place"))
-        m, c = next((m["at"] for m in S.get("marks") or [] if m["id"] == b.get("mark")), None), next((c for c in S.get("cams") or [] if c["id"] == (self.cut.get("cam") or "A")), None)
-        if not m or not c:
-            return None
-        (px, py), (lx, ly) = c["pos"][:2], c["look"][:2]
-        far = (m[0] - px) * (lx - px) + (m[1] - py) * (ly - py)
-        return ((m[0] - px) * (ly - py) - (m[1] - py) * (lx - px)) / far if far > 0 else None      # 在鏡頭後面的不算
-
-    def posed(self, which, name, who):
-        """站位板上每個人的姿勢，一人一句。兩個人派在同一個位置，站著的那個是在另一個旁邊半步（灰模也是這樣畫，見 app/previz.js 的 PV.aside）。"""
-        l = [b for b in (self.cut.get("block") or {}).get(which) or [] if b.get("who") in who and stance(b, self.hall)]
-        at, by = {}, {}
-        for b in sorted(l, key=lambda b: not (b.get("pose") or "").startswith("sit")):
-            if b.get("mark") and "x" not in b:
-                by[b["who"]] = at.get(b["mark"])
-                at.setdefault(b["mark"], b["who"])
-        return ["%s %s%s." % (cap(name(b["who"])), stance(b, self.hall), ", right next to " + name(by[b["who"]]) if by.get(b["who"]) else "") for b in l]
+    def posed(self, which, name, who, looking=()):
+        """站位板上每個人的姿勢和朝哪邊，一人一句；頭沒入鏡的多講一句。looking 是已經寫了他看著誰的人。兩個人派在同一個位置，站著的那個是在另一個旁邊半步（灰模也是這樣畫，見 app/previz.js 的 PV.aside）。"""
+        l, cam = [r for r in self.view(which).values() if r["who"] in who and stance(r, self.hall)], self.cut.get("cam")
+        at, by, out = {}, {}, []
+        for r in sorted(l, key=lambda r: not (r.get("pose") or "").startswith("sit")):
+            if r.get("mark"):
+                by[r["who"]] = at.get(r["mark"])
+                at.setdefault(r["mark"], r["who"])
+        for r in l:
+            w = r["who"]
+            out.append("%s %s%s." % (cap(name(w)), stance(r, self.hall, cam, w not in looking), ", right next to " + name(by[w]) if by.get(w) else ""))
+            if headless(r):
+                out.append("The head of %s is %s; only %s can be seen." % (name(w), "outside the frame" if r.get("out") else "hidden behind something", "the body" if r.get("torso") else "a small part of the body"))
+        return out
 
     def own_body(self, p):
         """身材定案的人才有全身照可以照抄。還沒定案的那張是雲端的，每個人身材都一樣，不能拿來拍。"""
@@ -435,7 +647,12 @@ class Script:
 
     def places(self):
         """看參考圖的拍法沒有首幀可以照，站位要寫進去。"""
-        out = self.posed("first", self.who, self.cut.get("who") or [])
+        on = self.on("first")
+        out, side = self.posed("first", self.who, on), sides_of([(w, self.view("first").get(w) or {}) for w in on])
+        if side:
+            out.insert(0, cap(join(["%s is %s" % (self.who(w), t[1]) for w, t in side.items()])) + ".")
+        if "plate" not in dict(self.pictures()) and self.setting():
+            out.append(self.setting())
         if out and open_desk(self.cut, not self.hall):
             out.append(open_desk(self.cut, not self.hall))
         return " ".join(out) if "first" not in dict(self.pictures()) else ""
@@ -540,12 +757,96 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
     return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics
 
 
-def stance(b, hall=True):
-    """站位板的一個人 → 英文。自己拍的場景多一個「朝哪邊」；在更衣室，桌子就是化妝台。hall：在攝影棚，別的場景也有叫同樣名字的站位。"""
-    words, turn = POSE.get(b.get("pose") or "", ""), next((t["en"] for t in R["turns"] if t["key"] == b.get("turn")), "")
+SEEN, BACK, APART = 0.25, 115, 0.1        # 頭看得到幾成才算有入鏡；臉轉過幾度就看不到了；左右差畫面寬的幾成才算分得出左右
+COUNT = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+ON_AIR = ("anchor", "stray", "forced")    # 對著棚裡那台攝影機講的語氣
+
+
+def a_(words):
+    return ("an " if re.match(r"[aeiouAEIOU]|8|18\D", words) else "a ") + words
+
+
+def around(a):
+    """角度收在 -179 到 180。"""
+    return 180 - (180 - a) % 360
+
+
+def toward(cam, at, yaw):
+    """站在 at、朝 yaw 的人，從這個機位看是朝哪邊：0 正對鏡頭，90 正側面朝畫面右邊，-90 朝左邊，180 背對。跟 app/previz.js 的 PV.toward 一樣。"""
+    vx, vy, fx, fy = at[0] - cam["pos"][0], at[1] - cam["pos"][1], -math.sin(math.radians(yaw)), math.cos(math.radians(yaw))
+    return round(math.degrees(math.atan2(fx * vy - fy * vx, -(fx * vx + fy * vy))))
+
+
+def on_screen(cam, p, wide=False):
+    """空間裡的一點在畫面哪裡：(x, y, 離鏡頭多遠)，x、y 是 0 到 1。跟 app/previz.js 的 PV.project 一樣。"""
+    unit = lambda v: [x / math.sqrt(sum(y * y for y in v)) for x in v]
+    dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+    f = unit([a - b for a, b in zip(cam["look"], cam["pos"])])
+    r = unit([f[1], -f[0], 0])
+    u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]
+    q = [a - b for a, b in zip(p, cam["pos"])]
+    far, (w, h) = dot(q, f), (16, 9) if wide else (9, 16)
+    k = cam["mm"] / 36 * max(w, h) / (far if abs(far) > 1e-6 else 1e-6)
+    return 0.5 + dot(q, r) * k / w, 0.5 - dot(q, u) * k / h, far
+
+
+def sides_of(l):
+    """兩個人以上，誰在畫面的哪一邊。l 是 [(誰, 他在哪裡)]，回傳 {誰: (叫法, 講得更清楚的)}，從左到右；有人不知道在哪就是空的。
+    叫法拿來分人（the woman on the left），另一個多講遠近，拿來對站位圖。左右差不多的不算左右，用前後分。"""
+    if len(l) < 2 or any(r.get("x") is None for _, r in l):
+        return {}
+    lanes, out = [], {}
+    for q in sorted(l, key=lambda q: q[1]["x"]):
+        if lanes and q[1]["x"] - lanes[-1][-1][1]["x"] < APART:
+            lanes[-1].append(q)
+        else:
+            lanes.append([q])
+    n, far = len(lanes), [r.get("far") or 1 for _, r in l]
+    names = [""] if n == 1 else ["on the left", "on the right"] if n == 2 else ["on the left", "in the middle", "on the right"] if n == 3 else ["%s from the left" % k for k in ("first", "second", "third", "fourth", "fifth", "sixth")[:n]]
+    for lane, side in zip(lanes, names):
+        lane = sorted(lane, key=lambda q: q[1].get("far") or 1)
+        for k, (w, r) in enumerate(lane):
+            if len(lane) > 1:                                     # 同一邊一前一後
+                tag = where = " ".join(x for x in (side, "in the foreground" if k == 0 else "in the background" if k == len(lane) - 1 else "in the middle distance") if x)
+            else:
+                d, deep = r.get("far") or 1, max(far) > min(far) * 1.6
+                tag, where = side, "in the foreground " + side if deep and d < min(far) * 1.25 else "further back " + side if deep and d > max(far) / 1.25 else side
+            out[w] = (tag, where)
+    return out
+
+
+def headless(r):
+    """頭沒入鏡，或整個被擋住。不知道的當作有。"""
+    return r.get("head") is not None and r["head"] < SEEN
+
+
+def turned(a):
+    """身體朝哪邊 → 英文。跟自己拍的空景那幾個「朝哪邊」（rules.js 的 turns）講法一樣。"""
+    way, n = "right" if a > 0 else "left", abs(a)
+    return ("facing the camera" if n <= 25 else "turned halfway to the %s of the frame" % way if n <= 65 else "in profile, facing the %s of the frame" % way if n <= BACK
+            else "seen from behind at an angle, facing the %s of the frame" % way if n <= 155 else "with the back to the camera")
+
+
+def facing(r, head=True):
+    """站位圖上量到的方向 → 英文。身體朝一邊、頭轉到另一邊的，分開講。head 是要不要講頭：已經寫了他看著誰，就不用再講頭轉到哪，只說這是身體的方向。"""
+    if r.get("body") is None or r.get("pose") in ("lean_in",):
+        return ""
+    a, b = r["body"], r.get("look", r["body"])
+    way, n = "right" if b > 0 else "left", abs(b)
+    look = "toward the camera" if n <= 25 else "partly to the %s of the frame" % way if n <= 65 else "in profile to the %s of the frame" % way if n <= BACK else "away from the camera"
+    if abs(around(b - a)) <= 20 or turned(a) == turned(b):
+        return turned(a)
+    return turned(a) + ", the head turned " + look if head else "the body " + turned(a)
+
+
+def stance(b, hall=True, cam=None, head=True):
+    """站位板的一個人 → 英文：什麼姿勢、朝哪邊。朝哪邊是量出來的，不寫在姿勢裡：同一個姿勢從側面拍就不是正對鏡頭。在更衣室，桌子就是化妝台。hall：在攝影棚，別的場景也有叫同樣名字的站位。"""
+    words = POSE.get(b.get("pose") or "", "")
     if hall and b.get("mark") in SIDE:
-        words = words.replace("at the desk facing the camera", "at the make-up table").replace("the desk", "the make-up table")
-    return ", ".join(x for x in (words, turn) if x) if words else ""
+        words = words.replace("the desk", "the make-up table")
+    if hall and cam == "G":                                       # 更衣室全景拍得到鏡子；化妝台那個機位就是從鏡子那邊拍的，拍不到
+        words = words.replace("a mirror just outside the frame", "the mirror on the wall")
+    return ", ".join(x for x in (words, facing(b, head)) if x) if words else ""
 
 
 def open_desk(cut, away):
@@ -554,17 +855,29 @@ def open_desk(cut, away):
     return "" if away or not cam.get("legs") else "The desk is a thin top on an open metal frame with nothing in front of it, so the legs and shoes of the person sitting there are visible under it."
 
 
-# 站位板的姿勢（app/previz.js 和 app/sets.js 的 POSE）換成英文。左右是畫面的左右
+# 這些姿勢，臉不是正對身體前面：多轉幾度，正的是轉向自己的左邊（app/previz.js、app/sets.js 的 hy 加 twist）。站位圖沒帶資料的時候才用
+HEAD = {"sit_left": -50, "sit_right": 50, "look_l": 60, "look_r": -60, "sit_look_l": 50, "sit_look_r": -50, "sit_desk_l": 50, "sit_desk_r": -50,
+        "stand_talk": 6, "jacket_b": 2, "rail_look": 60, "phone_ear": -6, "sit_chin": -10, "sit_turn": 66}
+# 眼睛在忙別的：不寫看著誰
+BUSY = {"sit_down", "sit_phone", "stand_phone", "sit_makeup", "sit_shoes", "sit_collar", "sit_roll", "roll", "stand_paper", "stand_rail", "stand_down", "sit_head", "jacket_a", "jacket_b", "write_board", "wash", "press", "scan", "pour",
+        "reach_up", "bow", "sit_write", "sit_type", "sit_nap", "sit_eat", "eat", "sit_sip", "sit_drink", "drink", "db_curl", "sit_curl", "sit_press", "bar_grip", "lean_in"}
+
+CHEW = {"sit_eat", "eat", "sit_sip", "sit_drink", "drink", "sit_makeup"}      # 嘴巴本來就在動：在旁邊聽的時候不能寫「閉著嘴」
+# 站位板的姿勢（app/previz.js 和 app/sets.js 的 POSE）換成英文。只寫姿勢，朝哪邊不寫在這裡：那要看機位在哪，見 facing()
 POSE = {
     "sit": "sits with the hands resting on the thighs",
     "lean_in": "bends down from the side until the mouth is next to the other person's ear",
     "sit_phone": "sits looking down at a phone held in both hands",
     "sit_eat": "sits eating, one hand raised to the mouth",
     "stand_phone": "stands looking down at a phone held in one hand",
-    "sit_read": "sits at the desk facing the camera, hands resting on the script",
-    "sit_down": "sits at the desk with head lowered, reading the script",
-    "sit_left": "sits at the desk with the head turned to the left of the frame",
-    "sit_right": "sits at the desk with the head turned to the right of the frame",
+    "sit_read": "sits at the desk, hands resting on the script",
+    "sit_down": "sits at the desk with head lowered, reading the papers on it",
+    "sit_left": "sits at the desk, hands resting on the script",
+    "sit_right": "sits at the desk, hands resting on the script",
+    "sit_look_l": "sits with the hands resting on the thighs",
+    "sit_look_r": "sits with the hands resting on the thighs",
+    "sit_head": "sits with the head lowered",
+    "sit_drink": "sits raising a cup to the lips",
     "sit_sip": "sits at the desk raising a cup to the lips",
     "sit_back": "sits leaning back in the chair",
     "sit_collar": "sits with head lowered, both hands at the collar undoing a clip-on microphone",
@@ -573,6 +886,8 @@ POSE = {
     "stand_desk": "stands leaning on the desk with both hands",
     "stand_paper": "stands gathering the papers with both hands",
     "stand_talk": "stands and talks with one hand slightly raised",
+    "stand_down": "stands with the head lowered",
+    "eat": "stands eating, one hand raised to the mouth",
     "wave": "stands beckoning with a raised hand",
     "walk": "walks across the room",
     "jacket_a": "stands with both hands on the open jacket, about to take it off",
@@ -582,13 +897,13 @@ POSE = {
     "sit_makeup": "sits at the make-up table touching up face powder, looking into a mirror just outside the frame",
     "sit_shoes": "sits on a stool, bending down to put on a shoe",
     "stand_rail": "stands at the clothes rail with one hand on a hanger",
-    # 學校、銀行、辦公室才有的。這裡的左右是那個人自己的左右
+    # 學校、銀行、辦公室、店面才有的
     "write_board": "stands writing on the blackboard with a raised arm",
     "lean_rail": "stands leaning on the railing with both hands, looking out",
-    "rail_look": "stands leaning on the railing, the head turned to the person alongside",
+    "rail_look": "stands leaning on the railing with both hands",
     "back_rail": "stands with the back against the railing, both hands resting on it",
-    "look_l": "stands with the head turned over the left shoulder",
-    "look_r": "stands with the head turned over the right shoulder",
+    "look_l": "stands with arms at the sides",
+    "look_r": "stands with arms at the sides",
     "wash": "stands bent slightly over the washbasin, washing the hands",
     "press": "stands at the machine, pressing a button with one hand",
     "counter": "stands at the counter with both forearms resting on it",
@@ -608,6 +923,8 @@ POSE = {
     "sit_write": "sits at the desk with the head lowered, writing by hand",
     "sit_type": "sits at the desk typing on the keyboard",
     "sit_hands": "sits with both hands resting on the table",
+    "sit_desk_l": "sits with both hands resting on the table",
+    "sit_desk_r": "sits with both hands resting on the table",
     "sit_chin": "sits at the desk with the chin propped on one hand",
     "sit_nap": "sits slumped over the desk, the head resting on the folded arms",
     "sit_call": "sits at the desk talking on a phone held to the ear",
@@ -616,6 +933,38 @@ POSE = {
     "sit_curl": "sits on the bench lifting a dumbbell with one bent arm",
     "sit_rest": "sits leaning forward and catching the breath, both hands on the knees",
     "sit_turn": "sits with the upper body turned around, talking to someone behind",
+}
+# 沒有空景照片的時候，每個場景是什麼地方、三種燈光是什麼樣子（specs/ 的 lights）。"" 是整個場景，前面寫機位的是裡面另外一間
+ROOM = {
+    "SET01": {"": "a small television news studio with dark backdrop panels, a wall screen and an anchor desk with a thin top on an open metal frame",
+              "F G": ("a cramped changing room next to a television studio, with a make-up table, a mirror with light bulbs along its sides, a round stool and a clothes rail",
+                      {"L1": "The bulbs beside the mirror are on.", "L2": "The bulbs beside the mirror are on.", "L3": "The bulbs beside the mirror are off and only the ceiling tube is on."})},
+    "SET11": {"": "a high school classroom in Taiwan with a green blackboard, a raised teaching platform, rows of wooden desks and a line of windows",
+              "C2 F G": "the open corridor outside the classrooms of a high school in Taiwan, with a railing on one side and another school building across from it"},
+    "SET12": {"": "a men's washroom in a school in Taiwan, with small wall tiles, a row of washbasins under a mirror and cubicle doors"},
+    "SET13": {"": "a teachers' office in a school in Taiwan, with desks pushed together, low partitions, stacks of exam papers and metal cabinets"},
+    "SET21": {"": "a small bank branch in Taiwan, with a service counter, numbered windows, rows of waiting chairs and a queue ticket machine",
+              "E E2": "the cash machine corner by the entrance of a small bank branch in Taiwan", "G": "the washroom of a small bank branch in Taiwan, with one washbasin and a mirror"},
+    "SET31": {"": "the open office of a small company in Taiwan, with desks, low partitions, stacks of paper and a suspended ceiling",
+              "A A2 A3 H": "the reception of a small company in Taiwan, with a front desk, a sofa and a low table", "B": "a lift lobby on an office floor in Taiwan",
+              "E E2 F": "the small office of a manager in a company in Taiwan, with one desk and blinds on the inside window", "G": "a cramped storage room with metal shelves and cardboard boxes"},
+    "SET41": {"": "a narrow parcel pick-up shop in Taiwan, with a small counter, metal shelves packed with parcels and an orange stripe on the wall",
+              "E": "the covered walkway in front of a narrow parcel pick-up shop in Taiwan", "F": "the back of a narrow parcel pick-up shop in Taiwan, with parcels on the floor and a small table with a round stool"},
+    "SET51": {"": "a chain coffee shop in Taiwan, with a counter, a pastry case, an espresso machine, wooden tables, a long leather bench and a dark ceiling",
+              "B B2": "the inside of the counter of a coffee shop in Taiwan, with an espresso machine, grinders and shelves of paper cups", "G G2": "a narrow staff room at the back of a coffee shop in Taiwan"},
+    "SET61": {"": "the free weight area of a gym in Taiwan, with a mirrored wall, dumbbell racks, black rubber flooring and a dark open ceiling", "F": "the corridor outside a gym in Taiwan"},
+}
+LIGHT = {
+    "SET01": {"L1": "The studio lights are on and the ceiling lights are off, so the faces are bright and the edges of the room are dark.", "L2": "One studio light is on at half power, mixed with ordinary ceiling tubes.",
+              "L3": "The studio lights are off and only one ceiling tube by the door is on."},
+    "SET11": {"L1": "Daylight comes in through the windows and the ceiling tubes are on.", "L2": "The ceiling tubes are off and low evening sun throws long shadows.", "L3": "It is night, the ceiling tubes are on and the windows are black."},
+    "SET12": {"L1": "Daylight from a high window mixes with ceiling tubes and glares on the tiles.", "L2": "The lights are off and only dim evening light comes in.", "L3": "It is night and only one tube at the far end is on."},
+    "SET13": {"L1": "Daylight comes in through the windows and the ceiling tubes are on.", "L2": "The ceiling tubes are off, one desk lamp is on and the last daylight is in the window.", "L3": "It is night, half of the ceiling tubes and one desk lamp are on."},
+    "SET21": {"L1": "The ceiling panels are on and daylight comes in from the street.", "L2": "The shutter is down, the hall lights are off and only the lights behind the counter are on.", "L3": "It is the middle of the night, the hall is dark and light spills in from the cash machines."},
+    "SET31": {"L1": "The ceiling panels are on and there is daylight in the windows.", "L2": "It is night, half of the ceiling panels are on and other office buildings are lit outside.", "L3": "It is night and almost everything is dark except for the exit sign and the lift lobby."},
+    "SET41": {"L1": "The tubes are on and daylight comes in through the glass front.", "L2": "It is dark outside and all the tubes in the shop are on.", "L3": "The shutter is half down, the front lights are off and only one tube at the back is on."},
+    "SET51": {"L1": "Daylight comes in through the big window and the pendant lamps are on.", "L2": "It is dark outside, the lamps inside are warm yellow and the window shows reflections.", "L3": "The seats are in the dark and only the lamps over the counter are on."},
+    "SET61": {"L1": "Daylight comes in from the side and the long ceiling lights are on.", "L2": "It is dark outside, the long ceiling lights are on and the window shows reflections.", "L3": "Only two rows of lights are on and half of the room is dark."},
 }
 STUDIO = core.studio()
 SIDE, CAMS = {m["id"] for m in STUDIO["marks"] if m.get("room")}, {c["id"]: c for c in STUDIO["cams"]}

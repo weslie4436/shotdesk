@@ -7,7 +7,7 @@ for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.j
 const { PV, ST } = SD, S = SD_STUDIO;
 
 /* 跟 app/data.js 的攝影棚同一套用法，這裡沒有網頁可以借，自己包一份 */
-const hall = { S, pose: (k) => PV.POSE[k], poses: (m) => PV.posesAt(m), marks: (c) => PV.marksOf(S, c), sees: (c, id) => PV.sees(S, c, id), head: (c, id, tall) => PV.head(S, c, id, "", tall), side: (c, id) => PV.side(S, c, id), spare: (c) => (PV.marksOf(S, c)[0].room ? ["vanity", "rail", "shoes"] : ["seat", "seat2", "deskR"]).map((m) => [m]) };
+const hall = { S, pose: (k) => PV.POSE[k], poses: (m) => PV.posesAt(m), marks: (c) => PV.marksOf(S, c), sees: (c, id) => PV.sees(S, c, id), head: (c, id, tall) => PV.head(S, c, id, "", tall), side: (c, id) => PV.side(S, c, id), spare: (c) => (PV.marksOf(S, c)[0].room ? ["vanity", "rail", "shoes"] : ["seat", "seat2", "deskR"]).map((m) => [m]), scene: (cast, cam, light) => PV.scene(S, cast, cam, light) };
 const P = [{ id: "ACT01", name: "林主播", sex: "F" }, { id: "ACT02", name: "小安", sex: "F" }, { id: "ACT03", name: "阿德", sex: "M" }, { id: "ACT04", name: "蒙面男", sex: "M" }];
 const name = (id) => (P.find((p) => p.id === id) || {}).name || id;
 
@@ -86,7 +86,7 @@ const tests = {
     const desk = run("鏡頭：座位，不動。\n△ 林主播在靠走道的座位，低頭吃泡麵。\n△ 小安在畫面外左邊，正在用手機滑動。\n小安（疲累）：這案子真的要把人搞死。", "SET31");
     assert.deepEqual([[...all(desk)], face(desk, "案子")], [["ACT01"], "offl"]);
     const s = run(open + "小安（急）：等一下！\n△ 小安從畫面外左邊衝進來，手拿著一份紙。\n小安（急）：稿子反了！\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n△ 小安退到畫面外，林主播低頭看稿。\n小安（氣音）：第二頁，第二頁。");
-    assert.deepEqual(["等一下", "反了", "第二頁"].map((x) => face(s, x)), ["offl", "cam", "offl"]);
+    assert.deepEqual(["等一下", "反了", "第二頁"].map((x) => face(s, x)), ["offl", "mate", "offl"]);
     assert.deepEqual(s.at(s.cuts.length - 1, "last").map((x) => x.split("@")[0]), ["林主播"]);
     /* 「看向畫面外」「聽到」的人自己還在畫面裡 */
     assert.deepEqual([...all(run(open + "△ 林主播看向畫面外左邊的小安。\n林主播：你剛剛說什麼？\n△ 林主播聽到小安在畫面外喊了一聲。"))], ["ACT01"]);
@@ -199,6 +199,42 @@ const tests = {
         if (K.sees(c.id, same.id)) { assert.deepEqual([s.odd.map((x) => !!x.half), s.cuts[k].block.last.map((p) => p.mark)], [half ? [true] : [], [same.id]], `${c.name} ${m.name}`); assert.deepEqual(s.cuts[0].block.first, [], `${c.name} ${m.name}`); } else assert.equal(s.odd.length, 1, `${c.name} ${m.name}`); }
     }
     if (loud) console.log(n + " 種都走過");
+  },
+  "平常講話是看著對方；播報、打招呼、接著往下播的才對鏡頭": () => {
+    const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。小安在副位。\n林主播（播報）：各位觀眾晚安。\n（吸一口氣）\n林主播：接下來看天氣。\n小安：主播，稿子反了。\n林主播：你剛剛怎麼不講？\n林主播（強裝鎮定）：先進一段廣告。\n小安（看鏡頭）：那我先走了。\n林主播（看右邊）：欸。");
+    assert.deepEqual(s.lines.map((l) => l.face), ["cam", "cam", "cam", "mate", "mate", "cam", "cam", "right"]);
+    assert.deepEqual(run("林主播（轉頭向左）：欸。\n林主播（看著右邊）：欸。\n林主播（站在桌子右邊，急）：欸。\n林主播（低頭）：欸。").lines.map((l) => l.face), ["left", "right", "mate", "down"]);
+    const k = s.cuts.findIndex((c) => SD.linesIn(s.lines, c.in, c.out).some((l) => l.text.includes("稿子反了")));
+    assert.deepEqual([s.at(k, "last"), s.at(0, "last")].map((l) => l.map((x) => x.split(":")[1])), [["轉向畫面右邊", "轉向畫面左邊"], ["坐著播報", "坐著播報"]], "講話的看對方、聽的也看他；播報的時候不轉");
+  },
+  "講完話、在旁邊聽的人，不會一直擺著講話的手勢": () => {
+    const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。小安站在桌子右邊。\n小安：主播，你的稿子呢？我找了整個早上，連更衣室都翻過了。\n林主播：在你手上，你自己看一下，不要每次都來問我這種問題，好不好？"), pose = (i, w) => s.at(i, w).find((x) => x.startsWith("小安")).split(":")[1];
+    assert(s.cuts.length > 1); assert.equal(pose(0, "first"), "站著講話"); assert.equal(pose(s.cuts.length - 1, "last"), "站著");
+  },
+  "換到拍不到他的機位：站著的人移到看得到的空位，還是站著，而且講一聲": () => {
+    const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。\n△ 蒙面男從門口走進來，走到桌子右邊停下。\n蒙面男：繼續播。\n鏡頭：手機側拍，手持。\n△ 蒙面男把一張紙放在桌上。\n蒙面男（輕聲威脅）：照著唸。"), k = s.cuts.length - 1, him = s.cuts[k].block.last.find((p) => p.who === "ACT04");
+    assert.deepEqual([him.mark, /^sit/.test(him.pose)], ["seat2", false], "不會變成坐在副位上"); assert.deepEqual(s.odd.map((x) => [x.who, x.mark, x.moved]), [["ACT04", "deskR", "seat2"]]);
+  },
+  "拍不到的人不塞進畫面；整個 cut 都拍不到人就是空景": () => {
+    const s = run("鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位。\n林主播（播報）：各位觀眾晚安。\n△ 蒙面男從門口走進來，走到桌子右邊停下。\n林主播（播報）：接下來看天氣。");
+    assert(s.cuts.every((c) => !c.who.includes("ACT04"))); assert.deepEqual(s.odd.map((x) => [x.who, x.mark, x.cam]), [["ACT04", "deskR", "A"]]);
+    const t = run("鏡頭：大廳全景，不動。\n△ 大廳空空的，號碼機的燈一閃一閃。", "SET21"); assert.deepEqual([t.cuts[0].who, t.cuts[0].block, t.odd], [[], { first: [], last: [] }, []]);
+    const u = run("鏡頭：櫃檯正面，不動。\n△ 小安坐在二號窗口的行員的位子。\n小安：下一位。\n鏡頭：大廳全景，不動。\n小安（大聲）：下一位！", "SET21"), k = u.cuts.length - 1;
+    assert.deepEqual([u.cuts[k].who, u.cuts[k].block.last, u.lines[1].face, u.odd.map((x) => [x.who, x.mark, x.none])], [[], [], "offl", [["ACT02", "teller", true]]], "她在講話、鏡頭拍不到她：變成畫面外的聲音，要講一聲");
+  },
+  "要站在那個東西前面才做得到的事，人會走過去": () => {
+    const s = run("鏡頭：從座位看講台，不動。\n△ 阿德在講台上，低頭整理講義。\n△ 阿德轉身擦黑板。\n阿德：明天要考試。", "SET11");
+    assert.deepEqual([s.at(0, "first"), s.at(0, "last")], [["阿德@講台上:站著收稿子"], ["阿德@黑板前:寫黑板"]]);
+  },
+  "喝水、踮腳、蓋章、數錢、吃便當都看得懂；「沒喝」「吃驚」不算": () => {
+    for (const [set, cam, act, pose] of [["SET61", "坐在跳箱上休息", "坐在跳箱上，拿水壺喝水", "sit_drink"], ["SET41", "走道裡找包裹", "在左邊走道，踮腳找包裹", "reach_up"], ["SET21", "櫃檯正面", "坐在二號窗口的行員的位子，低頭蓋章", "sit_write"], ["SET21", "櫃檯正面", "坐在二號窗口的行員的位子，低頭數鈔票", "sit_down"],
+      ["SET51", "員工休息室", "坐在休息室的圓凳，低頭吃便當", "sit_eat"], ["SET51", "員工休息室", "坐在休息室的圓凳，吃驚地看著手機", "sit_phone"], ["SET51", "員工休息室", "坐在休息室的圓凳，沒喝咖啡，盯著牆", "sit_hands"]])
+      assert.deepEqual(run(`鏡頭：${cam}，不動。\n△ 小安${act}。`, set).cuts[0].block.last.map((p) => p.pose), [pose], act);
+  },
+  "只有台詞、沒寫動作的 cut 也拍得成；什麼都沒有的才說缺動作": () => {
+    const s = run("鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位。\n林主播（播報）：市場旁邊的老水管又破了，附近兩百多戶從下午三點開始沒有水，水公司說最快要到半夜才修得好。"), lack = (i) => SD.missing(s, i, []).filter((x) => /動作|聲音/.test(x));
+    assert(s.cuts.length > 1 && s.cuts.some((c) => !c.act)); s.lines.forEach((l) => (l.audio = "V1"));
+    assert.deepEqual(s.cuts.map((c, i) => lack(i)), s.cuts.map(() => [])); s.lines = []; assert.deepEqual(s.cuts.map((c, i) => lack(i)), s.cuts.map((c) => (c.act ? [] : ["動作"])));
   },
   "肚子：矮胖、發福的側面看得出來，背不動；瘦的和一般身材不受影響": () => {
     const side = (waist, more = {}) => { const H = 1.6, M = PV.scene(S, [{ at: [0, 0], yaw: 0, pose: "stand", who: { height: H * 100, sex: "M", hair: "thin", build: { waist, ...more } } }], S.cams[0], "L1");

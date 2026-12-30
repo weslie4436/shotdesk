@@ -155,6 +155,7 @@ class Check(unittest.TestCase):
         self.assertIn("「播報但分神」是主播唸稿的語氣", w.user)
         self.assertNotIn("播報", w.system)
         self.assertIn("尷尬客套", w.system)
+        self.assertIn("看著對方講話不用寫。", w.system)
         w = self.go(good)
         w.script("記者來辦公室連線", CAST, place=office)
         self.assertIn("播報但分神", w.system)

@@ -30,7 +30,7 @@ SCRIPT = """你是台灣短片的副導。導演只講一個想法，剩下的�
 {where}
 
 語氣只有：{how}。平常講話不用寫。{air}
-方向只有：轉頭向左、轉頭向右、低頭、背對、畫面外左邊、畫面外右邊。對著鏡頭講不用寫。
+方向只有：轉頭向左、轉頭向右、低頭、背對、畫面外左邊、畫面外右邊。看著對方講話不用寫{straight}。
 搶話、打斷別人的那句，括號裡加「打斷」。
 
 規矩：
@@ -181,7 +181,7 @@ class Writer:
         how = [h for h in R["how"] if h["key"] != "chat" and (air or not reads(h))]
         cast = [p for p in people if p.get("name")]
         names = "、".join("%s（%s，%s 歲%s）" % (p["name"], "男" if p.get("sex") == "M" else "女", p.get("age") or "", "，%s 公分" % p["height"] if p.get("height") else "") for p in cast)
-        system = SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "",
+        system = SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
                                cast_line="最前面先寫一行「演員：誰演誰」，想好了再往下寫。後面" if cast else "",
                                lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("scene")) + "，", example=place.example(),
                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")

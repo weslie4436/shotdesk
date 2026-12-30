@@ -15,8 +15,6 @@
     write_board: { label: "寫黑板", lean: 1, hp: -4, rh: [0.09, 0.25, 0.98] },
     lean_rail: { label: "手靠著欄杆往外看", lean: 12, hp: 4, lh: [0.13, 0.2, 0.71], rh: [0.13, 0.2, 0.71] },
     rail_look: { label: "靠著欄杆，轉頭看旁邊的人", lean: 9, hp: 2, hy: 48, twist: 12, lh: [0.13, 0.19, 0.71], rh: [0.13, 0.19, 0.71] },
-    look_l: { label: "站著，頭往左轉", hy: 50, twist: 10 },
-    look_r: { label: "站著，頭往右轉", hy: -50, twist: -10 },
     back_rail: { label: "背靠著欄杆", lean: -5, lh: [0.19, -0.1, 0.65], rh: [0.19, -0.1, 0.65] },
     wash: { label: "洗手", lean: 20, hp: 22, lh: [0.05, 0.27, 0.53], rh: [0.04, 0.28, 0.54] },
     press: { label: "按機器", lean: 5, hp: 16, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.27, 0.64] },
@@ -30,6 +28,7 @@
     scan: { label: "刷條碼", lean: 7, hp: 18, lh: [0.1, 0.21, 0.61], rh: [0.07, 0.2, 0.7] },
     pour: { label: "倒牛奶、拉花", lean: 8, hp: 24, lh: [0.05, 0.2, 0.63], rh: [0.07, 0.19, 0.7] },
     drink: { label: "站著喝東西", lean: -1, hp: -6, rh: [0.04, 0.11, 0.86] },
+    eat: { label: "站著吃東西", lean: 3, hp: 8, lh: [0.07, 0.2, 0.64], rh: [0.03, 0.15, 0.83] },
     db_hang: { label: "兩手提著啞鈴", lh: [0.17, 0.03, 0.44], rh: [0.17, 0.03, 0.44] },
     db_curl: { label: "舉啞鈴（彎手臂）", lean: 1, lh: [0.16, 0.03, 0.45], rh: [0.15, 0.15, 0.72] },
     bar_back: { label: "把槓鈴扛在肩上", lean: 5, lh: [0.26, -0.03, 0.83], rh: [0.26, -0.03, 0.83] },
@@ -37,6 +36,8 @@
     sit_write: { label: "低頭寫字", sit: 1, lean: 14, hp: 30, lh: [0.12, 0.35, 0], rh: [0.07, 0.38, 0], desk: 1 },
     sit_type: { label: "用電腦", sit: 1, lean: 4, hp: 6, lh: [0.08, 0.38, 0], rh: [0.08, 0.38, 0], desk: 1 },
     sit_hands: { label: "坐著，手放桌上", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_desk_l: { label: "坐著，手放桌上，頭轉向自己的左邊", sit: 1, lean: 6, hy: 42, twist: 8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
+    sit_desk_r: { label: "坐著，手放桌上，頭轉向自己的右邊", sit: 1, lean: 6, hy: -42, twist: -8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
     sit_chin: { label: "托著下巴", sit: 1, lean: 12, hp: 4, hy: -10, lh: [0.1, 0.36, 0], rh: [0.03, 0.17, 0.6], desk: 0.5 },
     sit_nap: { label: "趴在桌上", sit: 1, lean: 46, hp: 30, lh: [0.1, 0.42, 0], rh: [0.1, 0.42, 0], desk: 1 },
     sit_call: { label: "坐著講電話", sit: 1, lean: 5, hp: 4, lh: [0.12, 0.36, 0], rh: [0.102, 0.0, 0.625], desk: 0.5 },
@@ -44,13 +45,15 @@
     sit_press: { label: "坐著往上推啞鈴", sit: 1, lean: -3, lh: [0.21, 0.03, 0.8], rh: [0.21, 0.03, 0.8] },
     sit_curl: { label: "坐著舉啞鈴（彎手臂）", sit: 1, lean: 8, hp: 8, lh: [0.16, 0.06, 0.24], rh: [0.13, 0.17, 0.5] },
     sit_rest: { label: "坐著喘氣，手撐膝蓋", sit: 1, lean: 24, hp: 8, lh: [0.11, 0.21, 0.29], rh: [0.11, 0.21, 0.29] },
+    sit_head: { label: "坐著低頭", sit: 1, lean: 14, hp: 32, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
+    sit_drink: { label: "坐著喝東西", sit: 1, lean: 2, hp: -8, lh: [0.1, 0.2, 0.35], rh: [0.03, 0.13, 0.72] },
     sit_turn: { label: "坐著轉頭往後講話", sit: 1, lean: 4, twist: 26, hy: 40, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] }
   };
   for (const k in ST.POSE) ST.POSE[k] = { ...P0, ...ST.POSE[k], key: k };
   ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
   /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
-  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry"];
-  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn", "sit_rest"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap"];
+  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry", "stand_paper", "stand_down", "eat"];
+  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn", "sit_rest", "sit_look_l", "sit_look_r", "sit_head", "sit_eat", "sit_drink"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap", "sit_desk_l", "sit_desk_r", "sit_down", "sit_sip"];
   ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand", "lean_in"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
 
   /* ---------- 把表展開 ---------- */
@@ -138,7 +141,6 @@
       else if (b.round) M.can(b.at, b.size, tone);
       else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
     }
-    M.o = 1;                                                 // 人。貼到空景圖上的時候只留他們
     const done = [], solid = ST.open(set).filter((b) => !b.only), roomy = (x, y) => set.rooms.some((r) => x > r.x[0] + 0.15 && x < r.x[1] - 0.15 && y > r.y[0] + 0.15 && y < r.y[1] - 0.15);
     const pick = (q) => (typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand);
     for (const i of PV.order(people, (q) => !q.at && pick(q).sit > 0.5, (q) => !!pick(q).near)) {
@@ -146,9 +148,10 @@
       const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, solid, roomy, m.z || 0, q.way), from = M.v.length;
       const as = pose.near ? PV.toEar(q.who, pose, up, m.yaw, here, M.spots.filter(Boolean).map((s) => ({ yaw: s.yaw, head: [s.head[0], s.head[1], s.head[2] - (m.z || 0)] })), (x) => roomy(...x) && !PV.hits(solid, m.z || 0)(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: up, yaw: m.yaw };
       done.push(as.at);
+      M.o = i + 1;                                           // 第幾個人。貼到空景圖上的時候只留人
       const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : q.yaw, here);
       lift(M, from, m.z);
-      if (m.z) { s.top += m.z; s.head = [s.head[0], s.head[1], s.head[2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
+      if (m.z) { s.top += m.z; for (const k of ["head", "chest"]) s[k] = [s[k][0], s[k][1], s[k][2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
       M.spots[i] = { ...s, foot: [as.at[0], as.at[1], m.z || 0], mark: m.id };
     }
     M.o = 0;

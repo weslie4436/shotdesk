@@ -160,11 +160,37 @@ console.log(JSON.stringify(out));""")
                   "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit"}, {"who": "ACT02", "mark": "seat2", "pose": "sit"}]}}]}
             people = [{"id": "ACT01", "name": "甲", "sex": "F", "height": 163}, {"id": "ACT02", "name": "乙", "sex": "M", "height": 185}]
             s = prompt.Script({"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}, sc, 0, {"people": people, "places": list(lib)}, clip, say=lambda t: t)
-            return s.places(), s.spare("first")
-        self.assertTrue(all("desk" in x or "chair" in x for x in told("SET01")), told("SET01"))
+            return s.posed("first", s.who, ["ACT01", "ACT02"]), s.places(), s.spare("first")
+        self.assertIn("anchor desk", told("SET01")[1])
+        self.assertIn("grey chair", told("SET01")[2])
         for sid in web:
             for lib in ((), ({"id": sid, "studio": sid, "img": {}},)):                                               # 手機還沒存過選角資料的時候，清單裡沒有這個場景也要認得
-                self.assertEqual([x for x in told(sid, lib) if "open metal frame" in x or "chair" in x], [], sid)
+                pose, said, chair = told(sid, lib)
+                self.assertEqual((len(pose), [x for x in (*pose, said, chair) if "open metal frame" in x or "make-up" in x or "script" in x or "grey chair" in x]), (2, []), sid)
+                self.assertIn("The room: ", said)
+
+    def test_where_everyone_is(self):
+        """站位圖沒帶資料的時候，主機照尺寸表自己算誰在畫面哪裡、臉朝哪邊，要跟網頁在圖上量的差不多；轉頭的姿勢兩邊也要一樣，不然左右會講反。"""
+        web = self.page("""const out = []; let n = 0;
+for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) { const K = w.SD.kit({ id: S.id, studio: S.id }); for (const c of S.cams) for (const m of K.marks(c.id)) { const l = K.poses(m).map((p) => p.key).filter((k) => k !== "lean_in"), pose = l[n % l.length], tall = [158, 170, 185][n++ % 3]; if (!K.sees(c.id, m.id)) continue;
+  const s = K.scene([{ who: { height: tall, sex: "F", hair: "long", build: {}, tone: 0.4 }, mark: m.id, pose }], c, "L1").spots[0], q = w.SD.PV.project(c, 480, 864, s.head);
+  out.push([S.id, c.id, m.id, pose, tall, q.x / 480, q.y / 864, q.z, w.SD.PV.toward(c, s.chest, s.yaw), w.SD.PV.toward(c, s.head, s.look)]); } }
+const turn = {}; for (const l of [w.SD.PV.POSE, w.SD.ST.POSE]) for (const [k, p] of Object.entries(l)) if ((p.hy || 0) + (p.twist || 0)) turn[k] = p.hy + p.twist;
+console.log(JSON.stringify({ out, turn }));""")
+        import prompt
+        self.assertEqual(web["turn"], prompt.HEAD, "哪些姿勢會轉頭、轉幾度")
+        near, off, gap = 0, [], lambda a, b: abs((a - b + 180) % 360 - 180)
+        for sid, cam, mark, pose, tall, x, y, far, body, look in web["out"]:
+            sc = {"id": "SC01", "place": sid, "lines": [], "cuts": [{"id": "C010", "in": 0, "out": 4, "cam": cam, "who": ["ACT01"], "block": {"first": [{"who": "ACT01", "mark": mark, "pose": pose}]}}]}
+            r = prompt.Script({"id": "F001", "ratio": "9:16", "scenes": [sc]}, sc, 0, {"people": [{"id": "ACT01", "height": tall}], "places": []}, {"head": 0, "keep": 96, "length": 124, "hold": False}).view("first")["ACT01"]
+            self.assertEqual("x" in r, True, (sid, cam, mark, pose))
+            if far < 1.5 or not (0 <= x <= 1 and 0 <= y <= 1):                                                    # 太近的、頭在畫面外的，差一點點角度就差很多
+                continue
+            near += 1
+            if abs(r["x"] - x) > (0.25 if pose in ("bow", "sit_head", "sit_nap") else 0.15) or abs(r["y"] - y) > 0.16 or gap(r["body"], body) > 9 or gap(r["look"], look) > 9 or abs(r["far"] - far) > 0.45:
+                off.append((sid, cam, mark, pose, tall, r, (round(x, 2), round(y, 2), round(far, 2), body, look)))
+        self.assertGreater(near, 150)
+        self.assertEqual(off, [])
 
     def test_screens(self):
         """電視、招牌、公告：每個場景、每個機位、每種燈光、直式橫式，拍得到哪幾塊、四個角在哪、螢幕開著還是關著，網頁給你看的和主機貼的要是同一個地方。"""

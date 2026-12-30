@@ -363,10 +363,15 @@
     const K = SD.kit(SD.placeOf(spec)), S = K.S, cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
     const real = SD.realOf(spec), light = spec.light || "L1", set = real && { cam, light, kit: K }, pic = real || spec.pic;
     if (real) try { await plate(real); } catch (e) { lost.set(real, Date.now() + 60000); return SD.grayPicture(owner, spec); }      /* 空景圖拿不到，就送灰模 */
-    const id = owner + "_G" + SD.hash(JSON.stringify(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])).slice(0, 8);
+    const id = owner + "_G" + SD.hash(JSON.stringify([2, ...(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])])).slice(0, 8);      /* 2：這張有帶 seen。以前存的沒有，要重做一張 */
     if (A.media.has(id)) return id;
     const blob = await (set || spec.photo ? compose(pic, cast, w, h, set).then((c) => toFile(c, "image/jpeg")) : toFile(paint(K.render(cast, cam, light, w, h, 1)), "image/png"));
-    return SD.putMedia({ id, kind: "layout", w, h, ...(set ? { real: true } : {}) }, blob);
+    return SD.putMedia({ id, kind: "layout", w, h, seen: whereAll(K, spec, cast, cam, light, w, h), ...(set ? { real: true } : {}) }, blob);
+  };
+  /* 這張站位圖上誰在哪裡、頭有沒有入鏡、臉朝哪邊。跟著圖一起回家，寫給機器看的句子照這份寫，不用它自己猜（home/prompt.py 的 view） */
+  const whereAll = (K, spec, cast, cam, light, w, h) => {
+    const l = spec.photo ? SD.PV.seenOn(cast.map((p) => ({ ...p, yaw: yawOf(p) })), w, h) : SD.PV.seen(K.scene(cast, cam, light), cam, w, h);
+    return (spec.people || []).map((p, i) => ({ who: p.who, pose: p.pose, ...(p.mark ? { mark: p.mark } : {}), ...(p.turn ? { turn: p.turn } : {}), ...(l[i] || { size: 0 }) }));      /* size 0：整個人都拍不到 */
   };
   /* 選角在本地重新出全身的時候，體型照這張灰模，不讓模型往同一個身材靠 */
   SD.bodyPicture = async (p, view) => {

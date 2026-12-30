@@ -757,6 +757,32 @@ class NightTest(unittest.TestCase):
         self.assertEqual(shoot("first", {})["suit"], {"ACT01": "W01"}, "沒挑就是選角那邊的")
         self.assertEqual(shoot("last", {}, first="F001_SC01_C010_U000a")["suit"], {}, "首幀是自己傳的，不知道穿哪一套")
 
+    def test_layout_says_who_is_where(self):
+        """站位圖自己帶著誰在左邊、誰在右邊：出靜圖照它寫，圖存下來也帶著，之後拍影片照那張圖寫。之後改了站位，舊圖還是照舊圖講。自己傳的照片沒有這份，就不要亂講左右。"""
+        self.film(*(self.cut(n, who=["ACT01", "ACT02"], cam="A2", first=None, takes=1, on=False, block={"first": [{"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "deskR"}], "last": []}) for n in (1, 2)))
+        self.cast(*({"id": "ACT%02d" % i, "name": n, "sex": "F", "age": 30 + i, "height": 160, "img": {"anchor_head": "ACT%02d_anchor_head" % i}, "local": True} for i, n in ((1, "甲"), (2, "乙"))))
+        at = [{"who": "ACT01", "pose": "stand", "x": 0.8, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 0, "look": 0}, {"who": "ACT02", "pose": "stand", "x": 0.2, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 40, "look": 40}]
+        self.pic("F001_SC01_C010_G2abc")
+        self.s.add_media("F001_SC01_C010_G2abc", "layout", self.s.media_path("F001_SC01_C010_G2abc"), type="image/png", seen=at)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        words = lambda sheet: " ".join(str(v) for x in sheet.values() for v in x["inputs"].values() if isinstance(v, str) and len(v) > 60)
+        self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=1, layout="F001_SC01_C010_G2abc")
+        self.go()
+        made = self.s.media("F001_SC01_C010_S")[0]
+        self.assertEqual(made["seen"], at, "照著站位圖出的靜圖，誰在哪裡跟站位圖一樣")
+        self.assertRegex(words(self.e.sheets[-1]), "The mannequin on the left is the woman in Image \\d, a 32-year-old .* The mannequin on the right is the woman in Image \\d, a 31-year-old ")
+
+        rev, d = self.s.film("F001")
+        for c, first in zip(d["scenes"][0]["cuts"], (made["id"], "F001_SC01_C010_U000a")):
+            c.update(first=first, on=True, block={"first": [{"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "deskR"}], "last": []})
+        self.s.save_film(d, rev)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 31, 1, 0), 60
+        self.assertEqual(len(self.go()), 2)
+        ours, his = (words(x) for x in self.e.sheets[-2:])
+        self.assertIn("two people in view: on the left, a 32-year-old Taiwanese woman; on the right, a 31-year-old", ours)
+        self.assertNotRegex(his, "on the left, a |the woman on the ")
+        self.assertIn("with the first 31-year-old Taiwanese woman and the second 32-year-old Taiwanese woman. The first woman leaves", his)
+
     def test_follow_his_acting(self):
         """自己演一次再換聲音：檔案還在手機上就等，到了才做；別句的錄音不能拿來用。"""
         self.film(self.cut(1, first=None, last=None, takes=1, on=False))

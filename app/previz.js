@@ -18,7 +18,7 @@
 
   /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
   class Mesh {
-    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：1 是人和人帶來的椅子，0 是棚本來就有的
+    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：0 是棚本來就有的，1、2、3 是第幾個人，255 是人帶來的椅子
     tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); this.own.push(this.o); }
     quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
     /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑。
@@ -127,6 +127,9 @@
     stand_desk: { label: "站著，手撐桌子", at: ["seat", "seat2", "deskL", "deskR", "vanity"], lean: 20, hp: 4, lh: [0.16, 0.34, 0], rh: [0.16, 0.34, 0], desk: 1 },
     stand_paper: { label: "站著收稿子", lean: 8, hp: 24, lh: [0.09, 0.2, 0.6], rh: [0.09, 0.2, 0.6] },
     stand_talk: { label: "站著講話", lean: 2, hy: 6, lh: [0.13, 0.05, 0.46], rh: [0.16, 0.2, 0.66] },
+    look_l: { label: "站著，頭轉向自己的左邊", hy: 50, twist: 10 },
+    look_r: { label: "站著，頭轉向自己的右邊", hy: -50, twist: -10 },
+    stand_down: { label: "站著低頭", lean: 4, hp: 32 },
     lean_in: { label: "彎腰湊到耳邊", near: 1, lean: 45, lh: [0.11, 0.24, 0.36], rh: [0.11, 0.24, 0.36] },
     wave: { label: "招手示意", lean: 3, lh: [0.13, 0.05, 0.46], rh: [0.2, 0.18, 0.86] },
     walk: { label: "走路", lean: 5, step: 1, lh: [0.13, 0.14, 0.5], rh: [0.13, -0.05, 0.5] },
@@ -135,6 +138,8 @@
     roll: { label: "捲袖子", lean: 5, hp: 24, lh: [0.03, 0.19, 0.6], rh: [0.02, 0.2, 0.62] },
     carry: { label: "提著便當", lean: 2, lh: [0.14, 0.03, 0.45], rh: [0.15, 0.12, 0.44] },
     sit: { label: "坐著", sit: 1, lean: 4, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
+    sit_look_l: { label: "坐著，頭轉向自己的左邊", at: ["vanity", "shoes"], sit: 1, lean: 4, hy: 42, twist: 8, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
+    sit_look_r: { label: "坐著，頭轉向自己的右邊", at: ["vanity", "shoes"], sit: 1, lean: 4, hy: -42, twist: -8, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
     sit_phone: { label: "坐著滑手機", sit: 1, lean: 10, hp: 30, lh: [0.04, 0.2, 0.46], rh: [0.03, 0.21, 0.47] },
     sit_eat: { label: "坐著吃東西", sit: 1, lean: 10, hp: 8, lh: [0.1, 0.22, 0.38], rh: [0.03, 0.17, 0.59] },
     stand_phone: { label: "站著滑手機", lean: 3, hp: 28, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.18, 0.66] },
@@ -213,7 +218,7 @@
       const nod = pose.hp * D, turn = y0 + (pose.hy + pose.twist) * D;
       const hf = [-Math.sin(turn) * Math.cos(nod), Math.cos(turn) * Math.cos(nod), -Math.sin(nod)], hr = [Math.cos(turn), Math.sin(turn), 0], hu = cross(hr, hf);
       const h = b.head, chin = add(neck, dirOf(hi + st * 0.5 * D), 0.016 * H), hc = add(add(chin, hu, h * 0.5), hf, h * 0.09);
-      top = add(hc, hu, h * 0.5)[2]; spot.head = hc;
+      top = add(hc, hu, h * 0.5)[2]; spot.head = hc; spot.chest = chest; spot.big = h;
       if (!mesh) return;
 
       const skin = 0.8, cloth = who.tone === undefined ? 0.44 : who.tone, dark = Math.max(0.16, cloth - 0.18), shirt = 0.88;
@@ -294,7 +299,7 @@
     k = ((who.height || 165) / 100) / top; make(null);
     k *= ((who.height || 165) / 100) / top;
     pose = real; make(M);
-    return { top, yaw, ...spot };
+    return { top, yaw, look: yaw + pose.hy + pose.twist, ...spot };
   };
 
   PV.chair = (M, set, p, at, yaw) => {
@@ -384,7 +389,6 @@
     const seated = new Set(real ? ["seat"] : []), main = set.marks.find((x) => x.id === "seat");
     M.z = 0;
     if (main && real) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
-    M.o = 1;
     const done = [], solid = set.parts.filter((x) => !x.extra), hit = PV.hits(solid, 0), roomy = (x, y) => [set.room, set.side].some((r) => r && x > r.x[0] + 0.2 && x < r.x[1] - 0.2 && y > r.y[0] + 0.2 && y < r.y[1] - 0.2);
     const poseOf = (q) => (typeof q.pose === "string" ? POSE[q.pose] : q.pose) || POSE.stand;
     for (const i of PV.order(people, (q) => !q.at && poseOf(q).sit > 0.5, (q) => !!poseOf(q).near)) {
@@ -394,10 +398,11 @@
       const here = m.seat ? { ...set, seat: { min: m.seat, max: m.seat }, desk: { ...set.desk, top: m.top || set.desk.top } } : set;
       M.z = m.room || (hole && m.at[0] < set.side.x[1]) ? 1 : 0;
       const up = m.sit ? 1 - pose.sit : 0, k = up * 0.42, to = m.up || [m.at[0], m.at[1] + 0.1];      // 站起來的時候人往後讓一點，椅子往後滑
+      M.o = 255;
       if (m.sit && !m.seat && !seated.has(m.id)) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
       const spot = [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], p = q.at || pose.sit > 0.5 ? spot : PV.aside(spot, m.yaw, done, cam, set.cams.filter((c) => (c.room || "") === (m.room || "")), solid, roomy, 0, q.way);
       const as = pose.near ? PV.toEar(q.who, pose, p, yaw, here, M.spots.filter(Boolean), (x) => roomy(...x) && !hit(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: p, yaw };
-      done.push(as.at);
+      done.push(as.at); M.o = i + 1;
       M.spots[i] = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : yaw, here);
     }
     M.z = 0; M.o = 0;
@@ -422,7 +427,7 @@
   /* ---------- 畫出來。回傳灰階畫面和深度。only：只留人，被棚裡東西擋住的地方也是透明的，拿去貼在空景圖上 ---------- */
   PV.render = (M, cam, w, h, opt = {}) => {
     const ss = opt.ss || 2, W = w * ss, Hh = h * ss, F = PV.scale(cam, W, Hh), B = PV.basis(cam, opt.shake);
-    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), own = opt.only ? new Uint8Array(W * Hh) : null, near = 0.06;
+    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), own = opt.only || opt.ids ? new Uint8Array(W * Hh) : null, near = 0.06;
     const L1 = unit([-0.62, -0.62, 0.62]), L2 = unit([0.7, -0.6, 0.35]), L3 = unit([0.1, 0.85, 0.5]);
     const lit = opt.light === "L3" ? [0.12, 0.3, 0.1, 0.32] : opt.light === "L2" ? [0.34, 0.26, 0.14, 0.44] : [0.56, 0.2, 0.18, 0.36];
     /* 更衣室：頭上一片平板燈，鏡子旁一排燈泡。不跟著棚燈變，只有收工的時候燈泡關掉 */
@@ -473,6 +478,7 @@
       }
       for (let j = 1; j + 1 < C.length; j++) draw(C[0], C[j], C[j + 1], M.own[t]);
     }
+    if (opt.ids) return { w: W, h: Hh, own };
     /* 縫隙變暗（看得出東西有貼在一起），邊緣加細線（縮圖也看得清楚） */
     const out = new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = new Float32Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -507,6 +513,40 @@
     }
     return { w, h, data: out, depth };
   };
+  /* 站位圖裡每個人在畫面的哪裡。跟著圖一起交給機器，它才不用猜左邊那個灰模是誰。一個人一列，順序跟 people 一樣，整個人都拍不到的是 null：
+     x、y 頭在哪裡（0 到 1；頭沒入鏡，就是看得到的那一塊的中間），far 離鏡頭幾公尺，size 佔畫面幾成，head 頭看得到幾成（在畫面外、被東西或別人擋住都會變少），out 頭是不是在畫面外，torso 看不看得到胸口，
+     body、look 身體和臉朝哪邊：0 正對鏡頭，90 正側面朝畫面右邊，-90 朝左邊，180 背對 */
+  const two = (v) => Math.round(v * 100) / 100;
+  /* own 是每一點是誰（0 是沒有人，1 是第一個人）。head、chest 是畫面上的點，tall 是頭在畫面上多高 */
+  const find = (own, W, H, i, head, chest, tall) => {
+    const mine = (x, y) => x >= 0 && y >= 0 && x < W && y < H && own[Math.floor(y) * W + Math.floor(x)] === i + 1, dots = [];
+    let n = 0, X = 0, Y = 0;
+    for (let j = 0; j < own.length; j++) if (own[j] === i + 1) { n++; X += j % W; Y += Math.floor(j / W); }
+    if (n < own.length * 0.001) return null;
+    if (head) for (let a = -0.9; a < 1; a += 0.225) for (let b = -0.9; b < 1; b += 0.225) if (a * a + b * b <= 0.81) dots.push(mine(head.x + a * tall * 0.38, head.y + b * tall * 0.5));
+    const seen = dots.length ? dots.filter(Boolean).length / dots.length : 0, on = seen >= 0.25, out = !head || head.x < 0 || head.y < 0 || head.x >= W || head.y >= H;
+    return { x: two(on ? head.x / W : (X / n + 0.5) / W), y: two(on ? head.y / H : (Y / n + 0.5) / H), size: Math.round((n / own.length) * 1000) / 1000, head: two(seen), ...(out ? { out } : {}), torso: !!chest && mine(chest.x, chest.y), on };
+  };
+  const fit = (w, h) => { const k = 320 / Math.max(w, h); return [Math.round(w * k), Math.round(h * k)]; };
+  PV.seen = (M, cam, w, h) => {
+    const [W, H] = fit(w, h), { own } = PV.render(M, cam, W, H, { ss: 1, ids: true }), B = PV.basis(cam), F = PV.scale(cam, W, H), front = (q) => q.z > 0.1 && q;
+    return M.spots.map((s, i) => {
+      const at = PV.project(cam, W, H, s.head), got = find(own, W, H, i, front(at), front(PV.project(cam, W, H, s.chest)), (s.big * F) / Math.max(at.z, 0.05));
+      if (!got) return null;
+      const { on, ...q } = got; return { ...q, far: two(dot(sub(on ? s.head : s.chest, B.pos), B.f)), body: PV.toward(cam, s.chest, s.yaw), look: PV.toward(cam, s.head, s.look) };
+    });
+  };
+  /* 自己拍的照片：人是照你拖的位置和大小貼上去的，大的（比較近的）在前面，跟 app/data.js 的 compose 一樣。people 一人一個 { who, pose, yaw, x, y, m } */
+  PV.seenOn = (people, w, h) => {
+    const [W, H] = fit(w, h), own = new Uint8Array(W * H), l = people.map((p, i) => ({ p, i, s: PV.solo(p.who, p, W, H) })), px = (q) => ({ x: q.x * W, y: q.y * H }), turn = (a) => ((((a - 180) % 360) + 540) % 360) - 180;
+    for (const { i, s } of [...l].sort((a, b) => a.p.m - b.p.m)) { const { data } = s.draw(1); for (let j = 0; j < own.length; j++) if (data[j * 4 + 3] > 127) own[j] = i + 1; }
+    return l.map(({ p, i, s }) => { const got = find(own, W, H, i, px(s.head), px(s.chest), s.big * p.m * H); if (!got) return null; const { on, ...q } = got; return { ...q, far: two(1 / p.m), body: turn(p.yaw), look: turn(s.look) }; });
+  };
+  /* 站在 at、朝 yaw 的人，從這個機位看是朝哪邊（說明見上面的 body、look）。home/prompt.py 的 toward 要一樣 */
+  PV.toward = (cam, at, yaw) => {
+    const vx = at[0] - cam.pos[0], vy = at[1] - cam.pos[1], fx = -Math.sin(yaw * D), fy = Math.cos(yaw * D);
+    return Math.round(Math.atan2(fx * vy - fy * vx, -(fx * vx + fy * vy)) / D);
+  };
   /* 深度圖：近白遠黑 */
   PV.depthImage = (img, a = 0.6, b = 6) => {
     const o = new Uint8ClampedArray(img.w * img.h * 4);
@@ -521,11 +561,11 @@
     return PV.render(M, cam, w, h, { ss: 2, light: "L1", clear: true });
   };
   /* 一個人單獨畫，背景透明，貼到你自己拍的空景上。q：腳踩在畫面的 (x, y)，一公尺佔畫面高的 m 倍，朝 yaw。
-     spot 是臉和手的位置，也換算成畫面的 0 到 1 */
+     head、chest、hands 是臉、胸口、手的位置，也換算成畫面的 0 到 1；big 是頭有幾公尺高，look 是臉朝哪邊 */
   PV.solo = (who, q, w, h) => {
     const M = new Mesh(), X = ((0.5 - q.x) * w) / (h * q.m), Z = (q.y - 0.5) / q.m, cam = { pos: [X, -60, Z], look: [X, 0, Z], mm: (36 * 60 * h * q.m) / Math.max(w, h) };
     const s = PV.figure(M, who, POSE[q.pose] || POSE.stand, [0, 0], q.yaw, null), at = (p) => ({ x: q.x + (p[0] * q.m * h) / w, y: q.y - p[2] * q.m });
-    return { head: at(s.head), hands: s.hands.map(at), draw: (ss = 1) => PV.render(M, cam, w, h, { ss, light: "L1", clear: true }) };
+    return { head: at(s.head), chest: at(s.chest), big: s.big, look: s.look, hands: s.hands.map(at), draw: (ss = 1) => PV.render(M, cam, w, h, { ss, light: "L1", clear: true }) };
   };
   PV.Mesh = Mesh;
 })();

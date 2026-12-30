@@ -76,7 +76,7 @@
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
     if (!c) return h("div", { class: "insp" });
     const st = SD.stateOf(s, i);
-    return h("div", { class: "insp", key: s.id + c.id }, h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), h("p", null, c.act || h("span", { class: "warn" }, "還沒寫動作")), h("div", { class: "says" }, SD.linesOf(s, c).map((l) => h("p", { key: l.id, class: "dim" }, l.kind === "say" ? "「" + SD.saidText(l) + "」" : `（${l.text}）`))),
+    return h("div", { class: "insp", key: s.id + c.id }, h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), (c.act || !SD.linesOf(s, c).length) && h("p", null, c.act || h("span", { class: "warn" }, "還沒寫動作")), h("div", { class: "says" }, SD.linesOf(s, c).map((l) => h("p", { key: l.id, class: "dim" }, l.kind === "say" ? "「" + SD.saidText(l) + "」" : `（${l.text}）`))),
       st.missing.length > 0 && h("p", { class: "sm" }, "還缺：" + st.missing.join("、")),
       h("hr"), refs(s, c), h("hr"), A.ui.adv ? SD.routePick(c) : SD.specials(s, c, i), SD.camPick(s, c), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
   };

@@ -24,7 +24,12 @@
         c.act && h("p", { class: "dim" }, "△ " + c.act),
         SD.linesOf(sc, c).map((l) => { const who = l.kind === "say" && (l.name || SD.nameOf(l.who)); return h("p", { key: l.id }, who && h("span", { class: "dim" }, who + "："), l.at < c.in - 0.05 ? h("span", { class: "dim" }, "（接著把上一句講完）") : l.kind === "say" ? SD.saidText(l) : `（${l.text || "呼吸"}）`); })));
   }));
-  const oddly = (s, odd) => odd.length > 0 && h("ul", { class: "odd sm" }, odd.map((x, i) => h("li", { key: i, class: "warn" }, `${x.cut}：` + (x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.half ? `${SD.nameOf(x.who)}講話的時候看不到臉，「${camName(s, x.cam)}」拍${spot(kit(s).S.marks.find((m) => m.id === x.mark))}只拍得到身體。` : `${SD.nameOf(x.who)}要走到${spot(kit(s).S.marks.find((m) => m.id === x.mark))}，「${camName(s, x.cam)}」拍不到那裡，畫面裡看不到人。`))));
+  const oddly = (s, odd) => {
+    const at = (id) => { const n = spot(kit(s).S.marks.find((m) => m.id === id)); return /(員|客人|的人|另一位)$/.test(n) ? n + "的位置" : n; };      /* 「二號窗口的客人」是位置的名字，不加這幾個字會看成要走到別人那裡 */
+    const say = (x) => x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.none ? `${SD.nameOf(x.who)}在${at(x.mark)}講話，「${camName(s, x.cam)}」拍不到那裡，也沒有別人，畫面會是空的。` : x.moved ? `${SD.nameOf(x.who)}本來在${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，先移到${at(x.moved)}。要在別的地方，就在動作裡寫位置。`
+      : x.half ? `${SD.nameOf(x.who)}講話的時候看不到臉，「${camName(s, x.cam)}」拍${at(x.mark)}只拍得到身體。` : `${SD.nameOf(x.who)}要走到${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，畫面裡看不到人。`;
+    return odd.length > 0 && h("ul", { class: "odd sm" }, odd.map((x, i) => h("li", { key: i, class: "warn" }, `${x.cut}：` + say(x))));
+  };
   /* 劇本寫到制服、女僕裝，或在有專用制服的地方拍，可是還沒有人穿那一類：講一聲，直接從這裡挑 */
   const wearHint = (s, sc, text) => {
     const own = SD.groupAt(SD.placeOf(s)), said = SD.groupIn(text) || {}, all = [...new Set(sc.cuts.flatMap((c) => c.who))].map(SD.who).filter(Boolean);

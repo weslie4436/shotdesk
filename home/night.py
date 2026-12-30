@@ -497,6 +497,15 @@ class Night:
         plate = self.plate(j)
         return room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, graph.STILL[use["still"]["like"]]["step"]), os.path.join(self.engine.work, "input")) if plate else None
 
+    def seen(self, mid):
+        """這張圖上誰在畫面的哪裡。站位圖自己帶著，照它出的靜圖也記了一份；你自己傳的照片沒有，回 None。"""
+        return next((m.get("seen") for m in self.store.media(mid) if m["id"] == mid), None) if mid else None
+
+    def looks(self, film, sc, i):
+        """拍影片的時候，頭尾兩張圖上誰在哪裡。接前一支影片的，那支結束的樣子就是前一個 cut 的尾幀。只看參考圖的拍法沒有首尾幀，照站位算。"""
+        c, f = sc["cuts"][i], core.first_of(sc, i)
+        return {} if c.get("route") == "ref" else {"first": self.seen(f["id"] or (f["prev"] or {}).get("last")), "last": self.seen(c.get("last"))}
+
     def faces(self, j):
         """這張圖看得到誰的臉、從左到右怎麼排。"""
         lib = self.store.library()[1]
@@ -504,7 +513,8 @@ class Night:
             return [p for p in lib.get("people") or [] if p["id"] == j["person"] and j.get("view") != "view_back"], None
         film = self.film(j["film"])[0]
         sc, i = core.find(film, j.get("scene"), j.get("cut"))
-        return prompt.Script(film, sc, i, lib, graph.clip(sc, i)).faces("last" if j.get("which") == "last" else "first")
+        which, at = "last" if j.get("which") == "last" else "first", self.seen(j.get("layout"))
+        return prompt.Script(film, sc, i, lib, graph.clip(sc, i), seen={which: at} if at else None).faces(which)
 
     def most(self):
         """現在這顆靜圖模型一次看得懂幾張參考圖。"""
@@ -520,12 +530,12 @@ class Night:
             return None
         which = "last" if j.get("which") == "last" else "first"
         before = self.first_id(film, sc, i)[0] if which == "last" else None
-        s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words)
-        before = before if before and self.store.media_path(before) else None
+        before, at = before if before and self.store.media_path(before) else None, self.seen(j.get("layout"))
+        s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words, seen={**({"first": self.seen(before)} if before else {}), **({which: at} if at else {})})
         text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(), room=bool(self.plate(j)))
         kept = next((m.get("suit") or {} for m in self.store.media(before) if m["id"] == before), {}) if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
-        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01"}
+        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {})}
 
     def casting(self, j):
         """選角：照他的臉（頭部錨點、正面、半側）和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
@@ -863,7 +873,7 @@ class Night:
                 raise Broken("前一支的動作檔不見了，把前一個 cut 重拍一支就會有")
             motion = self.engine.put(move, "motion.mp4")
         clip = graph.clip(sc, i, first)
-        s = prompt.Script(film, sc, i, lib, clip, say=self.quick)
+        s = prompt.Script(film, sc, i, lib, clip, say=self.quick, seen=self.looks(film, sc, i))
         pics = s.pictures()
         shot = {"route": route, "prompt": s.text(), "size": size, "length": clip["length"], "pin": clip["head"] + clip["keep"] - 1, "motion": motion, "fast": fast,
                 "seed": seed, "prefix": "take",

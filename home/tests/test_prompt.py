@@ -203,11 +203,11 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(s.worn("last", {}), {"ACT02": ""})
 
     def rush(self, route="fl", **more):
-        """演員1 坐在主播位對稿子，演員2 中途從門口衝進來，前面有東西擋著。"""
+        """演員1 坐在主播位對稿子，演員2 中途從門口衝到桌子右邊，前面有東西擋著。"""
         a, b = who(1), who(2)
         s = self.cut([a, b], route, {"face": "ACT01_anchor_head"} if route != "fl" else {"face": "ACT01_mine"})
-        s.cut.update({"act": "演員1低頭對稿子。演員2從門口衝到桌子前面，手上抓著一疊紙。", "note": "左邊被一疊紙箱擋掉一點",
-                      "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_down"}], "last": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "front", "pose": "stand_talk"}]}, **more})
+        s.cut.update({"act": "演員1低頭對稿子。演員2從門口衝到桌子右邊，手上抓著一疊紙。", "note": "左邊被一疊紙箱擋掉一點", "cam": "A2",
+                      "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_down"}], "last": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "deskR", "pose": "stand_talk"}]}, **more})
         return s
 
     def test_bigger_head_anchor(self):
@@ -247,9 +247,8 @@ class PromptTest(unittest.TestCase):
         self.assertIn("衝到", text)
         self.assertNotIn("Nobody", text)
         text = self.rush().text()
-        self.assertIn("established by Picture 1 with the first 27-year-old Taiwanese woman with", text)
-        self.assertEqual(text.count("is not in view yet and comes into the frame during the shot."), 1)
-        self.assertRegex(text, "The first woman with .* and the second woman with .* settle into the pose")
+        self.assertIn("established by Picture 1 with the 27-year-old Taiwanese woman with long hair. Another person, a 27-year-old Taiwanese woman with long hair, is not in view yet and comes into the frame during the shot.", text)
+        self.assertIn("The woman who is there from the start and the woman who comes in settle into the pose", text)
         # 反過來：走掉的人，尾幀沒有他，也不提他做的事
         s = self.rush(act="演員1低頭對稿子。演員2跑出畫面。")
         s.cut["block"] = {"first": s.cut["block"]["last"], "last": s.cut["block"]["first"]}
@@ -261,10 +260,10 @@ class PromptTest(unittest.TestCase):
         sat, up = {"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "seat", "pose": "stand_talk"}
         for l in ([sat, up], [up, sat]):
             text = self.rush(block={"first": [sat], "last": l}).still("last")[0]
-            self.assertRegex(text, r"The second woman with long hair stands and talks with one hand slightly raised, right next to the first woman with long hair\.")
-            self.assertRegex(text, r"hands resting on the script\.")
+            self.assertRegex(text, r"The second woman with long hair stands and talks with one hand slightly raised, facing the camera, right next to the first woman with long hair\.")
+            self.assertRegex(text, r"hands resting on the script, facing the camera\.")
         self.assertNotIn("right next to", self.rush().still("last")[0])
-        self.assertIn("<Subject 2> stands and talks with one hand slightly raised, right next to <Subject 1>.", self.rush("ref", block={"first": [sat, up], "last": [sat, up]}).text())
+        self.assertIn("<Subject 2> stands and talks with one hand slightly raised, facing the camera, right next to <Subject 1>.", self.rush("ref", block={"first": [sat, up], "last": [sat, up]}).text())
         spot = [{"who": w, "mark": "seat", "pose": "stand", "x": x, "y": 1} for w, x in (("ACT01", -1), ("ACT02", 1))]
         self.assertNotIn("right next to", self.rush(block={"first": spot, "last": spot}).still("last")[0], "自己拍的場景，位置是拖的")
 
@@ -273,10 +272,13 @@ class PromptTest(unittest.TestCase):
         def seen(which, first=None, last=None, **more):
             people, row = self.rush(block={"first": first, "last": last} if first is not None else {}, **more).faces(which)
             return [p["id"] for p in people], row
-        a, b = {"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "front"}
+        a, b = {"who": "ACT01", "mark": "seat"}, {"who": "ACT02", "mark": "deskR"}
         self.assertEqual(seen("first"), (["ACT01", "ACT02"], None), "沒排站位就是這個 cut 的人都在")
         self.assertEqual((seen("first", [a], [a, b]), seen("last", [a], [a, b])), ((["ACT01"], ["ACT01"]), (["ACT01", "ACT02"], ["ACT01", "ACT02"])), "還沒走進來的不算")
-        self.assertEqual([seen("last", [a], [a, {**b, "mark": "deskR"}], cam=c)[1] for c in "AD"], [["ACT01", "ACT02"], ["ACT02", "ACT01"]], "同一個站位，從主播背後拍過去左右就反過來")
+        two = [{"who": "ACT01", "mark": "front"}, {"who": "ACT02", "mark": "door"}]
+        self.assertEqual(seen("last", [a], two, cam="D"), (["ACT01", "ACT02"], ["ACT02", "ACT01"]), "從主播背後拍出去")
+        self.assertEqual(seen("last", [a], [a, {**b, "mark": "front"}]), (["ACT01"], ["ACT01"]), "站在桌子前面的背對鏡頭，看不到臉")
+        self.assertEqual(seen("last", [a], [a, b], cam="A"), (["ACT01"], ["ACT01"]), "這個機位桌子右邊的頭在畫面外")
         self.assertEqual([seen("last", [a], [a, x], cam=c)[1] for x, c in (({**b, "mark": "seat"}, "A"), ({**b, "mark": "沒這個"}, "A"), (b, "沒這台"), ({"who": "ACT02", "mark": "crew"}, "A3"))], [None] * 4, "兩個擠在同一點、查不到、站在鏡頭後面：不亂猜")
         self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2}]), (["ACT01", "ACT02"], ["ACT02", "ACT01"]))
         self.assertEqual(seen("last", [a], [{**a, "x": 0.7}, {**b, "x": 0.2, "turn": "back"}]), (["ACT01"], ["ACT01"]), "背對鏡頭的看不到臉")
@@ -297,7 +299,7 @@ class PromptTest(unittest.TestCase):
         self.assertNotRegex(names(168, 158, ("long", "bob"))[1], "taller|shorter|first 27|second 27")
         s = self.cut([who(1)])
         s.people["ACT02"], s.people["ACT03"] = who(2), who(3, sex="M")
-        self.assertEqual((s.short("ACT01"), s.short("ACT02"), s.short("ACT03")), ("the woman", "another woman", "a man"))
+        self.assertEqual((s.short("ACT01"), s.short("ACT02"), s.short("ACT03")), ("the woman", "someone outside the frame", "someone outside the frame"))
 
     def test_nobody_in_the_picture_yet(self):
         """空的門口：站位排過、是空的，就是沒人，不能當成沒排過把人放回去。沒排過的照舊，人都在。"""
@@ -329,6 +331,166 @@ class PromptTest(unittest.TestCase):
         self.assertEqual([b["key"] for b in core.build_of({"sex": "M"})], [b["key"] for b in core.R["build"] if not b["key"].startswith("bust")])
         self.assertIn("a slightly low, soft, natural bust line", prompt.shape(who(1, build={"bust_shape": -0.6})))
         self.assertNotIn("bust", prompt.shape(who(1, sex="M", build={"bust": 2, "bust_shape": 2})))
+
+
+def at(w, x, **more):
+    """站位圖上量到的一個人：頭在左右哪裡（0 到 1）、朝哪邊。"""
+    return {"who": "ACT%02d" % w, "pose": "stand", "x": x, "y": 0.3, "far": 3, "size": 0.2, "head": 1, "torso": True, "body": 0, "look": 0, **more}
+
+
+class WhereTest(unittest.TestCase):
+    """誰在畫面的哪裡、朝哪邊、看著誰。以前工作單沒講誰在左誰在右，兩個人同框機器只能猜。"""
+
+    def shot(self, people, seen=None, lines=(), last=None, place="SET01", light="L1", say=lambda t: t, lib=None, **more):
+        c = {"id": "C010", "in": 0, "out": 6, "act": "", "note": "", "cam": "A2", "move": "still", "who": [p["id"] for p in people], "route": "fl", "refs": {}, "first": None, "last": None, "link": "none", "block": {}, "takes": 1, **more}
+        rows = [{"id": "L%03d" % (k * 10), "kind": "say", "who": w, "text": t, "how": "chat", "face": "mate", "at": 0.2 + k * 2, "dur": 1.5, **dict(x)} for k, (w, t, *x) in enumerate(lines)]
+        sc = {"id": "SC01", "place": place, "light": light, "lines": rows, "cuts": [c]}
+        got = {k: v for k, v in (("first", seen), ("last", last)) if v is not None}
+        return prompt.Script({"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}, sc, 0, {"people": lib or people, "places": [], "wardrobe": CLOTHES}, graph.clip(sc, 0), say=say, seen=got)
+
+    def test_which_side(self):
+        """兩個都是長頭髮的女生：哪一邊的灰模是誰、臉在第幾張圖，一個一個對清楚；之後每一句都叫「左邊那個」「右邊那個」。"""
+        two = [who(1), who(2, height=172)]
+        s = self.shot(two, [at(1, 0.7), at(2, 0.3)])
+        text, pics = s.still("first", layout="G1")
+        self.assertEqual(pics[:2], ["G1", "ACT01_anchor_head"])
+        n = pics.index("ACT02_anchor_head") + 1
+        self.assertIn("Image 2 shows the face of the woman on the right.", text)
+        self.assertIn("Two people are in the picture. The mannequin on the left is the woman in Image %d, a 27-year-old Taiwanese woman with long hair. The mannequin on the right is the woman in Image 2, a 27-year-old" % n, text)
+        self.assertIn("The woman on the left stands with arms at the sides, facing the camera.", text)
+        self.assertIn("The woman on the right is 161 cm tall and the woman on the left is 172 cm tall; the height difference is clearly visible.", text)
+        self.assertIn("On the left is the woman in Image", s.still("first")[0], "沒給站位圖就不要提灰模")
+        self.assertIn("two people in view: on the left, a 27-year-old Taiwanese woman with long hair; on the right, a 27-year-old Taiwanese woman with long hair.", s.text())
+        self.assertEqual((s.tag, s.here), (None, None), "寫完靜圖要收乾淨，不然影片會照靜圖的叫法")
+        self.assertNotRegex(self.shot([who(1)], [at(1, 0.7)]).still("first", layout="G1")[0], "on the (left|right)|mannequin on", "只有一個人，不用分左右")
+
+    def test_sides_of(self):
+        """左右差不多的用前後分；三個人是左、中、右；一前一後差很多的，對站位圖那句多講遠近。"""
+        sides = lambda *l: {k: v for k, v in prompt.sides_of([(r["who"], r) for r in l]).items()}
+        self.assertEqual(sides(at(1, 0.5, far=4), at(2, 0.54, far=2)), {"ACT02": ("in the foreground",) * 2, "ACT01": ("in the background",) * 2})
+        self.assertEqual({k: v[0] for k, v in sides(at(1, 0.8), at(2, 0.2), at(3, 0.5)).items()}, {"ACT02": "on the left", "ACT03": "in the middle", "ACT01": "on the right"})
+        self.assertEqual(sides(at(1, 0.8, far=5), at(2, 0.2, far=1.2)), {"ACT02": ("on the left", "in the foreground on the left"), "ACT01": ("on the right", "further back on the right")})
+        self.assertEqual([v[0] for v in sides(at(1, 0.2, far=2), at(2, 0.22, far=4), at(3, 0.8)).values()], ["on the left in the foreground", "on the left in the background", "on the right"])
+        self.assertEqual((sides(at(1, 0.5)), sides(at(1, 0.5), {"who": "ACT02"})), ({}, {}), "一個人不用分；有人不知道在哪就都不要講")
+
+    def test_no_face_to_show(self):
+        """頭在畫面外的人：臉不給，也不寫長相和身高，不然機器會硬塞一顆頭進來。背對鏡頭的：臉只拿來看頭髮，不能把人轉過來。"""
+        a, b = who(1), who(2, height=175, sex="M", marks="左眼下有痣")
+        text, pics = self.shot([a, b], [at(1, 0.6), at(2, 0.1, head=0, out=True, torso=False, body=140, look=140)]).still("first", layout="G1")
+        self.assertNotIn("ACT02_anchor_head", pics)
+        self.assertIn("The head of the man is outside the frame; only a small part of the body can be seen.", text)
+        self.assertIn("on the left is a 27-year-old Taiwanese man. The mannequin", text, "看不到頭就不寫頭髮")
+        self.assertNotRegex(text, "左眼下有痣|is 175 cm tall")
+        text, pics = self.shot([a, b], [at(1, 0.6), at(2, 0.1, head=0.1)]).still("first", layout="G1")
+        self.assertIn("The head of the man is hidden behind something; only the body can be seen.", text)
+        text, pics = self.shot([a, b], [at(1, 0.6), at(2, 0.1, body=160, look=170)]).still("first", layout="G1")
+        k = pics.index("ACT02_anchor_head") + 1
+        self.assertIn("Image %d shows the head of the man on the left, who is seen from behind here. Use it only for the hair and the skin. Do not turn the face to the camera." % k, text)
+        self.assertIn("The mannequin on the left is a 27-year-old Taiwanese man", text, "沒有給臉就不要說他在第幾張圖")
+        self.assertNotIn("左眼下有痣", text, "背對鏡頭還寫臉，機器會把頭轉過來")
+        self.assertEqual([p["id"] for p in self.shot([a, b], [at(1, 0.6), at(2, 0.1, look=170)]).faces("first")[0]], ["ACT01"], "看不到臉就不用比臉")
+
+    def test_from_behind(self):
+        """背對鏡頭的人：寫到臉的那一小段拿掉，頭髮、頭套、身材留著。中文、英文對照都一樣。"""
+        for text, left in (("A narrow face, a pointed chin, a small head in proportion to the body", "a small head in proportion to the body"),
+                           ("Straight-cut bangs and two low ponytails; a naturally asymmetrical face. The left side of the face stays different, do not even it out; the hair stays in two ponytails.",
+                            "Straight-cut bangs and two low ponytails; the hair stays in two ponytails"),
+                           ("a black knitted balaclava that shows only the eyes and mouth", "a black knitted balaclava that shows only the eyes and mouth"),
+                           ("A bob between chin and shoulder length", "A bob between chin and shoulder length"), ("thick eyebrows and single eyelids", ""),
+                           ("圓臉、短髮；左眼下有痣。身材很壯。", "短髮； 身材很壯"), ("", "")):
+            self.assertEqual(prompt.from_behind(text), left)
+        a = who(1, marks="Long pointed ears, a small mole on the left cheek", keep="左眼下有痣")
+        self.assertEqual((prompt.traits(a, str), prompt.traits(a, str, back=True)), ("Long pointed ears, a small mole on the left cheek. 左眼下有痣.", "Long pointed ears."))
+
+    def test_only_a_hand(self):
+        """人在旁邊、鏡頭只拍得到一隻手：影片不能寫成他從畫面走過去，他講的話也不能叫畫面裡的人張嘴。真的走過去的照寫走過去。"""
+        a, b, gone = who(1), who(2, sex="M"), {"who": "ACT02", "pose": "stand", "size": 0, "head": 0}
+        desk = [at(1, 0.4, head=0, out=True, torso=False, pose="sit_hands"), gone]
+        s = self.shot([a, b], desk, [("ACT02", "吃完再走。")], last=desk, act="演員2的手指在碗旁邊敲兩下。").text()
+        self.assertIn("with the 27-year-old Taiwanese woman, whose head stays outside the frame.", s)
+        self.assertIn("Another person, a 27-year-old Taiwanese man with long hair, stays outside the frame; at most a hand or an arm comes into view.", s)
+        self.assertIn("The man (S1) says from off-screen in a natural conversational voice: <d>[Chinese] 吃完再走。</d> The lips of everyone in the frame stay closed.", s)
+        s = self.shot([a, b], [at(1, 0.4), gone], last=[at(1, 0.4), gone], act="演員2從鏡頭前走過去。").text()
+        self.assertIn("is not in view yet and only passes through the frame during the shot.", s)
+        s = self.shot([a, b], [at(1, 0.4), gone], last=[at(1, 0.4), at(2, 0.1, head=0, out=True)], act="演員2走到櫃檯前。").text()
+        self.assertIn("is not in view yet and comes into the frame during the shot, the head staying outside the frame.", s)
+        s = self.shot([a, b], [at(1, 0.6), at(2, 0.1, head=0, out=True)], [("ACT02", "我很趕。")], last=[at(1, 0.6), at(2, 0.1, head=0, out=True)]).text()
+        self.assertIn("on the left, a 27-year-old Taiwanese man, whose head stays outside the frame; on the right,", s)
+        self.assertIn("The man (S1) says in a natural", s, "看不到頭的人，不用寫他看著誰")
+
+    def test_a_breath_belongs_to_someone(self):
+        """劇本單獨寫一行（吸一口氣），沒講是誰的，就是旁邊那句話的人。不能多出一個 a person。"""
+        s = self.shot([who(1)], [at(1, 0.5)], [("ACT01", "各位觀眾晚安。", ("face", "cam"), ("how", "anchor"), ("at", 2))])
+        s.scene["lines"].insert(0, {"id": "L005", "kind": "breath", "who": "", "name": "", "text": "吸一口氣", "how": "chat", "face": "cam", "at": 0.5, "dur": 1.2})
+        self.assertIn("The woman (S1) takes an audible breath in. The woman (S1) looks into the camera and says", s.text())
+
+    def test_mouths_that_are_busy(self):
+        """在旁邊聽的人正在喝水、吃東西，不能叫他閉著嘴。"""
+        a, b, sip = who(1), who(2, sex="M"), [at(1, 0.4, pose="sit_drink"), at(2, 0.8)]
+        self.assertIn("The woman listens and does not speak.", self.shot([a, b], sip, [("ACT02", "少喝一點。")], last=sip).text())
+        self.assertIn("The man listens with the lips closed.", self.shot([a, b], sip, [("ACT01", "你管我。")], last=sip).text())
+        self.assertIn("The woman listens to someone outside the frame and does not speak.", self.shot([a], sip[:1], [("ACT02", "少喝一點。", ("face", "offl"))], last=sip[:1], lib=[a, b]).text())
+
+    def test_facing(self):
+        """朝哪邊是量出來的：0 正對鏡頭，正的朝畫面右邊。頭轉到另一邊要分開講；已經寫了他看著誰，就不用再講頭。"""
+        say = lambda body, look=None, **k: prompt.facing({"body": body, "look": body if look is None else look}, **k)
+        self.assertEqual([say(x) for x in (0, 25, -50, 90, -130, 175)], ["facing the camera", "facing the camera", "turned halfway to the left of the frame", "in profile, facing the right of the frame",
+                                                                       "seen from behind at an angle, facing the left of the frame", "with the back to the camera"])
+        self.assertEqual((say(0, -50), say(0, -50, head=False), say(0, 15), say(20, 30)), ("facing the camera, the head turned partly to the left of the frame", "the body facing the camera", "facing the camera", "facing the camera"))
+        self.assertEqual(prompt.facing({"pose": "stand"}), "", "不知道就不要講")
+        self.assertEqual(prompt.stance({"pose": "stand", "body": 90, "look": 90}), "stands with arms at the sides, in profile, facing the right of the frame")
+
+    def test_who_looks_at_whom(self):
+        """平常講話是看著對方，不是看鏡頭。對方不在畫面裡就看畫面外；沒在講的人閉著嘴聽；對著鏡頭播報的人，旁邊有人講話也不轉頭。"""
+        two, here = [who(1), who(2, sex="M")], [at(1, 0.3), at(2, 0.7)]
+        s = self.shot(two, here, [("ACT01", "便當到了沒？"), ("ACT02", "還沒。")], last=here)
+        first = s.still("first")[0]
+        self.assertIn("The woman looks at the man. The man looks at the woman.", first)
+        self.assertNotIn("camera, ", first.split("People")[-1].split("The moment")[0].replace("facing the camera, ", ""))
+        self.assertIn("The woman (S1) looks at the man and says", s.text())
+        self.assertIn("Only the person who is speaking moves the lips.", s.text())
+        s = self.shot(two, here, [("ACT01", "便當到了沒？")])
+        self.assertIn("The man keeps the lips closed.", s.still("first")[0], "整場沒講過話的，不知道他在不在聽")
+        s = self.shot(two[:1], here[:1], [("ACT01", "你先坐。"), ("ACT02", "好。")], lib=two)
+        self.assertIn("The woman looks at someone outside the frame.", s.still("first")[0])
+        self.assertIn("The woman (S1) looks at someone outside the frame and says", s.text())
+        self.assertIn("Someone outside the frame (S2) says from off-screen in a natural conversational voice: <d>[Chinese] 好。</d> The lips of everyone in the frame stay closed.", s.text(), "講話的人不在這個 cut 裡，不能寫成畫面裡有人開口")
+        s = self.shot(two[:1], here[:1], [("ACT01", "誰把我的便當拿走了？"), ("ACT02", "我。", ("at", 9))], lib=two)
+        self.assertIn("The woman looks slightly away from the camera.", s.still("first")[0], "對方還沒來，自言自語")
+        air = [("ACT01", "各位觀眾晚安。", ("face", "cam"), ("how", "anchor")), ("ACT02", "欸，稿子錯了。")]
+        s = self.shot(two, here, air)
+        self.assertIn("The woman looks into the camera.", s.still("first")[0])
+        self.assertIn("The woman (S1) looks into the camera and says", s.text())
+        side = self.shot(two, [at(1, 0.3, body=52, look=52), at(2, 0.7)], air[:1], cam="B")
+        self.assertIn("The woman looks straight ahead into the studio camera, which is outside the frame.", side.still("first")[0], "從旁邊拍播報：她對的是棚裡那台，不是我們這台")
+        self.assertIn("into the studio camera, which is outside the frame, and says", side.text())
+        busy = self.shot(two, [at(1, 0.3, pose="sit_write"), at(2, 0.7)], [("ACT01", "放那邊就好。"), ("ACT02", "好。")], last=[at(1, 0.3, pose="sit_write"), at(2, 0.7)])
+        self.assertNotIn("The woman looks at", busy.still("first")[0] + busy.text(), "低頭寫字的人，眼睛在紙上")
+
+    def test_room_in_words(self):
+        """沒有空景照片給它看的時候，這是什麼地方、什麼光要寫；有真的房間可以看就不寫。九個場景、每個機位、三種燈都講得出來。"""
+        self.assertEqual(set(prompt.ROOM), {"SET01", *core.sets()})
+        self.assertEqual(set(prompt.LIGHT), set(prompt.ROOM))
+        for sid, rooms in prompt.ROOM.items():
+            S = core.set_of(sid)
+            cams = [c["id"] for c in S["cams"]]
+            self.assertEqual([k for x in rooms for k in x.split() if k not in cams], [], sid)
+            for cam in cams:
+                for light in ("L1", "L2", "L3"):
+                    self.assertRegex(self.shot([who(1)], cam=cam, place=sid, light=light).setting(), r"^The room: [a-z][ -~]+\. [A-Z][ -~]+\.$", (sid, cam, light))
+        s = self.shot([who(1)], [at(1, 0.5)], refs={"plate": "ROOM"})
+        self.assertNotIn("The room: ", s.still("first")[0])
+        s = self.shot([who(1)], [at(1, 0.5)])
+        self.assertIn("The room: a small television news studio", s.still("first", layout="G1")[0])
+        self.assertNotIn("The room: ", s.still("first", layout="G1", real=True)[0] + s.still("last", before="F")[0])
+
+    def test_things_done_by_someone_who_is_not_in_the_cut(self):
+        """這個 cut 沒拍到的人做的事不寫，不然會多畫一個人出來。"""
+        a, b = who(1), who(2)
+        s = self.shot([a], [at(1, 0.5)], lib=[a, b], act="演員2把門關上。演員1抬頭看演員2。")
+        self.assertIn("The woman 抬頭看 someone outside the frame", s.still("first")[0])
+        self.assertNotIn("把門關上", s.still("first")[0] + s.text())
+        self.assertIn("someone outside the frame", s.text())
 
 
 if __name__ == "__main__":

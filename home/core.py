@@ -188,10 +188,11 @@ def first_of(scene, i):
 
 def missing(scene, i, takes):
     c, out = scene["cuts"][i], []
-    if any(l["kind"] == "say" and not l.get("audio") for l in lines_in(scene.get("lines"), c["in"], c["out"])):
+    said = [l for l in lines_in(scene.get("lines"), c["in"], c["out"]) if l["kind"] in ("say", "breath")]
+    if any(l["kind"] == "say" and not l.get("audio") for l in said):
         out.append("聲音")
-    if not (c.get("act") or "").strip():
-        out.append("動作")
+    if not (c.get("act") or "").strip() and not said:
+        out.append("動作")                                  # 有人在講話就拍得成，不用另外寫動作
     if c.get("route", "fl") != "ref":
         f = first_of(scene, i)
         if f["from"] in ("take", "motion"):
@@ -201,7 +202,7 @@ def missing(scene, i, takes):
             out.append("前一個 cut 的尾幀" if f["from"] == "still" else "首幀")
         if not c.get("last"):
             out.append("尾幀")
-    if c.get("route", "fl") != "fl" and not (c.get("refs") or {}).get("face"):
+    if c.get("route", "fl") != "fl" and c.get("who") and not (c.get("refs") or {}).get("face"):
         out.append("臉部參考")
     return out
 

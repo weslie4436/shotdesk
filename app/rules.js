@@ -77,6 +77,7 @@ window.SD_RULES = {
   ],
   "face": [
     { "key": "cam", "label": "對鏡頭", "en": "looks into the camera", "pan": 0, "cut": 16000, "wet": 0.04, "gain": 1 },
+    { "key": "mate", "label": "看著對方", "en": "looks at the person being spoken to", "pan": 0, "cut": 16000, "wet": 0.04, "gain": 1 },
     { "key": "left", "label": "轉頭向左", "en": "turns to someone on the left side of the frame", "pan": -0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
     { "key": "right", "label": "轉頭向右", "en": "turns to someone on the right side of the frame", "pan": 0.45, "cut": 5200, "wet": 0.14, "gain": 0.8 },
     { "key": "down", "label": "低著頭", "en": "looks down", "pan": 0, "cut": 7000, "wet": 0.08, "gain": 0.85 },

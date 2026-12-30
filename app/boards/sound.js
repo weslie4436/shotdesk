@@ -92,13 +92,13 @@
         const play = SD.btn("", (e) => { e.stopPropagation(); if (SD.sound.solo === l.id) SD.sound.stop(); else SD.guard(SD.sound.one(l)); }, { icon: "play", bare: true, title: "只聽這句" });
         const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) ? "warn" : "dim") }, stale(l) ? "舊的詞" : SRC[l.src] || "")) : h("span", { class: "dim3 sm" }, l.kind === "say" ? "還沒有" : "可不放");
         const pick = { class: "pickable" + (hot(l.id) ? " now" : ""), "aria-selected": String(A.ui.line === l.id), key: l.id, onclick: () => { SD.go({ line: l.id, sheet: small }); if (!SD.sound.playing) { SD.sound.seek(l.at); SD.draw(); } } };
-        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && l.how !== "chat" && SD.HOW[l.how].label, l.face !== "cam" && SD.FACE[l.face].label].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
-        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "nw dim" }, l.kind === "say" ? SD.HOW[l.how].label : ""), h("td", { class: "nw dim" }, l.face === "cam" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
+        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && l.how !== "chat" && SD.HOW[l.how].label, l.kind === "say" && l.face !== "mate" && SD.FACE[l.face].label].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
+        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "nw dim" }, l.kind === "say" ? SD.HOW[l.how].label : ""), h("td", { class: "nw dim" }, l.face === "mate" || l.kind !== "say" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
       }))));
   };
   const view = () => {
     const s = SD.scene(), small = SD.small(), notes = SD.notices(s);
-    const add = SD.btn(small ? "" : "加一句", () => { const at = SD.r2(SD.sound.at); edit("加一句", (sc) => { const id = SD.nextId(sc.lines, "L", 3, 10); sc.lines.push({ id, kind: "say", who: sc.cuts[0] && sc.cuts[0].who[0] || "", name: "", text: "", how: "chat", face: "cam", at, dur: 1, src: "est", audio: null }); A.ui.line = id; A.ui.sheet = small; }); }, { icon: "plus", title: "在播放頭的位置加一句" });
+    const add = SD.btn(small ? "" : "加一句", () => { const at = SD.r2(SD.sound.at); edit("加一句", (sc) => { const id = SD.nextId(sc.lines, "L", 3, 10); sc.lines.push({ id, kind: "say", who: sc.cuts[0] && sc.cuts[0].who[0] || "", name: "", text: "", how: "chat", face: "mate", at, dur: 1, src: "est", audio: null }); A.ui.line = id; A.ui.sheet = small; }); }, { icon: "plus", title: "在播放頭的位置加一句" });
     return [
       h("div", { class: "head" }, SD.sceneName(s),
         !small && s.cuts.length > 0 && h("span", { class: "dim" }, `${s.cuts.length} 個 cut，${SD.sceneEnd(s).toFixed(1)} 秒`), notes.length > 0 && SD.btn(notes.length + " 個提醒", () => SD.ask(() => [h("h2", null, "提醒"), h("ul", { class: "col" }, notes.map((n) => h("li", null, n.text))), h("p", { class: "dim" }, "都只是提醒，不會擋你。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]), { icon: "warn", bare: true }),
@@ -107,12 +107,12 @@
     ];
   };
 
-  /* 從上往下看的小圖：人在中間、鏡頭在下面，點一個方向就是往那邊講 */
+  /* 從上往下看的小圖：人在中間、鏡頭在下面，點一個方向就是往那邊講。「對方」是跟他講話的那個人，站在哪裡都看過去 */
   const facePad = (l) => {
-    const pos = { cam: [118, 92], left: [58, 74], right: [178, 74], down: [118, 60], away: [118, 14], offl: [22, 104], offr: [214, 104] };
+    const pos = { mate: [40, 30], cam: [118, 92], left: [58, 74], right: [178, 74], down: [118, 60], away: [118, 14], offl: [22, 104], offr: [214, 104] };
     return h("svg", { class: "face", viewBox: "0 0 236 128", role: "group", "aria-label": "往哪個方向講" },
       h("path", { d: "M40 124 L118 36 L196 124", fill: "none", stroke: "var(--line2)" }), h("circle", { cx: 118, cy: 38, r: 11, fill: "var(--clip)", stroke: "var(--ink2)" }), h("rect", { x: 108, y: 112, width: 20, height: 13, rx: 2, fill: "var(--ink2)" }),
-      R.face.map((f) => { const [x, y] = pos[f.key], on = l.face === f.key, t = { cam: "鏡頭", left: "左", right: "右", down: "低頭", away: "背對", offl: "外左", offr: "外右" }[f.key], w = t.length * 13 + 12; return h("g", { key: f.key, onclick: () => setLine(l.id, "改方向", { face: f.key }), style: "cursor:default" }, h("rect", { x: x - w / 2, y: y - 10, width: w, height: 20, rx: 3, fill: on ? "var(--ink)" : "var(--in)", stroke: "var(--line2)" }), h("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 12, fill: on ? "var(--inv)" : "var(--ink)" }, t)); }));
+      R.face.map((f) => { const [x, y] = pos[f.key], on = l.face === f.key, t = { mate: "對方", cam: "鏡頭", left: "左", right: "右", down: "低頭", away: "背對", offl: "外左", offr: "外右" }[f.key], w = t.length * 13 + 12; return h("g", { key: f.key, onclick: () => setLine(l.id, "改方向", { face: f.key }), style: "cursor:default" }, h("rect", { x: x - w / 2, y: y - 10, width: w, height: 20, rx: 3, fill: on ? "var(--ink)" : "var(--in)", stroke: "var(--line2)" }), h("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 12, fill: on ? "var(--inv)" : "var(--ink)" }, t)); }));
   };
 
   const side = () => {
@@ -129,7 +129,7 @@
       say && h("div", null, SD.tick(!!l.lead, (v) => edit(v ? "開口前先嘆氣" : "不嘆氣了", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v) x.lead = "嘆氣"; else delete x.lead; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); }), "開口前先嘆一口氣")),
       say && how.hint && h("p", { class: "sm dim" }, how.hint),
       l.kind === "breath" && SD.field("誰的呼吸", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: x.name })), (v) => setLine(l.id, "改誰的呼吸", { who: v, name: "" }), { none: l.name || "跟旁邊那句同一個人" })),
-      say && SD.field("往哪邊講", facePad(l), "左右是畫面的左右。聲音會跟著偏一邊、變悶、退後。"),
+      say && SD.field("往哪邊講", facePad(l), "「對方」是看著跟他講話的人。左右是畫面的左右，聲音會跟著偏一邊、變悶、退後。"),
       h("div", { class: "pair" }, SD.field("從第幾秒", SD.num(l.at, (v) => setLine(l.id, "移動台詞", { at: SD.r2(v) }), { min: 0, step: 0.1 })), SD.field("幾秒", SD.num(l.dur, (v) => edit("改長度", (sc) => SD.setDur(sc, l.id, v)), { min: 0.2, step: 0.1 }), l.audio ? "" : "照語速估的")),
       h("hr"),
       h("h3", null, "聲音"),

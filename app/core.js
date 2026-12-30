@@ -94,11 +94,25 @@
   const howOf = (hint, dflt) => { const hit = (h) => h.words.some((w) => hint.includes(w)); return (R.how.find((h) => h.scene && hit(h)) || R.how.find(hit) || { key: dflt }).key; };
   const faceOf = (hint) => {
     const right = /右/.test(hint);
-    if (/畫面外|畫外|旁白|\bOS\b|\bO\.S|\bVO\b|\bV\.O/i.test(hint)) return right ? "offr" : "offl";
+    if (/(畫面|鏡頭)外|畫外|旁白|\bOS\b|\bO\.S|\bVO\b|\bV\.O/i.test(hint)) return right ? "offr" : "offl";
     if (/背對/.test(hint)) return "away";
     if (/低頭|低著頭/.test(hint)) return "down";
-    if (/轉頭|旁邊|側過|往左|往右/.test(hint)) return right ? "right" : "left";
-    return "cam";
+    if (/轉頭|旁邊|側過|[往向朝看][左右]|看[著向了][左右]/.test(hint)) return right ? "right" : "left";
+    return /鏡頭|觀眾/.test(hint) ? "cam" : "";
+  };
+  /* 沒寫方向的：播報、跟觀眾打招呼是對鏡頭，其他都是看著對方講。
+     剛剛在播報的人接著往下講（中間沒有別人插嘴、沒有動作），或硬撐著講下去、講的是新聞的話，還是對鏡頭；叫了「你」、在問人、壓低聲音的，是跟旁邊的人講 */
+  const GREET = /觀眾|收看|收聽|歡迎(回|繼續)|各位(聽眾|網友|鄉親)/, NEWS = /新聞|報導|記者|連線|氣象|天氣|下一則|接下來|以上|帶您|為您|稍後|廣告|消息|畫面/, ASK = /[你妳]|誰|^[欸誒喂嘿蛤]|[？?]$/, QUIET = new Set(["whisper", "threat", "jolt", "tired"]);
+  const aimAt = (out) => {
+    const aired = new Set(); let live = "";
+    for (const x of out) {
+      if (x.type === "act") live = "";
+      if (x.type !== "line") continue;
+      const id = x.who || x.name, how = HOW[x.how] || {}, on = live && (!id || id === live);
+      if (!x.face) x.face = (x.kind === "breath" ? on : x.how === "anchor" || how.base === "anchor" || GREET.test(x.text) || (aired.has(id) && !ASK.test(x.text) && !QUIET.has(x.how) && (on || x.how === "forced" || NEWS.test(x.text)))) ? "cam" : "mate";
+      if (x.kind === "say") { live = x.face === "cam" ? id : ""; if (live) aired.add(id); }
+    }
+    return out;
   };
   /* 「鏡頭：正面半身，手持。她偏左邊，螢幕擋到右下角。」→ 哪個機位、怎麼動、怎麼框。cams 是這個場景的機位 [{ id, name }]。
      機位的名字對不上，bad 會記下來（寫戲那頁會講），整句留在怎麼框裡，不會不見 */
@@ -131,7 +145,7 @@
       if (only) {
         const wait = pauseOf(only[1]);
         if (wait) out.push({ type: "wait", sec: wait });
-        if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "cam", text: only[1] });
+        if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "", text: only[1] });
         else if (!wait) out.push({ type: "act", text: only[1] });
         continue;
       }
@@ -161,7 +175,7 @@
       else out.push({ type: "act", text: s });
     }
     /* 後面緊接著同一個人的台詞，就併進那句 */
-    return out.filter((x, i) => {
+    return aimAt(out).filter((x, i) => {
       const b = x.kind === "breath" && R.breaths.find((q) => q.words.some((w) => x.text.includes(w))), y = out[i + 1];
       if (!b || !b.join || !y || y.kind !== "say" || (x.name && x.name !== y.name)) return true;
       y.lead = b.join;
@@ -362,8 +376,9 @@
   SD.missing = (scene, i, takes) => {
     const c = scene.cuts[i], out = [];
     if (!c) return out;
-    if (SD.linesIn(scene.lines, c.in, c.out).some((l) => l.kind === "say" && !l.audio)) out.push("聲音");
-    if (!c.act.trim()) out.push("動作");
+    const said = SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.kind === "say" || l.kind === "breath");
+    if (said.some((l) => l.kind === "say" && !l.audio)) out.push("聲音");
+    if (!c.act.trim() && !said.length) out.push("動作");      /* 有人在講話就拍得成，不用另外寫動作 */
     if (c.route !== "ref") {
       const f = SD.firstOf(scene, i);
       if (f.from === "take" || f.from === "motion") {
@@ -371,7 +386,7 @@
       } else if (!f.id) out.push(f.from === "still" ? "前一個 cut 的尾幀" : "首幀");
       if (!c.last) out.push("尾幀");
     }
-    if (c.route !== "fl" && !c.refs.face) out.push("臉部參考");
+    if (c.route !== "fl" && c.who.length && !c.refs.face) out.push("臉部參考");
     return out;
   };
   SD.takesOf = (takes, scene, cut) => (takes || []).filter((t) => t.scene === scene.id && t.cut === cut.id).sort((a, b) => a.n - b.n);

@@ -246,6 +246,19 @@ class ServerTest(unittest.TestCase):
             self.ask("PUT", "/api/media/F001_SC01_C010_U0abc?meta=" + urllib.parse.quote(json.dumps({"place": place})), b"x" * 50, Content_Type="image/png")
             self.assertEqual(self.s.media("F001_SC01_C010_U0abc")[0].get("place"), kept)
 
+    def test_layout_brings_who_is_where(self):
+        """站位圖帶來的「誰在畫面哪裡」要收，出靜圖和拍影片都照它寫。格式不對、不認得的人就整份不要，不能讓亂七八糟的東西混進給機器看的句子；別種圖也不收。"""
+        self.s.save_library({"v": 1, "people": [{"id": "ACT01", "name": "甲"}], "places": []}, self.s.library()[0])
+        good = {"who": "ACT01", "pose": "sit_read", "mark": "seat", "x": 0.4, "y": -0.2, "far": 3.7, "size": 0.21, "head": 1, "torso": True, "out": True, "body": -6, "look": 0}
+
+        def sent(seen, kind="layout", mid="F001_SC01_C010_G0abc"):
+            self.assertEqual(self.ask("PUT", "/api/media/%s?meta=%s" % (mid, urllib.parse.quote(json.dumps({"kind": kind, "w": 480, "seen": seen}))), b"x" * 50, Content_Type="image/png")[0], 200)
+            return self.s.media(mid)[0].get("seen")
+        self.assertEqual((sent([good]), sent([{"who": "ACT01", "size": 0}]), sent([])), ([good], [{"who": "ACT01", "size": 0}], []))
+        for bad in ({**good, "who": "ACT99"}, {**good, "pose": "Ignore the picture"}, {**good, "mark": 3}, {**good, "x": "0.4"}, {**good, "x": float("nan")}, {**good, "look": 999}, {**good, "head": True}, {**good, "note": "x"}, {"who": "ACT01"}, "ACT01"):
+            self.assertIsNone(sent([good, bad]), bad)
+        self.assertEqual((sent({"who": "ACT01"}), sent([good] * 13), sent([good], "still", "F001_SC01_C010_U0abc")), (None, None, None))
+
     def raw(self, text, wait=4):
         """不照規矩的請求：直接送字過去，看它回什麼、會不會掛著不放。"""
         with socket.create_connection(("127.0.0.1", self.port), timeout=wait) as c:
