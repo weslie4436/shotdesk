@@ -42,6 +42,14 @@
   const viewOf = (k) => R.views.find((v) => v.key === k) || { key: k, label: "衣服狀態" };
   const waiting = (p, view) => A.jobs.some((j) => j.kind === "still" && j.person === p.id && j.view === view && (j.state === "queued" || j.state === "running"));
   const cands = (p, view) => SD.mediaOf(p.id, "still").filter((m) => /_S\d+$/.test(m.id) && (!view || m.view === view));
+  /* 出好圖主機會比一次臉（home/heads.py），不像的多放一張把臉換回本人的。m.like 是各人幾分，m.face 是換臉之前那張，m.why 是為什麼換不回去。挑首尾幀那頁也用這兩個 */
+  const twin = (m, all) => m.face ? all.find((x) => x.id === m.face) : all.find((x) => x.face === m.id);
+  SD.faceTag = (m, all) => (m.face ? "臉換回本人" : m.why || twin(m, all) ? "臉不像" : "");
+  SD.faceSay = (m, all) => {
+    const name = (id) => (A.lib.people.find((x) => x.id === id) || { name: id }).name, ids = Object.keys(m.like || {}), was = m.face && (twin(m, all) || {}).like, mark = (v) => Math.round(v * 100) + " 分";
+    return [m.face && "臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。", ...Object.entries(m.why || {}).map(([id, t]) => `${name(id)}的臉不像，換不回去：${t}。`),
+      ids.length > 0 && "跟核准的臉比，" + ids.map((id) => `${ids.length > 1 ? name(id) + " " : ""}${mark(m.like[id])}${was && was[id] !== undefined && was[id] !== m.like[id] ? `（換之前 ${mark(was[id])}）` : ""}`).join("，") + "。"].filter(Boolean).join("");
+  };
   const order = async (p, view, text = "") => { SD.addJob("still", { person: p.id, view, count: 4, ...(text ? { text } : {}), ...(view.startsWith("view_") ? { layout: await SD.bodyPicture(p, view) } : {}) }); A.ui.view = view; };
   const told = () => SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑");
   const ask = (p, v) => {
@@ -65,10 +73,10 @@
   const compare = (who, id) => SD.ask(() => {
     const p = A.lib.people.find((x) => x.id === who), one = A.media.get(id), list = p && one ? cands(p, one.view) : [], k = list.findIndex((m) => m.id === id);
     if (k < 0) return [h("p", null, "這張圖不在了"), SD.btn("關掉", SD.shut)];
-    const m = list[k], [face, said] = facing(p, m), suit = m.wear && ward().find((w) => w.id === m.wear), step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
-    return [h("div", { class: "row" }, h("h2", { class: "grow" }, viewOf(m.view).label), h("span", { class: "dim" }, `${k + 1} / ${list.length}`)), m.label && h("p", { class: "dim" }, m.label),
+    const m = list[k], other = twin(m, list), [face, said] = facing(p, m), suit = m.wear && ward().find((w) => w.id === m.wear), step = (d) => { id = list[(k + d + list.length) % list.length].id; SD.draw(); }, full = /^view_|^outfit$/.test(m.view), yaw = { view_side: 270, view_back: 0 }[m.view];
+    return [h("div", { class: "row" }, h("h2", { class: "grow" }, viewOf(m.view).label), h("span", { class: "dim" }, `${k + 1} / ${list.length}`)), m.label && h("p", { class: "dim" }, m.label), SD.faceSay(m, list) && h("p", { class: "dim" }, SD.faceSay(m, list)),
       h("div", { class: "beside" }, h("div", { class: "col g4" }, SD.pic(SD.url(face, 400), { alt: said }), h("span", { class: "sm dim" }, said), suit && suit.img ? SD.pic(SD.url(suit.img, 400), { alt: "要穿的那套" }) : full && h("div", { class: "pic body" }, h("img", { src: SD.mannequin(p, 440, 2.05, yaw), alt: "體型灰模" })), full && h("span", { class: "sm dim" }, suit && suit.img ? "要穿的那套" : "你設定的體型")), SD.pic(SD.url(m.id, 900), { alt: "候選", cls: "cand" })),
-      h("div", { class: "acts" }, used(p, m) ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn(m.view === "outfit" ? "加進衣服狀態" : "用這張", () => { use(p, m); SD.shut(); }, { pri: true }), SD.btn("上一張", () => step(-1), { off: list.length < 2 }), SD.btn("下一張", () => step(1), { off: list.length < 2 }), SD.btn("關掉", SD.shut))];
+      h("div", { class: "acts" }, used(p, m) ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn(m.view === "outfit" ? "加進衣服狀態" : "用這張", () => { use(p, m); SD.shut(); }, { pri: true }), other && SD.btn(m.face ? "看換之前" : "看換回本人的", () => { id = other.id; SD.draw(); }), SD.btn("上一張", () => step(-1), { off: list.length < 2 }), SD.btn("下一張", () => step(1), { off: list.length < 2 }), SD.btn("關掉", SD.shut))];
   });
   /* 剛匯入的時候一位一位按太慢：有臉、還沒重新選角、也還沒出過的，一次排進去 */
   const rest = () => A.lib.people.filter((p) => headOf(p) && !p.local && !cands(p, "view_front").length && !waiting(p, "view_front"));
@@ -88,7 +96,7 @@
   const tray = (p) => {
     const keys = [...new Set(cands(p).map((m) => m.view))], at = keys.includes(A.ui.view) ? A.ui.view : keys[keys.length - 1];
     return keys.length > 0 && h("div", { class: "col" }, h("div", { class: "row wrap" }, h("h3", null, "機器出的候選"), keys.length > 1 ? SD.pickOne(at, keys.map((k) => ({ key: k, label: `${viewOf(k).label}（${cands(p, k).length}）` })), (v) => SD.go({ view: v }), { label: "看哪一種" }) : h("span", { class: "dim" }, viewOf(at).label), h("span", { class: "dim sm" }, "點一張放大來比，再決定要不要用")),
-      h("div", { class: "views" }, cands(p, at).map((m) => h("button", { type: "button", key: m.id, class: "slot", "aria-pressed": String(used(p, m)), title: m.id, onclick: () => compare(p.id, m.id) }, SD.pic(SD.url(m.id, 400), { alt: "候選", tag: used(p, m) ? "用這張" : "" })))));
+      h("div", { class: "views" }, cands(p, at).map((m) => h("button", { type: "button", key: m.id, class: "slot", "aria-pressed": String(used(p, m)), title: m.id, onclick: () => compare(p.id, m.id) }, SD.pic(SD.url(m.id, 400), { alt: "候選", tag: [used(p, m) && "用這張", SD.faceTag(m, cands(p, at))].filter(Boolean).join("，") })))));
   };
   SD.look = (id, name) => { const src = SD.url(id, 900); SD.ask(() => [h("img", { src, alt: name, style: "max-width:100%;max-height:72dvh;margin:0 auto;object-fit:contain" }), h("div", { class: "row" }, h("span", { class: "grow dim" }, name + " " + id), SD.btn("關掉", SD.shut))]); };
 
