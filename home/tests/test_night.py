@@ -41,6 +41,7 @@ class NightTest(unittest.TestCase):
         self.cfg["base"] = self.tmp.name               # 不要去看這台電腦真的裝了哪些模型
         fakes.stock(self.cfg)
         self.n = night.Night(self.cfg, self.s, self.e, self.v, self.w, self.check, lambda: self.backup(), self.see)
+        self.n.heads.ask = lambda jobs, who, order: None                     # 假的圖上沒有臉，不要真的開程式去比
         for k in "ABCD":
             self.pic("F001_SC01_%s_U000%s" % ("C010", k.lower()))
 
@@ -659,6 +660,30 @@ class NightTest(unittest.TestCase):
         self.assertEqual((self.s.jobs(), self.w.asked), ([], ["左臉有痣"]))
         self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets], [2, 3])
         self.assertEqual([(m["view"], m["label"], m.get("wear")) for m in self.s.media("ACT") if "_S" in m["id"]], [("view_front", "", None), ("outfit", "藍套裝", "W01")])
+
+    def test_face_put_back(self):
+        """臉不像的多放一張換回本人的，原本那張留著，哪個 cut、穿哪一套都一樣記。背面沒有臉，不比。"""
+        self.film(self.cut(1, who=["ACT01"], first=None, last=None, takes=1, on=False))
+        self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "img": {"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_view_front"}, "local": True})
+        asked = []
+
+        def ask(jobs, who, order):
+            asked.append(([w["id"] for w in who], sorted(who[0]["img"]), order, len(jobs)))
+            shutil.copy(jobs[1]["pic"], jobs[1]["to"])
+            return [{"like": {"ACT01": 0.8}, "now": {}, "why": {}}, {"like": {"ACT01": 0.5}, "now": {"ACT01": 0.75}, "why": {}}]
+        self.n.heads.lost, self.n.heads.ask = lambda: [], ask
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.s.add_job("", "still", "p1", person="ACT01", view="view_front", count=2)
+        self.s.add_job("", "still", "p2", person="ACT01", view="view_back", count=1)
+        self.s.add_job("F001", "still", "p3", scene="SC01", cut="C010", which="first", count=2)
+        self.go()
+        self.assertEqual((self.s.jobs(), asked), ([], [(["ACT01"], ["anchor_head"], None, 2)] * 2))
+        for owner, more in (("ACT01", ("view", ["view_front", "view_front", "view_front"])), ("F001_SC01_C010", ("which", ["first"] * 3))):
+            got = [m for m in self.s.media(owner + "_S") if m.get("view") != "view_back"]
+            self.assertEqual([(m["id"][-3:], m.get("like"), m.get("face")) for m in got], [("S01", {"ACT01": 0.8}, None), ("S02", {"ACT01": 0.5}, None), ("S03", {"ACT01": 0.75}, owner + "_S02")])
+            self.assertEqual([m[more[0]] for m in got], more[1])
+            self.assertTrue(all(self.s.media_path(m["id"]) and m["w"] for m in got))
+        self.assertEqual([(m["id"], m.get("like")) for m in self.s.media("ACT01_S") if m["view"] == "view_back"], [("ACT01_S04", None)])
 
     def test_stills_remember_the_suit(self):
         """分鏡挑的那一套放進引擎，出好的首尾幀記得當時誰穿哪一套。尾幀照挑好的首幀記，不是照後來換的。"""

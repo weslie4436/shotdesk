@@ -269,6 +269,28 @@ class Setup(unittest.TestCase):
             self.assertNotIn(b"test-key-1234567890", b.read("logs", n), n)
         self.assertIn("本來就沒有在跑", b.run("stop.ps1")[1])
 
+    @unittest.skipIf(WIN, "真的 Windows 上直接點「比靜圖」就是在測")
+    def test_exam(self):
+        """比靜圖：拖進來的題目包、一題幾張、考哪幾顆都傳得到；本來開著的主機，考完會開回來。"""
+        b = self.box(real=True)
+        self.addCleanup(lambda: b.alive() and b.run("stop.ps1", "-Yes"))
+        self.assertEqual(b.run("start.ps1", "-Yes")[0], 0)
+        pid, pack, main = b.read("logs", "home.pid"), os.path.join(b.dir, "對照組 題目 (1)"), os.path.join(b.root, "home", "main.py")
+        os.makedirs(pack)
+        code, out = b.run("exam.ps1", "-Yes", pack)                   # 空的資料夾：講清楚，不要卡住
+        self.assertEqual((code, "裡面沒有 題目.json" in out, "開回來了" in out, b.alive()), (2, True, True, True), out)
+        self.assertNotEqual(b.read("logs", "home.pid"), pid)
+        b.run("stop.ps1", "-Yes")
+        with open(main, "w", encoding="utf-8") as f:                  # 真的考一輪要好幾個小時，這裡只看交給主程式的是什麼
+            f.write("import json, sys\nprint('收到', json.dumps(sys.argv[1:], ensure_ascii=False))\n")
+        got = lambda *a: json.loads(re.search("收到 (.+)", b.run("exam.ps1", *a, keys="\n")[1]).group(1))
+        self.assertEqual(got(pack), ["--exam", "4", pack])
+        self.assertEqual(got("-Count", "2", "-Only", "a1,b2", pack + ".zip"), ["--exam", "2", "--only", "a1,b2", pack + ".zip"])
+        self.assertEqual(got("-Yes"), ["--exam", "4"])
+        os.makedirs(b.at("exam"))
+        open(b.at("exam", "成績.html"), "w").close()
+        self.assertIn("按 Enter 打開成績", b.run("exam.ps1", keys="\n")[1])
+
     @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
     def test_start_at_login(self):
         b = self.box(real=True)

@@ -24,7 +24,7 @@
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
 | **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
-| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
+| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
 | **總管** | 其他的：網頁、主機、安裝、聲音、副導、自動檢查；三組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
 - 大家都會碰的（`index.html` 的版本號、`app/data.js`、`home/prompt.py`、這一份）：改之前先 `git pull --rebase`，測過馬上推，不要放著。版本號撞到了，後推的人再往前一號。

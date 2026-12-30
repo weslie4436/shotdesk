@@ -1,0 +1,204 @@
+# -*- coding: utf-8 -*-
+"""對照組：每顆抓好的模型都考同一組題目、同一組亂數；當掉換設定再試；一題壞了其他題照考；題目不對就講哪裡不對。引擎和比臉是替身，人和衣服是編的。"""
+import contextlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import config  # noqa: E402
+import engine as eng  # noqa: E402
+import exam  # noqa: E402
+import fakes  # noqa: E402
+import heads  # noqa: E402
+from fakes import Engine, Voices, Writer  # noqa: E402
+
+
+class Picky(Engine):
+    """替身引擎：工作單上看到這句話就退件。"""
+    no = ""
+
+    def run(self, graph, on=None):
+        if self.no and any(self.no in str(x["inputs"].get("text")) for x in graph.values()):
+            raise eng.Refused("假裝退件")
+        return super().run(graph, on)
+
+
+class ExamTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cfg = config.load(os.path.join(self.tmp.name, "config.json"))
+        self.cfg["base"] = self.tmp.name
+        fakes.stock(self.cfg)
+        for p in ("ComfyUI/main.py", "python_embeded/python", "python_embeded/python.exe"):
+            fakes.touch(self.cfg.path("engine", *p.split("/")))
+        self.top, self.engines, self.die, self.no, self.asked = self.cfg.path("data", "..", "exam"), [], 0, "", []
+        self.like = {"ACT01": 0.5}
+        self.pack = self.questions()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def questions(self):
+        at = os.path.join(self.tmp.name, "隨便一個資料夾")
+        os.makedirs(os.path.join(at, "圖"))
+        for n in ("ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W01_pic", "ACT01_G1", "F001_SC01_C010_G1", "SET01_A_L1"):
+            Image.new("RGB", (60, 90), "gray").save(os.path.join(at, "圖", n + ".png"))
+        who = {"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "hair": "long", "marks": "圓臉", "dress": "W01", "wear": "藍套裝", "local": False,
+               "img": {k: "ACT01_" + k for k in ("anchor_head", "face_front", "face_3q")}}
+        cut = {"id": "C010", "in": 0, "out": 5, "who": ["ACT01"], "act": "", "cam": "A", "link": "none", "refs": {"plate": "SET01_A_L1"}, "route": "fl", "note": "", "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}]}}
+        room = {"film": "F001", "scene": "SC01", "cut": "C010", "which": "first", "layout": "F001_SC01_C010_G1", "real": True}
+        self.say = {"name": "測試用", "note": "題目是編的", "library": {"people": [who], "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍套裝", "img": "W01_pic"}], "places": [], "words": {"圓臉": "a round face", "藍套裝": "a blue suit"}},
+                    "films": [{"id": "F001", "title": "題目", "ratio": "9:16", "look": {}, "scenes": [{"id": "SC01", "title": "", "place": "SET01", "light": "L1", "lines": [], "cuts": [cut], "wear": {"ACT01": "W01"}}]}],
+                    "asks": [{"key": "A", "title": "全身", "keep": "臉", "job": {"person": "ACT01", "view": "view_front", "layout": "ACT01_G1"}, "answer": [{"file": "圖/W01_pic.png", "say": "衣服"}, {"file": "圖/ACT01_face_front.png", "say": "臉", "row": "face"}]},
+                             {"key": "B", "title": "首幀", "keep": "房間", "job": room}, {"key": "C", "title": "首幀，少給幾張", "keep": "房間", "job": room, "most": 4}]}
+        self.write(at)
+        return at
+
+    def write(self, at):
+        with open(os.path.join(at, "題目.json"), "w", encoding="utf-8") as f:
+            json.dump(self.say, f, ensure_ascii=False)
+
+    def make(self, cfg, store):
+        e = Picky(cfg.path("work"))
+        e.die, e.no = self.die, self.no
+        self.engines.append(e)
+        return e
+
+    def judge(self, me, jobs, who, order=None):
+        """替身：第一張像、其他不像；不像的都換得回來。"""
+        self.asked.append(who)
+        if "to" not in jobs[0]:
+            return [{"ACT01": {"round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k in range(len(jobs))]
+        out = []
+        for k, j in enumerate(jobs):
+            if k:
+                shutil.copy(j["pic"], j["to"])
+            out.append({"like": self.like, "now": {"ACT01": 0.72}, "why": {}} if k else {"like": {"ACT01": 0.8}, "now": {}, "why": {}})
+        return out
+
+    def go(self, folder="", cv=True, **more):
+        """考一次。比臉用假的，所以這台有沒有裝 cv2 都一樣考得完；cv=False 是裝成沒有。"""
+        out = io.StringIO()
+        with mock.patch.object(heads.Heads, "ask", lambda me, *a: self.judge(me, *a)), mock.patch.object(exam, "find_spec", lambda n: cv or None), contextlib.redirect_stdout(out):
+            code = exam.main(self.cfg, (self.make, lambda c, s: Voices(), lambda c, s: Writer()), folder, count=2, **more)
+        return code, out.getvalue()
+
+    def page(self):
+        with open(os.path.join(self.top, exam.PAGE), encoding="utf-8") as f:
+            return f.read()
+
+    def test_same_questions_for_every_model(self):
+        fakes.stock(self.cfg, "qwen21")
+        code, out = self.go(self.pack)
+        self.assertEqual(code, 0, out)
+        got = exam.runs(self.top)
+        self.assertEqual([(r["model"], r["pack"], r["count"]) for r in got], [("klein4", "測試用", 2), ("qwen21", "測試用", 2)])
+        self.assertEqual(self.cfg["models"]["still"], "klein4", "考歸考，用哪一顆還是你選的那顆")
+        seeds = [[x["inputs"]["noise_seed"] for g in e.sheets for x in g.values() if x["class_type"] == "RandomNoise"] for e in self.engines]
+        self.assertEqual(seeds[0], seeds[1], "同一題每次用同一組亂數，才比得出是模型的差別")
+        self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.engines[0].sheets], [5, 6, 4], "第三題最多給 4 張")
+        row = got[0]["rows"][0]
+        self.assertEqual([(s["pic"], s["like"], "back" in s) for s in row["shots"]], [("A-1.png", {"ACT01": 0.8}, False), ("A-2.png", {"ACT01": 0.5}, True)])
+        self.assertEqual((row["shots"][1]["back"]["pic"], row["shots"][1]["back"]["like"], row["raw"]), ("A-2b.png", {"ACT01": 0.72}, False))
+        self.assertEqual([len(r["pics"]) for r in got[0]["rows"]], [5, 6, 4])
+        d = os.path.join(self.top, got[0]["at"])
+        self.assertTrue(all(os.path.isfile(os.path.join(d, x)) for x in ("A-1.png", "A-2b.png", "A-2b-face1.jpg", "C-1-face1.jpg", exam.SCORE)))
+        self.assertFalse(os.path.exists(os.path.join(d, "tmp")), "暫存要清掉")
+        self.assertFalse(any(e.up for e in self.engines), "考完模型都要收掉")
+        page = self.page()
+        for word in ("FLUX.2 klein 4B", "Qwen-Image 2.1 Turbo", "題目/圖/W01_pic.png", "臉換回本人 <b class=\"good\">72 分</b>", "機器畫的 <b class=\"bad\">50 分</b>", "給它看了 4 張圖", "題目是編的", "A-2b-face1.jpg"):
+            self.assertIn(word, page)
+        self.assertIn("臉 65 分，換回本人之後 76 分", out)
+
+    def test_numbers(self):
+        shots = [{"like": {"ACT01": 0.6, "ACT02": 0.4}, "round": {"ACT01": 4.0, "ACT02": 2.0}, "back": {"like": {"ACT01": 0.8, "ACT02": 0.6}}}, {"like": {"ACT01": 0.9}, "round": {"ACT01": 0.0}}, {"like": {}}]
+        t = exam.tally({"shots": shots})
+        self.assertEqual({k: round(v, 3) for k, v in t.items()}, {"face": 0.7, "back": 0.8, "round": 2.0, "weak": 1, "fixed": 1, "n": 3})
+        asks = [{"key": "A"}, {"key": "B"}]
+        run = {"rows": [{"key": "A", "shots": shots, "per": 10}, {"key": "B", "shots": [{"like": {"ACT01": 0.5}, "round": {"ACT01": 6.0}}], "per": 20}]}
+        t = exam.total(run, asks)
+        self.assertEqual([round(t[k], 3) for k in ("face", "back", "round", "per")], [0.6, 0.65, 4.0, 15.0], "一題一份，不是張數多的比較重")
+        run["rows"][1] = {"key": "B", "bad": "當掉", "shots": []}
+        t = exam.total(run, asks)
+        self.assertEqual((t["face"], t["back"], t["each"]), (None, None, {"A": t["each"]["A"], "B": None}), "少一題的平均不能拿去跟別人比")
+
+    def test_try_once_more(self):
+        self.die = 1
+        code, out = self.go(self.pack)
+        self.assertEqual((code, self.engines[0].level), (0, 1), out)
+
+    def test_one_bad_question(self):
+        self.no = "real room"
+        code, out = self.go(self.pack)
+        self.assertEqual(code, 1)
+        self.assertEqual([bool(r.get("bad")) for r in exam.runs(self.top)[0]["rows"]], [False, True, True])
+        self.assertIn("不行", out)
+        self.assertIn("假裝退件", self.page())
+
+    def test_second_time_needs_no_folder(self):
+        self.assertEqual(self.go()[0], 2)
+        self.assertIn("拖到「比靜圖」", self.go()[1])
+        old = os.path.join(self.pack, "成績", "20260101-000000-old")
+        os.makedirs(old)
+        with open(os.path.join(old, exam.SCORE), "w", encoding="utf-8") as f:
+            json.dump({"made": 1, "model": "old", "name": "舊的那顆", "count": 1, "rows": []}, f)
+        self.assertEqual(self.go(self.pack)[0], 0)
+        self.assertEqual(self.go()[0], 0)
+        self.assertEqual([r["name"] for r in exam.runs(self.top)], ["舊的那顆", "FLUX.2 klein 4B", "FLUX.2 klein 4B"], "包裡附的舊成績一起收，之前考的都留著")
+        self.assertFalse(os.path.exists(os.path.join(self.top, exam.PACK, "成績")))
+
+    def test_drop_the_zip(self):
+        """下載回來的壓縮檔直接拖上去就好，不用先解壓縮。"""
+        z = shutil.make_archive(os.path.join(self.tmp.name, "題目包"), "zip", os.path.dirname(self.pack), os.path.basename(self.pack))
+        self.assertEqual(self.go(z)[0], 0)
+        self.assertEqual(len(os.listdir(os.path.join(self.top, exam.PACK, "圖"))), 7)
+        with open(z, "wb") as f:
+            f.write(b"not a zip")
+        code, out = self.go(z)
+        self.assertEqual(code, 2)
+        self.assertIn("沒有下載完整", out)
+        self.assertEqual(self.go()[0], 0, "壞的沒有蓋掉原本那包")
+
+    def test_what_comes_after_exam(self):
+        with mock.patch.object(exam, "main", lambda cfg, make, *a: a):
+            for more, want in (([], ("", 4, [])), (["2"], ("", 2, [])), (["4", "--only", "klein4,qwen21", "C:\\題目 包.zip"], ("C:\\題目 包.zip", 4, ["klein4", "qwen21"])), (["C:\\包"], ("C:\\包", 4, []))):
+                self.assertEqual(exam.start(None, None, more), want)
+
+    def test_says_what_is_wrong(self):
+        os.remove(os.path.join(self.pack, "圖", "W01_pic.png"))
+        code, out = self.go(self.pack)
+        self.assertEqual(code, 2)
+        self.assertIn("W01_pic", out)
+        self.assertIn("不是題目包", self.go(self.tmp.name)[1])
+        self.assertFalse(os.path.isdir(os.path.join(self.top, exam.PACK)), "壞的那包不要收進來")
+
+    def test_untranslated_is_flagged(self):
+        self.say["library"]["words"].pop("藍套裝")
+        self.write(self.pack)
+        with mock.patch.object(Writer, "english", lambda me, t: t):
+            code, out = self.go(self.pack)
+        self.assertEqual(code, 0)
+        self.assertIn("有句子沒翻成英文，這題不準", out)
+
+    def test_nothing_to_test(self):
+        for f in os.listdir(self.cfg.path("models", "diffusion_models")):
+            os.remove(self.cfg.path("models", "diffusion_models", f))
+        self.assertIn("沒有抓齊的靜圖模型可以考", self.go(self.pack)[1])
+        fakes.stock(self.cfg)
+        self.assertIn("沒有抓齊的靜圖模型可以考", self.go(only=["qwen21"])[1])
+        os.remove(self.cfg.path("models", "check", heads.MODELS[2]))
+        self.assertIn("沒有它打不了分數", self.go(self.pack)[1])
+        self.assertIn("工具還沒裝齊（認臉的小工具）", self.go(self.pack, cv=False)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

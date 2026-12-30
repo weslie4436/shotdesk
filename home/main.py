@@ -4,6 +4,7 @@
   python main.py              開起來，一直跑
   python main.py --selftest   只檢查東西齊不齊，印出結果就結束
   python main.py --trial 3    試跑：真的唸一句、出一張圖、拍 3 支，量速度和記憶體（見 trial.py）
+  python main.py --exam 4     對照組：每顆抓好的靜圖模型都考同一組題目，每題 4 張，分數放在同一頁（見 exam.py）
   python main.py --backup     現在就備份一次。要動資料之前先跑，主機開著也可以
   python main.py --backups    有哪幾天的備份
   python main.py --restore    從備份救回來，用最近的一份。要指定哪一份就再加 20261229（--backups 印出來的 day）。主機要先停
@@ -22,6 +23,7 @@ import backup                    # noqa: E402
 import config                    # noqa: E402
 import core                      # noqa: E402
 import engine                    # noqa: E402
+import exam                      # noqa: E402
 import night                     # noqa: E402
 import parts as kit              # noqa: E402
 import proc                      # noqa: E402
@@ -85,6 +87,8 @@ def main(parts=None):
     if "--trial" in sys.argv:
         more = sys.argv[sys.argv.index("--trial") + 1:]
         return trial.main(cfg, make, int(more[0]) if more and more[0].isdigit() else 3)
+    if "--exam" in sys.argv:
+        return exam.start(cfg, make, sys.argv[sys.argv.index("--exam") + 1:])
     log_to(cfg.path("logs", "home.log"))
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "開始")
     store, over = Store(cfg.path("data")), threading.Event()

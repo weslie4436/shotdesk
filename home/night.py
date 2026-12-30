@@ -20,6 +20,7 @@ import core
 import engine as eng
 import fix
 import graph
+import heads
 import machine
 import media
 import models
@@ -79,6 +80,7 @@ class Night:
     def __init__(self, cfg, store, engine, voices, writer, check=None, backup=None, sense=None):
         self.cfg, self.store, self.engine, self.voices, self.writer = cfg, store, engine, voices, writer
         self.check, self.backup, self.sense = check, backup, sense or Sense(cfg)
+        self.heads = heads.Heads(cfg, store)
         self.bell, self.over = threading.Event(), threading.Event()
         self.run, self.force, self.paused, self.info = None, False, False, ""
         self.skip, self.bad_row, self.used, self.last_plan = set(), 0, 0, 0
@@ -461,11 +463,28 @@ class Night:
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
         order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still"})
+
+        def keep(mid, path, note):
+            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, model=use["still"]["model"], **more, **note)
+        made = []
         for f in self.engine.run(order):
             mid = self.store.next_media(owner, "S")
             path = os.path.join(folder, mid + ".png")
             shutil.move(f, path)
-            self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, model=use["still"]["model"], **more)
+            keep(mid, path, {})
+            made.append((mid, path, {}))
+        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"))       # 臉不像的多放一張換回本人的；出什麼問題，上面那幾張都已經收好了
+        for x in [m for m in made if m[2]] + extra:
+            keep(*x)
+
+    def faces(self, j):
+        """這張圖看得到誰的臉、從左到右怎麼排。"""
+        lib = self.store.library()[1]
+        if j.get("person"):
+            return [p for p in lib.get("people") or [] if p["id"] == j["person"] and j.get("view") != "view_back"], None
+        film = self.film(j["film"])[0]
+        sc, i = core.find(film, j.get("scene"), j.get("cut"))
+        return prompt.Script(film, sc, i, lib, graph.clip(sc, i)).faces("last" if j.get("which") == "last" else "first")
 
     def most(self):
         """現在這顆靜圖模型一次看得懂幾張參考圖。"""
