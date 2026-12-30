@@ -49,24 +49,29 @@ class Heads:
                 out.append({"id": p["id"], "img": img})
         return out
 
-    def after(self, made, people, order, new):
+    def after(self, made, who, new):
         """剛出好的靜圖 made：[(編號, 路徑, 要記的事)]。先比臉，分數記進去；不像的貼好另外存一張。回傳多出來的那幾張，寫法跟 made 一樣。
-        people 是這張圖裡看得到的人，order 是他們從左到右怎麼站（不知道就是 None）；new() 要給下一個編號。這裡出什麼問題都不能讓圖出不來。"""
-        who, more = self.known(people), []
-        if not made or not who or self.lost():
-            return more
-        with tempfile.TemporaryDirectory(dir=os.path.dirname(made[0][1])) as tmp:                # 放同一個硬碟，搬過去才是一瞬間
-            jobs = [{"pic": path, "to": os.path.join(tmp, "%d.png" % k)} for k, (_, path, _) in enumerate(made)]
-            for (mid, path, note), job, got in zip(made, jobs, self.ask(jobs, who, order) or []):
-                if got.get("like"):
-                    note["like"] = got["like"]
-                if got.get("why"):
-                    note["why"] = got["why"]
-                if got.get("now"):
-                    one = new()
-                    to = os.path.join(os.path.dirname(path), one + ".png")
-                    os.replace(job["to"], to)
-                    more.append((one, to, {"like": {**got["like"], **got["now"]}, "face": mid, **({"why": got["why"]} if got.get("why") else {})}))
+        who() 要回答（這張圖裡看得到的人, 他們從左到右怎麼站，不知道就是 None），new() 要給下一個編號。圖已經出好了，這裡出什麼問題都只記下來，不能害它變成失敗。"""
+        more = []
+        try:
+            people, order = who()
+            known = self.known(people)
+            if not made or not known or self.lost():
+                return more
+            with tempfile.TemporaryDirectory(dir=os.path.dirname(made[0][1])) as tmp:            # 放同一個硬碟，搬過去才是一瞬間
+                jobs = [{"pic": path, "to": os.path.join(tmp, "%d.png" % k)} for k, (_, path, _) in enumerate(made)]
+                for (mid, path, note), job, got in zip(made, jobs, self.ask(jobs, known, order) or []):
+                    if got.get("like"):
+                        note["like"] = got["like"]
+                    if got.get("why"):
+                        note["why"] = got["why"]
+                    if got.get("now"):
+                        one = new()
+                        to = os.path.join(os.path.dirname(path), one + ".png")
+                        os.replace(job["to"], to)
+                        more.append((one, to, {"like": {**got["like"], **got["now"]}, "face": mid, **({"why": got["why"]} if got.get("why") else {})}))
+        except Exception:
+            traceback.print_exc()
         return more
 
     def ask(self, jobs, who, order=None):

@@ -241,7 +241,7 @@ class Host(unittest.TestCase):
             return answer
         if answer is not None:
             self.heads.ask = ask
-        return self.heads.after(made, self.people, ["ACT01"], lambda: next(self.next))
+        return self.heads.after(made, lambda: (self.people, ["ACT01"]), lambda: next(self.next))
 
     def test_who_has_photos(self):
         self.assertEqual(self.heads.known(self.people), [{"id": "ACT01", "img": {"face_front": self.media_path("f1"), "expr_2": self.media_path("e1")}}], "全身照不拿來比；只有表情照的不比")
@@ -273,6 +273,21 @@ class Host(unittest.TestCase):
         self.assertIn("Error", said.getvalue(), "要留下紀錄")
         self.assertEqual([n for _, _, n in made], [{}, {}])
         self.assertTrue(all(os.path.isfile(p) for _, p, _ in made))
+
+    def test_trouble_stays_here(self):
+        """圖已經出好了。不管是查不到這場戲、還是貼好的圖不見了，都只留下紀錄，前面做好的照樣算。"""
+        self.stock()
+
+        def gone():
+            raise KeyError("這場戲剛剛被刪掉了")
+        ok = {"like": {"ACT01": 0.5}, "now": {"ACT01": 0.75}, "why": {}}
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(self.heads.after(self.made(), gone, lambda: next(self.next)), [])
+            self.heads.ask = lambda jobs, who, order: [open(jobs[0]["to"], "wb").close(), [ok, ok]][1]       # 第二張說貼好了，可是沒有檔案
+            more = self.heads.after(self.made(), lambda: (self.people, None), lambda: next(self.next))
+        self.assertEqual([m[0] for m in more], ["x0"])
+        self.assertIn("KeyError", said.getvalue())
+        self.assertIn("FileNotFoundError", said.getvalue())
 
 
 if __name__ == "__main__":
