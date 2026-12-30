@@ -158,7 +158,8 @@ class Script:
             return r
         tall, sat = ((self.people.get(b.get("who")) or {}).get("height") or 165) / 100, (b.get("pose") or "").startswith("sit")
         at = m["at"] if sat else m.get("up") or m["at"]           # 坐的位子站起來，人是站在椅子旁邊
-        x, y, far = on_screen(c, [at[0], at[1], (m.get("z") or 0) + tall * (0.715 if sat else 0.93)], (self.film.get("ratio") or "9:16") == "16:9")
+        high = (m.get("z") or 0) + (tall * 0.715 + (m.get("seat") or 0.45) - 0.45 if sat else tall * 0.93)      # 高腳凳比一般椅子高 30 公分，頭也跟著高
+        x, y, far = on_screen(c, [at[0], at[1], high], (self.film.get("ratio") or "9:16") == "16:9")
         if far < 0.3:                                             # 在鏡頭後面
             return r
         out = not (0 <= x <= 1 and 0 <= y <= 1)
