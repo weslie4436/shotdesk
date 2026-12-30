@@ -24,7 +24,7 @@
     { "key": "main", "when": "pick", "for": ["fl", "ref"], "name": "H3 主線", "why": "8 位元，官方轉檔。" },
     { "key": "small", "when": "pick", "for": ["fl", "ref"], "name": "H3 小一號", "why": "同一顆壓得更小。32GB 記憶體跑主線會當掉或太慢的時候用。" },
     { "key": "alt", "when": "pick", "for": ["ref"], "name": "Singularity V3", "why": "社群改的參考圖版，沒有首尾幀版。" },
-    { "key": "enc4", "when": "pick", "for": ["encoder"], "name": "4 位元", "why": "最小，剛好塞得進 16GB。" },
+    { "key": "enc4", "when": "pick", "for": ["encoder"], "name": "4 位元", "why": "最小的一份。16GB 放不放得下，要等電腦回來測。" },
     { "key": "enc8", "when": "pick", "for": ["encoder"], "name": "8 位元", "why": "比較接近原尺寸。放不進 16GB，要借記憶體，會慢。" },
     { "key": "enc16", "when": "pick", "for": ["encoder"], "name": "原尺寸", "why": "沒有壓過。64GB 記憶體才有機會跑，會更慢。" },
     { "key": "klein4", "when": "pick", "for": ["still"], "name": "FLUX.2 klein 4B", "like": "flux2", "why": "4 步，整顆放得進 16GB。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*7680\\s*\\]"] },

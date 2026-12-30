@@ -1,11 +1,11 @@
-/* 聲音軌：劇本 → 台詞 → 時間軸。聲音決定節奏，切點跟著聲音走。 */
+/* 聽聲音：台詞清單和時間軸。聲音決定節奏，切點跟著聲音走。 */
 (() => {
-  const SD = window.SD, h = SD.h, A = SD.app, R = SD.R, L = R.limits;
+  const SD = window.SD, h = SD.h, A = SD.app, R = SD.R;
   const KIND = Object.fromEntries(R.kinds.map((k) => [k.key, k.label]));
   const SRC = { est: "估計", rec: "你錄的", up: "你傳的", tts: "機器唸的" };
   const pps = () => A.ui.pps || (SD.small() ? 46 : 64);
   const line = () => { const s = SD.scene(); return s && s.lines.find((l) => l.id === A.ui.line); };
-  const edit = (label, f, key) => SD.edit(label, (film) => f(film.scenes.find((s) => s.id === SD.scene().id)), key);
+  const edit = SD.editScene;
   const setLine = (id, label, v, key) => edit(label, (s) => Object.assign(s.lines.find((l) => l.id === id), v), key ? key + id : "");
   const full = (s, l) => SD.full(A.film.id, s.id, l.id);
   SD.now = (t) => { const s = SD.scene(); if (!s) return ""; const l = s.lines.filter((x) => t >= x.at && t < x.at + x.dur).map((x) => x.id), c = s.cuts.find((x) => t >= x.in && t < x.out); return l.join() + "/" + (c ? c.id : ""); };
@@ -81,10 +81,10 @@
     return h("div", { class: "row wrap bar", key: "voices" }, h("span", { class: "grow sm" }, words), ready.length > 0 && SD.btn("放進去", () => putVoices(s, ready), { pri: true }), rest.length > 0 && SD.btn(`請機器唸 ${rest.length} 句`, () => { for (const l of rest) SD.addJob("voice", { scene: s.id, line: l.id }); SD.say(SD.home && SD.home.on() ? "排進去了，唸好會在這裡問你" : "記下來了，電腦接上後會唸"); }));
   };
 
-  /* ---------- 台詞清單、劇本 ---------- */
+  /* ---------- 台詞清單 ---------- */
   const list = (s) => {
     const small = SD.small(), slim = SD.slim();
-    if (!s.lines.length) return h("div", { class: "lines" }, h("div", { class: "empty" }, h("h2", null, "還沒有台詞"), h("p", { class: "dim" }, "在劇本寫好之後按「照劇本排時間」，每句會先用語速估一個長度，切點也會先切好。等聲音真的錄好或機器唸好，長度會自動換成真的。"), SD.tight() && SD.btn("去寫劇本", () => SD.go({ tab2: "script" }), { pri: true })));
+    if (!s.lines.length) return h("div", { class: "lines" }, h("div", { class: "empty" }, h("h2", null, "還沒有台詞"), h("p", { class: "dim" }, "先到「寫戲」把劇本寫好，按「照劇本排時間」，每句會先用語速估一個長度，切點也會先切好。等聲音真的錄好或機器唸好，長度會自動換成真的。"), SD.btn("去寫戲", () => SD.go({ board: "write" }), { pri: true })));
     return h("div", { class: "lines" }, voices(s), h("table", null,
       !slim && h("thead", null, h("tr", null, h("th", null, "時間"), h("th", null, "誰"), h("th", null, "台詞"), h("th", null, "怎麼講"), h("th", null, "方向"), h("th", { class: "r" }, "秒"), h("th", null, A.film.demo ? "聲音（示範）" : "聲音"))),
       h("tbody", null, [...s.lines].sort((a, b) => a.at - b.at).map((l) => {
@@ -96,37 +96,14 @@
         return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "nw dim" }, l.kind === "say" ? SD.HOW[l.how].label : ""), h("td", { class: "nw dim" }, l.face === "cam" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
       }))));
   };
-  const rebuild = (s) => {
-    const used = A.takes.filter((t) => t.scene === s.id).length, set = s.cuts.filter((c) => c.first || c.last).length, own = s.lines.filter((l) => l.audio).length;
-    const go = () => { edit("照劇本重排", (sc) => SD.buildScene(sc, A.lib.people, SD.usedCuts(sc))); SD.shut(); SD.go({ cut: "", line: "", tab2: "lines" }); SD.say("排好了，切點先照聲音切在 3 到 5 秒之間", { label: "復原", run: SD.undo }); };
-    if (!used && !set && !own) return go();
-    SD.ask(() => [h("h2", null, "照劇本重新排時間？"), h("p", null, `這場的台詞和 cut 會整個重來。${[own && `${own} 句已經有聲音`, set && `${set} 個 cut 已經選好首尾幀`, used && `已經拍了 ${used} 支 take`].filter(Boolean).join("、")}，重排之後會對不起來。`), h("p", { class: "dim" }, "只想改一兩句的話，直接在台詞上改就好，不用重排。重排後可以按復原。"), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("重排", go, { pri: true }))]);
-  };
-  /* 副導寫好的劇本先放在旁邊給你看，不會自己蓋掉 */
-  const draft = (s) => A.jobs.filter((j) => j.kind === "write" && j.scene === s.id).sort((a, b) => b.made - a.made)[0];
-  const written = (s) => {
-    const j = draft(s), had = s.script.trim();
-    if (!j) return null;
-    if (j.state !== "done") return h("div", { class: "row wrap bar", key: "draft" }, h("span", { class: "grow sm" + (j.state === "failed" ? " bad" : "") }, j.state === "failed" ? "副導沒寫成：" + (j.say || "沒說原因") : j.state === "running" ? "副導正在寫，寫好會出現在這裡" : SD.home && SD.home.on() ? "排給副導了" : "等電腦接上，副導會先寫這場"), j.state !== "running" && SD.btn("不要了", () => SD.dropJob(j.id), { txt: true }));
-    const use = (text) => { edit("用副導寫的劇本", (sc) => { sc.script = text; }); SD.dropJob(j.id); SD.say("放進劇本了，看過再按「照劇本排時間」", { label: "復原", run: SD.undo }); };
-    return h("div", { class: "draft", key: "draft" }, h("h3", null, "副導寫好了，先看一下"), h("pre", null, j.result), h("div", { class: "row wrap" }, SD.btn(had ? "換掉原本的" : "放進劇本", () => use(j.result), { pri: true }), had && SD.btn("接在後面", () => use(s.script.replace(/\s+$/, "") + "\n" + j.result)), SD.btn("不要", () => SD.dropJob(j.id))));
-  };
-  const script = (s) => h("div", { class: "script" }, written(s),
-    SD.text(s.script, (v) => edit("改劇本", (sc) => { sc.script = v; }, "script" + s.id), { area: 1, label: "劇本", place: "△ 女主播把稿子對齊，抬頭看鏡頭。\n女主播（播報）：各位觀眾晚安。\n導播（畫面外左邊，急）：稿子反了。\n（吸一口氣）\n（停 1 秒）" }),
-    h("div", { class: "row wrap", style: "padding:8px 14px;border-top:1px solid var(--line)" }, SD.btn("照劇本排時間", () => rebuild(s), { pri: !s.lines.length, off: !s.script.trim() }), SD.btn("請副導寫成劇本", () => writer(s), { title: "用你電腦裡的本地模型，把大概的想法寫成上面這種格式" }), h("span", { class: "dim3 sm" }, "△ 開頭是動作，括號寫語氣和方向")));
-  const writer = (s) => {
-    let idea = "";
-    SD.ask(() => [h("h2", null, "請副導寫成劇本"), h("p", { class: "dim" }, "用平常講話的方式講這場發生什麼事就好。你電腦裡的本地模型會寫成劇本格式，寫好放回左邊讓你改，不會直接蓋掉。"), h("textarea", { rows: 6, "aria-label": "這場發生什麼事", placeholder: "例：主播播到一半，發現稿子拿反了，她硬撐著笑，導播在旁邊一直比手勢。", oninput: (e) => { idea = e.target.value; } }), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("交給副導", () => { if (!idea.trim()) return SD.say("先寫一句這場發生什麼事"); SD.addJob("write", { scene: s.id, idea: idea.trim() }); SD.shut(); SD.say(SD.home && SD.home.on() ? "副導開始寫了" : "記下來了，電腦接上後副導會先做這件"); }, { pri: true }))]);
-  };
-
   const view = () => {
-    const s = SD.scene(), small = SD.small(), tight = SD.tight(), tab = A.ui.tab2 || "lines", notes = SD.notices(s);
+    const s = SD.scene(), small = SD.small(), notes = SD.notices(s);
     const add = SD.btn(small ? "" : "加一句", () => { const at = SD.r2(SD.sound.at); edit("加一句", (sc) => { const id = SD.nextId(sc.lines, "L", 3, 10); sc.lines.push({ id, kind: "say", who: sc.cuts[0] && sc.cuts[0].who[0] || "", name: "", text: "", how: "chat", face: "cam", at, dur: 1, src: "est", audio: null }); A.ui.line = id; A.ui.sheet = small; }); }, { icon: "plus", title: "在播放頭的位置加一句" });
     return [
-      h("div", { class: "head" }, h("input", { type: "text", value: s.title, placeholder: "這場叫什麼", "aria-label": "場次名稱", style: `border-color:transparent;background:none;font-size:var(--f2);font-weight:600;padding:0;width:${Math.max(5.6, (s.title || "").length + 1)}em`, oninput: (e) => edit("改場名", (sc) => { sc.title = e.target.value; }, "title" + s.id) }),
+      h("div", { class: "head" }, SD.sceneName(s),
         !small && s.cuts.length > 0 && h("span", { class: "dim" }, `${s.cuts.length} 個 cut，${SD.sceneEnd(s).toFixed(1)} 秒`), notes.length > 0 && SD.btn(notes.length + " 個提醒", () => SD.ask(() => [h("h2", null, "提醒"), h("ul", { class: "col" }, notes.map((n) => h("li", null, n.text))), h("p", { class: "dim" }, "都只是提醒，不會擋你。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]), { icon: "warn", bare: true }),
-        h("span", { class: "end row" }, tight && SD.seg(tab, [{ key: "lines", label: "台詞" }, { key: "script", label: (draft(s) || {}).state === "done" ? "劇本，副導寫好了" : "劇本" }], (v) => SD.go({ tab2: v })), add)),
-      h("div", { class: "sound" + (tight ? " one" : "") }, (!tight || tab === "script") && script(s), (!tight || tab === "lines") && list(s), timeline(s))
+        h("span", { class: "end row" }, add)),
+      h("div", { class: "sound" }, list(s), timeline(s))
     ];
   };
 
@@ -166,5 +143,11 @@
       say && SD.field("破音字怎麼唸", SD.text(l.spell || "", (v) => setLine(l.id, "改唸法", { spell: v }, "spell"), { place: "例：長[:ㄓㄤ3]官好" }), "只給機器看。在字後面加 [:注音聲調]，字幕不受影響。標了會多唸一個「基本聲音」的版本，只有它看得懂注音。"),
       l.audio && SD.btn("拿掉聲音，改回估計", () => edit("拿掉聲音", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.audio = null; x.src = "est"; }), { txt: true }));
   };
-  SD.boards = [{ key: "sound", label: "聲音軌", icon: "sound", view, side, count: () => 0 }];
+  /* 機器唸好、還沒放進去的有幾句 */
+  const waiting = () => {
+    const read = new Map();
+    for (const m of A.media.values()) if (m.kind === "voice" && /_V\d+$/.test(m.id)) { const k = m.id.replace(/_V\d+$/, ""); read.set(k, [...(read.get(k) || []), m.id]); }
+    return read.size ? A.film.scenes.reduce((n, s) => n + s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l)) && (read.get(full(s, l)) || []).some((id) => same(l, id))).length, 0) : 0;
+  };
+  SD.boards.push({ key: "sound", label: "聽聲音", icon: "sound", view, side, count: waiting });
 })();

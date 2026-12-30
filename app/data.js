@@ -4,8 +4,8 @@
   const SD = window.SD, R = SD.R;
   const A = (SD.app = {
     ready: false, film: null, lib: { v: 1, people: [], places: [] }, films: [], takes: [], jobs: [], media: new Map(), out: [],
-    night: { start: "00:30", end: "07:30", idle: 15, fast: false, on: true }, nightNew: false, home: { state: "none", say: "" }, keep: true,
-    ui: { board: "board", scene: "", cut: "", line: "", person: "", which: "first", tab: "people" }
+    night: { start: "00:30", end: "07:30", idle: 15, fast: false, on: true, ...SD.R.tune }, nightNew: false, home: { state: "none", say: "" }, keep: true,
+    ui: { board: "write", scene: "", cut: "", line: "", person: "", which: "first", tab: "people" }
   });
 
   /* ---------- 存放的地方 ---------- */
@@ -164,12 +164,14 @@
     if (!A.lib.people.some((p) => p.id === A.ui.person)) A.ui.person = A.lib.people[0] ? A.lib.people[0].id : "";
   };
   SD.go = (ui) => { Object.assign(A.ui, ui); fixUi(); later("ui", () => box.put("kv", "ui", { film: A.film.id, ...A.ui }).catch(() => {})); SD.draw(); };
-  SD.setNight = (n) => { Object.assign(A.night, n); box.put("kv", "night", A.night).catch(() => {}); if (SD.home && (!A.film.demo || SD.home.on())) SD.home.night(); SD.draw(); };
+  /* 幾點跑、怎麼拍（進階設定那幾個值）。只送改過的那幾項回家，別台改的別項不會被洗掉 */
+  SD.setNight = (n) => { Object.assign(A.night, n); box.put("kv", "night", A.night).catch(() => {}); if (SD.home && (!A.film.demo || SD.home.on())) SD.home.night(Object.keys(n)); SD.draw(); };
+  Object.defineProperty(SD, "tune", { get: () => A.night });
 
   /* ---------- 每個 cut 的狀態：資料有動才重算 ---------- */
   let memo = { tag: "", map: new Map() };
   SD.stateOf = (scene, i) => {
-    const tag = [A.film.id, A.rev, A.takeRev, A.jobRev].join("/");
+    const tag = [A.film.id, A.rev, A.takeRev, A.jobRev, A.night.takes, A.night.tries].join("/");
     if (memo.tag !== tag) memo = { tag, map: new Map() };
     const k = scene.id + "/" + i;
     if (!memo.map.has(k)) memo.map.set(k, SD.cutState(A.film, scene, i, A.takes, A.jobs));
@@ -498,7 +500,7 @@
     const id = await nextFilm();
     const film = { v: 1, id, born: mark(), title: title || "還沒取名", ratio: ratio || "9:16", look: { note: "" }, scenes: [SD.newScene([])], ...more };
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: film });
-    await SD.open(id); SD.go({ board: "sound", tab2: "script" }); if (SD.home) SD.home.push();
+    await SD.open(id); SD.go({ board: "write" }); if (SD.home) SD.home.push();
   };
   SD.newScene = (list) => ({ id: SD.nextId(list, "SC"), title: "", place: "SET01", light: "L1", script: "", lines: [], cuts: [] });
   /* 別台刪了這支片，可是你在這台還有沒送回家的改動：片子留著，圖和聲音重送一次。拍好的影片先當作沒有，送回家的時候家裡會從垃圾桶一起放回來 */
@@ -652,7 +654,7 @@
     db = await openDb(); A.keep = !!db;
     if (!db && was.film && was.lib) for (const [id, doc] of [[was.film.id, was.film], [was.film.demo ? "library-demo" : "library", was.lib]]) await box.put("doc", id, { id, rev: 0, dirty: false, updated: Date.now(), doc });
     A.night = { ...A.night, ...((await box.get("kv", "night")) || {}) };
-    A.nightNew = !!(await box.get("kv", "nightNew")); A.out = await box.all("out");
+    const owed = await box.get("kv", "nightNew"); A.nightNew = owed === true ? ["start", "end", "idle", "fast", "on"] : owed || false; A.out = await box.all("out");
     A.me = (await box.get("kv", "me")) || mark(); await box.put("kv", "me", A.me);      /* 這台裝置自己的代號，只用來分備註是誰寫的 */
     const { film, ...rest } = { ...((await box.get("kv", "ui")) || {}), ...(was.ui || {}) };
     Object.assign(A.ui, rest);

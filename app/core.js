@@ -196,10 +196,10 @@
   SD.newCut = (id, a, b, more = {}) => ({
     id, in: r2(a), out: r2(b), act: "", cam: "", move: "still", who: [], link: "none",
     first: null, last: null, refs: { face: null, body: null, expr: null, plate: null },
-    route: "fl", lock: true, takes: L.takes, on: true, note: "", ...more,
+    route: "fl", lock: true, on: true, note: "", ...more,
   });
 
-  /* 劇本一次變成聲音軌＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。
+  /* 劇本一次變成台詞的時間軸＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。
      可能拍過的 cut（挑過尾幀或臉）和 used 裡的號碼不再發，新的分鏡跳過它們。 */
   SD.buildScene = (scene, people, used = []) => {
     const plan = SD.layout(SD.parseScript(scene.script, people));
@@ -209,6 +209,7 @@
     const id = () => { do n += 10; while (gone.some((x) => num(x) === n)); return "C" + String(n).padStart(3, "0"); };
     if (gone.length) scene.gone = gone;
     scene.lines = plan.lines;
+    scene.built = SD.hash(scene.script);                  /* 記下是照哪一版劇本排的，之後劇本又改過才看得出來 */
     scene.cuts = spans.map(([a, b], i) => {
       const act = plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text).join(" ");
       const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !l.face.startsWith("off")).map((l) => l.who))];
@@ -337,8 +338,12 @@
     return SD.hash(bag.join("\u0001"));
   };
 
-  /* 同樣的設定最多跑幾次，平常 3 次。驗證用的 cut（all）要每一支都判才算得出比例，所以寫幾支就剛好拍幾支。 */
-  SD.limit = (cut) => (cut.all ? cut.takes || L.takes : Math.max(L.max_tries, cut.takes || 0));
+  /* 進階設定的值：一晚拍幾支、同樣設定最多幾支。沒改過就是 rules.js 那一組，改過的由 data.js 放進來 */
+  SD.tune = R.tune;
+  /* 一個晚上拍幾支：這個 cut 自己有寫就照它，沒寫照進階設定 */
+  SD.takesPer = (cut) => cut.takes || SD.tune.takes;
+  /* 同樣的設定最多跑幾次。驗證用的 cut（all）要每一支都判才算得出比例，所以寫幾支就剛好拍幾支。 */
+  SD.limit = (cut) => (cut.all ? SD.takesPer(cut) : Math.max(SD.tune.tries, SD.takesPer(cut)));
 
   /* ---------- 這個 cut 現在是什麼狀態（不存檔，永遠從資料推算） ---------- */
   SD.cutState = (film, scene, i, takes, jobs = []) => {
@@ -372,7 +377,7 @@
         if (c.on === false) return;
         const s = SD.cutState(film, sc, i, takes, jobs);
         if (c.all ? !s.left || s.missing.length : s.key !== "ready" && s.key !== "fail") return;
-        const want = Math.min(s.left, c.takes || L.takes);
+        const want = Math.min(s.left, SD.takesPer(c));
         for (let k = 0; k < want; k++) list.push({ scene: sc.id, cut: c.id, lap: k, frames: SD.frames(c.out - c.in) });
       });
     }

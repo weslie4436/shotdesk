@@ -1,9 +1,12 @@
-/* 外框：上面一條、左邊六個板、中間工作區、右邊檢視器。手機把左邊搬到下面，檢視器變成從下面拉起來。 */
+/* 外框：上面一條、左邊換頁、中間工作區、右邊檢視器。手機把左邊搬到下面，檢視器變成從下面拉起來。 */
 (() => {
   const SD = window.SD, h = SD.h, A = SD.app, root = document.getElementById("app");
-  const ORDER = ["sound", "board", "people", "frames", "queue", "pick"];
-  const boards = ORDER.map((k) => SD.boards.find((b) => b.key === k));
-  const now = () => boards.find((b) => b.key === A.ui.board) || boards[1];
+  /* 每天做的四件事放前面，後面四頁要用才去。手機下面只放四件事，其他收在「更多」 */
+  const DAILY = ["write", "sound", "frames", "pick"].map((k) => SD.boards.find((b) => b.key === k));
+  const REST = [["board", "這場每個 cut 的機位、站位、動作"], ["people", "角色的身高、身材、照片、聲音，還有服裝庫"], ["queue", "今晚拍哪些、幾點開始、要多久"], ["setup", "一個 cut 拍幾支、加速、用哪幾顆模型"]].map(([k, about]) => ({ ...SD.boards.find((b) => b.key === k), about }));
+  const MORE = { key: "more", label: "更多", icon: "more", count: () => 0,
+    view: () => [h("div", { class: "head" }, h("h2", null, "更多")), h("div", { class: "body" }, h("ul", { class: "menu" }, REST.map((b) => h("li", { key: b.key }, h("button", { type: "button", onclick: () => open(b.key) }, SD.icon(b.icon, 20), h("span", { class: "grow" }, h("b", null, b.label), h("small", null, b.about)), b.count() > 0 && h("span", { class: "n" }, b.count()))))))] };
+  const now = () => [...DAILY, ...REST, ...(SD.small() ? [MORE] : [])].find((b) => b.key === A.ui.board) || DAILY[0];
   const open = (key) => { const b = now(); if (b.key === key) { SD.go({ sheet: false }); return; } if (b.leave) b.leave(); if (SD.sound.playing) SD.sound.stop(); SD.go({ board: key, sheet: false, take: "" }); };
 
   /* 兩台同時改，沒選到的那份收在這裡 */
@@ -40,8 +43,9 @@
       h("span", { class: "grow" }), taping(), SD.btn("", SD.undo, { icon: "undo", bare: true, off: !SD.canUndo(), title: "復原（Ctrl Z）" }), SD.btn("", SD.redo, { icon: "redo", bare: true, off: !SD.canRedo(), title: "重做" }),
       SD.btn(small ? "" : SD.home.label(), SD.home.dialog, { bare: true, icon: A.home.state === "on" ? "house" : A.home.state === "none" || A.film.demo ? "house" : "warn", title: SD.home.label() }));
   };
-  const addScene = () => { SD.edit("加一場", (f) => { const s = SD.newScene(f.scenes); f.scenes.push(s); A.ui.scene = s.id; A.ui.cut = ""; }); SD.go({ board: "sound", tab2: "script" }); };
-  const nav = () => h("nav", { class: "nav", "aria-label": "工作板" }, boards.map((b) => { const n = b.count(); return h("button", { type: "button", key: b.key, "aria-current": b === now() ? "page" : null, title: b.label, onclick: () => open(b.key) }, SD.icon(b.icon, SD.small() ? 20 : 16), h("span", null, b.label), n > 0 && h("span", { class: "n" }, SD.digits(n))); }),
+  const addScene = () => { SD.edit("加一場", (f) => { const s = SD.newScene(f.scenes); f.scenes.push(s); A.ui.scene = s.id; A.ui.cut = ""; }); SD.go({ board: "write" }); };
+  const tab = (b, on, cls) => { const n = b.count(); return h("button", { type: "button", key: b.key, class: cls || null, "aria-current": on ? "page" : null, title: b.label, onclick: () => open(b.key) }, SD.icon(b.icon, SD.small() ? 20 : 16), h("span", null, b.label), n > 0 && h("span", { class: "n" }, SD.digits(n))); };
+  const nav = () => h("nav", { class: "nav", "aria-label": "換頁" }, DAILY.map((b) => tab(b, b === now())), SD.small() ? tab(MORE, !DAILY.includes(now())) : REST.map((b, i) => tab(b, b === now(), i ? "" : "gap")),
     h("h3", null, "場次", SD.btn("", addScene, { icon: "plus", bare: true, title: "加一場" })), A.film.scenes.map((s) => h("button", { type: "button", key: s.id, class: "scn", "aria-current": s === SD.scene() ? "page" : null, onclick: () => { const b = now(); if (b.leave) b.leave(); SD.sound.stop(); SD.sound.at = 0; SD.go({ scene: s.id, cut: "", line: "", take: "" }); } }, h("span", { class: "cut1" }, s.id + " " + (s.title || "還沒取名")), h("span", { class: "dots" }, s.cuts.map((c, i) => { const st = SD.stateOf(s, i); return h("span", { key: c.id, class: "st " + st.key, title: c.id + " " + SD.STATE[st.key].label }, SD.glyph(st.key)); })))));
 
   const shell = () => {

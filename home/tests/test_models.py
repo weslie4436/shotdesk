@@ -389,6 +389,14 @@ class ModelsTest(unittest.TestCase):
         with mock.patch.object(models.subprocess, "Popen", side_effect=FileNotFoundError("x")):
             with self.assertRaises(models.Bad):
                 models.fetch(self.cfg)
+        with mock.patch.object(models.subprocess, "Popen", return_value=Shell()) as start:             # 快速預覽那種要用才抓的，只抓那一組
+            models._getting.returncode = 0
+            models.fetch(self.cfg, ["flash"])
+            self.assertEqual(start.call_args[0][0][-3:], ["-Yes", "-Set", "flash"])
+            for bad in (["flush"], ["flash -List"], [""]):
+                with self.assertRaises(models.Bad):
+                    models.fetch(self.cfg, bad)
+        self.assertEqual({x["v"]: (x["gb"], x["have"]) for x in models.options(self.cfg)["later"] if x["v"] in ("flash", "turbo")}, {"flash": (32.4, False), "turbo": (4.0, False)})
 
 
 if __name__ == "__main__":

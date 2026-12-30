@@ -83,7 +83,7 @@
       });
       delete tried[d.id];
     }
-    if (A.nightNew) { const n = JSON.stringify(A.night); await call("PUT", "/api/night", A.night, { era }); if (JSON.stringify(A.night) === n) { A.nightNew = false; await SD.box.del("kv", "nightNew"); } }
+    if (A.nightNew) { const keys = A.nightNew, n = changed(); await call("PUT", "/api/night", n, { era }); if (A.nightNew === keys && JSON.stringify(changed()) === JSON.stringify(n)) { A.nightNew = false; await SD.box.del("kv", "nightNew"); } }
     for (const op of A.out.filter((x) => x.op !== "dropfilm")) await deliver(op);
     for (const m of await SD.box.all("media")) if (!m.sent && !m.refused && !m.demo && !m.id.startsWith("F000_")) { try { await up(m); } catch (e) { if (!no(e)) throw e; SD.say(`「${m.name || m.id}」家裡不收：${e.message}`); await mark(m, "refused", e.message); } }
   };
@@ -272,7 +272,7 @@
       const since = H.seq[from] || 0, r = await call("GET", `/api/sync?film=${film}&since=${since}`);
       if (await moved(r.era)) { retry = true; return; }
       const twice = await take(r, film, began, !since);
-      Object.assign(A.home, { run: r.run || null, info: (r.run && r.info) || r.hint || r.info || "", hint: r.hint || "", gate: r.gate || "", fast: r.fast || [], site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night && !A.nightNew) A.night = { ...A.night, ...r.night };
+      Object.assign(A.home, { run: r.run || null, info: (r.run && r.info) || r.hint || r.info || "", hint: r.hint || "", gate: r.gate || "", fast: r.fast || [], site: r.site || "", pace: r.pace || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night) A.night = { ...A.night, ...r.night, ...changed() };
       if (!twice && asked === H.seq) H.seq[from] = r.seq;       /* 中途有人把 seq 清掉，就是要重新問一遍，不要又記回去 */
       const first = !H.on(); miss = 0; set("on"); if (first || late) { late = false; H.push(); } SD.draw(); mend(first);
     } catch (e) {
@@ -290,7 +290,9 @@
   const broken = new Map();
   document.addEventListener("error", (e) => { const el = e.target; if (["IMG", "VIDEO", "AUDIO"].includes(el && el.tagName)) broken.set(el, { bad: true, n: ((broken.get(el) || {}).n || 0) + 1 }); }, true);
   const mend = (first) => { for (const [el, x] of broken) { const src = el.getAttribute("src"); if (!el.isConnected || !src) broken.delete(el); else if (x.bad && (first || x.n < 5)) { x.bad = false; if (first) x.n = 0; el.removeAttribute("src"); el.setAttribute("src", src); } } };
-  H.night = () => { A.nightNew = true; SD.box.put("kv", "nightNew", true).catch(() => {}); H.push(); };
+  /* 幾點跑、怎麼拍：這台改過、還沒送到的是哪幾項 */
+  const changed = () => Object.fromEntries((A.nightNew || []).map((k) => [k, A.night[k]]));
+  H.night = (keys) => { A.nightNew = [...new Set([...(A.nightNew || []), ...keys])]; SD.box.put("kv", "nightNew", A.nightNew).catch(() => {}); H.push(); };
   const calm = async () => { H.push(); while (pushing) await pushing; };
   /* 拿掉過的片子：家裡的垃圾桶還有哪些、放一支回來 */
   H.trash = async () => { A.trash = H.on() ? (await call("GET", "/api/trash")).films : []; SD.draw(); };
@@ -320,7 +322,7 @@
   const copyKey = async () => { try { await navigator.clipboard.writeText(H.key()); SD.say("鑰匙複製好了，到另一台貼上"); } catch (e) { SD.say("這個瀏覽器不給複製。點一下上面那串，自己選起來"); } };
   H.dialog = () => {
     let addr = ls.get(ADDR) || window.VAULT_ORIGIN || "", key = H.key();
-    if (SD.preview) return SD.ask(() => [h("h2", null, "這是預覽頁"), h("p", null, "六個板都能點、能改、能播，資料是示範用的。預覽頁連不到你家的電腦，也不能錄音、下載；放到正式網址之後才會開。"), h("p", { class: "dim" }, A.keep ? "你在這裡改的東西只留在這個瀏覽器，不會送出去。" : "你在這裡改的東西關掉就會恢復原狀，不會送出去。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]);
+    if (SD.preview) return SD.ask(() => [h("h2", null, "這是預覽頁"), h("p", null, "每一頁都能點、能改、能播，資料是示範用的。預覽頁連不到你家的電腦，也不能錄音、下載；放到正式網址之後才會開。"), h("p", { class: "dim" }, A.keep ? "你在這裡改的東西只留在這個瀏覽器，不會送出去。" : "你在這裡改的東西關掉就會恢復原狀，不會送出去。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]);
     SD.ask(() => [h("h2", null, "家裡的電腦"), h("p", null, { on: "已經連上。改的東西會自動存回家，晚上由它來跑。", off: "現在連不到。沒關係，改的東西先存在這台裝置，連上之後自動送回去。", key: "連得到，但鑰匙不對。重貼一次鑰匙。", none: H.base() ? "這台還差一把鑰匙。在已經連上的那台點右上角，按「複製鑰匙」，貼到下面再按「連線」，在這台寫的就會送回家。" : "還沒設定。現在寫的劇本、選的圖都先存在這台裝置的瀏覽器裡，電腦裝好後再接上。" }[A.home.state]),
       H.first() && h("p", { class: "dim" }, H.first()),
       !A.keep && h("p", { class: "warn" }, "這個瀏覽器不給存資料（無痕模式或預覽頁），關掉就沒了。要留下來請先匯出。"),

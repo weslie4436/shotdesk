@@ -18,8 +18,8 @@ import models
 import proc
 from store import MEDIA_ID, Conflict
 
-OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看
-TOP = ("index.html", "config.js", "manifest.json")
+OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看，只有進階設定要的那兩份清單例外（GitHub 上本來就公開）
+TOP = ("index.html", "config.js", "manifest.json", "setup/models.json", "home/config.default.json")
 CAST = {v["key"] for v in core.R["views"] if v["group"] != "錨點" and not v.get("look")} | {"outfit"}      # 選角可以請機器出的圖。錨點和整張設定圖只能你自己放
 EXT = core.R["files"]                                                        # 網頁收得進來的檔案，兩邊看同一份表
 # 檔案種類自己列，不問系統：Windows 會去查登錄檔，裝過別的軟體可能把 .js、.css 改成純文字，瀏覽器就不肯執行，整頁空白
@@ -182,9 +182,9 @@ class App:
         self.wake()
         return models.options(self.cfg)
 
-    def fetch(self):
+    def fetch(self, d):
         try:
-            models.fetch(self.cfg)
+            models.fetch(self.cfg, [str(k) for k in d["sets"]] if isinstance(d.get("sets"), list) else [])
         except models.Bad as e:
             raise Say(str(e)) from None
         return {"get": models.download(self.cfg)}
@@ -275,7 +275,7 @@ class Handler(BaseHTTPRequestHandler):
         do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("POST", "op"): lambda: a.op(data()),
               ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")), ("POST", "lack"): lambda: a.lack(data().get("ids")),
               ("PUT", "media"): lambda: a.put_media(parts[2], data(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
-              ("GET", "models"): lambda: models.options(a.cfg), ("PUT", "models"): lambda: a.put_model(data()), ("POST", "fetch"): a.fetch,
+              ("GET", "models"): lambda: models.options(a.cfg), ("PUT", "models"): lambda: a.put_model(data()), ("POST", "fetch"): lambda: a.fetch(data()),
               ("PUT", "night"): lambda: a.night.plan(data()) if a.night else {}, ("POST", "now"): lambda: a.night.go() if a.night else {}, ("POST", "quit"): lambda: a.quit() if a.quit else {}}
         f = do.get((method, parts[1] if len(parts) > 1 else ""))
         if not f or parts[0] != "api" or (parts[1] in ("doc", "media") and len(parts) != 3):

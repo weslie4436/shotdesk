@@ -58,7 +58,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.s.judge(a["id"], "fail", ["hand", "亂寫"])["why"], ["hand"])
 
     def test_same_setup_stops_after_the_limit(self):
-        for _ in range(core.L["max_tries"]):
+        for _ in range(core.TUNE["tries"]):
             self.assertGreater(core.tries_left(self.s.takes(), {"id": "SC01"}, {"id": "C010"}, "abc"), 0)
             t = self.s.new_take("F001", "SC01", "C010", fp="abc")
             self.s.patch_take(t["id"], state="done")

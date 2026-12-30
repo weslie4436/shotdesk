@@ -75,6 +75,7 @@
 <ul>
 <li>點「3 下載模型」，打代號再按 Enter。可以一次打好幾個，例如 <code>small klein9</code>。</li>
 <li>清單上沒有的，貼 Hugging Face 上那個檔的網址；給副導用的，貼 Ollama 的名字，例如 <code>gemma4:26b</code>。它會先看檔案開頭認出是哪一種，換到對的位子，配它的零件一起抓。看不出來會問你放哪個位子，引擎讀不了的會直接講。</li>
+<li>電腦接上之後，在分鏡桌的「進階設定」也能換，手機也行。選好按「現在抓」，家裡的電腦會自己在背景抓。</li>
 <li>自己抓好的檔，影片和靜圖放進 <code>F:\shotdesk-home\models\diffusion_models</code>，文字讀取器放進旁邊的 <code>text_encoders</code>，再打檔名。</li>
 <li>你選哪顆就用哪顆。缺檔的那天晚上會講缺哪一個，不會自己換成別顆。</li>
 </ul>
@@ -88,7 +89,7 @@
 <tr><td class="mono nw">small</td><td>同一顆壓得更小，兩種拍法各一顆。32GB 記憶體跑主線會當、或太慢的時候用</td><td data-l="大小" class="nw">16＋16 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td class="mono nw">alt</td><td>Singularity V3，只有參考圖版</td><td data-l="大小" class="nw">21 GB</td><td data-l="來源">社群。底子是官方參考圖版，混進一部分首尾幀版</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr class="grp"><th colspan="5">影片的文字讀取器<small>把提示詞和參考圖讀懂，兩種拍法共用</small></th></tr>
-<tr><td class="mono nw">enc4</td><td><b>現在放的。</b>H3 配的 Qwen3-VL 32B，4 位元。剛好塞得進 16GB</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
+<tr><td class="mono nw">enc4</td><td><b>現在放的。</b>H3 配的 Qwen3-VL 32B，4 位元。最小的一份，16GB 放不放得下要等電腦回來測</td><td data-l="大小" class="nw">15.7 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td class="mono nw">enc8</td><td>同一顆的 8 位元版，比較接近原尺寸。放不進 16GB，要借記憶體，會慢</td><td data-l="大小" class="nw">27.1 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr><td class="mono nw">enc16</td><td>同一顆的原尺寸，沒有壓過。64GB 記憶體才有機會跑，會更慢</td><td data-l="大小" class="nw">51.5 GB</td><td data-l="來源">ComfyUI 官方轉檔</td><td data-l="授權"><a href="#license">H3</a></td></tr>
 <tr class="grp"><th colspan="5">靜圖<small>首尾幀的候選圖，還有選角的全身和表情</small></th></tr>
@@ -120,7 +121,7 @@
 <table class="stack">
 <thead><tr><th>代號</th><th>是什麼</th><th>大小</th><th>什麼時候抓</th><th>來源</th></tr></thead>
 <tbody>
-<tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步。佇列板勾「第 1 輪先用快速預覽版」就會用</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
+<tr><td class="mono nw">turbo</td><td>快速預覽用的加速外掛，20 步縮成 4 到 8 步。在進階設定的「第 1 輪先用快速預覽」選它就會用</td><td data-l="大小" class="nw">4 GB</td><td data-l="什麼時候">第一層過了，想加快試錯</td><td data-l="來源">社群做的，ComfyUI 官方收錄</td></tr>
 <tr><td class="mono nw">flash</td><td>HyperFlow H3 Flash，兩顆，6 步拍完。快速預覽的另一種，會順便裝它的引擎外掛</td><td data-l="大小" class="nw">32.4 GB</td><td data-l="什麼時候">跟 turbo 比誰快、誰比較不崩。兩種都抓的話，試跑會各拍一支比時間。<span class="warn">作者只量過 24GB 以上的顯卡</span>，在你那台當掉的話，當晚會自動改照正常的拍</td><td data-l="來源">Video Rebirth，不是 MiniMax。底子是 H3</td></tr>
 <tr><td class="mono nw">swap</td><td>你用手機演一遍，模型把你換成角色</td><td data-l="大小" class="nw">0.2 GB</td><td data-l="什麼時候">第一層三種拍法都不行</td><td data-l="來源">社群，ComfyUI 官方文件有教。底子是官方參考圖版</td></tr>
 <tr><td class="mono nw">depth</td><td>用深度圖釘住構圖和走位</td><td data-l="大小" class="nw">4.5 GB</td><td data-l="什麼時候">第三層，走位的深度影片接好之後</td><td data-l="來源">阿里 Fun 團隊 2.0 版，ComfyUI 官方轉檔</td></tr>

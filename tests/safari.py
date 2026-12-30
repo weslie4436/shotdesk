@@ -71,21 +71,26 @@ class Safari:
 
 steps = []
 def step(name): return lambda f: steps.append((name, f)) or f
-def nav(w, name): w.click(f'.nav button[title="{name}"]'); w.until(f"document.querySelector('.nav button[title=\"{name}\"]').getAttribute('aria-current')"); time.sleep(.6)
+def nav(w, name):
+    """手機下面只有每天要做的四件事，其他頁要先按「更多」"""
+    bar = f'.nav button[title="{name}"]'
+    if w.js(f"return !document.querySelector('{bar}')"): w.click('.nav button[title="更多"]'); w.until("document.querySelector('.menu')"); w.click(f"//ul[@class='menu']//button[.//b[normalize-space(.)='{name}']]")
+    else: w.click(bar)
+    w.until(f"SD.boards.find((b) => b.label === '{name}').key === SD.app.ui.board && document.querySelector('.nav [aria-current]')"); time.sleep(.6)
 def ready(w): w.until("window.SD && SD.app && SD.app.ready"); w.js("window.oops = []; addEventListener('error', (e) => oops.push(String(e.message))); addEventListener('unhandledrejection', (e) => oops.push(String(e.reason && e.reason.message || e.reason)));")
 PLAYERS = "[...document.querySelectorAll('%s video')]"
 
 
-@step("六個板都打得開，沒有破圖，也不會左右晃")
+@step("每一頁都打得開，沒有破圖，也不會左右晃")
 def _(w):
-    for n in ("聲音軌", "分鏡", "選角", "首尾幀", "佇列", "挑片"):
+    for n in ("寫戲", "聽聲音", "挑首尾幀", "挑片", "分鏡", "選角", "佇列", "進階設定"):
         nav(w, n); time.sleep(1); w.shot(n)
         assert w.js("return [[...document.images].filter((i) => i.complete && !i.naturalWidth && getComputedStyle(i).visibility !== 'hidden').length, document.documentElement.scrollWidth - innerWidth]") == [0, 0], n
 
 @step("開新片、寫劇本、照劇本排時間；關掉重開還在")
 def _(w):
     w.click('.topbar button[title="換片、開新片、匯出"]'); w.until("document.querySelector('dialog[open]')"); w.shot("片子"); w.keys('dialog input[aria-label="片名"]', "Safari 開的"); w.click("//dialog//button[normalize-space(.)='開始']"); w.until("SD.app.film.title === 'Safari 開的'")
-    nav(w, "聲音軌"); w.js(r"SD.edit('寫劇本', (f) => { f.scenes[0].script = '△ 主播翻稿子。\n主播（播報）：各位觀眾晚安。\n主播（小聲）：欸，便當到了沒？'; })"); time.sleep(.4); w.button("照劇本排時間"); w.until("SD.scene().lines.length === 2 && SD.scene().cuts.length")
+    nav(w, "寫戲"); w.js(r"SD.edit('寫劇本', (f) => { f.scenes[0].script = '△ 主播翻稿子。\n主播（播報）：各位觀眾晚安。\n主播（小聲）：欸，便當到了沒？'; })"); time.sleep(.4); w.button("照劇本排時間"); w.until("SD.scene().lines.length === 2 && SD.scene().cuts.length")
     w.run("await SD.flush()"); w.go(w.home); ready(w); assert w.js("return [SD.app.film.title, SD.scene().lines.length]") == ["Safari 開的", 2]
 
 @step("匯出再匯入變成另一支；選錯檔會用中文講")
@@ -106,7 +111,7 @@ def _(w):
     assert len(seen) == 2, "第二段沒有接上"; w.shot("接起來看"); nav(w, "分鏡"); nav(w, "挑片"); w.until(f"{p}.length === 2 && {p}.every((v) => v.paused) && /開始播/.test(document.querySelector('.scrub.wrap').innerText)")
 
 @step("試聽整場，播放頭有在走")
-def _(w): w.js("SD.go({ scene: 'SC01', cut: 'C010' })"); nav(w, "聲音軌"); w.click('button[title^="播放"]'); w.until("SD.sound.playing && SD.sound.at > .5"); w.js("SD.sound.stop()")
+def _(w): w.js("SD.go({ scene: 'SC01', cut: 'C010' })"); nav(w, "聽聲音"); w.click('button[title^="播放"]'); w.until("SD.sound.playing && SD.sound.at > .5"); w.js("SD.sound.stop()")
 
 @step("說明頁打得開")
 def _(w):

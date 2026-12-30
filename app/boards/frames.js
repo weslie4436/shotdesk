@@ -66,15 +66,15 @@
   const side = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
     if (!c) return h("div", { class: "insp" });
-    const st = SD.stateOf(s, i), route = SD.ROUTE[c.route];
+    const st = SD.stateOf(s, i);
     return h("div", { class: "insp", key: s.id + c.id }, h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, (c.out - c.in).toFixed(1) + " 秒"), h("span", { class: "end" }, SD.st(st.key))), h("p", null, c.act || h("span", { class: "warn" }, "還沒寫動作")), h("div", { class: "says" }, SD.linesOf(s, c).map((l) => h("p", { key: l.id, class: "dim" }, l.kind === "say" ? "「" + SD.saidText(l) + "」" : `（${l.text}）`))),
       st.missing.length > 0 && h("p", { class: "sm" }, "還缺：" + st.missing.join("、")),
-      h("hr"), refs(s, c), h("hr"), SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => edit("換拍法", (sc, x) => { x.route = v; })), route.hint), SD.camPick(s, c), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
+      h("hr"), refs(s, c), h("hr"), A.ui.adv ? SD.routePick(c) : SD.specials(s, c, i), SD.camPick(s, c), SD.btn("改站位和姿勢", () => SD.go({ board: "board" })));
   };
 
   const view = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
-    if (!c) return h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), SD.btn("去聲音軌寫劇本", () => SD.go({ board: "sound" }), { pri: true }));
+    if (!c) return h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到「寫戲」把劇本寫好，按「照劇本排時間」，cut 就會切好。"), SD.btn("去寫戲", () => SD.go({ board: "write" }), { pri: true }));
     const which = A.ui.which === "last" ? "last" : "first", all = A.ui.pool === "scene", pool = all ? SD.mediaOf(SD.full(A.film.id, s.id), "still") : SD.mediaOf(owner(s, c), "still"), cur = which === "last" ? c.last : SD.firstOf(s, i).id, linked = which === "first" && SD.firstOf(s, i).prev;
     return [
       h("div", { class: "head" }, SD.small() ? h("b", null, c.id) : h("h2", { class: "nw" }, s.id + " " + c.id), SD.seg(z.k === 1 ? "all" : z.spot, [{ key: "all", label: "全圖" }, { key: "face", label: "看臉" }, { key: "hands", label: "看手" }], (v) => (v === "all" ? zoomTo(1, 0.5, 0.5) : zoomTo(v === "face" ? 4.2 : 3.4, 0.5, 0.5, v)), { label: "放大哪裡" }), !SD.slim() && h("span", { class: "dim3 sm nw" }, "點圖放大，兩張會一起動"),
@@ -85,5 +85,7 @@
           h("div", { class: "tray" + (wide() ? " wide" : "") }, pool.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: all ? m.id.split("_")[2] : "" }))))))
     ];
   };
-  SD.boards.push({ key: "frames", label: "首尾幀", icon: "frames", view, side, count: () => 0 });
+  /* 今晚要拍、可是還沒選好首尾幀的 cut 有幾個 */
+  const lacking = () => A.film.scenes.reduce((n, s) => n + s.cuts.filter((c, i) => c.on !== false && SD.stateOf(s, i).missing.some((m) => /幀/.test(m))).length, 0);
+  SD.boards.push({ key: "frames", label: "挑首尾幀", icon: "frames", view, side, count: lacking });
 })();

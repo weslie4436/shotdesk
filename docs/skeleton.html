@@ -162,12 +162,14 @@
 <p class="dim">灰模擺多大，機器就當那裡的人有多大，拍完量身高也照這個算。照片只在你的裝置和家裡的電腦，不會上 GitHub。</p>
 
 <h2 id="config">可以改的設定</h2>
+<p>每個 cut 拍幾支、最多重拍幾次、加速、用哪幾顆模型，都在分鏡桌的「進階設定」，平常鎖著，按「解鎖來改」才動得到。下面這些是電腦上的設定檔，比較少動。</p>
 <p>預設值在 <code>home\config.default.json</code>。要改的話，另外做一個 <code>home\config.json</code>，只寫你要改的那幾行，更新工具時才不會被蓋掉。</p>
 <table class="stack">
 <thead><tr><th>設定</th><th>現在是</th><th>什麼時候會想改</th></tr></thead>
 <tbody>
 <tr><td class="mono nw">base</td><td data-l="現在">../shotdesk-home</td><td>素材要換硬碟，改這一行就整套搬走</td></tr>
-<tr><td class="mono nw">night</td><td data-l="現在">00:30 到 07:30</td><td>你的睡覺時間不一樣。分鏡桌的佇列板也能改</td></tr>
+<tr><td class="mono nw">night</td><td data-l="現在">00:30 到 07:30</td><td>你的睡覺時間不一樣。在分鏡桌的「佇列」也能改</td></tr>
+<tr><td class="mono nw">models</td><td data-l="現在">H3 主線、4 位元讀取器、klein 4B、Gemma 4 12B</td><td>五個位子各用哪一顆。在分鏡桌的「進階設定」換，它會自己寫進來，不用打字</td></tr>
 <tr><td class="mono nw">night.idle_minutes</td><td data-l="現在">15 分鐘</td><td>滑鼠鍵盤停多久才開工。你還在用就不會搶</td></tr>
 <tr><td class="mono nw">device</td><td data-l="現在">名字含 5060 Ti 的那張</td><td>插兩張顯示卡時，用名字找，不怕順序跳掉</td></tr>
 <tr><td class="mono nw">memory</td><td data-l="現在">自動</td><td>自動看是 32GB 還是 64GB，選對應的省記憶體方式</td></tr>

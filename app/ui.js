@@ -4,9 +4,10 @@
   const mm = (px) => window.matchMedia(`(max-width: ${px}px)`).matches;
   SD.small = () => mm(719); /* 手機 */
   SD.slim = () => mm(1000); /* 手機和直拿的 iPad：清單收成兩欄 */
-  SD.tight = () => mm(1280); /* 橫拿的 iPad、小筆電：劇本和台詞分兩頁 */
+  SD.boards = [];           /* 每個板自己報到，左邊怎麼排由 main.js 決定 */
 
   const P = {
+    script: "M3.5 2h6.2L12.5 4.8V14h-9zM5.8 6.4h4.4M5.8 8.8h4.4M5.8 11.2h2.6", lock: "M3.8 7.2h8.4v6.3H3.8zM5.6 7.2V5a2.4 2.4 0 0 1 4.8 0v2.2", unlock: "M3.8 7.2h8.4v6.3H3.8zM5.6 7.2V4.6a2.4 2.4 0 0 1 4.7-.7",
     sound: "M2 8h1.5M5.5 4.5v7M8 2v12M10.5 5v6M13 7v2", board: "M1.8 2.8h5.2v5H1.8zM9 2.8h5.2v5H9zM1.8 10.6h5.2M1.8 13.2h3M9 10.6h5.2M9 13.2h3", people: "M5.8 6.4a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4M2 13.8v-1.6a3.8 3.8 0 0 1 7.6 0v1.6M12.2 2v11.8M12.2 2.7h2.1M12.2 6.2h1.3M12.2 9.7h2.1M12.2 13.2h1.3",
     frames: "M2 2.5h4.5v11H2zM9.5 2.5H14v11H9.5zM6.5 8h3", queue: "M2 4h7M2 8h7M2 12h5M13.8 11.3a3 3 0 0 1-3.6-3.9 3.2 3.2 0 1 0 3.6 3.9", pick: "M9.6 9.4V2.4H2v11.2h5.2M4.6 5.6v4.8l3.6-2.4zM9 12.2l1.8 1.8 3.4-4.2",
     play: "M4.5 2.8v10.4L13 8z", pause: "M5 3v10M11 3v10", stop: "M4 4h8v8H4z", prev: "M10.5 3.5 6 8l4.5 4.5", next: "M5.5 3.5 10 8l-4.5 4.5", undo: "M5.5 3 2.5 6l3 3M2.8 6H9a4 4 0 0 1 0 8H6", redo: "M10.5 3l3 3-3 3M13.2 6H7a4 4 0 0 0 0 8h3",
@@ -29,11 +30,15 @@
   SD.btn = (label, onclick, o = {}) => h("button", { type: "button", key: o.key, class: [o.pri && "pri", o.bare && "bare", o.txt && "txt", !label && "ico", o.cls].filter(Boolean).join(" ") || null, title: o.why || o.title || null, "aria-label": label ? null : o.title, "aria-pressed": o.on === undefined ? null : String(!!o.on), "aria-disabled": o.why ? "true" : null, disabled: !!o.off, style: o.why ? { opacity: 0.5 } : null, onclick: (e) => (o.why ? SD.say(o.why) : onclick && onclick(e)) }, o.icon && SD.icon(o.icon), label);
   SD.seg = (value, list, pick, o = {}) => h("div", { class: "seg", role: "group", "aria-label": o.label || null }, list.map((x) => SD.btn(x.label, () => pick(x.key), { on: x.key === value, title: x.hint, key: x.key })));
   SD.field = (label, control, hint) => h("label", { class: "field" }, h("span", null, label), control, hint && h("small", null, hint));
-  SD.pickOne = (value, list, pick, o = {}) => h("select", { value: value || "", onchange: (e) => pick(e.target.value), "aria-label": o.label || null, title: o.title || null }, o.none !== undefined && h("option", { value: "" }, o.none), list.map((x) => h("option", { value: x.key }, x.label)));
+  SD.pickOne = (value, list, pick, o = {}) => h("select", { value: value || "", onchange: (e) => pick(e.target.value), "aria-label": o.label || null, title: o.title || null, disabled: !!o.off }, o.none !== undefined && h("option", { value: "" }, o.none), list.map((x) => h("option", { value: x.key }, x.label)));
   SD.text = (value, set, o = {}) => h(o.area ? "textarea" : "input", { type: o.area ? null : "text", value: value || "", rows: o.area || null, placeholder: o.place || null, "aria-label": o.label || null, oninput: (e) => set(e.target.value), spellcheck: "false", autocomplete: "off", ...(o.more || {}) });
-  SD.num = (value, set, o = {}) => h("input", { type: "number", value: value === null || value === undefined ? "" : value, min: o.min, max: o.max, step: o.step || 1, "aria-label": o.label || null, onchange: (e) => { const v = parseFloat(e.target.value); if (!Number.isNaN(v)) set(Math.min(o.max === undefined ? 1e9 : o.max, Math.max(o.min === undefined ? -1e9 : o.min, v))); else SD.draw(); } });
+  SD.num = (value, set, o = {}) => h("input", { type: "number", value: value === null || value === undefined ? "" : value, min: o.min, max: o.max, step: o.step || 1, "aria-label": o.label || null, onchange: (e) => { const x = parseFloat(e.target.value), v = Number.isNaN(x) ? x : Math.min(o.max === undefined ? 1e9 : o.max, Math.max(o.min === undefined ? -1e9 : o.min, x)); e.target.value = Number.isNaN(v) ? (value === null || value === undefined ? "" : value) : v; if (!Number.isNaN(v)) set(v); } });
   SD.tick = (on, set, label) => h("label", { class: "tick" }, h("input", { type: "checkbox", checked: on, onchange: (e) => set(e.target.checked) }), label && h("span", null, label));
   SD.pic = (src, o = {}) => (src === null ? h("div", { class: "pic none " + (o.cls || ""), style: o.style }, o.none || "") : h("div", { class: "pic " + (o.cls || ""), style: o.style }, src && h("img", { src, alt: o.alt || "", draggable: "false", decoding: "async" }), o.tag && h("span", { class: "tag" }, o.tag)));
+
+  /* 只改這一場。寫戲和聽聲音都用它 */
+  SD.editScene = (label, f, key) => SD.edit(label, (film) => f(film.scenes.find((s) => s.id === SD.scene().id)), key);
+  SD.sceneName = (s) => h("input", { type: "text", value: s.title, placeholder: "這場叫什麼", "aria-label": "場次名稱", class: "name", style: `width:${Math.max(5.6, (s.title || "").length + 1)}em`, oninput: (e) => SD.editScene("改場名", (sc) => { sc.title = e.target.value; }, "title" + s.id) });
 
   /* ---------- 對話框：原生 dialog，Esc 可以關。stay 的一定要選一個才會關（兩個版本要留哪份） ---------- */
   SD.ask = (make, stay) => { A.dialog = make; A.stay = !!stay; SD.draw(); };

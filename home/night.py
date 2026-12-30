@@ -31,6 +31,7 @@ SMALL = ("write", "voice", "still", "join")
 WHAT = {"write": "寫劇本", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
 NOTHING = "沒有料齊的 cut"
 QUICK = {"flash": "HyperFlow", "turbo": "加速外掛"}            # 快速預覽有這兩種，先用排前面的
+SPAN = {"idle": (0, 180), "takes": (1, 4), "tries": (1, 6), "steps": (8, 40)}       # 網頁送來的數字只收這個範圍
 
 
 class Broken(eng.Refused):
@@ -97,8 +98,9 @@ class Night:
 
     # ------------------------------------------------------------ 給網頁
     def settings(self):
+        """幾點跑、怎麼拍。後面那幾個在網頁的「進階設定」改，沒改過就照規則表的那一組。"""
         n = self.cfg["night"]
-        return {"start": n["start"], "end": n["end"], "idle": n["idle_minutes"], "fast": bool(self.cfg["video"].get("fast_queue")), "on": True, **(self.store.get("night") or {})}
+        return {"start": n["start"], "end": n["end"], "idle": n["idle_minutes"], "fast": False, "on": True, **core.TUNE, **(self.store.get("night") or {})}
 
     def status(self, film=""):
         s, b = self.settings(), self.store.get("backup") or {}
@@ -112,24 +114,26 @@ class Night:
         return self.fast_is
 
     def quick_one(self, s, lap):
-        """這支要不要用快速預覽、用哪一種。只有第 1 輪用；挑的那種沒抓好、或今晚跑不起來，就用另一種。"""
+        """這支要不要用快速預覽、用哪一種。只有第 1 輪用。你指定了哪一種就只用那種：沒抓好、或今晚跑不起來，就照正常的拍，不會自己換成另一種。"""
         have = [k for k in self.quicks() if k not in self.off] if s["fast"] and lap == 0 else []
-        return s["by"] if s.get("by") in have else (have or [""])[0]
+        return next((k for k in have if not s.get("by") or k == s["by"]), "")
 
     def plan(self, d):
-        s = self.settings()
+        """網頁改了哪幾項就記哪幾項，沒改過的照預設。"""
+        s = dict(self.store.get("night") or {})
         for k in ("start", "end"):
             if isinstance(d.get(k), str) and len(d[k]) == 5 and d[k][2] == ":" and d[k].replace(":", "").isdigit():
                 s[k] = d[k]
-        if isinstance(d.get("idle"), (int, float)):
-            s["idle"] = max(0, min(180, int(d["idle"])))
-        for k in ("fast", "on"):
+        for k, (low, high) in SPAN.items():
+            if isinstance(d.get(k), (int, float)) and not isinstance(d[k], bool):
+                s[k] = max(low, min(high, int(d[k])))
+        for k in ("fast", "on", "again", "cache"):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
         if d.get("by") in QUICK:
             s["by"] = d["by"]
-        s["off_at"] = None if s["on"] else (s.get("off_at") or now())
-        if not s["on"]:
+        s["off_at"] = None if s.get("on", True) else (s.get("off_at") or int(self.sense.clock().timestamp() * 1000))      # 跟 wake_up 看同一個鐘
+        if not s.get("on", True):
             self.force = False
         elif d.get("on"):
             self.closed = False
@@ -502,12 +506,12 @@ class Night:
 
     # ------------------------------------------------------------ 影片：什麼時候拍、拍哪支
     def todo(self):
-        out = []
+        out, tune = [], self.settings()
         for f in self.store.films():
             if f["id"] == "F000":
                 continue
             film, takes = self.store.film(f["id"])[1], self.store.takes(f["id"])
-            out += [{"film": f["id"], **x} for x in core.tonight(film, takes)]
+            out += [{"film": f["id"], **x} for x in core.tonight(film, takes, tune)]
         return out
 
     def fresh(self):
@@ -664,20 +668,21 @@ class Night:
         self.info = self.last = "。".join(x for x in (say, off and off + "，今晚改照正常的拍", note) if x)
 
     # ------------------------------------------------------------ 拍一支
-    def wanted(self, film, sc, i, takes, j):
+    def wanted(self, film, sc, i, takes, j, tune):
         """排進去之後你可能又改過、或已經挑好了，開拍前再問一次。"""
         c = sc["cuts"][i] if sc is not None else {}
         if sc is None or c.get("on") is False:
             return False
-        plan = j.get("again") or j.get("lap", 0) < (c.get("takes") or core.L["takes"])
-        return bool(plan and core.state(film, sc, i, takes) not in ("pass", "short") and core.tries_left(takes, sc, c, core.fingerprint(film, sc, i)))
+        plan = j.get("again") or j.get("lap", 0) < core.takes_per(c, tune)
+        return bool(plan and core.state(film, sc, i, takes, tune) not in ("pass", "short") and core.tries_left(takes, sc, c, core.fingerprint(film, sc, i), tune))
 
     def video(self, j, s):
         """拍一支。回 False 表示這支不用拍了。"""
+        s = {**self.settings(), **s}
         film, lib = self.film(j["film"])
         sc, i = core.find(film, j["scene"], j["cut"])
         takes = self.store.takes(j["film"], j["scene"])
-        if not self.wanted(film, sc, i, takes, j):
+        if not self.wanted(film, sc, i, takes, j, s):
             self.store.drop_job(j["id"])
             return False
         c, fp, fast = sc["cuts"][i], core.fingerprint(film, sc, i), self.quick_one(s, j.get("lap", 0))
@@ -702,7 +707,7 @@ class Night:
             first[0] = 0
             try:
                 self.engine.start()                   # 開引擎會清掉上一輪的半成品，所以素材每次都重新放
-                shot, clip, src = self.shot(film, sc, i, lib, seed, fast)
+                shot, clip, src = self.shot(film, sc, i, lib, seed, fast, s)
                 use = models.names(self.cfg)
                 by = (use[fast] if fast == "flash" else use)["fl" if shot["route"] == "fl" else "ref"]
                 if t:                                 # 換了一種拍法再試，記的也要跟著換
@@ -763,20 +768,20 @@ class Night:
         return True
 
     def again(self, tid):
-        """檢查說明顯壞掉：同一晚補拍一支，次數上限照算。"""
-        t = self.store.take(tid)
+        """檢查說明顯壞掉：同一晚補拍一支，次數上限照算。你在進階設定關掉就不補。"""
+        t, tune = self.store.take(tid), self.settings()
         film = self.store.film(t["film"])[1] if t else None
         sc, i = core.find(film, t["scene"], t["cut"]) if film else (None, -1)
-        if sc is None or not self.run:
+        if sc is None or not self.run or not tune["again"]:
             return
         fp = core.fingerprint(film, sc, i)
-        if fp == t.get("fp") and core.tries_left(self.store.takes(t["film"], t["scene"], t["cut"]), sc, sc["cuts"][i], fp) > \
+        if fp == t.get("fp") and core.tries_left(self.store.takes(t["film"], t["scene"], t["cut"]), sc, sc["cuts"][i], fp, tune) > \
                 sum(1 for j in self.store.jobs("queued", "running") if j["kind"] == "video" and (j["scene"], j["cut"]) == (t["scene"], t["cut"])):
             self.store.add_job(t["film"], "video", scene=t["scene"], cut=t["cut"], lap=t.get("lap", 0) + 1, frames=core.frames(t["frames"] / core.FPS), again=tid,
                                model=next((r["model"] for r in core.R["routes"] if r["key"] == sc["cuts"][i].get("route", "fl")), ""))
             self.bell.set()
 
-    def shot(self, film, sc, i, lib, seed, fast):
+    def shot(self, film, sc, i, lib, seed, fast, tune):
         """準備一支片的所有素材，放進引擎的資料夾。回傳 (工作單, 怎麼剪, 接的是哪一支)。"""
         c, put, motion = sc["cuts"][i], self.picture, None
         size, route = tuple(core.R["sizes"][film.get("ratio") or "9:16"]), c.get("route", "fl")
@@ -791,7 +796,7 @@ class Night:
         pics = s.pictures()
         shot = {"route": route, "prompt": s.text(), "size": size, "length": clip["length"], "pin": clip["head"] + clip["keep"] - 1, "motion": motion, "fast": fast,
                 "seed": seed, "prefix": "take",
-                "steps": self.cfg["video"]["steps"], "sampler": self.cfg["video"]["sampler"], "speedup": self.cfg["video"]["speedup"] and not fast}
+                "steps": tune["steps"], "sampler": self.cfg["video"]["sampler"], "cache": tune["cache"] and not fast}
         if route != "ref":
             shot["first"] = put(first, "first.png", size)
             shot["last"] = put(c["last"], "last.png", size)

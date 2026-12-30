@@ -17,7 +17,7 @@ global.window = global;
 require(%r); require(%r);
 const q = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const mark = (film, takes) => takes.map((t) => { const s = film.scenes[0], i = s.cuts.findIndex((c) => c.id === t.cut); return { ...t, fp: t.fp === "now" ? SD.print(film, s, i) : t.fp }; });
-console.log(JSON.stringify(q.map(({film, takes}) => { const ts = mark(film, takes); return { cuts: film.scenes.map((s) => s.cuts.map((c, i) => ({
+console.log(JSON.stringify(q.map(({film, takes, tune}) => { SD.tune = tune; const ts = mark(film, takes); return { cuts: film.scenes.map((s) => s.cuts.map((c, i) => ({
   fp: SD.print(film, s, i), missing: SD.missing(s, i, ts), frames: SD.frames(c.out - c.in), keep: SD.keepFrames(c), state: SD.cutState(film, s, i, ts).key, tail: SD.tailId({ id: "T", frames: 100, tail: "end" }, c)
 }))), tonight: SD.tonight(film, ts, []).map((x) => [x.scene, x.cut, x.lap, x.frames]) }; })));
 """ % (os.path.join(core.ROOT, "app", "rules.js"), os.path.join(core.ROOT, "app", "core.js"))
@@ -31,7 +31,7 @@ def film(rng):
         cuts.append({"id": "C%03d" % ((i + 1) * 10), "in": round(t, 2), "out": round(t + d, 2), "act": pick(["", " ", "她抬頭看鏡頭。", "喝水 ☕"]),
                      "cam": pick(["A", "B", ""]), "move": pick(["still", "hand"]), "who": rng.sample(["ACT01", "ACT02"], rng.randint(0, 2)),
                      "link": pick(["none", "still", "take", "motion"]), "first": pick([None, "F001_SC01_C010_S01"]), "last": pick([None, "F001_SC01_C010_U0a9z"]),
-                     "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), "takes": pick([2, 2, 1, 5]), "auto": pick([False, True]), "all": pick([False, False, True]), "hear": pick([False, True]),
+                     "refs": pick([{}, {"face": "ACT01_face_front", "plate": None}]), "route": pick(["fl", "ref", "both"]), "lock": pick([True, False]), "note": pick(["", "不要笑"]), "on": pick([True, True, True, False]), **pick([{}, {}, {"takes": 1}, {"takes": 5}]), "auto": pick([False, True]), "all": pick([False, False, True]), "hear": pick([False, True]),
                      "block": pick([None, {}, {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}], "last": [{"who": "ACT01", "mark": "deskL", "pose": "stand", "top": "shirt"}]},
                                     {"first": [{"who": "ACT02", "pose": "sit", "turn": "back", "x": 0.4, "y": 0.9, "m": 0.4}]}])})
         t += d
@@ -40,7 +40,7 @@ def film(rng):
                       "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}])})
     f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
-    return {"film": f, "takes": takes}
+    return {"film": f, "takes": takes, "tune": pick([core.TUNE, core.TUNE, {**core.TUNE, "takes": 4, "tries": 4}, {**core.TUNE, "takes": 1, "tries": 1}, {**core.TUNE, "takes": 3, "tries": 6}])}
 
 
 @unittest.skipUnless(shutil.which("node"), "這台電腦沒有 Node，網頁那一半在雲端已經比過")
@@ -56,9 +56,9 @@ class Same(unittest.TestCase):
                 i = next(k for k, c in enumerate(sc["cuts"]) if c["id"] == t["cut"])
                 t["fp"] = core.fingerprint(q["film"], sc, i) if t["fp"] == "now" else t["fp"]
             home = [{"fp": core.fingerprint(q["film"], sc, i), "missing": core.missing(sc, i, q["takes"]),
-                     "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c), "state": core.state(q["film"], sc, i, q["takes"]), "tail": core.tail_id({"id": "T", "frames": 100, "tail": "end"}, c)} for i, c in enumerate(sc["cuts"])]
+                     "frames": core.frames(c["out"] - c["in"]), "keep": core.keep_frames(c), "state": core.state(q["film"], sc, i, q["takes"], q["tune"]), "tail": core.tail_id({"id": "T", "frames": 100, "tail": "end"}, c)} for i, c in enumerate(sc["cuts"])]
             self.assertEqual(home, web["cuts"][0])
-            self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"])], web["tonight"])
+            self.assertEqual([[x["scene"], x["cut"], x["lap"], x["frames"]] for x in core.tonight(q["film"], q["takes"], q["tune"])], web["tonight"])
 
     def test_sigh_is_told_to_the_picture_too(self):
         """嘆氣跟台詞連著：畫面的指令要寫到嘆氣，而且台詞開口的時間要往後讓。"""

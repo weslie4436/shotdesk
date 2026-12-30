@@ -76,7 +76,7 @@ label.tick { display: inline-flex; align-items: center; gap: 8px; white-space: n
 .nav { grid-area: nav; background: var(--bar); border-right: 1px solid var(--line); overflow: hidden auto; padding: 8px 6px; }
 .nav button { width: 100%; height: 30px; justify-content: flex-start; gap: 9px; border-color: transparent; background: none; padding: 0 8px; }
 .nav button:hover { background: var(--hover); } .nav button[aria-current="page"] { background: var(--sel); font-weight: 600; }
-.nav .n { margin-left: auto; font-size: var(--f1); color: var(--ink2); font-weight: 400; }
+.nav .gap { margin-top: 12px; } .nav .n { margin-left: auto; font-size: var(--f1); color: var(--ink2); font-weight: 400; }
 .nav h3 button { width: var(--row); height: var(--row); padding: 0; justify-content: center; } .nav h3 { white-space: nowrap; font-size: var(--f1); font-weight: 400; color: var(--ink3); padding: 16px 8px 4px 9px; display: flex; align-items: center; justify-content: space-between; }
 .nav .scn { display: grid; grid-template-columns: minmax(0, 1fr); height: auto; padding: 5px 8px; gap: 3px; justify-items: start; text-align: left; }
 .nav .scn span { max-width: 100%; }
@@ -84,10 +84,11 @@ label.tick { display: inline-flex; align-items: center; gap: 8px; white-space: n
 .main { grid-area: main; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .side { grid-area: side; border-left: 1px solid var(--line); background: var(--bar); overflow: auto; min-width: 0; }
 .head { display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-height: 45px; border-bottom: 1px solid var(--line); flex: none; }
+input.name[type="text"] { border-color: transparent; background: none; font-size: var(--f2); font-weight: 600; padding: 0; } input.name[type="text"]:hover { background: var(--hover); }
 .head > .end { flex: none; } .head > .cut1 { flex: 1 1 0; }
 .body { flex: 1; min-height: 0; overflow: auto; }
 .pad { padding: 14px; } .insp { padding: 12px 14px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; } .insp label.tick { white-space: normal; }
-.insp > h3 { margin: 8px 0 -4px; } .insp > .sec { margin-top: 8px; } .insp > hr { border: 0; margin: 0; height: 4px; } .insp > hr + h3, .insp > hr + .sec { margin-top: 0; }
+.insp > h3 { margin: 8px 0 -4px; } .insp > .more { margin-top: 8px; gap: 12px; } .insp > .sec { margin-top: 8px; } .insp > hr { border: 0; margin: 0; height: 4px; } .insp > hr + h3, .insp > hr + .sec { margin-top: 0; }
 .empty { padding: 40px 14px; max-width: 460px; display: grid; gap: 12px; justify-items: start; }
 .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--inv); padding: 8px 14px; border-radius: var(--r); display: flex; gap: 14px; align-items: center; z-index: 60; max-width: calc(100vw - 24px); box-shadow: var(--shade); }
 .toast button { color: inherit; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; padding: 0; height: 24px; }
@@ -106,11 +107,21 @@ dialog { border: 0; border-radius: 6px; padding: 0; background: var(--bg); color
 dialog::backdrop { background: rgba(0,0,0,.32); }
 dialog .in { padding: 16px 20px; display: grid; gap: 12px; outline: none; } dialog hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; } dialog h3 { margin-bottom: -4px; } dialog .acts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
-/* ---------- 聲音軌 ---------- */
-.sound { display: grid; grid-template: minmax(0, 1fr) auto / minmax(240px, 38%) minmax(0, 1fr); flex: 1; min-height: 0; }
-.sound.one { grid-template-columns: minmax(0, 1fr); } .sound.one .script { border-right: 0; }
-.script { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.script textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: 12px 14px; font-size: var(--f2); line-height: 1.8; background: var(--bg); } .script textarea:focus-visible { outline-offset: -2px; }
+/* ---------- 寫戲 ---------- */
+.write { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 36%); flex: 1; min-height: 0; }
+.pen { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; } .idea { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); flex: none; }
+.pen > textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: 12px 14px; font-size: var(--f2); line-height: 1.8; background: var(--bg); } .pen > textarea:focus-visible { outline-offset: -2px; }
+.seen { overflow: auto; padding: 12px 14px 24px; min-height: 0; } .seen .empty { padding: 28px 0; } .plan { display: grid; gap: 4px; margin: 8px -8px 0; } .plan li { padding: 6px 8px; border-radius: var(--r); } .plan li.go:hover { background: var(--hover); }
+.foot { padding: 8px 14px; border-top: 1px solid var(--line); flex: none; }
+
+/* ---------- 進階設定 ---------- */
+.opts { padding: 14px 14px 32px; max-width: 860px; } .opts > .sec { margin: 24px 0 4px; min-height: var(--row); }
+.opt { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: 2px 16px; padding: 4px 0; } .opt > .k { color: var(--ink2); line-height: var(--row); } .opt > .v { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--row); min-width: 0; } .opt > :not(.k, .v) { grid-column: 2; } .opt.open { padding: 8px 0; }
+.opt select { width: auto; max-width: 100%; } .opt .mine { padding: 4px 0; } .opt .mine .row { max-width: 560px; } .opts > .last { margin-top: 16px; }
+.menu button { width: 100%; height: auto; justify-content: flex-start; gap: 14px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; } .menu b { display: block; } .menu small { display: block; font-size: var(--f1); color: var(--ink2); white-space: normal; }
+
+/* ---------- 聽聲音 ---------- */
+.sound { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); flex: 1; min-height: 0; }
 .lines { overflow: auto; min-height: 0; } .bar { padding: 8px 14px; background: var(--bar); border-bottom: 1px solid var(--line); gap: 8px; }
 a.btn { height: var(--row); padding: 0 10px; border: 1px solid var(--line2); border-radius: var(--r); background: var(--in); color: inherit; text-decoration: none; display: inline-flex; align-items: center; }
 .out { border-top: 1px solid var(--line); padding: 8px 14px; display: grid; gap: 4px; max-height: 34%; overflow: auto; align-content: start; } .out table { margin: 0 -14px; width: calc(100% + 28px); }
@@ -207,11 +218,13 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
   .app, .app.noside { grid-template: "top" calc(48px + env(safe-area-inset-top)) "main" minmax(0, 1fr) "nav" auto / minmax(0, 1fr); }
   input:not([type]), input[type="text"], input[type="number"], input[type="time"], input[type="search"], select, textarea { font-size: 16px; }
   .topbar { padding: env(safe-area-inset-top) 6px 0; gap: 2px; } .topbar select { font-size: 15px; max-width: 42vw; flex: 0 1 auto; }
-  .nav { border: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(6, 1fr); padding: 2px 2px env(safe-area-inset-bottom); overflow: visible; }
+  .nav { border: 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr); padding: 2px 2px env(safe-area-inset-bottom); overflow: visible; }
   .nav h3, .nav .scn { display: none; } .nav button { height: 50px; flex-direction: column; gap: 1px; padding: 5px 0 0; justify-content: flex-start; font-size: var(--f1); position: relative; } .nav button > span:not(.n) { display: block; } .nav button[aria-current="page"] { background: none; } .nav button:not([aria-current="page"]) { color: var(--ink2); } .nav .n { right: 12%; top: 1px; color: var(--ink); font-weight: 600; }
   .side { position: fixed; left: 0; right: 0; bottom: 0; top: auto; max-height: 76dvh; border: 0; border-top: 1px solid var(--line2); box-shadow: var(--shade); z-index: 40; border-radius: 8px 8px 0 0; padding-bottom: env(safe-area-inset-bottom); display: none; } .side.open { display: block; } .veil { position: fixed; inset: 0; background: rgba(0,0,0,.28); z-index: 39; }
   .head { padding: 4px 12px; gap: 8px; min-height: 48px; } .pad { padding: 16px 12px; } .insp { padding: 12px 12px 24px; } .hero { padding: 16px 12px 12px; } .reel { padding: 0 12px 16px; } .lot.free { flex-basis: 100%; } .under { padding: 0 12px 4px; }
-  .sound { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); } .sound .tl { grid-row: 1; border-top: 0; border-bottom: 1px solid var(--line); --lab: 44px; } .script { border: 0; } .script textarea { font-size: 16px; } .tl-row > i { padding-left: 6px; }
+  .sound { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); } .sound .tl { grid-row: 1; border-top: 0; border-bottom: 1px solid var(--line); --lab: 44px; } .tl-row > i { padding-left: 6px; }
+  .write { display: block; overflow: auto; } .pen { border: 0; } .idea { padding: 12px; } .pen > textarea { flex: none; min-height: 46dvh; field-sizing: content; padding: 12px; border-bottom: 1px solid var(--line); font-size: 16px; } .seen { padding: 16px 12px 24px; } .foot { padding: 8px 12px; } .draft { max-height: none; }
+  .opts { padding: 12px 12px 32px; } .opt { grid-template-columns: minmax(0, 1fr); padding: 8px 0; } .opt > .k { line-height: 1.5; } .opt > .v { min-height: 0; } .opt > :not(.k, .v) { grid-column: 1; } .opt .seg { display: flex; flex: 1 1 100%; } .opt .seg button { flex: 1 1 auto; padding: 0 6px; }
   .knife { width: 34px; margin-left: -17px; } .knife::after { left: 16px; } .knife:hover::after { width: 2px; left: 16px; }
   td, th { padding-left: 6px; padding-right: 6px; } th:first-child, td:first-child { padding-left: 12px; } th:last-child, td:last-child { padding-right: 12px; }
   .frames { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); } .rail { border: 0; border-bottom: 1px solid var(--line); display: flex; overflow: auto hidden; padding: 5px 8px; } .rail button { width: auto; flex: none; } .rail .pic { width: 30px; height: 53px; } .rail.wide .pic { width: 56px; height: 32px; }

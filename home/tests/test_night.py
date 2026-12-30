@@ -97,7 +97,7 @@ class NightTest(unittest.TestCase):
         self.assertIn("fl2va_hyperflow", sheet["HyperFlowLoader"]["unet_name"])
         self.assertFalse({"UNETLoader", "BasicScheduler", "EasyCache", "LoraLoaderModelOnly"} & set(sheet))
         self.assertEqual(shot(4, ["flash", "turbo"], by="turbo")[0], ["turbo", ""])       # 你選了另一種
-        self.assertEqual(shot(5, ["flash"])[0], ["flash", ""])                            # 選的那種不見了就用有的
+        self.assertEqual(shot(5, ["flash"])[0], ["", ""])                                 # 你選的那種不見了：照正常的拍，不會自己換成另一種
         self.assertEqual(shot(6, ["flash"], fast=False)[0], ["", ""])
 
     def test_fast_breaks(self):
@@ -150,6 +150,35 @@ class NightTest(unittest.TestCase):
         self.assertIn("拍了 4 支", self.n.info)
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 都在等你挑，不會再拍
         self.assertIn("拍了 4 支", self.n.info)
+
+    def test_he_changes_how_many(self):
+        """進階設定：一晚拍幾支、同樣設定最多幾支、步數、加速、壞掉要不要當晚補拍，改了就算數。只送改過的那一個，別的不會被洗掉。"""
+        self.assertEqual({k: self.n.settings()[k] for k in ("takes", "tries", "again", "cache", "steps", "fast")}, {"takes": 2, "tries": 3, "again": True, "cache": True, "steps": 20, "fast": False})
+        kinds = lambda g: ({x["class_type"] for x in g.values()}, next(x["inputs"]["steps"] for x in g.values() if x["class_type"] == "BasicScheduler"))
+        self.film(self.cut(1), self.cut(2, takes=1))
+        self.n.plan({"takes": 3})
+        self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C010_3"])         # 第二個 cut 自己寫了 1 支，照它的
+        self.assertTrue("EasyCache" in kinds(self.e.sheets[0])[0] and kinds(self.e.sheets[0])[1] == 20)
+        self.n.plan({"steps": 30, "cache": False})
+        self.film(self.cut(1), self.cut(2, takes=1), self.cut(3))
+        self.see.at += datetime.timedelta(days=1)
+        k = len(self.e.sheets)
+        self.assertEqual(self.go()[4:], ["C030_1", "C030_2", "C030_3"])
+        self.assertTrue("EasyCache" not in kinds(self.e.sheets[k])[0] and kinds(self.e.sheets[k])[1] == 30)
+        self.assertEqual(self.n.settings()["takes"], 3)
+        for t in self.s.takes("F001"):                                              # 全部判不行：同樣設定最多 3 支，滿了就卡住；放寬到 4 支就再給一次
+            self.s.judge(t["id"], "fail", ["hand"])
+        sc = self.s.film("F001")[1]["scenes"][0]
+        state = lambda: core.state(self.s.film("F001")[1], sc, 0, self.s.takes("F001"), self.n.settings())
+        self.assertEqual(state(), "stuck")
+        self.n.plan({"tries": 4})
+        self.assertEqual((state(), [x["cut"] for x in self.n.todo()]), ("fail", ["C010", "C020", "C030"]))
+        for bad in ({"takes": True}, {"takes": "3"}, {"steps": None}, {"again": "no"}, {"cache": 0}):          # 亂送的不收
+            was = self.n.settings()
+            self.n.plan(bad)
+            self.assertEqual({**self.n.settings(), "off_at": None}, {**was, "off_at": None}, bad)
+        self.n.plan({"takes": 99, "tries": 0, "steps": 1})
+        self.assertEqual([self.n.settings()[k] for k in ("takes", "tries", "steps")], [4, 1, 8])
 
     def test_backs_up_even_when_nothing_is_shot(self):
         """沒拍片的日子也要備份，一天一次；沒接硬碟就說一聲，一小時後再試。"""
@@ -362,6 +391,11 @@ class NightTest(unittest.TestCase):
         self.film(self.cut(1))
         self.check.bad = {"F001_SC01_C010_T%02d" % k for k in range(1, 9)}
         self.assertEqual(self.go(), ["C010_1", "C010_2", "C010_3"])
+        self.n.plan({"again": False})                                              # 進階設定把「當晚補拍」關掉：照原本的支數拍完就好
+        self.film(self.cut(1), self.cut(2))
+        self.see.at += datetime.timedelta(days=1)
+        self.check.bad |= {"F001_SC01_C020_T%02d" % k for k in range(1, 9)}
+        self.assertEqual(self.go()[3:], ["C020_1", "C020_2"])
 
     def test_tonight_off_comes_back_by_itself(self):
         self.film(self.cut(1, takes=1))

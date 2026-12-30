@@ -54,8 +54,9 @@ class ServerTest(unittest.TestCase):
 
     def test_only_the_tool_itself_is_public(self):
         self.assertEqual(self.ask("GET", "/", key=None)[0], 200)
-        self.assertEqual(self.ask("GET", "/app/core.js", key=None)[0], 200)
-        for path in ("/home/key.txt", "/home/config.json", "/home/main.py", "/setup/models.json", "/.git/config", "/app/../home/main.py", "/app/%2e%2e/home/main.py", "/app/..%5chome%5cmain.py", "//etc/passwd"):
+        for path in ("/app/core.js", "/setup/models.json", "/home/config.default.json"):      # 進階設定沒連上家裡的時候，照這兩份列清單
+            self.assertEqual(self.ask("GET", path, key=None)[0], 200, path)
+        for path in ("/home/key.txt", "/home/config.json", "/home/main.py", "/setup/tools.json", "/setup/models.ps1", "/.git/config", "/app/../home/main.py", "/app/%2e%2e/home/main.py", "/app/..%5chome%5cmain.py", "//etc/passwd"):
             self.assertEqual(self.ask("GET", path, key=None)[0], 404, path)
 
     def test_address_file_follows_the_tunnel(self):

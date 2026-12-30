@@ -66,7 +66,7 @@
         p.broke.length > 0 && h("div", { style: "padding:0 0 16px" }, h("h3", { class: "under" }, "沒做成的"), h("table", { class: "queue" }, h("tbody", null, p.broke.map((j) => h("tr", { key: j.id }, h("td", { class: "nw" }, KIND[j.kind]), h("td", { style: "width:100%" }, text(j), h("div", { class: "sm bad" }, j.say || "沒說原因")), h("td", { class: "nw" }, j.kind !== "video" && SD.btn("再試一次", () => again(j), { txt: true })), h("td", null, SD.btn("", () => SD.dropJob(j.id), { icon: "x", bare: true, title: "知道了，拿掉" }))))))),
         p.small.length > 0 && h("div", { style: "padding:0 0 16px" }, h("h3", { class: "under" }, "先做的小工作"), h("table", { class: "queue" }, h("tbody", null, p.small.map(({ j, m }) => h("tr", { key: j.id }, h("td", { class: "nw" }, KIND[j.kind]), h("td", { style: "width:100%" }, text(j), j.say && j.state !== "running" && h("div", { class: "sm dim" }, j.say)), h("td", { class: "nw dim" }, j.state === "running" ? "正在做" : "約 " + SD.mins(m)), h("td", null, SD.btn("", () => SD.dropJob(j.id), { icon: "x", bare: true, title: "不要了" }))))))),
         p.items.length > 0 ? table(p) : !any && p.on ? h("p", { class: "under dim" }, "這支片今晚的都排完了，主機可能在拍別支片。") : !any && h("div", { class: "empty" }, h("h2", null, "沒有料齊的 cut"), h("p", { class: "dim" }, "一個 cut 要有聲音、動作、首幀和尾幀才會排進來。"), SD.btn("去分鏡看缺什麼", () => SD.go({ board: "board" }), { pri: true })),
-        (stuck > 0 || short > 0) && h("div", { class: "pad col", style: "padding-top:24px" }, h("h3", null, "沒排進來的"), short > 0 && h("p", { class: "row wrap" }, SD.st("short", `${short} 個 cut 還缺料`)), stuck > 0 && h("p", { class: "row wrap" }, SD.st("stuck", `${stuck} 個 cut 卡關`), h("span", { class: "dim" }, `同樣設定跑滿 ${R.limits.max_tries} 次都不行，要先改東西`))))
+        (stuck > 0 || short > 0) && h("div", { class: "pad col", style: "padding-top:24px" }, h("h3", null, "沒排進來的"), short > 0 && h("p", { class: "row wrap" }, SD.st("short", `${short} 個 cut 還缺料`)), stuck > 0 && h("p", { class: "row wrap" }, SD.st("stuck", `${stuck} 個 cut 卡關`), h("span", { class: "dim" }, "同樣設定拍滿了都不行，要先改東西"))))
     ];
   };
 
@@ -75,25 +75,23 @@
     const l = A.film.demo ? [] : A.takes.filter((t) => t.state === "done" || t.state === "error").sort((a, b) => b.made - a.made), k = l.findIndex((t, i) => i && l[i - 1].made - t.made > 3 * 3600000);
     return !l.length || Date.now() - l[0].made > 36 * 3600000 ? [] : k < 0 ? l : l.slice(0, k);
   };
-  /* 快速預覽有兩種，家裡抓了哪種就用哪種；兩種都有才需要選 */
-  const QUICK = [{ key: "flash", label: "HyperFlow", hint: "整顆換成另一個小模型" }, { key: "turbo", label: "加速外掛", hint: "還是主模型，裝上外掛少走幾步" }];
-  const quick = (n) => {
-    const on = SD.home && SD.home.on(), have = on ? QUICK.filter((q) => (A.home.fast || []).includes(q.key)) : [], none = n.fast && on && !have.length;
-    return [n.fast && have.length > 1 && SD.seg(have.some((q) => q.key === n.by) ? n.by : have[0].key, have, (by) => SD.setNight({ by }), { label: "用哪一種預覽" }),
-      h("small", none ? { class: "warn" } : null, none ? "快速預覽要的檔案還沒抓，今晚會照正常的拍。在電腦上點「3 下載模型」，打 flash 或 turbo 就會抓。" : (n.fast && have.length === 1 ? (have[0].key === "flash" ? "會用 HyperFlow。" : "會用加速外掛。") : "") + "畫質和動作差一點，但很快看得出這個 cut 行不行。16G 跑不跑得動，要等電腦回來測。")];
+  /* 怎麼拍是在進階設定改的，這裡只講一句現在是怎樣 */
+  const how = (n) => {
+    const name = { flash: "HyperFlow", turbo: "加速外掛" }[n.by || "flash"], lack = n.fast && SD.home && SD.home.on() && !(A.home.fast || []).includes(n.by || "flash");
+    return h("p", { class: "sm" }, `每個 cut 一晚拍 ${n.takes} 支` + (n.fast && !lack ? `，第 1 輪先用快速預覽（${name}）。 ` : "。 "), lack && h("span", { class: "warn" }, `快速預覽要的 ${name} 還沒抓，今晚會照正常的拍。 `), SD.btn("改", () => SD.go({ board: "setup" }), { txt: true }));
   };
   const side = () => {
     const n = A.night, p = SD.minutesPer(A.takes, A.home.pace), last = recent(), bad = last.filter((t) => t.state === "error"), why = {};
     for (const t of A.takes) if (t.verdict === "fail") for (const w of t.why || []) why[w] = (why[w] || 0) + 1;
     const top = Object.keys(why).sort((a, b) => why[b] - why[a]), max = Math.max(1, ...Object.values(why));
     return h("div", { class: "insp" }, h("h2", null, "幾點跑"),
-      h("div", { class: "pair" }, SD.field("從", h("input", { type: "time", style: "width:100%", value: n.start, onchange: (e) => SD.setNight({ start: e.target.value || "00:30" }) })), SD.field("到", h("input", { type: "time", style: "width:100%", value: n.end, onchange: (e) => SD.setNight({ end: e.target.value || "07:30" }) }))),
+      h("div", { class: "pair" }, SD.field("從", h("input", { type: "time", style: "width:100%", value: n.start, onchange: (e) => { e.target.value = e.target.value || "00:30"; SD.setNight({ start: e.target.value }); } })), SD.field("到", h("input", { type: "time", style: "width:100%", value: n.end, onchange: (e) => { e.target.value = e.target.value || "07:30"; SD.setNight({ end: e.target.value }); } }))),
       h("label", { class: "tick" }, "你離開電腦", SD.num(n.idle, (v) => SD.setNight({ idle: v }), { min: 0, max: 180, label: "離開幾分鐘" }), "分鐘後才開始"),
       h("p", { class: "sm dim" }, p.real ? `一支約 ${Math.max(0.1, p.min).toFixed(1)} 分鐘，照你電腦的紀錄算。` : `一支先抓 ${p.min} 分鐘。拍滿 3 支後，改用你電腦的實際時間算。`),
-      h("div", { class: "field" }, SD.tick(!!n.fast, (v) => SD.setNight({ fast: v }), "第 1 輪先用快速預覽版"), quick(n)),
+      how(n),
       last.length > 0 && !A.home.run && [h("hr"), h("h3", null, "最近一次開拍"), h("p", null, `拍了 ${last.length - bad.length} 支，機器出錯 ${bad.length} 支`), bad.length > 0 && h("ul", { class: "col g4 sm dim" }, bad.map((t) => h("li", { key: t.id }, `${t.scene} ${t.cut}：${t.say || "沒說原因"}`)))],
       top.length > 0 && [h("hr"), h("h3", null, "到目前為止為什麼失敗"), h("ul", { class: "tally" }, top.map((k) => h("li", { key: k }, SD.FAIL[k].label, h("div", { class: "bar2" }, h("i", { style: `width:${(why[k] / max) * 100}%` })), h("span", { class: "n" }, why[k]))))],
-      h("hr"), h("h3", null, "它會自己守的規則"), h("ul", { class: "col dim" }, ["你在用電腦，或顯示卡在忙，就不開跑。", "時間到就停，拍到一半的那支會拍完。", "機器當掉會自動再試 2 次，不算在你的次數裡。", `你判不行的，隔天晚上再拍。同樣設定滿 ${R.limits.max_tries} 次就停，等你改。`].map((x) => h("li", { key: x }, x))));
+      h("hr"), h("h3", null, "它會自己守的規則"), h("ul", { class: "col dim" }, ["你在用電腦，或顯示卡在忙，就不開跑。", "時間到就停，拍到一半的那支會拍完。", "機器當掉會自動再試 2 次，不算在你的次數裡。", `你判不行的，隔天晚上再拍。同樣設定滿 ${Math.max(n.tries, n.takes)} 支就停，等你改。`].map((x) => h("li", { key: x }, x))));
   };
   SD.boards.push({ key: "queue", label: "佇列", icon: "queue", view, side, count: () => (A.home.run ? A.jobs.filter((j) => j.kind === "video" && (WAIT.includes(j.state) || j.state === "running")).length : SD.tonight(A.film, A.takes, A.jobs).length) });
 })();

@@ -42,7 +42,7 @@ def video(names, shot):
     route  fl／ref／both        prompt  英文提示詞        size (寬, 高)     length  格數      seed
     first, last  檔名（已經裁成剛好的大小）       pin  尾幀釘在第幾格（最後一格也會釘同一張，多的那段才不會亂跑）
     motion  前一支最後 22 格的影片檔名（可以沒有）  refs  參考圖檔名清單     audio  要鎖住的聲音檔名（可以沒有）
-    steps, sampler, speedup, prefix
+    steps 走幾步, sampler, cache 前後兩步差不多的就不重算（省時間）, prefix
     fast  快速預覽版用哪一種：flash 整顆換成 HyperFlow，turbo 在主模型上加外掛，空的就是正常拍"""
     g, (w, h), route = Graph(), shot["size"], shot["route"]
     task, fast, sampler = "fl" if route == "fl" else "ref", shot.get("fast"), shot.get("sampler", "res_multistep")
@@ -54,7 +54,7 @@ def video(names, shot):
         if fast:
             model = g.add("LoraLoaderModelOnly", model=model, lora_name=names["turbo"][task], strength_model=1.0)
             steps = 8 if route == "fl" else 4
-        elif shot.get("speedup"):
+        elif shot.get("cache"):
             model = g.add("EasyCache", model=model, reuse_threshold=0.3, start_percent=0.2, end_percent=0.9, verbose=False)
         sigmas = g.add("BasicScheduler", model=model, scheduler="simple", steps=steps, denoise=1.0)
     clip_ = g.add("CLIPLoader", clip_name=names["encoder"], type="minimax", device="default")

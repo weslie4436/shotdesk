@@ -16,7 +16,7 @@
   /* 狀態旁邊的說明：缺什麼、為什麼失敗、還能跑幾次 */
   const why = (st, c) => {
     if (st.key === "short") return "還缺：" + st.missing.join("、");
-    if (st.key === "ready") return c.on === false ? "今晚不跑" : "今晚跑 " + Math.min(st.left, c.takes || R.limits.takes) + " 支";
+    if (st.key === "ready") return c.on === false ? "今晚不跑" : "今晚跑 " + Math.min(st.left, SD.takesPer(c)) + " 支";
     if (st.key === "review") return st.takes.filter((t) => t.state === "done" && !t.verdict).length + " 支等你看";
     if (st.key === "fail" || st.key === "stuck") return st.why.map((k) => SD.FAIL[k].label).join("、");
     if (st.key === "pass") return st.changed ? "選定之後內容又改過" : "用" + SD.takeName((st.takes.find((t) => t.verdict === "pass") || {}).id);
@@ -54,7 +54,7 @@
     s.cuts.forEach((c, i) => { const k = SD.stateOf(s, i).key; n[k] = (n[k] || 0) + 1; });
     return [
       h("div", { class: "head" }, !SD.small() && h("h2", null, s.id + " " + s.title), h("span", { class: "row wrap g12" }, R.states.filter((x) => n[x.key]).map((x) => h("span", { key: x.key }, SD.st(x.key, x.label + " " + n[x.key])))), h("span", { class: "end" }, SD.seg(mode, [{ key: "list", label: "清單" }, { key: "wall", label: "圖牆" }], (v) => SD.go({ mode: v })))),
-      h("div", { class: "body" }, s.cuts.length ? (mode === "wall" ? wall(s) : table(s)) : h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到聲音軌寫劇本，按「照劇本排時間」，cut 會照聲音切好放到這裡。"), SD.btn("去聲音軌", () => SD.go({ board: "sound" }), { pri: true })))
+      h("div", { class: "body" }, s.cuts.length ? (mode === "wall" ? wall(s) : table(s)) : h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到「寫戲」把劇本寫好，按「照劇本排時間」，cut 會照聲音切好放到這裡。"), SD.btn("去寫戲", () => SD.go({ board: "write" }), { pri: true })))
     ];
   };
 
@@ -100,21 +100,33 @@
       h("div", { class: "row wrap" }, SD.btn("加一個人", () => put("加一個人", (l) => { const used = l.map((x) => x.who), q = A.lib.people.find((x) => !used.includes(x.id)); if (q) l.push(b.photo ? { who: q.id, pose: "stand", turn: "front", x: 0.74, y: (l[0] || {}).y || 0.94, m: (l[0] || {}).m || 0.4 } : { who: q.id, ...free(l.map((x) => x.mark)) }); }), { icon: "plus", off: b.people.length > 2 || !A.lib.people.length })),
       h("p", { class: "sm dim3" }, b.photo ? "拖灰模到人要站的地方，遠近一樣的話，身高差就是真的。出首尾幀的時候會照這個擺。" : SD.realOf(b) ? "背景是這個場景的空景圖，人先用灰模站著，照真實身高算的。出首尾幀的時候會照這個擺。" : SD.plateOf(SD.placeOf(s), b.cam, b.light, b.people) && !wide() && !K.fits(b.people) ? "主播站起來，椅子會往後滑，空景圖裡的椅子不會動，所以這張用灰模看。" : "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
   };
+  /* ---------- 進階：平常收著，在進階設定解鎖才看得到。收著的時候，這個 cut 有另外設過的才寫一行 ---------- */
+  const chained = (c, i) => i > 0 && ["take", "motion"].includes(c.link), outside = (s, c) => c.lock !== false && says(s, c).some((l) => l.kind === "say" && l.face.startsWith("off"));
+  SD.special = (s, c, i) => [c.route !== "fl" && `用${SD.ROUTE[c.route].label}拍`, c.takes && `一晚 ${c.takes} 支`, c.lock === false && "聲音讓模型自己生", outside(s, c) && c.hear && "畫面外的人講話也給它聽", chained(c, i) && c.auto && "不等你挑就接著拍"].filter(Boolean);
+  SD.routePick = (c) => SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => setCut("換拍法", { route: v })), SD.ROUTE[c.route].hint);
+  /* 收著的時候那一行，分鏡和首尾幀共用 */
+  SD.specials = (s, c, i) => { const l = SD.special(s, c, i); return l.length > 0 && h("p", { class: "sm dim" }, "這個 cut 另外設過：" + l.join("、") + "。 ", SD.btn("改", () => SD.go({ adv: true, board: "board" }), { txt: true })); };
+  const extra = (s, c, i) => (!A.ui.adv ? SD.specials(s, c, i) : h("div", { class: "col more", key: "more" }, h("div", { class: "row" }, h("h3", { class: "grow" }, "進階"), SD.btn("收起來", () => SD.go({ adv: false }), { icon: "lock", bare: true, title: "收起來，跟進階設定一起鎖起來" })),
+    SD.routePick(c),
+    SD.field("一晚拍幾支", SD.pickOne(String(c.takes || ""), [1, 2, 3, 4].map((x) => ({ key: String(x), label: x + " 支" })), (v) => edit("改支數", (sc, x) => { if (v) x.takes = +v; else delete x.takes; }), c.all ? {} : { none: `照進階設定，${SD.tune.takes} 支` })),
+    SD.tick(c.lock !== false, (v) => setCut("改聲音鎖", { lock: v }), "聲音照我給的，不讓模型改"),
+    outside(s, c) && SD.tick(!!c.hear, (v) => setCut("改給模型聽的聲音", { hear: v }), "畫面外的人講話也給它聽"),
+    chained(c, i) && h("div", { class: "field" }, SD.tick(!!c.auto, (v) => setCut("改要不要等我挑", { auto: v }), "不等我挑，前一支拍完就接著拍"), h("small", null, c.auto ? "一個晚上就能連拍好幾段，但前一支歪了，後面會跟著歪。適合先試接不接得起來。" : "等你把前一個 cut 挑好，隔天晚上才拍這個。比較穩，但一段要等一天。"))));
+
   const side = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
     if (!c) return h("div", { class: "insp" }, h("p", { class: "dim" }, "選一個 cut。"));
-    const st = SD.stateOf(s, i), link = SD.LINK[c.link], route = SD.ROUTE[c.route], cam = cams(s).find((x) => x.id === c.cam);
+    const st = SD.stateOf(s, i), link = SD.LINK[c.link], cam = cams(s).find((x) => x.id === c.cam);
     return h("div", { class: "insp", key: s.id + c.id },
       h("div", { class: "row" }, h("h2", null, c.id), h("span", { class: "dim" }, `${SD.tc(c.in)} 到 ${SD.tc(c.out)}`), h("span", { class: "end" }, SD.st(st.key))),
-      (st.key === "fail" || st.key === "stuck") && h("div", { class: "col g4" }, st.why.map((k) => h("p", { key: k, class: "sm" }, h("b", null, SD.FAIL[k].label + "："), SD.FAIL[k].fix)), st.key === "stuck" && h("p", { class: "sm bad" }, "同樣的設定已經跑滿 " + R.limits.max_tries + " 次，再跑也一樣。先改上面任何一項，次數會重新算。")),
+      (st.key === "fail" || st.key === "stuck") && h("div", { class: "col g4" }, st.why.map((k) => h("p", { key: k, class: "sm" }, h("b", null, SD.FAIL[k].label + "："), SD.FAIL[k].fix)), st.key === "stuck" && h("p", { class: "sm bad" }, "同樣的設定已經拍滿 " + SD.limit(c) + " 支，再拍也一樣。先改上面任何一項，會重新算。")),
       st.key === "short" && h("p", { class: "sm" }, "還缺：" + st.missing.join("、"), "。 ", jump(c, st)),
       SD.field("動作（只寫鏡頭拍得到的）", SD.text(c.act, (v) => setCut("改動作", { act: v }, "act"), { area: 3, place: "例：低頭把稿子對齊，抬頭看鏡頭。" })),
       SD.placePick(s), h("div", { class: "pair" }, SD.camPick(s, c), SD.field("運鏡", SD.pickOne(c.move, R.moves, (v) => setCut("換運鏡", { move: v })))),
       cam && cam.use && h("p", { class: "sm dim", style: "margin-top:-8px" }, cam.use),
       SD.field("跟前一個 cut 怎麼接", SD.pickOne(c.link, R.links, (v) => setCut("換接法", { link: v })), i ? link.hint : "這是第一個 cut，前面沒有東西可以接。"),
-      i > 0 && ["take", "motion"].includes(c.link) && h("div", { class: "field" }, SD.tick(!!c.auto, (v) => setCut("改要不要等我挑", { auto: v }), "不等我挑，前一支拍完就接著拍"), h("small", null, c.auto ? "一個晚上就能連拍好幾段，但前一支歪了，後面會跟著歪。適合先試接不接得起來。" : "等你把前一個 cut 挑好，隔天晚上才拍這個。比較穩，但一段要等一天。")),
-      SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => setCut("換拍法", { route: v })), route.hint),
-      h("div", { class: "row wrap g12" }, SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"), h("label", { class: "tick" }, "一次", SD.pickOne(String(c.takes || 2), ["1", "2", "3"].map((x) => ({ key: x, label: x + " 支" })), (v) => setCut("改支數", { takes: +v }))), SD.tick(c.lock !== false, (v) => setCut("改聲音鎖", { lock: v }), "聲音照我給的，不讓模型改"), c.lock !== false && SD.linesOf(s, c).some((l) => l.kind === "say" && l.face.startsWith("off")) && SD.tick(!!c.hear, (v) => setCut("改給模型聽的聲音", { hear: v }), "畫面外的人講話也給它聽")),
+      SD.tick(c.on !== false, (v) => setCut(v ? "排進今晚" : "今晚不跑", { on: v }), "今晚跑"),
+      extra(s, c, i),
       h("hr"), blockEditor(s, c, i), h("hr"),
       SD.field("備註", SD.text(c.note, (v) => setCut("改備註", { note: v }, "note"), { area: 2, place: "給自己看，也會給模型看" })),
       h("div", { class: "row wrap" }, SD.btn("從中間切開", () => edit("切開 " + c.id, (sc) => { const n = SD.splitCut(sc, i, SD.snap(sc, (c.in + c.out) / 2, 0.8), SD.usedCuts(sc)); if (n) A.ui.cut = n.id; }), { icon: "split", off: c.out - c.in < 2.2 }), SD.btn("跟下一個合併", () => edit("合併 cut", (sc) => SD.mergeCut(sc, i)), { icon: "merge", off: i >= s.cuts.length - 1 })));

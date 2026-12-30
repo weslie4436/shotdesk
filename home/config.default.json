@@ -15,7 +15,7 @@
   "device": { "name": "5060 Ti" },
   "memory": "auto",
   "night": { "start": "00:30", "end": "07:30", "idle_minutes": 15, "busy_gpu_percent": 25 },
-  "video": { "steps": 20, "sampler": "res_multistep", "speedup": true, "fast_queue": false },
+  "video": { "sampler": "res_multistep" },
   "models": { "fl": "main", "ref": "main", "encoder": "enc4", "still": "klein4", "writer": "gemma12" },
   "writer": { "port": 8793 },
   "voice": { "breezy_port": 8794, "acting_port": 8795 }

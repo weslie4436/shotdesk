@@ -154,7 +154,7 @@ class Trial:
         """一句話、一個鏡頭，三場戲內容都一樣：主模型、小一號的、快速預覽。"""
         end = round(max(core.L["min_frames"] / core.FPS, 0.5 + self.dur + 0.3), 3)
         cut = {"id": "C010", "in": 0, "out": end, "who": ["ACT98"], "act": ACT, "cam": "A", "move": "still", "link": "none", "first": self.pic, "last": self.pic, "refs": {}, "route": "fl",
-               "lock": True, "note": "", "block": None, "takes": core.L["max_tries"]}
+               "lock": True, "note": "", "block": None, "takes": core.TUNE["tries"]}
 
         def line(text, how, audio="", d=0.0):
             return {"id": "L010", "kind": "say", "who": "ACT98", "text": text, "how": how, "face": "cam", "at": 0.5, "dur": d, "audio": audio}

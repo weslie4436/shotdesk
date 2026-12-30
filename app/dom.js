@@ -35,6 +35,8 @@
       return;
     }
     if (AS_PROP.has(name) && !svg) {
+      /* 數字和時間離開格子才存。你正在打的時候不能動它，不然畫面一更新，打到一半的字就被蓋掉 */
+      if (name === "value" && now === was && el === document.activeElement && /^(number|time)$/.test(el.type)) return;
       const v = name === "value" ? (now === null || now === undefined ? "" : String(now)) : !!now;
       if (el[name] !== v) el[name] = v;
       return;

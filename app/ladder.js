@@ -57,7 +57,7 @@
     for (const [w, c] of ends(s)) for (const x of film.scenes) { const hit = ends(x).find(([v, q]) => q[v] && slot(x, q, v) === slot(s, c, w)); if (hit) { c[w] = hit[1][hit[0]]; break; } }
     for (const l of s.lines) { const o = film.scenes.flatMap((x) => x.lines).find((x) => x.audio && words(x) === words(l)); if (o) { l.audio = o.audio; l.src = o.src; SD.setDur(s, l.id, o.dur); } }
   };
-  /* 參考圖先照角色帶入。沒有就空著，到首尾幀板再選 */
+  /* 參考圖先照角色帶入。沒有就空著，到「挑首尾幀」再選 */
   T.guess = (s, c, key, lib) => {
     const p = lib.people.find((x) => x.id === c.who[0]), pl = lib.places.find((x) => x.id === s.place) || lib.places[0];
     if (key === "plate" && pl && pl.cams) return (pl.cams.find((x) => x.id === c.cam) || pl.cams[0] || {}).pic || null;
@@ -127,12 +127,12 @@
     for (const id of film.ladder.open) T.scenes(film, id, lib);
     if (scout) T.scenes(film, scout.id, lib, true);
     await SD.newFilm("驗證片", "9:16", { ...film, look: { note: "手機側拍的感覺，不置中，有雜物，棚燈混日光燈。" } });
-    SD.go({ board: "sound", scene: "SC10", cut: "", tab2: "lines" }); SD.say("開好了。先在這裡放聲音，再到首尾幀挑圖，今晚就會拍");
+    SD.go({ board: "sound", scene: "SC10", cut: "" }); SD.say("開好了。先在這裡放聲音，再到首尾幀挑圖，今晚就會拍");
   };
   T.next = (id, win) => {
     SD.edit("開" + nth(layerOf(id)), (film) => { film.ladder.win = win || film.ladder.win; if (!film.ladder.open.includes(id)) film.ladder.open.push(id); A.ui.scene = T.scenes(film, id, A.lib)[0].id; A.ui.cut = ""; });
     const s = SD.scene(), quiet = s.lines.every((l) => l.audio || l.kind !== "say");
-    SD.go({ board: quiet ? "frames" : "sound", tab2: "lines" }); SD.say(`開好了。${quiet ? "先挑首尾幀" : "先放聲音，再挑首尾幀"}，今晚就會拍`, { label: "復原", run: SD.undo });
+    SD.go({ board: quiet ? "frames" : "sound" }); SD.say(`開好了。${quiet ? "先挑首尾幀" : "先放聲音，再挑首尾幀"}，今晚就會拍`, { label: "復原", run: SD.undo });
   };
 
   /* ---------- 成績表 ---------- */

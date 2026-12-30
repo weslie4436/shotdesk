@@ -231,7 +231,7 @@ def options(cfg):
         files = [{**f, "gb": os.path.getsize(where(cfg, f)) / 1e9} if not f["gb"] and not f.get("ollama") and there(cfg, f) else f for f in files]
         return {"v": value, "name": name, "why": why, "own": mine, "gb": round(sum(f["gb"] for f in files), 1), "lack": round(sum(f["gb"] for f in files if not there(cfg, f)), 1),
                 "have": bool(files) and all(there(cfg, f) for f in files), "login": any(f.get("login") for f in files),
-                "by": list(dict.fromkeys(f["by"] for f in files if f.get("by"))), "pages": list(dict.fromkeys(f["repo"] for f in files if f.get("repo"))),
+                "by": list(dict.fromkeys(f["by"] for f in files if f.get("by"))), "pages": list(dict.fromkeys(f.get("repo") or f.get("ollama") for f in files if f.get("repo") or f.get("ollama"))),
                 "lic": ["%s：%s" % (lic[k]["name"], lic[k]["say"]) for k in dict.fromkeys(f["lic"] for f in files if f.get("lic"))]}
     for r in t["roles"]:
         key, now = r["key"], pick(cfg, r["key"], t)
@@ -257,7 +257,8 @@ def options(cfg):
     at = cfg.path("models")
     while not os.path.isdir(at) and os.path.dirname(at) != at:
         at = os.path.dirname(at)
-    return {"roles": out, "free": round(shutil.disk_usage(at).free / 1e9), "get": download(cfg)}
+    later = [row(s["key"], s["name"], [f for f in t["files"] if f["set"] == s["key"]], s["why"]) for s in t["sets"] if s["when"] == "later"]
+    return {"roles": out, "later": later, "free": round(shutil.disk_usage(at).free / 1e9), "get": download(cfg)}
 
 
 def tidy(cfg, key, text, t=None):
@@ -357,14 +358,16 @@ def why(cfg):
     return "沒有抓成，到電腦上點「3 下載模型」看是什麼問題"
 
 
-def fetch(cfg):
-    """在背景跑「3 下載模型」，抓你選好的那幾顆。沒有視窗。"""
+def fetch(cfg, sets=()):
+    """在背景跑「3 下載模型」，沒有視窗。sets 有寫就只抓那幾組（快速預覽那種要用才抓的），沒寫就抓一定要的和你選好的那幾顆。"""
     global _getting
+    if any(k not in {s["key"] for s in table()["sets"]} for k in sets):
+        raise Bad("清單上沒有這一組")
     if download(cfg)["on"]:
         raise Bad("已經在抓了")
     try:
         _getting = subprocess.Popen(["powershell.exe" if proc.WIN else os.environ.get("PWSH", "pwsh"), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                                     os.path.join(core.ROOT, "setup", "models.ps1"), "-Yes"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=proc.HIDE)
+                                     os.path.join(core.ROOT, "setup", "models.ps1"), "-Yes", *(["-Set", ",".join(sets)] if sets else [])], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=proc.HIDE)
     except OSError as e:
         raise Bad("下載程式開不起來（%s）" % e) from None
 

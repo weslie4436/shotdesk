@@ -4,8 +4,9 @@ window.SD_RULES = {
   "version": 1,
   "limits": {
     "fps": 24, "min_frames": 124, "max_frames": 362, "tail_frames": 22,
-    "cut_min": 3, "cut_max": 5, "max_tries": 3, "takes": 2, "max_refs": 9
+    "cut_min": 3, "cut_max": 5, "max_refs": 9
   },
+  "tune": { "takes": 2, "tries": 3, "again": true, "cache": true, "steps": 20 },
   "sizes": { "9:16": [480, 864], "16:9": [864, 480] },
   "files": {
     "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
