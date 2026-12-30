@@ -138,6 +138,16 @@ class Sitting:
             self.crew.rest()
         return {"key": q["key"], "took": round(took), "per": round(took / max(1, len(shots)), 1), "text": text, "pics": pics, "raw": prompt.chinese(text), "shots": shots}
 
+    def own(self):
+        """每個人自己核准的全身照像幾分。照片小、光不一樣，本人也不會滿分，這個數字才是「就是本人」該有的分數。"""
+        out = {}
+        for p in self.d["library"]["people"]:
+            pic = self.store.media_path((p.get("img") or {}).get("view_front"))
+            got = ((self.crew.heads.measure([pic], [p]) if pic else None) or [{}])[0].get(p["id"])
+            if got:
+                out[p["id"]] = got["like"]
+        return out
+
     def shot(self, name, m, back=None):
         """一張成品搬到這一輪的資料夾，記下分數。"""
         to = name + os.path.splitext(m["path"])[1]
@@ -218,7 +228,7 @@ def again(cfg, d, top, make, s):
             for row in run["rows"]:
                 if row.get("shots") and row["key"] in asks:
                     sit.redo(asks[row["key"]], row)
-            run["ruler"] = now_
+            run["own"], run["ruler"] = sit.own(), now_
             save(top, run)
             s.say("比臉的程式改過了，%s 以前考的照新的重量好了" % run["name"], "可以")
         except FAIL as e:                                    # 圖不見了、正被打開：舊的分數留著，下次再試，不要擋著這次要考的
@@ -294,7 +304,7 @@ def page(top, d):
     day = lambda r: time.strftime("%m/%d %H:%M", time.localtime(r["made"] / 1000))
     out = ["<!DOCTYPE html><html lang=\"zh-Hant\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>對照組成績</title><style>%s</style>" % CSS,
            "<h1>對照組成績</h1><p>每一輪都是同一組題目、同一組亂數，只有模型或餵圖的方式不一樣。點圖可以看原尺寸。</p>",
-           "<p class=\"dim\">臉的分數是拿這個人自己核准的照片比：同一個人的全身照，中間大約 73 分；不同的人，最像的一對 51 分。70 分以上算像。臉圓是跟本人差不多角度的照片比，正的是變圓；一張會晃 3% 左右，看平均就好。衣服、頭髮、身材、場景沒有分數，要你自己看。</p>",
+           "<p class=\"dim\">臉的分數是拿這個人自己核准的照片比。本人也不會滿分，自己核准的全身照幾分，寫在每一題的標題下面；不輸那個分數，或 70 分以上，是綠字。不同的人，最像的一對 51 分。臉圓是跟本人差不多角度的照片比，正的是變圓；一張會晃 3% 左右，看平均就好。衣服、頭髮、身材、場景沒有分數，要你自己看。</p>",
            "<div class=\"wide\"><table><tr><th>模型</th><th>臉，機器畫的</th>%s<th>換回本人之後</th><th>不像幾張 → 換得回來</th><th>臉圓</th><th>一張幾秒</th></tr>" % "".join("<th title=\"%s\">%s</th>" % (e(q["title"]), e(q["key"])) for q in asks)]
     for r in all_:
         t = total(r, asks)
@@ -303,19 +313,22 @@ def page(top, d):
             "".join("<td>%s</td>" % num(t["each"][q["key"]]) for q in asks), num(t["back"]), "%d → %d" % (t["weak"], t["fixed"]) if t["weak"] else "0", num(t["round"], True), "—" if t["per"] is None else "%.0f" % t["per"]))
     out.append("</table></div>" + ("<p class=\"dim\" style=\"margin-top: 12px\">%s</p>" % e(d["note"]) if d.get("note") else ""))
     names = {p["id"]: p["name"] for p in d["library"]["people"]}
+    self_ = next((r["own"] for r in reversed(all_) if r.get("own")), {})
 
     def pic(src, cap, big=""):
         return "<a href=\"%s\"><img loading=\"lazy\" src=\"%s\" alt=\"\"></a><figcaption>%s</figcaption>" % (e(big or src), e(src), cap)
 
     def faces(s, at, say):
         """這張圖上每個人的臉，下面寫幾分。"""
-        one = lambda n, v: "%s<b class=\"%s\">%s 分</b>" % (e(names.get(n, n)) + " " if len(s["like"]) > 1 else "", "good" if v >= heads.LIMIT["like"] else "bad", num(v))
+        one = lambda n, v: "%s<b class=\"%s\">%s 分</b>" % (e(names.get(n, n)) + " " if len(s["like"]) > 1 else "", "good" if v >= min(heads.LIMIT["like"], self_.get(n, 1)) else "bad", num(v))
         pics = "".join("<div>%s</div>" % pic(at((s.get("faces") or {})[n]), (say if not k else "") + " " + one(n, v), at(s["pic"])) for k, (n, v) in enumerate(s["like"].items()) if n in (s.get("faces") or {}))
         return "<div class=\"row\">%s</div>" % pics if pics else "<figcaption>%s %s</figcaption>" % (say, "、".join(one(n, v) for n, v in s["like"].items()) or "找不到臉")
     for q in asks:
         ans = {k: "".join("<figure>%s</figure>" % pic("%s/%s" % (PACK, a["file"]), e(a["say"])) for a in q.get("answer") or [] if a.get("row", "all") == k) for k in ("all", "face", "more")}
+        who = [n for n in self_ if any(n in s["like"] for r in all_ for x in r["rows"] if x["key"] == q["key"] for s in x.get("shots") or [])]
         cell = lambda tag, r, c, inside, cls="": out.append("<%s%s style=\"--r: %d; --c: %s\">%s</%s>" % (tag, " class=\"%s\"" % cls if cls else "", r, c, inside, tag))
-        out.append("<h2>%s　%s</h2><p class=\"dim\">要守住：%s</p><div class=\"strip\">" % (e(q["key"]), e(q["title"]), e(q["keep"])))
+        me = "<br>自己核准的全身照：" + "、".join("%s %s 分" % (e(names.get(n, n)), num(self_[n])) for n in who) if who else ""
+        out.append("<h2>%s　%s</h2><p class=\"dim\">要守住：%s%s</p><div class=\"strip\">" % (e(q["key"]), e(q["title"]), e(q["keep"]), me))
         for r, inside in enumerate(("<h3>標準答案</h3>", ans["all"], ans["face"], ans["more"], "")):
             cell("div", r + 1, "1", inside, "std")
         col = 2
@@ -397,6 +410,7 @@ def main(cfg, make, folder="", count=4, only=(), where=""):
         run = {"at": os.path.basename(at), "made": now(), "model": value, "name": name, "pack": d.get("name") or "", "count": count, "where": where, "code": version(), "ruler": ruler(), "rows": []}
         sit = Sitting(cfg, value, d, at, make)
         try:
+            run["own"] = sit.own()
             for q in d["asks"]:
                 row = one(sit, q, count, s)
                 bad += "bad" in row

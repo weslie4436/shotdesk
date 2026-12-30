@@ -75,7 +75,7 @@ class Heads:
         return more
 
     def measure(self, pics, people, order=None):
-        """只量不貼，對照組打分數用（exam.py）：每張圖上每個人的臉比本人圓了百分之幾、頭轉了幾度、在哪裡。[{角色: {round, turn, box}}]，量不成就是 None。"""
+        """只量不貼，對照組打分數用（exam.py）：每張圖上每個人像幾分、臉比本人圓了百分之幾、頭轉了幾度、在哪裡。[{角色: {like, round, turn, box}}]，量不成就是 None。"""
         who = self.known(people)
         return None if not pics or not who or self.lost() else self.ask([{"pic": x} for x in pics], who, order)
 
@@ -409,11 +409,11 @@ def one(eye, job, people, order=None):
 def gauge(eye, job, people, order=None):
     """一張靜圖只量不貼。"""
     im, out = read(job["pic"]), {}
-    for n, (f, _) in match(eye, im, people, order).items():
+    for n, (f, like) in match(eye, im, people, order).items():
         p, own = eye.mesh(im, f), next(x.round for x in people if x.id == n)
         turn = turned(p)[0]
         near = min(abs(t - turn) for t, _ in own) + 6              # 頭側一點，量起來就窄一點，所以只跟角度最接近的那幾張核准照片比
-        out[n] = {"round": round(100 * (chubby(p) / float(np.mean([v for t, v in own if abs(t - turn) <= near])) - 1), 1), "turn": round(turn), "box": [round(float(v)) for v in f[:4]]}
+        out[n] = {"like": round(like, 3), "round": round(100 * (chubby(p) / float(np.mean([v for t, v in own if abs(t - turn) <= near])) - 1), 1), "turn": round(turn), "box": [round(float(v)) for v in f[:4]]}
     return out
 
 

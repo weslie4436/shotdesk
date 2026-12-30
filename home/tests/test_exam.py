@@ -50,10 +50,10 @@ class ExamTest(unittest.TestCase):
     def questions(self):
         at = os.path.join(self.tmp.name, "隨便一個資料夾")
         os.makedirs(os.path.join(at, "圖"))
-        for n in ("ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W01_pic", "ACT01_G1", "F001_SC01_C010_G1", "SET01_A_L1"):
+        for n in ("ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "ACT01_view_front", "W01_pic", "ACT01_G1", "F001_SC01_C010_G1", "SET01_A_L1"):
             Image.new("RGB", (60, 90), "gray").save(os.path.join(at, "圖", n + ".png"))
         who = {"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "hair": "long", "marks": "圓臉", "dress": "W01", "wear": "藍套裝", "local": False,
-               "img": {k: "ACT01_" + k for k in ("anchor_head", "face_front", "face_3q")}}
+               "img": {k: "ACT01_" + k for k in ("anchor_head", "face_front", "face_3q", "view_front")}}
         cut = {"id": "C010", "in": 0, "out": 5, "who": ["ACT01"], "act": "", "cam": "A", "link": "none", "refs": {"plate": "SET01_A_L1"}, "route": "fl", "note": "", "block": {"first": [{"who": "ACT01", "mark": "seat", "pose": "sit_read"}]}}
         room = {"film": "F001", "scene": "SC01", "cut": "C010", "which": "first", "layout": "F001_SC01_C010_G1", "real": True}
         self.say = {"name": "測試用", "note": "題目是編的", "library": {"people": [who], "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍套裝", "img": "W01_pic"}], "places": [], "words": {"圓臉": "a round face", "藍套裝": "a blue suit"}},
@@ -77,7 +77,7 @@ class ExamTest(unittest.TestCase):
         """替身：第一張像、其他不像；不像的都換得回來。"""
         self.asked.append(who)
         if "to" not in jobs[0]:
-            return [{"ACT01": {"round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k in range(len(jobs))]
+            return [{"ACT01": {"like": 0.55, "round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k in range(len(jobs))]
         out = []
         for k, j in enumerate(jobs):
             if k:
@@ -115,7 +115,7 @@ class ExamTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(d, "tmp")), "暫存要清掉")
         self.assertFalse(any(e.up for e in self.engines), "考完模型都要收掉")
         page = self.page()
-        for word in ("FLUX.2 klein 4B", "Qwen-Image 2.1 Turbo", "題目/圖/W01_pic.png", "臉換回本人 <b class=\"good\">72 分</b>", "機器畫的 <b class=\"bad\">50 分</b>", "給它看了 4 張圖", "題目是編的", "A-2b-face1.jpg"):
+        for word in ("FLUX.2 klein 4B", "Qwen-Image 2.1 Turbo", "題目/圖/W01_pic.png", "臉換回本人 <b class=\"good\">72 分</b>", "機器畫的 <b class=\"bad\">50 分</b>", "給它看了 4 張圖", "題目是編的", "A-2b-face1.jpg", "自己核准的全身照：甲 55 分"):
             self.assertIn(word, page)
         self.assertIn("臉 65 分，換回本人之後 76 分", out)
 
@@ -153,9 +153,11 @@ class ExamTest(unittest.TestCase):
             self.assertEqual((pic("A-2.png"), pic("A-2b.png")), (drawn, drawn), "機器畫的不動，貼臉那張換成新貼的")
             self.assertEqual(sorted(os.listdir(os.path.join(self.top, a["at"]))), sorted(os.listdir(os.path.join(self.top, b["at"]))), "暫存的都收掉了")
             self.assertEqual([len(e.sheets) for e in self.engines], [3, 0, 3], "重量不會去叫引擎出圖")
+            self.assertEqual([r["own"] for r in (a, b)], [{"ACT01": 0.55}] * 2)
+            self.assertIn("機器畫的 <b class=\"good\">60 分</b>", self.page(), "不輸本人自己的全身照，就算像")
             self.asked = []
             self.assertNotIn("以前考的", self.go()[1])
-            self.assertEqual(len(self.asked), 6, "同一版量過的不用再量")
+            self.assertEqual(len(self.asked), 7, "同一版量過的不用再量：只有這次的三題各兩次，加上本人的全身照")
         with mock.patch.object(exam, "ruler", lambda: "newer"), mock.patch.object(exam.Sitting, "redo", side_effect=RuntimeError("臉比不成")):
             code, out = self.go()
         self.assertEqual(code, 0, "舊的量不成，不能擋著這次要考的")
@@ -191,7 +193,7 @@ class ExamTest(unittest.TestCase):
         """下載回來的壓縮檔直接拖上去就好，不用先解壓縮。"""
         z = shutil.make_archive(os.path.join(self.tmp.name, "題目包"), "zip", os.path.dirname(self.pack), os.path.basename(self.pack))
         self.assertEqual(self.go(z)[0], 0)
-        self.assertEqual(len(os.listdir(os.path.join(self.top, exam.PACK, "圖"))), 7)
+        self.assertEqual(len(os.listdir(os.path.join(self.top, exam.PACK, "圖"))), 8)
         with open(z, "wb") as f:
             f.write(b"not a zip")
         code, out = self.go(z)
