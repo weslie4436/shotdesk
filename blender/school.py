@@ -4,6 +4,7 @@ import random
 
 import numpy as np
 
+import clutter
 import common
 import desk
 import furniture as fu
@@ -301,7 +302,13 @@ def sport():
 
 @part("SET12", "掛在門上的外套")
 def door_jacket(p, at, turn, k):
-    return stamp("門上的外套", lambda: things.coat_on_chair("門板", *sport(), seed=6, bow=0, clear=0, wide=0.024, L=0.6), (at[0], at[1], 2.006), -90)
+    """黏在門板外面的塑膠掛鉤，運動外套只有領子勾著。背面朝外"""
+    def make():
+        w = plastic("#c9c7bf")
+        o = clutter.hooked(things.coat_on_chair("門鉤", *sport(), seed=9, sw=0.2, L=0.62, wide=0.03, bow=0, clear=0)[0])
+        o.matrix_world = kit.Matrix.Translation((0, 0.07, 0)) @ o.matrix_world
+        return [slab("門上的掛鉤", (0, 0.0025, 0.0), (0.045, 0.005, 0.065), w, 0.012, 0.0015, face="y"), tube("門上的掛鉤", [(0, 0.004, 0.0), (0, 0.03, -0.016), (0, 0.062, -0.012), (0, 0.072, 0.012)], 0.0055, w), o]
+    return stamp("門上的外套", make, (-0.69, at[1], 1.8), -90)
 
 
 @part("SET12", "腳踏墊")
@@ -413,7 +420,7 @@ def class_out(S):
     for i, (x, y, z, w, h) in enumerate(((-8.6, 1.0, 0.6, 4.4, 4.4), (-9.4, 4.7, 0.1, 4.8, 4.6), (-8.8, 8.4, 0.9, 4.2, 4.2), (-10.5, -4.5, -0.4, 5.0, 4.8), (-13.5, 12.5, 0.0, 5.0, 5.0))):
         out += rooms.tree((x, y, z), (w, w, h), seed=30 + i)
     for i, (x, y, z, w) in enumerate(((11.8, 1.5, -3.6, 4.2), (13.2, 9.5, -2.8, 4.8), (12.2, 17.0, -3.4, 4.4), (12.8, -7.0, -3.0, 4.4))):
-        out += rooms.tree((x, y, z), (w, w, 4.0), seed=50 + i, n=1900)
+        out += rooms.tree((x, y, z), (w, w, 4.0), seed=50 + i, n=3000)
     g = random.Random(6)                                        # 更遠的房子，只看得到樹縫裡一點點
     win = lit("遠處的窗", kelvin(3600), {"L3": 2.2, "L2": 0.7})
     for i in range(15):

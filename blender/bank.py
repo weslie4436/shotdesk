@@ -300,7 +300,7 @@ def bank_out(S):
     # 對面騎樓邊停的機車、兩棵行道樹、店門口的盆栽
     for i, (sx, c, h) in enumerate(((-11.6, "#7d8284", None), (-10.7, "#1f2124", None), (-8.0, "#a8a498", None), (-3.4, "#23323f", None), (-2.6, "#8a8d8b", "#4a4f55"), (1.2, "#1f2124", None), (2.0, "#6b1f1c", None), (6.4, "#7d8284", None), (9.8, "#a8a498", None))):
         out += stamp(("機車", c, h), lambda: scooter(c, i + 1, h), (sx, -13.6, -0.12), 180 + (i * 7) % 9 - 4, tilt=(0, (i * 5) % 5 - 2))
-    out += rooms.tree((-6.2, -13.9, 4.4), (3.4, 3.0, 3.6), 5, 1500) + rooms.tree((4.3, -13.9, 4.6), (3.8, 3.2, 3.8), 8, 1500)
+    out += rooms.tree((-6.2, -13.9, 4.4), (3.4, 3.0, 3.6), 5, 2400) + rooms.tree((4.3, -13.9, 4.6), (3.8, 3.2, 3.8), 8, 2400)
     for i, sx in enumerate((-9.6, 0.2, 8.3)):
         out += place(("potted_plant_01", "potted_plant_02")[i % 2], (sx, -15.5, 0), 60 * i, 0.9)
     pole = surface("電線桿", "#7d7a72", rough=(0.7, 0.9), dirt=0.5)

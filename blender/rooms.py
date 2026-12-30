@@ -746,13 +746,13 @@ def leafmat(name, tex, tint=(1, 1, 1), light=0.5):
     c, a = N.add("ShaderNodeTexImage", image=kit.image(tex, "Color", True)), N.add("ShaderNodeTexImage", image=kit.image(tex, "Opacity"))
     N.link(co.outputs["UV"], c.inputs[0])
     N.link(co.outputs["UV"], a.inputs[0])
-    deep = N.math("SUBTRACT", 1.0, N.math("MULTIPLY", N.add("ShaderNodeAttribute", attribute_name="深淺").outputs["Fac"], 0.6))      # 每片葉子深淺不一樣，沒寫的就照原色
+    deep = N.math("SUBTRACT", 1.0, N.math("MULTIPLY", N.add("ShaderNodeAttribute", attribute_name="深淺").outputs["Fac"], 0.85))      # 每片葉子深淺不一樣，沒寫的就照原色
     col = N.mix(1.0, N.mix(1.0, c.outputs[0], tint, "MULTIPLY"), deep, "MULTIPLY")
-    df, tl, gl, tr = N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeBsdfGlossy", i_Roughness=0.35), N.add("ShaderNodeBsdfTransparent")
+    df, tl, gl, tr = N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeBsdfGlossy", i_Roughness=0.5), N.add("ShaderNodeBsdfTransparent")
     N.link(col, df.inputs[0])
     N.link(col, tl.inputs[0])
     x, y, z = N.add("ShaderNodeMixShader"), N.add("ShaderNodeMixShader"), N.add("ShaderNodeMixShader")
-    x.inputs[0].default_value, y.inputs[0].default_value = light, 0.05
+    x.inputs[0].default_value, y.inputs[0].default_value = light, 0.04
     N.link(df.outputs[0], x.inputs[1])
     N.link(tl.outputs[0], x.inputs[2])
     N.link(x.outputs[0], y.inputs[1])
@@ -764,15 +764,17 @@ def leafmat(name, tex, tint=(1, 1, 1), light=0.5):
     return m
 
 
-def tree(at, size, seed=1, n=2600, leaf=0.105, tex="LeafSet024", tint=(0.44, 0.47, 0.72), trunk=True):
-    """窗外的樹：n 小把葉子，中間鬆、外圍密，底下露一點樹幹。一片葉子一個方向，大多朝天；整把用同一張九片的貼圖卡，近看會變成一排一排的圓點"""
+def tree(at, size, seed=1, n=5200, leaf=0.085, tex="LeafSet024", tint=(0.33, 0.35, 0.54), trunk=True):
+    """窗外的樹：n 小把葉子，中間鬆、外圍密，底下露一點樹幹。一片葉子一個方向，大多朝天；整把用同一張九片的貼圖卡，近看會變成一排一排的圓點。
+    越裡面的葉子越暗，樹才有裡外，不會每片都一樣亮"""
     g, q = random.Random(seed), np.random.default_rng(seed)
     lumps = np.array([(g.uniform(-0.55, 0.55), g.uniform(-0.55, 0.55), g.uniform(-0.45, 0.6), g.uniform(0.38, 0.62)) for _ in range(9)])
 
     def unit(v):
         return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
     k, d = q.integers(0, len(lumps), n), unit(q.normal(size=(n, 3)))
-    c = (lumps[k, :3] + d * lumps[k, 3:] * q.random((n, 1)) ** 0.35) * np.array(size) / 2
+    far = q.random((n, 1)) ** 0.42                             # 離那一團的中心多遠，1 是最外面
+    c = (lumps[k, :3] + d * lumps[k, 3:] * far) * np.array(size) / 2
     m = n * 9
     d, p = np.repeat(d, 9, 0), np.repeat(c, 9, 0) + q.normal(0, 0.085, (m, 3))
     nrm = unit(d * 0.45 + q.normal(0, 0.5, (m, 3)) + np.array([0, 0, 0.65]))
@@ -785,7 +787,7 @@ def tree(at, size, seed=1, n=2600, leaf=0.105, tex="LeafSet024", tint=(0.44, 0.4
     me = bpy.data.meshes.new("樹葉")
     me.from_pydata(V.tolist(), [], np.arange(m * 4).reshape(-1, 4).tolist())
     me.uv_layers.new(name="UVMap").data.foreach_set("uv", uv.astype(np.float32).ravel())
-    me.attributes.new("深淺", "FLOAT", "FACE").data.foreach_set("value", (q.random(m) ** 1.4).astype(np.float32))
+    me.attributes.new("深淺", "FLOAT", "FACE").data.foreach_set("value", np.clip(1.5 * (1 - np.repeat(far[:, 0], 9)) + 0.6 * q.random(m) ** 1.6, 0, 1).astype(np.float32))
     ob = bpy.data.objects.new("窗外的樹", me)
     bpy.context.scene.collection.objects.link(ob)
     me.materials.append(leafmat("樹葉" + tex, tex, tint, 0.4))

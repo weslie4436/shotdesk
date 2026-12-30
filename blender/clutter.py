@@ -131,18 +131,22 @@ def newspaper(seed=1, w=0.4, d=0.29):
 
 
 def hooked(o):
-    """掛在鉤子上的外套：只有領子勾著，肩膀塌下來，整件收窄、擠出直的皺褶。背面朝 +y"""
+    """掛在鉤子上的外套：只有領子勾著，肩膀塌下來，整件收窄、擠出直的皺褶。背面朝 +y。
+    皺褶擠過之後要再細分，不然一道皺褶只有一排點撐著，稜線會反出一條一條的白線"""
     a = np.zeros(len(o.data.vertices) * 3)
     o.data.vertices.foreach_get("co", a)
     P = a.reshape(-1, 3)
     x, y, z = P[:, 0].copy(), P[:, 1].copy(), P[:, 2].copy()
     s, low = np.abs(x), np.clip(-z / 0.25, 0, 1)
     P[:, 0] = x * (0.5 + 0.12 * np.clip(-z / 0.7, 0, 1)) + 0.012 * np.sin(z * 7)
-    P[:, 1] = y * (1.0 + 0.55 * low) - 1.6 * x * x + 0.011 * low * np.sin(x * 62 + z * 3)
+    fold = 0.62 * np.sin(x * 39 + z * 2.2 + 0.7) + 0.38 * np.sin(x * 64 - z * 3.1 + 2.1) + 0.25 * np.sin(x * 17 + z * 6)
+    P[:, 1] = y * (1.0 + 0.55 * low) - 1.6 * x * x + 0.011 * low * fold
     P[:, 2] = z - 0.5 * s - 0.35 * s * s
     o.data.vertices.foreach_set("co", P.ravel())
     o.data.update()
-    return o
+    s = o.modifiers.new("細分", "SUBSURF")
+    s.levels = s.render_levels = 2
+    return things.real(o)
 
 
 def coatrack(coat=True, bag=True, seed=1, color="#3b2c22", wood=True):
