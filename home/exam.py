@@ -4,6 +4,7 @@
 題目是一包凍住的資料：人、衣服、站位圖、要出哪幾張。裡面有角色的照片，不進 GitHub，放在 shotdesk-home/exam/題目。之後選角、服裝庫怎麼改，題目都不變，分數才能比。
 考的就是平常出靜圖那一套（night.do_still：寫提示詞、挑參考圖、出圖、比臉、把臉貼回去），所以程式改了餵法，分數也會跟著動。同一題每次用同一組亂數。
 電腦裡抓齊的靜圖模型每一顆都考一輪。進階設定選的那一顆不會被動到，要不要換你自己按。
+比臉、貼臉的程式（heads.py）改過的話，以前考的會先照新的重比、重貼一次，不重畫，新的舊的才能放在一起比。
 
   題目/題目.json   name 這包叫什麼、note 看成績的人要知道的事、library 人和衣服（跟選角的資料同一個寫法）、films 要用到的戲、asks 每一題：
                    key 代號、title 考什麼、keep 要守住什麼、job 平常送去出靜圖的那張單子、most 最多給幾張圖看（不寫就看那顆模型）、answer 標準答案 [{file, say, row}]，row：all 跟全身那排放、face 跟臉放、more 再下一排
@@ -13,7 +14,9 @@
 """
 import copy
 import datetime
+import hashlib
 import html
+import itertools
 import json
 import os
 import shutil
@@ -141,6 +144,23 @@ class Sitting:
         shutil.copyfile(self.store.media_path(m["id"]), os.path.join(self.folder, to))
         return {"pic": to, "like": m.get("like") or {}, **({"why": m["why"]} if m.get("why") else {}), **({"back": self.shot(name + "b", back)} if back else {})}
 
+    def redo(self, q, row):
+        """以前考的，用現在的 heads.py 重比、重貼。機器畫的那張不動。本來有分數、現在卻比不成，就丟 RuntimeError。"""
+        job, n = {"id": "exam-" + q["key"], **q["job"]}, itertools.count()
+        made = [(os.path.splitext(s["pic"])[0], os.path.join(self.folder, s["pic"]), {}) for s in row["shots"]]
+        back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)))}
+        if any(s["like"] and not m.get("like") for s, (_, _, m) in zip(row["shots"], made)):
+            raise RuntimeError("臉比不成")
+        for s, (name, _, m) in zip(row["shots"], made):
+            s.pop("why", None)
+            s.pop("back", None)
+            s.update(m)
+            if name in back:
+                path, b = back[name]
+                os.replace(path, os.path.join(self.folder, name + "b.png"))
+                s["back"] = {"pic": name + "b.png", "like": b["like"], **({"why": b["why"]} if b.get("why") else {})}
+        self.gauge(job, [x for s in row["shots"] for x in (s, s.get("back")) if x])
+
     def gauge(self, job, shots):
         """臉圓了多少，順便把臉切大張，比的時候才看得清楚。"""
         got = self.crew.heads.measure([os.path.join(self.folder, s["pic"]) for s in shots], *self.crew.faces(job)) or []
@@ -172,6 +192,41 @@ def version():
         return head[:7]
     except OSError:
         return ""
+
+
+def ruler():
+    """比臉的程式是哪一版。記在成績裡，換過就知道要重量。"""
+    with open(heads.__file__, "rb") as f:
+        return hashlib.sha1(f.read().replace(b"\r\n", b"\n")).hexdigest()[:8]
+
+
+def save(top, run):
+    with open(os.path.join(top, run["at"], SCORE), "w", encoding="utf-8") as f:
+        json.dump({k: v for k, v in run.items() if k != "at"}, f, ensure_ascii=False, indent=1)
+
+
+def again(cfg, d, top, make, s):
+    """以前考的，如果是用舊的比臉程式量的，照現在的重量一次。"""
+    now_, asks = ruler(), {q["key"]: q for q in d["asks"]}
+    for run in runs(top):
+        if run.get("ruler") == now_ or run.get("pack") != (d.get("name") or ""):
+            continue
+        s.busy("比臉的程式改過了，%s 以前考的重量一次…" % run["name"])
+        sit = None
+        try:
+            sit = Sitting(cfg, run["model"], d, os.path.join(top, run["at"]), make)
+            for row in run["rows"]:
+                if row.get("shots") and row["key"] in asks:
+                    sit.redo(asks[row["key"]], row)
+            run["ruler"] = now_
+            save(top, run)
+            s.say("比臉的程式改過了，%s 以前考的照新的重量好了" % run["name"], "可以")
+        except FAIL as e:                                    # 圖不見了、正被打開：舊的分數留著，下次再試，不要擋著這次要考的
+            s.f.write(traceback.format_exc())
+            s.say("%s 以前考的沒辦法重量（%s），先留著舊的分數，跟這次的不能直接比" % (run["name"], night.plain(e)), "不行")
+        finally:
+            if sit:
+                sit.close()
 
 
 # ------------------------------------------------------------ 分數
@@ -333,20 +388,20 @@ def main(cfg, make, folder="", count=4, only=(), where=""):
     if not can:
         return stop("沒有抓齊的靜圖模型可以考。先點「3 下載模型」")
     s.say("對照組：%d 題，每題 %d 張。這次考 %s。" % (len(d["asks"]), count, "、".join(n for _, n in can)))
+    again(cfg, d, top, make, s)
     for value, name in can:
         s.say()
         s.say(name)
         safe = "".join(c if c.isascii() and (c.isalnum() or c in "._-") else "-" for c in os.path.splitext(value.split("/")[-1])[0])
         at = unused(os.path.join(top, "%s-%s" % (datetime.datetime.now().strftime("%Y%m%d-%H%M%S"), safe[:40])))
-        run = {"made": now(), "model": value, "name": name, "pack": d.get("name") or "", "count": count, "where": where, "code": version(), "rows": []}
+        run = {"at": os.path.basename(at), "made": now(), "model": value, "name": name, "pack": d.get("name") or "", "count": count, "where": where, "code": version(), "ruler": ruler(), "rows": []}
         sit = Sitting(cfg, value, d, at, make)
         try:
             for q in d["asks"]:
                 row = one(sit, q, count, s)
                 bad += "bad" in row
                 run["rows"].append(row)
-                with open(os.path.join(at, SCORE), "w", encoding="utf-8") as f:           # 考一題存一次，中途停掉前面的也算
-                    json.dump(run, f, ensure_ascii=False, indent=1)
+                save(top, run)                               # 考一題存一次，中途停掉前面的也算
                 page(top, d)
         except KeyboardInterrupt:
             s.say("停下來了，考過的都有存")

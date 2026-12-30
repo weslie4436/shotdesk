@@ -131,6 +131,37 @@ class ExamTest(unittest.TestCase):
         t = exam.total(run, asks)
         self.assertEqual((t["face"], t["back"], t["each"]), (None, None, {"A": t["each"]["A"], "B": None}), "少一題的平均不能拿去跟別人比")
 
+    def test_new_ruler_measures_the_old_ones_again(self):
+        """比臉、貼臉的程式改過，以前考的要照新的重量，不重畫。沒改過就不要重來。"""
+        self.go(self.pack)
+        old = exam.runs(self.top)[0]
+
+        def pic(n):
+            with open(os.path.join(self.top, old["at"], n), "rb") as f:
+                return f.read()
+        drawn = pic("A-2.png")
+        with open(os.path.join(self.top, old["at"], "A-2b.png"), "wb") as f:
+            f.write(b"old paste")
+        with mock.patch.object(exam, "ruler", lambda: "new"):
+            self.like, self.asked = {"ACT01": 0.6}, []
+            code, out = self.go()
+            self.assertEqual(code, 0, out)
+            self.assertIn("以前考的照新的重量好了", out)
+            a, b = exam.runs(self.top)
+            self.assertEqual([r["ruler"] for r in (a, b)], ["new", "new"])
+            self.assertEqual([(s["like"]["ACT01"], (s.get("back") or {}).get("like")) for s in a["rows"][0]["shots"]], [(0.8, None), (0.6, {"ACT01": 0.72})])
+            self.assertEqual((pic("A-2.png"), pic("A-2b.png")), (drawn, drawn), "機器畫的不動，貼臉那張換成新貼的")
+            self.assertEqual(sorted(os.listdir(os.path.join(self.top, a["at"]))), sorted(os.listdir(os.path.join(self.top, b["at"]))), "暫存的都收掉了")
+            self.assertEqual([len(e.sheets) for e in self.engines], [3, 0, 3], "重量不會去叫引擎出圖")
+            self.asked = []
+            self.assertNotIn("以前考的", self.go()[1])
+            self.assertEqual(len(self.asked), 6, "同一版量過的不用再量")
+        with mock.patch.object(exam, "ruler", lambda: "newer"), mock.patch.object(exam.Sitting, "redo", side_effect=RuntimeError("臉比不成")):
+            code, out = self.go()
+        self.assertEqual(code, 0, "舊的量不成，不能擋著這次要考的")
+        self.assertIn("先留著舊的分數", out)
+        self.assertEqual([r["ruler"] for r in exam.runs(self.top)], ["new", "new", "new", "newer"])
+
     def test_try_once_more(self):
         self.die = 1
         code, out = self.go(self.pack)
