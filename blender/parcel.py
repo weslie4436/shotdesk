@@ -40,7 +40,7 @@ ORANGE = "#ab5634"
 
 def orange(name="橘色美耐板"):
     """這種店的橘色。只用顏色，不放任何標誌"""
-    return surface(name, ORANGE, "Plastic004", 0.6, detail=0.25, rough=(0.26, 0.5), bump=0.0001, dirt=0.34, low=0.6, spots=0.2, smudge=("SurfaceImperfections016", 0.9, 0.5), scratch=("SurfaceImperfections005", 0.8, 0.6))
+    return surface(name, ORANGE, "Plastic004", 0.6, detail=0.25, rough=(0.26, 0.5), bump=0.0001, dirt=0.34, low=0.6, spots=0.2, smudge=("Fingerprints006", 0.7, 0.5), scratch=("Scratches002", 0.8, 0.4))
 
 
 def white(name="白色美耐板"):
@@ -663,7 +663,7 @@ def band(p, at, turn, k):
 def floorline(p, at, turn, k):
     """貼在地上的排隊線：被踩到邊邊翻起來、磨掉一塊"""
     w, d, _ = p["size"]
-    m = surface("地貼橘", "#a8542f", rough=(0.35, 0.6), dirt=0.6, spots=0.6, scratch=("SurfaceImperfections005", 0.3, 0.8))
+    m = surface("地貼橘", "#a8542f", rough=(0.35, 0.6), dirt=0.6, spots=0.6, scratch=("Scratches002", 0.35, 0.7))
     return [box("地上的排隊貼紙", (at[0], at[1], 0.0007), (w, d, 0.0014), m, turn + (k * 2 - 1) * 1.2, r=0.0003)]
 
 
@@ -714,7 +714,7 @@ def fusebox(p, at, turn, k):
     def f():
         a = surface("電箱漆", "#8f918b", "Plastic012A", 0.14, detail=0.25, rough=(0.36, 0.54), bump=0.00012, dirt=0.35, scratch=("Scratches002", 0.5, 0.4))
         out = [box("配電箱", (0, 0.005, 0), (0.36, 0.09, 0.5), a, r=0.004), slab("配電箱門", (0, -0.0425, 0), (0.33, 0.01, 0.47), a, 0.006, 0.0025, face="y"), slab("配電箱把手", (0.135, -0.05, 0.0), (0.022, 0.008, 0.07), M("黑塑膠"), 0.008, 0.003, face="y"), lathe("配電箱鎖", [(0.009, 0), (0.009, 0.004), (0.004, 0.005), (0, 0.003)], (0.135, -0.048, -0.06), M("鍍鉻"), 20, tilt=(90, 0))]
-        out.append(new("警示貼紙（留白）", [(-0.045, -0.0482, 0.05), (0.045, -0.0482, 0.05), (0, -0.0482, 0.128)], [(0, 1, 2)], surface("警示貼紙", "#b99a35", rough=(0.35, 0.55), dirt=0.35, scratch=("SurfaceImperfections005", 0.2, 0.5))))
+        out.append(new("警示貼紙（留白）", [(-0.045, -0.0482, 0.05), (0.045, -0.0482, 0.05), (0, -0.0482, 0.128)], [(0, 1, 2)], surface("警示貼紙", "#b99a35", rough=(0.35, 0.55), dirt=0.35, scratch=("Scratches002", 0.25, 0.4))))
         out += [rod("配電箱鉸鏈", (-0.168, -0.046, z - 0.025), (-0.168, -0.046, z + 0.025), 0.004, M("鐵灰"), 12) for z in (-0.17, 0.17)]
         return [group("配電箱", out)]
     x, z = at[0], at[2]

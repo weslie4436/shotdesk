@@ -40,12 +40,12 @@ def part(*names):
 # ---------- 材質 ----------
 def walnut(up=True):
     """深色木頭：吧台前板、畫框、層板"""
-    return surface("咖啡店胡桃木" + ("直" if up else ""), "#54392a", "oak_veneer_01", 1.0, keep=0.1, detail=0.95, rough=(0.3, 0.48), bump=0.0001, dirt=0.18, low=0.4, smudge=("Fingerprints006", 0.7, 0.35), scratch=("SurfaceImperfections005", 0.8, 0.3), turn=(math.pi / 2, 0, 0) if up else 0.0)
+    return surface("咖啡店胡桃木" + ("直" if up else ""), "#54392a", "oak_veneer_01", 1.0, keep=0.1, detail=0.95, rough=(0.3, 0.48), bump=0.0001, dirt=0.18, low=0.4, smudge=("Fingerprints006", 0.7, 0.35), scratch=("Scratches002" if up else "SurfaceImperfections005", 0.8, 0.3), turn=(math.pi / 2, 0, 0) if up else 0.0)
 
 
 def oak(up=False):
     """桌面、椅子的木頭：擦過很多次，亮亮霧霧不均勻"""
-    return surface("咖啡店橡木" + ("直" if up else ""), "#8b6643", "oak_veneer_01", 0.9, keep=0.2, detail=0.9, rough=(0.26, 0.46), bump=0.0001, dirt=0.2, low=0.2, smudge=("SurfaceImperfections016", 0.7, 0.4), scratch=("SurfaceImperfections005", 0.6, 0.35), turn=(math.pi / 2, 0, 0) if up else 0.0)
+    return surface("咖啡店橡木" + ("直" if up else ""), "#8b6643", "oak_veneer_01", 0.9, keep=0.2, detail=0.9, rough=(0.26, 0.46), bump=0.0001, dirt=0.2, low=0.2, smudge=("SurfaceImperfections016", 0.7, 0.4), scratch=("Scratches002" if up else "SurfaceImperfections005", 0.6, 0.35), turn=(math.pi / 2, 0, 0) if up else 0.0)
 
 
 def stone():
@@ -94,7 +94,7 @@ def cafe_shell(S):
         if n == "休息室門框":
             return dict(frame=dict(mat=fr, wide=0.05, deep=0.135))
         return dict(make=lambda flat, line, t, h: bank.shopglass(flat, line, t, h, alu, gl, band=False), portal=(0.1, (0, 1, 0)))
-    plank = surface("咖啡店木地板", "#6c5d4e", "laminate_floor_02", 1.7, keep=0.08, detail=1.0, rough=(0.24, 0.46), bump=0.0005, dirt=0.3, smudge=("SurfaceImperfections016", 1.3, 0.4), scratch=("SurfaceImperfections005", 1.1, 0.4))
+    plank = surface("咖啡店木地板", "#6c5d4e", "laminate_floor_02", 1.7, keep=0.08, detail=1.0, rough=(0.24, 0.46), bump=0.0005, dirt=0.3, smudge=("SurfaceImperfections016", 1.3, 0.4), scratch=("Scratches002", 1.1, 0.4))
     out = rooms.shell(S, dict(
         floor={"seat": plank, "bar": rooms.tiles("吧台地磚", "#5d574e", 0.2, 0.2, gap=0.005, grout="#36322c", vary=0.1, rough=(0.3, 0.55), dirt=0.6, bump=0.0012), "staff": rooms.tiles("休息室地磚", "#8e887a", 0.3, 0.3, gap=0.003, grout="#5f594e", vary=0.06, rough=(0.25, 0.5), dirt=0.6, bump=0.0009),
                "walk": rooms.tiles("人行道磚", "#7d6a5c", 0.2, 0.1, gap=0.005, grout="#514a40", vary=0.16, rough=(0.6, 0.85), shift=0.5, dirt=0.65, stain="#40382e", bump=0.002, odd=("#6d6a63", 0.12))},
@@ -858,7 +858,7 @@ def longtable(p, at, turn, k):
 def woodchair(p, at, turn, k):
     """木頭椅：坐面挖出屁股的弧、背板彎的、四支圓腳往外張"""
     def f():
-        w = surface("咖啡店椅子木", "#6b4a31", "oak_veneer_01", 0.7, keep=0.12, detail=0.9, rough=(0.28, 0.46), bump=0.0001, dirt=0.2, low=0.35, smudge=("SurfaceImperfections016", 0.5, 0.35), scratch=("SurfaceImperfections005", 0.4, 0.45))
+        w = surface("咖啡店椅子木", "#6b4a31", "oak_veneer_01", 0.7, keep=0.12, detail=0.9, rough=(0.28, 0.46), bump=0.0001, dirt=0.2, low=0.35, smudge=("SurfaceImperfections016", 0.5, 0.35), scratch=("Scratches002", 0.5, 0.35))
 
         def top(u, v):
             x, y = (u - 0.5) * 2, (v - 0.5) * 2
