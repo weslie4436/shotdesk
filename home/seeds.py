@@ -12,6 +12,8 @@
     服裝庫/  服裝.csv（圖檔、名稱、性別、說明）和衣服的圖。可以沒有
     英文對照.csv                  中文、英文兩欄，提示詞裡這幾句照這份翻，不經過副導。可以沒有
 
+後來要補、要改的，不用整包重給：旁邊多放一張 people_什麼.csv 或 服裝庫/服裝_什麼.csv，只寫代號（或檔名）和要改的那幾格，空著的照舊。
+
 角色也可以用英文代號認（表格第一欄 slug，資料夾同名），這樣表格的順序換了、中間插了人，也還是同一位。
 """
 import csv
@@ -173,9 +175,16 @@ def scan(folder):
     dirs = {d: os.path.join(r, d) for r in packs for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d)) and d.lower() not in WARD}
     seen, used = set(), set()
     for i, row in enumerate(rows):
-        numbered = bool(row.get("id"))
-        row["id"] = (row.get("id") or "ACT%02d" % (i + 1)).upper()
-        p = person(row)
+        row["numbered"], row["id"] = bool(row.get("id")), (row.get("id") or "ACT%02d" % (i + 1)).upper()
+    for f in sorted(f for f in os.listdir(packs[0]) if re.match(r"people_.+\.csv$", f, re.I)) if rows else []:          # 後來補的表：只寫代號或編號，和要改的那幾格
+        for more in read_table(os.path.join(packs[0], f)):
+            row = next((r for r in rows for k in ("slug", "id", "name") if more.get(k) and more[k].lower() == (r.get(k) or "").lower()), None)
+            if row:
+                row.update({k: v for k, v in more.items() if v and k not in ("id", "slug")})
+            else:
+                problems.append(("提醒", "「%s」寫的「%s」對不到 people.csv 裡的人，這一列先跳過。" % (f, more.get("slug") or more.get("id") or more.get("name"))))
+    for row in rows:
+        numbered, p = row["numbered"], person(row)
         p["seed"], p["numbered"] = row.get("slug") or p["id"], numbered
         tag = "%s %s" % (p["id"], p["name"])
         if not re.match(r"^ACT\d{2}$", p["id"]):

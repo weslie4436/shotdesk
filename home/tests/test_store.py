@@ -383,6 +383,30 @@ class SeedTest(unittest.TestCase):
             s.save_library(lib, rev)
         s.db.close()
 
+    def test_later_people_table(self):
+        """後來補一張 people_身材.csv：只寫代號和要改的那幾格。沒寫的照舊，他在網頁上拉過的也照舊。寫錯代號要講，不要默默跳過。"""
+        self.pack("a-one,甲,女,160,30,0,0", "b-two,乙,女,165,41,0,0.5", head="slug,名稱,性別,身高cm,年齡,腰,臀")
+        s = Store(os.path.join(self.tmp.name, "data"))
+
+        def bring():
+            people, problems = seeds.scan(self.dir)
+            seeds.bring_in(s, people)
+            rev, lib = s.library()
+            return rev, lib, [t for _, t in problems if "people_" in t]
+        rev, lib, _ = bring()
+        lib["people"][1]["build"]["shoulder"] = -1.5
+        s.save_library(lib, rev)
+        with open(os.path.join(self.dir, "people_身材.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("slug,腰,胸部大小\nB-Two,-1.2,1.3\nc-three,1,1\n")
+        for _ in range(2):
+            _, lib, told = bring()
+            a, b = lib["people"]
+            self.assertEqual((a["id"], a["build"]["waist"], a["age"]), ("ACT01", 0.0, 30))
+            self.assertEqual((b["id"], b["name"], b["height"], b["age"]), ("ACT02", "乙", 165.0, 41))
+            self.assertEqual({k: b["build"][k] for k in ("waist", "bust", "hip", "shoulder")}, {"waist": -1.2, "bust": 1.3, "hip": 0.5, "shoulder": -1.5})
+            self.assertEqual(told, ["「people_身材.csv」寫的「c-three」對不到 people.csv 裡的人，這一列先跳過。"])
+        s.db.close()
+
     def test_later_clothes_pack(self):
         """後來補的服裝包解開在同一個資料夾：原本的表和英文都還在，新的接在最後面，號碼往下排，他改過的名字不動。"""
         self.pack("a-one,甲,女,160,30,", head="slug,名稱,性別,身高cm,年齡,衣服")
