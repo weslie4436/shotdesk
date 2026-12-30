@@ -64,7 +64,7 @@
   };
   const idea = (s) => {
     const j = draft(s), busy = j && (j.state === "queued" || j.state === "running" || j.state === "wait"), had = !!s.script.trim();
-    return h("div", { class: "idea", key: "idea" }, where(s), SD.text(s.idea, (v) => edit("改想法", (sc) => { sc.idea = v; }, "idea" + s.id), { area: 2, label: "一句想法", place: "一句想法就好，其他的副導補。例：主播播到一半，發現稿子拿反了，她硬撐著笑，助理衝進來要換稿子。" }),
+    return h("div", { class: "idea", key: "idea" }, where(s), SD.text(s.idea, (v) => edit("改想法", (sc) => { sc.idea = v; }, "idea" + s.id), { area: SD.small() ? 3 : 2, label: "一句想法", place: "一句想法就好，其他的副導補。例：主播播到一半，發現稿子拿反了，她硬撐著笑，助理衝進來要換稿子。" }),
       h("div", { class: "row wrap" }, busy ? [h("span", { class: "sm grow" }, j.state === "running" ? "副導正在寫，寫好會出現在這裡" : on() ? "排給副導了" : "等電腦接上，副導會先寫這場"), j.state !== "running" && SD.btn("不要了", () => SD.dropJob(j.id), { txt: true })]
         : [SD.btn(had ? "照想法寫一份新的" : "交給副導", () => ask(s), { title: "用你電腦裡的本地模型，把想法補成一整場：鏡頭、走位、動作、台詞" }), had && SD.btn("把下面這份補齊", () => ask(s, s.script), { title: "你寫好的台詞照抄，缺的鏡頭、走位、動作、停頓幫你補" }),
           j && j.state === "failed" ? h("span", { class: "sm bad grow" }, "副導沒寫成：" + (j.say || "沒說原因")) : h("span", { class: "sm dim3" }, "它照", SD.btn("你的規則", () => SD.go({ board: "setup" }), { txt: true, title: "固定鏡位、有人衝進來、擋鏡頭這些，在進階設定改" }), "補，寫好先給你看，不會蓋掉你寫的。")]));
