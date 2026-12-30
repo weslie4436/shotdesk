@@ -35,7 +35,7 @@ LOOK = {
     },
     "SET13": {
         "L1": dict(ev=2.8, auto=0.45, awb=0.95, noise=0.009, lift=0.25, tint=5400, hdr=0.45),
-        "L2": dict(ev=15.0, auto=0.45, awb=0.78, noise=0.012, lift=0.32, tint=4600, cams={"B": dict(ev=20), "C": dict(ev=48), "C2": dict(ev=26)}),
+        "L2": dict(ev=15.0, auto=0.45, awb=0.78, noise=0.012, lift=0.32, tint=4600, cams={"A2": dict(ev=19), "B": dict(ev=22), "C": dict(ev=95), "C2": dict(ev=34), "F": dict(ev=18), "G": dict(ev=19)}),
         "L3": dict(ev=5.0, auto=0.42, awb=0.80, noise=0.012, lift=0.26, tint=5000, green=0.03, cams={"C": dict(ev=8.5), "C2": dict(ev=8.0), "G": dict(ev=8.5)}),
     },
     "SET21": {
@@ -48,7 +48,7 @@ LOOK = {
         "L1": dict(ev=2.6, auto=0.45, awb=0.90, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"G": dict(ev=6.0), "E": dict(hdr=0.72), "F": dict(hdr=0.68), "J": dict(hdr=0.68)}),
         "L2": dict(ev=4.0, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.015),
         "L3": dict(ev=12.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03,
-                   cams={"B": dict(ev=5), "C": dict(ev=26, hdr=0.4), "D": dict(ev=26, hdr=0.4), "E": dict(ev=20, hdr=0.5), "E2": dict(ev=20, hdr=0.5), "F": dict(ev=20, hdr=0.5), "G": dict(ev=4), "I": dict(ev=26), "J": dict(ev=26, hdr=0.5)}),
+                   cams={"A3": dict(ev=20, hdr=0.45), "B": dict(ev=5), "C": dict(ev=44, hdr=0.5), "D": dict(ev=62, hdr=0.5), "E": dict(ev=24, hdr=0.5), "E2": dict(ev=28, hdr=0.5), "F": dict(ev=24, hdr=0.5), "G": dict(ev=4), "H": dict(ev=32), "I": dict(ev=56), "J": dict(ev=30, hdr=0.5)}),
     },
 }
 
