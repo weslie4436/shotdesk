@@ -410,21 +410,27 @@ def graft(eye, im, f, person, loose=False):
     # 眼白、牙齒、反光本來是白的，不能跟皮膚動一樣多，不然暖光拍的照片貼進白光的棚裡，眼白會發藍。動多少看機器那張的眼白：棚裡真的是暖光，眼白也會黃
     skin, far = lit(a[..., 0], la), h * 0.16
     a[..., 0] *= lb / la
+    dim = np.clip(a[..., 0] / (lb * 0.75), 0, 1)[..., None]                                                    # 暗的地方照比例動。眉毛、眼珠跟皮膚加一樣多，會變淡、發灰
     ta, (wa, wb) = np.median(a[fa > 0], 0), (white(cv, x, y) for x, y in ((a, q), (b, p)))
     move, far_from = tone[1:] - ta[1:], ta[1:] - wa
     least = float(np.clip((wb - wa) @ move / max(1.0, float(move @ move)), 0, 1))
     much = np.clip((a[..., 1:] - wa) @ far_from / (far_from @ far_from), least, 1) if far_from @ far_from > 40 else np.ones(a.shape[:2], np.float32)
     much = cv.GaussianBlur(much, (0, 0), max(0.6, h * 0.006))[..., None]
-    a[..., 1:] += move * much
+    a[..., 1:] += move * much * dim
     la = lb
     shift = (soft(cv, b, fb * lit(b[..., 0], lb), far) - soft(cv, a, fa * skin, far)) * np.array([0.75, 0.9, 0.9], np.float32)
     shift[..., 1:] *= much
-    skin = cv.GaussianBlur(skin, (0, 0), max(0.6, h * 0.0045))[..., None]
     hair, ha, hb = a.copy(), (fresh > 0) & (a[..., 0] < la * 0.4), (cv.dilate(stale, disk(cv, h * 0.09)) > 0) & (b[..., 0] < lb * 0.4)
     if ha.sum() > 60 and hb.sum() > 60:                    # 頭髮：深淺跟著機器那張，顏色淡一點就好，不要染色
         hair[..., 0] += np.clip(np.median(b[..., 0][hb]) - np.median(a[..., 0][ha]), -12, 12)
         hair[..., 1:] = (a[..., 1:] - 128) * 0.3 + np.median(b[hb], 0)[1:]
-    a += shift
+    # 哪裡是頭髮：從頭髮的深淺慢慢過渡到皮膚，瀏海下面的額頭才不會一塊灰。眉毛、眼睛、嘴巴裡的暗色不是頭髮，跟著皮膚走，不然眉毛會變成一條黑的
+    low, own = min(0.3, float(np.median(a[..., 0][ha])) / la) if ha.sum() > 60 else 0.2, np.zeros(dst.shape[:2], np.uint8)
+    for part in (BROW[:10], BROW[10:], EYES[:16], EYES[16:], LIPS):
+        own |= area(cv, dst.shape, q[part])
+    own = cv.GaussianBlur(cv.dilate(own, disk(cv, h * 0.015)).astype(np.float32) / 255, (0, 0), max(0.6, h * 0.012))
+    skin = cv.GaussianBlur(np.maximum(np.clip((a[..., 0] / la - low) / (0.8 - low), 0, 1), own), (0, 0), max(0.6, h * 0.0045))[..., None]
+    a += shift * dim
     mx, my = (cv.erode((m * lit(x[..., 0], lb) > 0.95).astype(np.uint8), disk(cv, h * 0.02)) > 0 for m, x in ((fa, a), (fb, b)))
     if mx.sum() > 200 and my.sum() > 200:
         a[..., 0] = grain(cv, a[..., 0], b[..., 0], mx, my, h)
