@@ -14,7 +14,7 @@ import rooms
 import things
 import traces
 from kit import box, group, kelvin, lathe, loft, new, put, rod, slab, surface, tube
-from rooms import lit, place, stamp
+from rooms import join, lit, place, stamp
 from school import stall_door
 from things import M, TAU, Wave, plastic
 
@@ -662,6 +662,30 @@ def leaflets(p, at, turn, k):
                 out += [box("傳單", (x, 0.012 - 0.002 * n / 2, z + 0.11), (0.1, 0.0012 * n, 0.21), w, r=0.0004, tilt=(-13, t)), box("傳單", (x, 0.0095 - 0.0022 * n / 2 - 0.0012 * n / 2, z + 0.11), (0.1, 0.0008, 0.21), m, r=0, tilt=(-13, t))]
         return [group("傳單架（留白）", [things.real(o) if o.type != "MESH" else o for o in out])]
     return stamp("傳單架", f, at, turn)
+
+
+@part("牆上的傳單架（留白）")
+def wallrack(p, at, turn, k):
+    """釘在牆上的壓克力傳單架：兩排三格，每格一疊素色傳單，有一格被拿光了。背貼牆、朝 -y"""
+    def f():
+        ac, st, out, g = rooms.glass("壓克力", 0.02), M("舊鍍鉻"), [], random.Random(9)
+        wh = surface("傳單白", "#cfccc2", "Paper001", 0.2, rough=(0.3, 0.5), dirt=0.08)
+        out.append(slab("傳單架背板", (0, -0.004, 0), (0.41, 0.004, 0.64), ac, 0.012, 0.001, face="y"))
+        out += [lathe("傳單架螺絲", [(0, 0), (0.009, 0), (0.009, 0.004), (0.0075, 0.0055), (0, 0.0055)], (x * 0.185, -0.006, z * 0.302), st, 20, tilt=(90, 0)) for x in (-1, 1) for z in (-1, 1)]
+        C = (("#8fa9a6", "#cbc5b2"), ("#c08f7a", "#d1cabb"), None, ("#c9c2ae", "#7f8fa6"), ("#b9b46f", "#cdc8b6"), ("#ad8f96", "#d0c9c0"))
+        for r, z in enumerate((0.03, -0.28)):
+            for j in range(3):
+                x = (j - 1) * 0.13
+                out += [box("傳單格", (x, -0.043, z + 0.055), (0.118, 0.0025, 0.11), ac, r=0.0008), box("傳單格", (x, -0.024, z), (0.118, 0.038, 0.0025), ac, r=0.0008)] + [box("傳單格", (x + s * 0.059, -0.024, z + 0.045), (0.0025, 0.038, 0.09), ac, r=0.0008) for s in (-1, 1)]
+                c = C[r * 3 + j]
+                if not c:
+                    continue
+                n, t = g.choice((3, 6, 9)), g.uniform(-2.5, 2.5)
+                a, b = (surface("傳單（留白）" + q, q, "Paper001", 0.2, rough=(0.25, 0.42), dirt=0.08) for q in c)
+                q = [box("傳單", (0, 0, 0), (0.1, 0.0012 * n, 0.21), wh, r=0.0004), box("傳單", (0, -0.0006 * n - 0.0005, 0), (0.1, 0.0008, 0.21), a, r=0), box("傳單色塊", (0, -0.0006 * n - 0.00105, 0.045 - 0.09 * (j % 2)), (0.1, 0.0004, 0.075), b, r=0)]
+                out.append(put(join("傳單", q), (x + g.uniform(-0.004, 0.004), -0.0235, z + 0.108), 0, (-5, t)))
+        return [group("牆上的傳單架（留白）", [things.real(o) if o.type != "MESH" else o for o in out])]
+    return stamp("牆上的傳單架", f, (at[0] + p["size"][0] / 2 - 0.001, at[1], at[2]), -90)
 
 
 @part("匯率牌（留白）")
