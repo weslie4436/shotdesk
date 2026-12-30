@@ -32,7 +32,7 @@ def mats():
         "黑衣架": S("黑衣架", "#202022", rough=(0.4, 0.55)),
         "白膠鞋": S("白膠鞋", "#cbc7bc", rough=(0.45, 0.6), dirt=0.3),
         "膠邊的線": S("膠邊的線", "#6f6a62", rough=(0.5, 0.65), dirt=0.2),
-        "白皮": S("白皮", "#cfcbc1", "Leather011", 0.22, detail=0.3, rough=(0.36, 0.52), bump=0.0005, dirt=0.28, smudge=("Fingerprints006", 0.3, 0.2)),
+        "白皮": S("白皮", "#cfcbc1", "Leather011", 0.22, detail=0.06, rough=(0.36, 0.52), bump=0.00012, dirt=0.28, smudge=("Fingerprints006", 0.3, 0.2)),
         "鞋裡": S("鞋裡", "#8d857a", rough=(0.8, 0.95)),
         "黑漆皮": S("黑漆皮", "#141314", rough=(0.16, 0.28), coat=0.5, smudge=("Fingerprints003", 0.18, 0.25)),
         "棕皮": S("棕皮", "#6f4a30", "Leather011", 0.3, detail=0.5, rough=(0.38, 0.56), bump=0.0008, dirt=0.15),
@@ -571,8 +571,8 @@ def sneakers(p, S, M):
         if s < 0:
             g.scale = (-1, 1, 1)
         a = math.radians(t)
-        q = s * w * 0.26
-        put(g, (x + q * math.cos(a), y + q * math.sin(a) + 0.02 * s, 0), t + (4 if s > 0 else -9) + 180)
+        q = s * w * 0.34                                         # 一隻連膠邊快 11 公分寬，靠太近兩隻會長在一起
+        put(g, (x + q * math.cos(a), y + q * math.sin(a) + 0.035 * s, 0), t + (7 if s > 0 else -12) + 180)
         out.append(g)
     return out
 

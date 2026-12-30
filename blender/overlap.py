@@ -10,6 +10,8 @@
 
 順便找「做了卻沒人認領」的東西：做法裡蓋了，卻沒有回傳，它就會留在原點，照片裡多一塊來路不明的板子。
 只想查這個就加 --loose，快很多。
+
+加 --cut 會列出誰穿進誰：兩隻鞋長在一起、箱子插進櫃子。插著、釘著、疊著的本來就會穿進去一點，所以只列出來用看的，不算錯。
 """
 import argparse
 import collections
@@ -161,6 +163,35 @@ def loose():
     return [(o.name, [round(v, 2) for v in o.matrix_world @ (sum((Vector(b) for b in o.bound_box), Vector()) / 8)]) for o in obs]
 
 
+def cut():
+    """誰穿進誰：最上層的東西一件一件比，回傳（名字、名字、穿進去幾個面、在哪）。同一種的兩件排最前面，多半是放太近"""
+    import bpy
+    from mathutils.bvhtree import BVHTree
+    dg, L, out = bpy.context.evaluated_depsgraph_get(), [], []
+    for r in bpy.context.scene.objects:
+        if r.parent or r.hide_render or r.get("proto") or r.get("cutter"):
+            continue
+        V, F = [], []
+        for o in [r, *r.children_recursive]:
+            if o.type not in ("MESH", "CURVE") or o.hide_render or o.get("cutter"):
+                continue
+            e = o.evaluated_get(dg)
+            m, n = e.to_mesh(), len(V)
+            V += [o.matrix_world @ v.co for v in m.vertices]
+            F += [[i + n for i in p.vertices] for p in m.polygons]
+            e.to_mesh_clear()
+        if F:
+            a = np.array([tuple(v) for v in V])
+            L.append((r.name.split(".")[0], BVHTree.FromPolygons(V, F), a.min(0), a.max(0)))
+    for i, (n, t, lo, hi) in enumerate(L):
+        for m, u, l2, h2 in L[i + 1:]:
+            if (lo < h2).all() and (l2 < hi).all():
+                k = len(t.overlap(u))
+                if k:
+                    out.append((n, m, k, (np.maximum(lo, l2) + np.minimum(hi, h2)) / 2))
+    return sorted(out, key=lambda x: (x[0] != x[1], -x[2]))
+
+
 def main():
     import build
     import sets
@@ -170,10 +201,11 @@ def main():
     a.add_argument("--stuff", required=True)
     a.add_argument("--cache", default="", help="攝影棚用：算好的衣服放哪。跟 shoot.py 給同一個就不用重算")
     a.add_argument("--loose", action="store_true")
+    a.add_argument("--cut", action="store_true")
     a.add_argument("which", nargs="*")
     A, B, hall, bad = a.parse_args(), sets.book(), table.spec(), 0
     for S in [hall] + B["sets"]:
-        if A.which and S["id"] not in A.which or A.loose and S is hall:
+        if A.which and S["id"] not in A.which or A.loose and not A.cut and S is hall:
             continue
         if S is hall:
             build.build(S, A.stuff, A.cache or os.path.join(tempfile.gettempdir(), "shotdesk-cloth"))
@@ -186,7 +218,13 @@ def main():
             print(f"{S['id']} {S['name']}：" + (f"有 {len(lost)} 件做了沒放好" if lost else "每一件都有放好"), flush=True)
             for n, at in lost:
                 print(f"   {n}  在 {at}", flush=True)
-        if A.loose:
+        if A.cut:
+            both = collections.defaultdict(list)
+            for x, y, k, at in cut():
+                both[x, y].append((k, at))
+            for (x, y), l in both.items():                         # 同樣兩種東西很多對的，寫一行就好，位置是穿最多的那一對
+                print(f"   {x}  穿進  {y}  {len(l)} 對，最多 {l[0][0]} 個面  在 {[round(float(v), 2) for v in l[0][1]]}", flush=True)
+        if A.loose or A.cut:
             continue
         got = look(S, pairs(faces()), states)
         bad += len(got)
