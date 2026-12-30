@@ -251,6 +251,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
   const open = (s) => {
     set = s; light = "L1"; const P = PAGE[s.id], main = document.querySelector(".room"); main.id = P.hash;
     for (const a of document.querySelectorAll('nav.toc a, .covers a')) a.getAttribute("href") === "#" + P.hash ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
+    const bar = document.querySelector("nav.toc div"), on = bar.querySelector("[aria-current]"); if (on) bar.scrollLeft = on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2;   /* 手機上一排放不下，現在看的那間要滑到看得見 */
     $("name").textContent = s.name; $("size").textContent = s.cams.length + " 個機位，" + s.marks.length + " 個站位。"; $("notes").replaceChildren(...P.notes.map((t) => el("li", { textContent: t })));
     for (const b of document.querySelectorAll(".lights")) b.replaceChildren(...s.lights.map((l) => { const e = el("button", { type: "button", textContent: l.name, onclick: () => { light = l.id; lamp(); shots(); menus(); draw(); } }); e.dataset.k = l.id; return e; }));
     todo.forEach((_, cv) => { if ($("grid").contains(cv)) todo.delete(cv); }); $("grid").querySelectorAll("canvas").forEach((cv) => { near.unobserve(cv); seen.delete(cv); });
