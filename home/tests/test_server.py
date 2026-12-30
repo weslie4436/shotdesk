@@ -58,6 +58,19 @@ class ServerTest(unittest.TestCase):
         for path in ("/home/key.txt", "/home/config.json", "/home/main.py", "/setup/models.json", "/.git/config", "/app/../home/main.py", "/app/%2e%2e/home/main.py", "/app/..%5chome%5cmain.py", "//etc/passwd"):
             self.assertEqual(self.ask("GET", path, key=None)[0], 404, path)
 
+    def test_address_file_follows_the_tunnel(self):
+        """手機直接開通道網址的時候，config.js 要是現在的網址；資料夾裡那個檔不動。"""
+        with open(os.path.join(server.core.ROOT, "config.js"), "rb") as f:
+            kept = f.read()
+        self.assertEqual(self.ask("GET", "/config.js", key=None)[1], kept)
+        gate = mock.Mock()
+        self.web.app.night = mock.Mock(gate=gate)
+        for now, want in ((None, kept), ("window.VAULT_ORIGIN = \"https://a-b.trycloudflare.com\";", b'window.VAULT_ORIGIN = "https://a-b.trycloudflare.com";')):
+            gate.page.return_value = now
+            self.assertEqual(self.ask("GET", "/config.js", key=None)[1], want)
+        with open(os.path.join(server.core.ROOT, "config.js"), "rb") as f:
+            self.assertEqual(f.read(), kept)
+
     def test_two_devices_cannot_overwrite_each_other(self):
         self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "手機"}})[1]["rev"], 1)
         code, body, _ = self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "電腦"}})

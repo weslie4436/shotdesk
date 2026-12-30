@@ -269,8 +269,10 @@ class Handler(BaseHTTPRequestHandler):
         inside = os.path.relpath(full, core.ROOT).replace("\\", "/")
         if not (inside in TOP or inside.startswith(OPEN)) or not os.path.isfile(full):
             raise Say("沒有這一頁", 404)
+        gate = getattr(self.app.night, "gate", None)
+        now = gate.page() if gate and inside == "config.js" else None
         with open(full, "rb") as f:
-            b = f.read()
+            b = now.encode("utf-8") if now else f.read()
         self.answer(200, b, kind_of(full), [("Cache-Control", "no-cache")])
 
     def media(self, mid):
