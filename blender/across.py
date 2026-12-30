@@ -1,8 +1,11 @@
-"""窗外對面那棟教室大樓。教室和男廁都看得到，隔著十幾二十公尺，手機拍得到磁磚縫和走廊上的東西，所以要像有人在用。
+"""窗外別人的樓。上半是學校對面那棟教室大樓，下半是公司窗外的舊大樓（block）。隔著十幾二十公尺，手機拍得到磁磚縫和走廊上的東西，所以要像有人在用。
 一間教室寬 9 公尺、一層 3.5 公尺，做幾種樣子，一格一格蓋章，不會每一間都一樣。
 每一格都照「面朝 -y」做：u 往右、n 往樓的裡面、z 往上，0 是矮牆外面、這一層的地板。沒有人、沒有字、沒有旗子。"""
 import math
 import random
+
+import bpy
+import numpy as np
 
 import kit
 import rooms
@@ -206,3 +209,308 @@ def school(corner, turn, floors, seed=1):
             out += stamp(("對面教室裡", use), lambda: inside(q, use), P(u, z), turn) + stamp(("對面走廊", kind), lambda: bits(q, kind), P(u, z), turn)
             u += W
     return out + stamp("對面屋頂", lambda: rooftop(q, L), P(0, max(floors) + F), turn)
+
+
+# ---------- 公司窗外的舊大樓 ----------
+H, TAU = 3.2, math.tau                                           # 一層多高
+
+
+class Old:
+    """一棟舊大樓的材質。color 是外牆磁磚的顏色，z0 是最底下那一層的地板"""
+
+    def __init__(self, color, z0):
+        st, n = (z0, H), "舊大樓" + color
+        self.key = color
+        self.wall = rooms.tiles(n, color, 0.227, 0.06, gap=0.008, grout="#7f7a6f", vary=0.13, rough=(0.3, 0.55), shift=0.5, dirt=0.65, drip=1.0, storey=st, drips=(("Leaking003", 0.97, 0.95, 1.7, 0.2), ("Leaking001", 3.2, 1.0, 2.3, 0.6)))
+        self.band = rooms.paint(n + "樓板", "#a39b8b", dirt=0.6, scuff=0, drip=0.9, storey=st, drips=(("Leaking004", 3.21, 0.4, 1.5, 0.3),))
+        self.side = rooms.paint("舊大樓側面", "#9b9485", dirt=0.6, scuff=0, drip=1.0, stain="#5d584d", storey=st, drips=(("Leaking003", 3.2, 2.9, 3.1, 0.1), ("Leaking001", 3.2, 2.2, 2.3, 0.4)))
+        self.al = surface("舊大樓鋁窗", "#8f918e", rough=(0.35, 0.55), metal=0.5, dirt=0.4)
+        self.brown = surface("舊大樓茶色鋁窗", "#54463a", rough=(0.35, 0.5), metal=0.5, dirt=0.3)
+        self.iron = surface("舊大樓鐵窗", "#a7a9a6", rough=(0.3, 0.5), metal=0.8, dirt=0.45)
+        self.pvc = surface("對面水管", "#a5a093", rough=(0.4, 0.6), dirt=0.45)
+        self.ac = surface("對面室外機", "#b5b2a6", rough=(0.45, 0.65), dirt=0.5)
+        self.white = surface("對面白漆", "#c4c0b3", rough=(0.4, 0.6), dirt=0.35)
+        self.dark = surface("對面暗處", "#33332f", rough=(0.6, 0.8), dirt=0.2)
+        self.rust = surface("舊大樓鐵鏽", "#6d4a35", rough=(0.7, 0.9), dirt=0.5)
+        self.glass = rooms.glass("舊大樓玻璃", 0.13)
+
+
+def fused(name, obs):
+    """跟 by_mat 一樣，同一種材質併成一個，但直接接點和面，不用 Blender 的指令。一格有一兩百件，用指令要好幾秒，這樣不到一秒"""
+    q, out = {}, []
+    for o in obs:
+        q.setdefault(o.data.materials[0], []).append(o if o.type == "MESH" and not o.modifiers else things.real(o))
+    for m, group in q.items():
+        V, L, S, F, nv, nl = [], [], [], [], 0, 0
+        for o in group:
+            me = o.data
+            v, l, s, f = np.empty(len(me.vertices) * 3, np.float32), np.empty(len(me.loops), np.int32), np.empty(len(me.polygons), np.int32), np.empty(len(me.polygons), bool)
+            me.vertices.foreach_get("co", v)
+            me.loops.foreach_get("vertex_index", l)
+            me.polygons.foreach_get("loop_start", s)
+            me.polygons.foreach_get("use_smooth", f)
+            M = np.array(o.matrix_basis, dtype=np.float32)
+            V.append(v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3])
+            L.append(l + nv)
+            S.append(s + nl)
+            F.append(f)
+            nv, nl = nv + len(v) // 3, nl + len(l)
+        me = bpy.data.meshes.new(name)
+        me.vertices.add(nv)
+        me.vertices.foreach_set("co", np.concatenate(V).ravel())
+        me.loops.add(nl)
+        me.loops.foreach_set("vertex_index", np.concatenate(L))
+        S = np.concatenate(S)
+        me.polygons.add(len(S))
+        me.polygons.foreach_set("loop_start", S)
+        me.polygons.foreach_set("use_smooth", np.concatenate(F))
+        me.update(calc_edges=True)
+        me.set_sharp_from_angle(angle=math.radians(35))
+        me.materials.append(m)
+        o = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(o)
+        out.append(o)
+        old = [x.data for x in group]
+        bpy.data.batch_remove(group)
+        bpy.data.batch_remove([x for x in old if not x.users])
+    return out
+
+
+def big(w):
+    return 0.42, w - 0.42, 0.97, 2.4                             # 大窗：左、右、底、頂
+
+
+def small(w):
+    return (0.38, 0.98, 1.55, 2.25), (1.3, w - 0.36, 0.97, 2.3)  # 小窗那一排：廁所的小窗、房間的窗
+
+
+def frontage(q, w, hs):
+    """一格外牆：照窗戶挖洞，下面一條樓板，右邊一根水管"""
+    out, u = [], 0.0
+    for a, b, c, d in hs:
+        out += [B("外牆", u, a, 0, 0.17, 0, H, q.wall), B("外牆", a, b, 0, 0.17, 0, c, q.wall), B("外牆", a, b, 0, 0.17, d, H, q.wall)]
+        out += [B("窗台", a - 0.05, b + 0.05, -0.05, 0.05, c + 0.0005, c + 0.03, q.band), B("雨遮", a - 0.12, b + 0.12, -0.16, 0.012, d + 0.03, d + 0.09, q.band)]
+        u = b
+    out.append(B("外牆", u, w, 0, 0.17, 0, H, q.wall))
+    out.append(B("樓板邊", 0, w, -0.035, -0.0006, H - 0.42, H - 0.09, q.band))
+    return out
+
+
+def sash(q, h, panes, frame, n=0.11, c0=0.03):
+    """鋁窗：外框、一扇一扇錯開、玻璃"""
+    a, b, c, d = h
+    c, f = c + c0, 0.042
+    out = [B("窗框", a, b, n - 0.045, n + 0.045, z, z + f, frame) for z in (c, d - f)] + [B("窗框", u, u + f, n - 0.044, n + 0.044, c + f, d - f, frame) for u in (a, b - f)]
+    for k in range(panes):
+        u0, u1, s = a + f + (b - a - 2 * f) * k / panes, a + f + (b - a - 2 * f) * (k + 1) / panes, 0.018 if k % 2 else -0.018
+        out += [B("窗扇", u, u + 0.036, n + s - 0.012, n + s + 0.012, c + f, d - f, frame) for u in (u0, u1 - 0.036)] + [B("窗扇", u0 + 0.036, u1 - 0.036, n + s - 0.0115, n + s + 0.0115, z, z + 0.036, frame) for z in (c + f, d - f - 0.036)]
+        out.append(rooms.pane("舊大樓玻璃", lambda u, m, z: (u, m, z), u0 + 0.03, u1 - 0.03, n + s, c + f + 0.03, d - f - 0.03, q.glass))
+    return out
+
+
+def blinds(q, h, down, tilt=0.6):
+    """鋁百葉，放到一半"""
+    a, b, c, d = h
+    out, z = [B("百葉盒", a + 0.05, b - 0.05, 0.2, 0.25, d - 0.09, d - 0.045, q.white)], d - 0.12
+    m = surface("舊大樓百葉", "#b9b6a8", rough=(0.35, 0.55), dirt=0.3)
+    while z > d - (d - c) * down:
+        out.append(kit.put(box("百葉", (0, 0, 0), (b - a - 0.12, 0.036, 0.002), m, r=0), ((a + b) / 2, 0.225, z), 0, tilt=(math.degrees(tilt), 0)))
+        z -= 0.04
+    return out + [B("百葉底", a + 0.06, b - 0.06, 0.213, 0.237, z - 0.012, z + 0.008, q.white)]
+
+
+def cage(q, h, seed):
+    """鐵窗：往外凸一截，白鐵管一根一根，上面一片浪板，裡面放盆栽和雜物"""
+    a, b, c, d = h
+    g = random.Random(seed)
+    a, b, c, d, n = a - 0.06, b + 0.06, c - 0.12, d + 0.02, -0.40
+    out = [B("鐵窗框", a, b, n - 0.012, n + 0.012, z - 0.012, z + 0.012, q.iron) for z in (c, (c + d) / 2 - 0.12, d)]
+    out += [B("鐵窗框", u - 0.012, u + 0.012, n + 0.012, -0.001, z - 0.012, z + 0.012, q.iron) for u in (a + 0.012, b - 0.012) for z in (c, (c + d) / 2 - 0.12, d)]
+    k = int((b - a) / 0.115)
+    out += [rod("鐵窗管", (a + (b - a) * i / k, n, c), (a + (b - a) * i / k, n, d), 0.0075, q.iron, 8) for i in range(k + 1)]
+    out += [rod("鐵窗管", (u, n + 0.115 * j, c), (u, n + 0.115 * j, d), 0.0075, q.iron, 8) for u in (a + 0.012, b - 0.012) for j in (1, 2, 3)]
+    out += [B("鐵窗底", a + 0.03, b - 0.03, n + 0.04 + 0.075 * j, n + 0.075 + 0.075 * j, c + 0.012, c + 0.022, q.iron) for j in range(4)]
+    out.append(corrugated("鐵窗浪板", (a - 0.06, b + 0.06), (n - 0.12, 0.0), (d + 0.02, d + 0.15), surface("舊大樓浪板%d" % (seed % 3), ("#7f8f86", "#9c9a8e", "#5d7a88")[seed % 3], rough=(0.4, 0.6), dirt=0.55)))
+    pot = surface("舊大樓花盆", "#8a5a42", rough=(0.6, 0.8), dirt=0.4)
+    for i in range(g.randrange(1, 4)):
+        u = a + 0.25 + (b - a - 0.5) * g.random()
+        r = g.uniform(0.07, 0.1)
+        out.append(lathe("花盆", [(0, 0), (r * 0.72, 0), (r, r * 1.7), (r * 0.9, r * 1.7), (0, r * 1.55)], (u, n + 0.17, c + 0.023), pot, 16))
+        out += rooms.tree((u, n + 0.17, c + 0.023 + r * 1.7 + 0.13), (0.34, 0.3, 0.34), seed=seed * 7 + i, n=60, leaf=0.075, trunk=False)
+    if g.random() < 0.6:                                         # 塞在鐵窗裡的水桶、紙箱
+        u = a + 0.3 + (b - a - 0.6) * g.random()
+        out.append(B("鐵窗裡的箱子", u - 0.17, u + 0.17, n + 0.06, n + 0.3, c + 0.023, c + 0.26, surface("舊大樓紙箱", "#8f734f", rough=(0.7, 0.9), dirt=0.4)))
+    return out
+
+
+def corrugated(name, us, ns, zs, m, pitch=0.076, amp=0.009):
+    """浪板：一條一條的波浪。us 左右、ns 前後、zs 前緣和後緣多高"""
+    k = max(8, int((us[1] - us[0]) / pitch * 6))
+    V = []
+    for i in range(k + 1):
+        u = us[0] + (us[1] - us[0]) * i / k
+        w = amp * math.sin(TAU * (u - us[0]) / pitch)
+        V += [(u, ns[0], zs[0] + w), (u, ns[1], zs[1] + w)]
+    o = new(name, V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(k)], m)
+    o.data.polygons.foreach_set("use_smooth", [True] * k)
+    return o
+
+
+def split_ac(q, u, z):
+    """分離式冷氣的室外機，鎖在鐵架上，架子下面一道鏽水"""
+    dark = surface("室外機風口", "#3d3e3c", rough=(0.5, 0.7), dirt=0.4)
+    out = [B("室外機", u - 0.4, u + 0.4, -0.40, -0.10, z, z + 0.56, q.ac, 0.012)] + [B("室外機鐵架", x - 0.02, x + 0.02, -0.43, -0.001, z - 0.045, z - 0.005, q.rust) for x in (u - 0.28, u + 0.28)]
+    fan = kit.put(lathe("室外機風口", [(0, 0.004), (0.2, 0.004), (0.205, 0.0), (0.22, 0.0), (0.225, -0.01), (0, -0.01)], (0, 0, 0), dark, 28), (u - 0.1, -0.403, z + 0.28), 0, tilt=(90, 0))
+    out += [fan] + [kit.put(lathe("室外機網", [(r - 0.004, 0.0), (r + 0.004, 0.0), (r + 0.004, 0.006), (r - 0.004, 0.006), (r - 0.004, 0.0)], (0, 0, 0), q.ac, 28), (u - 0.1, -0.409, z + 0.28), 0, tilt=(90, 0)) for r in (0.05, 0.1, 0.15)]
+    out += [kit.tube("冷氣管", [(u + 0.36, -0.2, z + 0.2), (u + 0.47, -0.16, z + 0.24), (u + 0.5, -0.06, z + 0.5), (u + 0.5, -0.04, z + 0.95)], 0.028, q.white)]
+    return out
+
+
+def den(q, w, kind, hs):
+    """窗戶裡面的房間。kind：辦公、住家、倉庫、不在（黑的）。燈另外給，才能同一間有開有關"""
+    g = random.Random(kind)
+    wl = surface("舊大樓房間牆" + kind, {"辦公": "#b7b3a4", "住家": "#b3a88f", "倉庫": "#8f8a7c", "不在": "#7d796d"}[kind], rough=(0.6, 0.85), dirt=0.35)
+    D = 4.4
+    out = [B("房間地板", 0.03, w - 0.03, 0.18, D, 0.02, 0.05, surface("舊大樓房間地板", "#6d675a", rough=(0.4, 0.7), dirt=0.4)), B("房間天花板", 0.03, w - 0.03, 0.18, D, 2.72, 2.76, wl), B("房間底牆", 0.03, w - 0.03, D, D + 0.05, 0.05, 2.72, wl)]
+    out += [B("房間側牆", u, u + 0.04, 0.18, D, 0.05, 2.72, wl) for u in (0.03, w - 0.07)]
+    files = [surface("舊大樓卷宗" + c, c, rough=(0.5, 0.7), dirt=0.25) for c in ("#4d6275", "#7c4a40", "#a7a08c", "#4f5f4c")]
+    wood = surface("舊大樓木櫃", "#7d6243", rough=(0.45, 0.65), dirt=0.3)
+    if kind == "辦公":                                           # 底牆一整排檔案架，窗邊一台螢幕的背面、一盆植物
+        for r in range(4):
+            out.append(B("檔案架", 0.3, w - 0.5, D - 0.36, D - 0.01, 0.42 + 0.46 * r, 0.44 + 0.46 * r, q.white))
+            u = 0.34
+            while u < w - 0.62:
+                t = g.choice((0.05, 0.05, 0.08))
+                if g.random() < 0.85:
+                    out.append(B("卷宗", u, u + t - 0.004, D - 0.3, D - 0.03, 0.441 + 0.46 * r, 0.441 + 0.46 * r + g.uniform(0.27, 0.33), g.choice(files)))
+                u += t
+        out += [B("窗邊的桌子", 0.5, w - 0.7, 0.42, 1.1, 0.70, 0.74, wood), B("螢幕背面", 0.75, 1.27, 0.62, 0.66, 0.86, 1.2, q.dark), B("螢幕腳", 0.97, 1.05, 0.64, 0.7, 0.741, 0.9, q.dark), B("桌上的文件", 1.45, 1.75, 0.5, 0.72, 0.741, 0.93, files[2])]
+    if kind == "住家":                                           # 五斗櫃、冰箱、牆上的月曆（留白）
+        out += [B("五斗櫃", 0.35, 1.35, D - 0.5, D - 0.01, 0.05, 1.15, wood), B("冰箱", w - 0.95, w - 0.3, D - 0.62, D - 0.01, 0.05, 1.72, q.white), B("月曆（留白）", 1.55, 1.9, D - 0.02, D - 0.008, 1.35, 1.9, files[2]), B("櫃子上的電視", 0.5, 1.2, D - 0.32, D - 0.27, 1.2, 1.62, q.dark), B("衣櫃", 0.071, 0.62, 1.8, 3.0, 0.05, 2.05, wood)]
+    if kind == "倉庫":                                           # 紙箱疊到窗邊
+        ctn = surface("舊大樓紙箱", "#8f734f", rough=(0.7, 0.9), dirt=0.4)
+        for i in range(9):
+            u, z = 0.35 + (w - 1.1) * (i % 3) / 2.0 + g.uniform(-0.04, 0.04), 0.05 + 0.42 * (i // 3) * 1.0
+            if i > 6 and g.random() < 0.5:
+                continue
+            out.append(kit.put(box("紙箱", (0, 0, 0.2), (0.5, 0.4, 0.4 - 0.002), ctn, r=0), (u + 0.12, 0.5 + g.uniform(0, 0.1), z + 0.42), g.uniform(-6, 6)))
+        out.append(B("鐵架", 0.3, w - 0.4, D - 0.5, D - 0.02, 1.5, 1.53, q.iron))
+    return out
+
+
+def lamps(q, w, kind, late):
+    """房間天花板的燈。辦公是兩片平板燈、住家是一盞圓的黃燈。late：半夜還亮著"""
+    if kind == "住家":
+        m = lit("舊大樓的燈 住家%d" % late, kelvin(3100), {"L1": 0.0, "L2": 26.0, "L3": 30.0 * late})
+        return [lathe("圓的吸頂燈", [(0, -0.07), (0.16, -0.06), (0.22, -0.02), (0.22, 0.0), (0, 0.0)], (w / 2, 2.3, 2.715), m, 24)]
+    c = {"辦公": 4900, "倉庫": 4100, "不在": 4900}[kind]
+    m = lit("舊大樓的燈 %s%d" % (kind, late), kelvin(c), {"L1": 11.0, "L2": 13.0, "L3": 15.0 * late})
+    return [B("房間的燈", w / 2 - 0.55, w / 2 + 0.55, n - 0.12, n + 0.12, 2.695, 2.718, m) for n in (1.3, 3.0)]
+
+
+def bay(q, w, look, room, on, seed):
+    """一格的窗和窗裡面。look：大窗、百葉、鐵窗、窗型冷氣、小窗。on：0 沒開燈、1 開到傍晚、2 半夜還亮著"""
+    g = random.Random(seed)
+    hs = small(w) if look == "小窗" else (big(w),)
+    out, fr = [], q.brown if seed % 10 == 1 else q.al
+    if look == "小窗":
+        out += sash(q, hs[0], 1, fr) + sash(q, hs[1], 2, fr) + split_ac(q, 1.95, 0.16)
+        out += [B("毛玻璃後面", hs[0][0] + 0.05, hs[0][1] - 0.05, 0.16, 0.165, hs[0][2] + 0.05, hs[0][3] - 0.05, q.white), rod("抽風口", (0.68, -0.09, 2.52), (0.68, 0.02, 2.52), 0.07, q.pvc, 16)]
+    else:
+        h = hs[0]
+        out += sash(q, h, 4 if w > 2.8 else 3, fr)
+        if look == "百葉":
+            out += blinds(q, h, (0.45, 0.72, 1.0)[seed % 3], (0.5, 0.9, 0.2)[seed % 3])
+        if look == "鐵窗":
+            out += cage(q, h, seed)
+        if look == "窗型冷氣":                                    # 右邊那格玻璃換成一台冷氣，上面補一塊板子
+            u1 = h[1] - 0.05
+            out += [B("窗型冷氣", u1 - 0.62, u1 - 0.02, -0.34, 0.4, h[2] + 0.075, h[2] + 0.5, q.ac, 0.01), B("補的板子", u1 - 0.64, u1, 0.03, 0.045, h[2] + 0.5, h[3] - 0.045, q.white), B("冷氣鐵架", u1 - 0.6, u1 - 0.04, -0.33, -0.001, h[2] + 0.02, h[2] + 0.05, q.rust)]
+            out += [B("冷氣的百葉", u1 - 0.58, u1 - 0.06, -0.345, -0.341, h[2] + 0.11 + 0.034 * k, h[2] + 0.125 + 0.034 * k, q.dark) for k in range(11)]
+        if g.random() < 0.35 and look != "鐵窗":                  # 玻璃上貼的紙、窗邊堆的東西
+            u = h[0] + 0.1 + 0.5 * g.random()
+            out.append(B("貼窗的紙", u, u + 0.36, 0.165, 0.167, h[2] + 0.12, h[2] + 0.62, surface("對面貼窗的紙 1", "#a9aeb0", rough=(0.5, 0.7), dirt=0.2)))
+    out += den(q, w, room, hs) + (lamps(q, w, room, on - 1) if on else [])
+    leaves = [o for o in out if o.name.startswith("窗外的樹")]
+    return fused("舊大樓", [o for o in out if not o.name.startswith("窗外的樹")]) + leaves
+
+
+def topdeck(q, L, D, seed):
+    """屋頂：矮牆、鐵皮加蓋、白鐵水塔、水管、天線"""
+    g = random.Random(seed)
+    st = surface("不鏽鋼水塔", "#b9bbb8", rough=(0.2, 0.4), metal=1, dirt=0.3)
+    out = [B("屋頂", 0.15, L - 0.15, 0.15, D, -0.02, 0.06, q.side), B("屋頂矮牆", 0, L, 0, 0.15, 0.0, 1.1, q.wall), B("屋頂矮牆頂", -0.03, L + 0.03, -0.04, 0.19, 1.1, 1.16, q.band)] + [B("屋頂矮牆", u, u + 0.15, 0.15, D, 0.0, 1.1, q.side) for u in (0, L - 0.15)]
+    u0, u1 = L * 0.08, L * 0.5
+    tin = surface("鐵皮加蓋", "#6f8478", rough=(0.4, 0.65), metal=0.3, dirt=0.6)
+    out += [corrugated("鐵皮屋頂", (u0 - 0.3, u1 + 0.3), (0.5, 5.2), (2.75, 3.5), tin, 0.15, 0.016), corrugated_wall("鐵皮牆", (u0, u1), 0.95, (0.06, 2.8), surface("鐵皮牆", "#9d9a8c", rough=(0.45, 0.65), metal=0.2, dirt=0.6))]
+    out += [B("鐵皮屋的窗", u0 + 0.8 + 1.7 * k, u0 + 1.9 + 1.7 * k, 0.9, 0.93, 1.35, 2.2, q.dark) for k in range(int((u1 - u0 - 1.0) // 1.7))] + [rod("鐵皮屋的柱子", (u, 0.6, 0.06), (u, 0.6, 2.75), 0.04, q.rust, 8) for u in (u0 - 0.1, (u0 + u1) / 2, u1 + 0.1)]
+    for i, k in enumerate((0.66, 0.82)):
+        u, r = L * k, (0.62, 0.52)[i]
+        out += [B("水塔架", u + sx * r * 0.62 - 0.03, u + sx * r * 0.62 + 0.03, 2.4 + sy * r * 0.62 - 0.03, 2.4 + sy * r * 0.62 + 0.03, 0.06, 1.5, q.rust) for sx in (-1, 1) for sy in (-1, 1)] + [B("水塔架", u - r * 0.7, u + r * 0.7, 2.4 - r * 0.7, 2.4 + r * 0.7, 1.5, 1.56, q.rust)]
+        out += [lathe("水塔", [(0, 0), (r, 0), (r, 1.35), (r * 0.8, 1.55), (r * 0.25, 1.66), (0, 1.66)], (u, 2.4, 1.56), st, 28, sharp=50), rod("水塔的管子", (u + r + 0.05, 2.2, 0.06), (u + r + 0.05, 2.2, 3.0), 0.025, q.pvc, 8)]
+    u = L * 0.92
+    out += [rod("天線", (u, 0.4, 0.06), (u, 0.4, 3.6), 0.018, q.iron, 8)] + [rod("天線", (u - 0.5 + 0.06 * k, 0.4, 3.5 - 0.22 * k), (u + 0.5 - 0.06 * k, 0.4, 3.5 - 0.22 * k), 0.007, q.iron, 6) for k in range(4)]
+    return fused("舊大樓屋頂", out)
+
+
+def corrugated_wall(name, us, n, zs, m, pitch=0.2, amp=0.012):
+    k = max(8, int((us[1] - us[0]) / pitch * 6))
+    V = []
+    for i in range(k + 1):
+        u = us[0] + (us[1] - us[0]) * i / k
+        w = amp * math.sin(TAU * (u - us[0]) / pitch)
+        V += [(u, n + w, zs[0]), (u, n + w, zs[1])]
+    return new(name, V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(k)], m)
+
+
+def block(corner, turn, cols, w, z0, floors, color, seed=1, deep=9.0, lo=-7.0, lights=0.35, late=()):
+    """一棟舊大樓。corner：從正面看過去左邊的牆角 (x, y)；turn：正面朝哪（0 朝 -y、-90 朝 -x）；cols 幾格、一格多寬 w；lo 以下看不到，用一塊牆代替；
+    lights 有幾成的房間開著燈；late 是一定要亮到半夜的 [(第幾層, 第幾格)]，從 0 算。同一排上下的窗戶一樣大，裝了什麼、住了誰每層不一樣"""
+    g, q = random.Random(seed), Old(color, z0)
+    a = math.radians(turn)
+    ex, ny, L = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a)), cols * w
+    P = lambda u, z, n=0.0: (corner[0] + ex[0] * u + ny[0] * n, corner[1] + ex[1] * u + ny[1] * n, z)
+    row = ["小窗" if c % 4 == (1 if cols < 4 else 2) else "大窗" for c in range(cols)]
+    # 每棟樓從同一組格子裡挑：窗戶上裝了什麼、裡面住誰、燈開到幾點。0 沒開、1 開到傍晚、2 半夜還亮著
+    ROOMS = (("百葉", "辦公", 2, 0), ("大窗", "辦公", 1, 1), ("鐵窗", "住家", 2, 0), ("百葉", "不在", 0, 2), ("窗型冷氣", "辦公", 0, 1), ("大窗", "倉庫", 0, 0), ("鐵窗", "不在", 0, 1), ("百葉", "辦公", 1, 1), ("大窗", "不在", 0, 2), ("窗型冷氣", "住家", 1, 0))
+    TOILET = (("小窗", "住家", 2, 0), ("小窗", "不在", 0, 1), ("小窗", "住家", 0, 2))
+    out, first, last = [], None, None
+    for f in range(floors):
+        z = z0 + H * f
+        if z < lo:
+            continue
+        first = z if first is None else first
+        for c in range(cols):
+            pool = [k for k in (TOILET if row[c] == "小窗" else ROOMS) if k != last]
+            lamp = [k for k in pool if k[2]]
+            last = g.choice(lamp) if g.random() < lights and lamp else g.choice([k for k in pool if not k[2]])
+            if (f, c) in late:
+                last = [k for k in (TOILET if row[c] == "小窗" else ROOMS) if k[2] == 2][(f + c) % (1 if row[c] == "小窗" else 2)]
+            look, room, on, k = last
+            out += stamp(("舊大樓牆", color, w, row[c]), lambda: fused("舊大樓", frontage(q, w, small(w) if row[c] == "小窗" else (big(w),))), P(c * w, z), turn)
+            out += stamp(("舊大樓", w, *last), lambda: bay(q, w, look, room, on, k + 10 * on), P(c * w, z), turn)
+    top = z0 + H * floors
+
+    def rest():                                                  # 房間後面的樓身、兩邊的側牆、水管、垂下來的電線
+        h = top - first
+        o = [B("樓身", 0.0, L, 4.6, deep, 0, h, q.side)] + [B("側牆", u, u + 0.025, 0.172, 4.6, 0, h, q.side) for u in (0.0, L - 0.025)]
+        for c in range(cols):
+            u = c * w + 0.14
+            if c % 2 == 0:
+                o.append(rod("外牆水管", (u, -0.075, 0), (u, -0.075, h + 0.4), 0.045, q.pvc, 10))
+                o += [B("水管束", u - 0.06, u + 0.06, -0.125, -0.02, 1.2 + 1.6 * j, 1.225 + 1.6 * j, q.rust) for j in range(int(h / 1.6))]
+        for j in range(4):
+            u0, u1, z = g.uniform(0, L * 0.3), g.uniform(L * 0.6, L), g.uniform(0.3, h - 1.0)
+            z = H * round(z / H) + 2.95 + 0.03 * j - (H if z > h - 2 else 0)
+            o.append(kit.tube("外牆的電線", [(u0 + (u1 - u0) * t / 8, -0.055 - 0.01 * j, z - 0.16 * math.sin(math.pi * t / 8) - 0.03 * (t % 2)) for t in range(9)], 0.008, q.dark))
+        return fused("舊大樓", o)
+    out += stamp(("舊大樓樓身", color, seed), rest, P(0, first), turn) + stamp(("舊大樓屋頂", color, seed), lambda: topdeck(q, L, deep, seed), P(0, top), turn)
+    under = kit.put(B("樓下", 0, L, 0, deep, 0, first - z0, q.wall), P(0, z0), turn)
+    return out + [under]
+
+
+def street(at, size, k, power):
+    """街燈從底下照上來的光。半夜屋裡關了燈，天花板靠窗那一截會亮，就是它。鏡頭看不到這一片"""
+    x, y, z = at
+    m = lit("街上的光 %d" % k, kelvin(k), power)
+    return [new("街上的光", [(x - size[0] / 2, y - size[1] / 2, z), (x + size[0] / 2, y - size[1] / 2, z), (x + size[0] / 2, y + size[1] / 2, z), (x - size[0] / 2, y + size[1] / 2, z)], [(0, 1, 2, 3)], m)]

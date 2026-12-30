@@ -48,7 +48,7 @@ LOOK = {
         "L1": dict(ev=2.6, auto=0.45, awb=0.90, noise=0.009, lift=0.24, tint=5100, green=0.01, hdr=0.55, cams={"G": dict(ev=6.0), "E": dict(hdr=0.72), "F": dict(hdr=0.68), "J": dict(hdr=0.68)}),
         "L2": dict(ev=4.0, auto=0.45, awb=0.80, noise=0.011, lift=0.26, tint=4900, green=0.015),
         "L3": dict(ev=12.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03,
-                   cams={"A3": dict(ev=20, hdr=0.45), "B": dict(ev=5), "C": dict(ev=44, hdr=0.5), "D": dict(ev=62, hdr=0.5), "E": dict(ev=24, hdr=0.5), "E2": dict(ev=28, hdr=0.5), "F": dict(ev=24, hdr=0.5), "G": dict(ev=4), "H": dict(ev=32), "I": dict(ev=56), "J": dict(ev=30, hdr=0.5)}),
+                   cams={"A3": dict(ev=20, hdr=0.45), "B": dict(ev=5), "C": dict(ev=60, hdr=0.5), "D": dict(ev=62, hdr=0.5), "E": dict(ev=34, hdr=0.5), "E2": dict(ev=34, hdr=0.5), "F": dict(ev=36, hdr=0.5), "G": dict(ev=4), "H": dict(ev=32), "I": dict(ev=56), "J": dict(ev=40, hdr=0.5)}),
     },
 }
 
@@ -216,6 +216,7 @@ def film(S, A, B):
     shoot.setup(w, h, A.samples or (48 if A.big else 96))
     c = bpy.context.scene.cycles
     c.max_bounces, c.diffuse_bounces, c.transparent_max_bounces = 10, 6, 24
+    c.sampling_pattern = "TABULATED_SOBOL"                       # 預設的花紋，隔著玻璃看天空會留下像蟲爬過的細紋，降噪吃不掉
     if A.crop:
         shoot.crop(A.crop)
     os.makedirs(A.raw, exist_ok=True)

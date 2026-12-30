@@ -5,6 +5,7 @@ import random
 
 import numpy as np
 
+import across
 import bank
 import common
 import desk
@@ -138,44 +139,16 @@ DO["SET31"]["不用做"] = ("白板框", "窗外的大樓", "窗外的大樓窗�
 def office_out(S):
     """窗外：七樓高看出去，兩邊是別棟大樓，遠一點還有一排，下面是矮房子的屋頂"""
     g, out = random.Random(17), []
-    lit_ = lit("別棟的窗", kelvin(4300), {"L2": 1.5, "L3": 0.8}, lambda N, v: N.ramp(N.noise(N.add("ShaderNodeNewGeometry").outputs["Position"], 0.9, 3, 0.7), 0.35, 0.65, 0.35, 1.0))
-    warm = lit("別棟的窗暖", kelvin(3000), {"L2": 1.1, "L3": 0.5})
-    dark = surface("別棟暗窗", "#2b3238", rough=(0.1, 0.25), spec=0.25, dirt=0.25)
-    al = surface("別棟窗框", "#8d8d88", rough=(0.4, 0.6), metal=0.5, dirt=0.4)
-
-    def tower(name, axis, at, face, w, d, z0, h, color, bay, floor, share, stripe=False):
-        """一棟樓：外牆貼磁磚，一格一格的窗，有幾格亮著。axis 朝 -x 或 -y"""
-        m = rooms.tiles("別棟磁磚" + color, color, 0.25, 0.08, gap=0.006, grout="#7d776b", vary=0.1, rough=(0.35, 0.6), shift=0.5, dirt=0.45, drip=0.5)
-        P = (lambda u, n, z: (face - n, at + u, z)) if axis == "x" else (lambda u, n, z: (at + u, face - n, z))
-        S3 = (lambda a, b, c: (b, a, c)) if axis == "x" else (lambda a, b, c: (a, b, c))
-        o = [box(name, P(0, -d / 2, z0 + h / 2), S3(w, d, h), m, r=0)]
-        n = int(w // bay)
-        for f in range(int(h // floor)):
-            z = z0 + floor * f + 0.95
-            if stripe:
-                o.append(box(name + "帶", P(0, 0.03, z - 0.5), S3(w + 0.03, 0.08, 0.5), surface("別棟腰帶", "#7a7468", rough=(0.5, 0.7), dirt=0.4), r=0))
-            for i in range(n):
-                u, r = (i - (n - 1) / 2) * bay, g.random()
-                k = dark if r > share else lit_ if r > share * 0.35 else warm
-                o += [box("窗外的大樓窗戶", P(u, 0.012, z + 0.65), S3(bay - 0.75, 0.03, 1.3), k, r=0), box("別棟窗框", P(u, 0.03, z + 0.65), S3(0.05, 0.05, 1.3), al, r=0)] + [box("別棟窗框", P(u, 0.032, z + q), S3(bay - 0.68, 0.05, 0.05), al, r=0) for q in (0.0, 1.3)]
-                if g.random() < 0.22:
-                    o.append(rod("冷氣排水管", P(u + bay * 0.3 + 0.32, 0.058 + 0.003 * f, z - 0.6), P(u + bay * 0.3 + 0.32, 0.058 + 0.003 * f, max(z0, z - 9.0)), 0.025, surface("雨水管", "#8d8a80", rough=(0.5, 0.7), dirt=0.5), 8))
-                    o.append(box("室外機", P(u + bay * 0.3, 0.22, z - 0.35), S3(0.8, 0.32, 0.6), surface("室外機", "#b5b2a6", rough=(0.45, 0.65), dirt=0.45), r=0.01))
-        # 屋頂：女兒牆、樓梯間、不鏽鋼水塔、水管
-        top, eq = z0 + h, surface("屋頂雜物", "#8f8a7d", rough=(0.6, 0.8), dirt=0.5)
-        o += [box("女兒牆", P(0, -0.1, top + 0.5), S3(w, 0.2, 1.0), m, r=0), box("樓梯間", P(-w * 0.22, -d * 0.45, top + 1.5), S3(3.4, 3.2, 3.0), eq, r=0)]
-        for q in (0.12, 0.27):
-            x, y, z = P(w * q, -d * 0.35, top)
-            o += [box("水塔架", (x, y, z + 0.7), (1.3, 1.3, 1.4), eq, r=0), lathe("水塔", [(0, 0), (0.62, 0), (0.66, 0.12), (0.66, 1.45), (0.5, 1.72), (0.14, 1.8), (0, 1.82)], (x, y, z + 1.4), M("不鏽鋼"), 24)]
-        o += [rod("外牆水管", P(w / 2 - 0.35, 0.07, z0), P(w / 2 - 0.35, 0.07, top + 0.6), 0.05, surface("雨水管", "#8d8a80", rough=(0.5, 0.7), dirt=0.5), 10)]
-        return o
-    out += tower("窗外的大樓", "x", 8.4, 13.0, 15.0, 9, -20, 34, "#8f8878", 2.15, 3.2, 0.42)
-    out += tower("窗外的大樓", "y", -2.4, 23.0, 8.0, 8, -20, 29, "#a39a8a", 2.0, 3.2, 0.42, True)
-    out += tower("遠處的大樓", "y", 6.5, 38.0, 13.0, 9, -20, 40, "#7f8588", 2.4, 3.4, 0.35)
-    out += tower("遠處的大樓", "y", -14.0, 34.0, 11.0, 9, -20, 24, "#948a7d", 2.2, 3.2, 0.35)
-    out += tower("遠處的大樓", "x", 26.0, 27.0, 14.0, 9, -20, 25, "#9a917f", 2.2, 3.2, 0.35)
-    out += tower("遠處的大樓", "y", 21.5, 33.0, 9.0, 8, -20, 27.5, "#8a7f70", 2.1, 3.2, 0.35) + tower("遠處的大樓", "y", 33.0, 46.0, 14.0, 9, -20, 34, "#7d8386", 2.4, 3.4, 0.35)
-    out += [rooms.veil((4.62, 10.0, 1.6), 7.6, 3.4, 90, ["L3"], 0.12), rooms.veil((0, 13.82, 1.6), 9.4, 3.4, 0, ["L3"], 0.12)]
+    out += across.block((13.0, 15.9), -90, 5, 3.0, -20, 11, "#8f8878", seed=4, late=((7, 1), (6, 0), (8, 3), (6, 4)))    # 主管室和座位旁邊那排窗看出去
+    out += across.block((-6.6, 23.0), 0, 3, 2.8, -20, 9, "#a39a8a", seed=9, late=((6, 0), (6, 2), (7, 1)))              # 茶水櫃那排窗看出去
+    out += across.block((-0.5, 38.0), 0, 5, 2.8, -20, 12, "#7f8588", seed=2, lights=0.28, late=((6, 1), (7, 3), (8, 0), (6, 4)))           # 後面遠一點的
+    out += across.block((-19.6, 34.0), 0, 4, 2.8, -20, 7, "#948a7d", seed=3, lights=0.28, late=((6, 2), (5, 3), (6, 0)))
+    out += across.block((27.0, 33.0), -90, 5, 2.8, -20, 8, "#9a917f", seed=5, lights=0.28)
+    out += across.block((17.0, 33.0), 0, 3, 3.0, -20, 9, "#8d6c5e", seed=6, lights=0.28, late=((7, 0), (8, 1), (6, 1))) + across.block((26.0, 46.0), 0, 5, 2.8, -20, 10, "#7f8588", seed=7, lights=0.28)
+    out += across.street((8.6, 9.0, -8.0), (3.0, 16.0), 4300, {"L2": 0.4, "L3": 0.6}) + across.street((-1.5, 18.2, -8.2), (13.0, 3.0), 3300, {"L2": 0.3, "L3": 0.4})
+    # 半夜的天空：只有鏡頭看出去變暗，照進來的光不變
+    out += [rooms.veil((-40, 70, 40), 220, 160, 0, ["L3"], 0.4), rooms.veil((70, -40, 40), 220, 160, 90, ["L3"], 0.4)]
+    out += [rooms.veil((4.62, 10.0, 1.6), 7.6, 3.4, 90, ["L3"], 0.10), rooms.veil((0, 13.82, 1.6), 9.4, 3.4, 0, ["L3"], 0.10)]
     out.append(new("遠處的地", [(-90, -40, -20), (120, -40, -20), (120, 150, -20), (-90, 150, -20)], [(0, 1, 2, 3)], surface("遠處的地", "#5f5d57", rough=(0.8, 1.0), dirt=0.4)))
     for i in range(16):                                          # 下面的矮房子：鐵皮屋頂、水塔
         x, y, w, d, h = g.uniform(-22, 30), g.uniform(16, 34), g.uniform(5, 10), g.uniform(5, 9), g.uniform(8, 14)
