@@ -604,6 +604,11 @@ def standfans(p, at, turn, k):
     return stamp("立扇", ow.standfan, at, turn)
 
 
+@common("壁扇")
+def wallfans(p, at, turn, k):
+    return stamp(("壁扇", p.get("swing", 16)), lambda: ow.wallfan(swing=p.get("swing", 16)), at, turn)
+
+
 @common("延長線")
 def strips(p, at, turn, k):
     def f():
