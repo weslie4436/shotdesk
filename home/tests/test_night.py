@@ -138,6 +138,32 @@ class NightTest(unittest.TestCase):
             self.s.patch_take(t["id"], state="done", took=took, frames=72, gen=124, made=n + 1, fast=n == 3)
         self.assertEqual(self.s.pace(), 6)
 
+    def test_still_pace(self):
+        """一張靜圖幾分鐘：照真的花的時間記，補臉多畫的也算。換一顆模型就重新量，換回來還記得。"""
+        self.film(self.cut(1, first=None, on=False))
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.assertEqual(self.n.status()["still"], 0, "還沒出過，網頁自己粗估")
+        clock, slow = [1000.0], self.e.run
+
+        def run(order):
+            clock[0] += 240                                             # 畫 4 張 4 分鐘
+            return slow(order)
+
+        def heads(jobs, *_):
+            clock[0] += 120                                             # 補臉再 2 分鐘
+            return []
+        self.e.run, self.n.heads.after = run, heads
+        with mock.patch.object(night.time, "time", lambda: clock[0]):
+            self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=4)
+            self.n.step()
+        self.assertEqual(self.n.status()["still"], 1.5)
+        self.cfg["models"]["still"], was = "別顆", self.cfg["models"]["still"]
+        self.assertEqual(self.n.status()["still"], 0)
+        self.cfg["models"]["still"] = was
+        for took in (9, 2, 2):
+            self.s.still_pace(was, took)
+        self.assertEqual(self.n.status()["still"], 2, "有一批特別久，不影響")
+
     def test_whole_night(self):
         self.film(self.cut(1), self.cut(2, link="still", first=None))
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 每個 cut 先都有第 1 支

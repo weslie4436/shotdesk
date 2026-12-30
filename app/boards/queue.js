@@ -11,7 +11,7 @@
     /* 開跑之後照主機手上的工作單，還沒開跑才用推算的 */
     const known = (j) => A.film.scenes.some((s) => s.id === j.scene && s.cuts.some((c) => c.id === j.cut));
     const list = run ? SD.order(A.jobs.filter((j) => j.kind === "video" && WAIT.includes(j.state) && known(j))).map((j) => ({ scene: j.scene, cut: j.cut, lap: j.lap || 0, frames: j.frames, job: j.id, hold: j.state === "wait" ? j.say || "等圖傳回家" : "" })) : SD.tonight(A.film, A.takes, A.jobs);
-    const small = A.jobs.filter((j) => j.kind !== "video" && j.state !== "done" && j.state !== "failed").map((j) => ({ j, m: { voice: R.guess_minutes.voice * (j.person ? j.count || 3 : 1), still: R.guess_minutes.still * (j.count || 4), write: 1, join: 0.5 }[j.kind] || 1 }));
+    const small = A.jobs.filter((j) => j.kind !== "video" && j.state !== "done" && j.state !== "failed").map((j) => ({ j, m: { voice: R.guess_minutes.voice * (j.person ? j.count || 3 : 1), still: SD.stillMin() * (j.count || 4), write: 1, join: 0.5 }[j.kind] || 1 }));
     /* 已經在跑，就從現在往後算；還沒開始，就從設定的時間往後算 */
     const now = new Date(), clock = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0"), from = run ? clock : A.night.start, len = SD.nightLength(from, A.night.end);
     let t = live ? live.left || 0 : 0;

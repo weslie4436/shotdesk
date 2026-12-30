@@ -267,6 +267,8 @@ step("匯出再匯入，變成另一支片，圖也在", async (p) => {
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
   const was = await app(p, () => SD.app.out.length); await nav(p, "挑首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
   await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), was + 1);
+  const row = p.locator("tr", { hasText: "出靜圖" }).first(); assert.match(await row.innerText(), /約 6 分鐘/); /* 沒出過圖，先粗估 */
+  await app(p, () => { SD.app.home.still = 0.5; SD.draw(); }); await waitDraw(p); assert.match(await row.innerText(), /約 2 分鐘/); await app(p, () => { SD.app.home.still = 0; }); /* 出過就照這台電腦的紀錄 */
 });
 step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
   await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
