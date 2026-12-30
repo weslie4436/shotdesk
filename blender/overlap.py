@@ -3,9 +3,9 @@
 兩個面疊在一起，算圖的時候光會被另外那一面擋住，照片裡就是一塊黑（門框的角、櫃子的邊、柱子的頂）。
 用眼睛找很容易漏，這支一個場景一兩分鐘查完，不用拍照。
 
-    python overlap.py --stuff 材質資料夾 SET11 SET21      不寫場景就全部查
+    python overlap.py --stuff 材質資料夾 SET01 SET21      不寫場景就全部查。SET01 是攝影棚
 
-找到的會印出多大、哪兩樣東西、在哪裡、哪些機位的哪種時段看得到（A21 = A2 機位的 L1）。
+找到的會印出多大、哪兩樣東西、在哪裡、哪些機位的哪種時段看得到（A21 = A2 機位的 L1，後面多一個 x 是外套還掛著的時候）。
 修法：讓其中一個縮進去或凸出來半公釐以上。
 
 順便找「做了卻沒人認領」的東西：做法裡蓋了，卻沒有回傳，它就會留在原點，照片裡多一塊來路不明的板子。
@@ -16,6 +16,7 @@ import collections
 import math
 import os
 import sys
+import tempfile
 
 import numpy as np
 
@@ -106,19 +107,18 @@ def pairs(F):
     return out
 
 
-def look(S, hit):
-    """從每個機位、每種時段看過去，中間沒有東西擋著的才算。玻璃當作看得穿"""
+def look(S, hit, states):
+    """從每個機位、每種時段看過去，中間沒有東西擋著的才算。玻璃當作看得穿。states：怎麼換時段，攝影棚跟其他場景不一樣"""
     import bpy
     from bpy_extras.object_utils import world_to_camera_view as inside
     from mathutils import Vector
 
-    import sets
     import shoot
     sc, out = bpy.context.scene, {}
     for q in S["cams"]:
         cam = shoot.camera(q)
-        for l in ("L1", "L2", "L3"):
-            sets.state(S, q["id"], l)
+        for l, (tail, state) in ((l, x) for l in ("L1", "L2", "L3") for x in states.items()):
+            state(q["id"], l)
             for o in bpy.data.objects:
                 o.hide_viewport = o.hide_render
             bpy.context.view_layer.update()
@@ -146,7 +146,7 @@ def look(S, hit):
                     continue
                 if any(seen(t) for t in [mid] + [mid * 0.4 + x * 0.6 for x in at]):
                     z = out.setdefault((a[3], b[3], *np.round(mid * 4).astype(int)), [0, mid, set()])
-                    z[2].add(q["id"] + l[1])
+                    z[2].add(q["id"] + l[1] + tail)
                     if s > z[0]:
                         z[0], z[1] = s, mid
     return sorted(((*k[:2], *z) for k, z in out.items()), key=lambda x: -x[2])
@@ -162,24 +162,33 @@ def loose():
 
 
 def main():
+    import build
     import sets
+    import shoot
+    import table
     a = argparse.ArgumentParser()
     a.add_argument("--stuff", required=True)
+    a.add_argument("--cache", default="", help="攝影棚用：算好的衣服放哪。跟 shoot.py 給同一個就不用重算")
     a.add_argument("--loose", action="store_true")
     a.add_argument("which", nargs="*")
-    A, B, bad = a.parse_args(), sets.book(), 0
-    for S in B["sets"]:
-        if A.which and S["id"] not in A.which:
+    A, B, hall, bad = a.parse_args(), sets.book(), table.spec(), 0
+    for S in [hall] + B["sets"]:
+        if A.which and S["id"] not in A.which or A.loose and S is hall:
             continue
-        sets.build(S, B, A.stuff)
-        lost = loose()
-        bad += len(lost)
-        print(f"{S['id']} {S['name']}：" + (f"有 {len(lost)} 件做了沒放好" if lost else "每一件都有放好"), flush=True)
-        for n, at in lost:
-            print(f"   {n}  在 {at}", flush=True)
+        if S is hall:
+            build.build(S, A.stuff, A.cache or os.path.join(tempfile.gettempdir(), "shotdesk-cloth"))
+            states = {"": lambda cam, l: shoot.state(cam, l, False), "x": lambda cam, l: shoot.state(cam, l, True)}
+        else:
+            sets.build(S, B, A.stuff)
+            states = {"": lambda cam, l, S=S: sets.state(S, cam, l)}
+            lost = loose()                                         # 攝影棚的東西沒有記名字，這項只查其他場景
+            bad += len(lost)
+            print(f"{S['id']} {S['name']}：" + (f"有 {len(lost)} 件做了沒放好" if lost else "每一件都有放好"), flush=True)
+            for n, at in lost:
+                print(f"   {n}  在 {at}", flush=True)
         if A.loose:
             continue
-        got = look(S, pairs(faces()))
+        got = look(S, pairs(faces()), states)
         bad += len(got)
         print(f"{S['id']} {S['name']}：" + (f"有 {len(got)} 處疊在一起" if got else "沒有疊在一起的面"), flush=True)
         for x, y, s, at, cams in got:

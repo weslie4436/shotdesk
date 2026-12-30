@@ -289,13 +289,13 @@ def ceiling(S, M):
 def tapes(S, M):
     """地上的定位膠帶、壓線的大力膠"""
     out = []
-    def tape(x, y, L, w, turn, mat):
-        out.append(box("地上的膠帶", (x, y, 0.0005), (L, w, 0.0007), M[mat], turn=turn, r=0.0002, seg=1))
+    def tape(x, y, L, w, turn, mat, on=0):                        # on=1：壓在另一條上面。貼在同一個高度，交叉那一塊會全黑
+        out.append(box("地上的膠帶", (x, y, 0.0005 + on * 0.0008), (L, w, 0.0007), M[mat], turn=turn, r=0.0002, seg=1))
     seat = next(m for m in S["marks"] if m["id"] == "seat")["at"]
     tape(seat[0] - 0.33, seat[1] + 0.36, 0.13, 0.024, 4, "黃膠帶")
-    tape(seat[0] - 0.385, seat[1] + 0.31, 0.12, 0.024, 92, "黃膠帶")
+    tape(seat[0] - 0.385, seat[1] + 0.31, 0.12, 0.024, 92, "黃膠帶", 1)
     tape(0.62, -1.38, 0.15, 0.024, 13, "白膠帶")
-    tape(0.6, -1.32, 0.11, 0.024, 101, "白膠帶")
+    tape(0.6, -1.32, 0.11, 0.024, 101, "白膠帶", 1)
     for p in [q for q in S["parts"] if q["name"] == "地上的線"]:
         a = math.radians(p.get("turn", 0))
         for d in (-0.62, 0.38):
