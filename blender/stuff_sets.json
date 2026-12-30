@@ -1,0 +1,1037 @@
+{
+ "checked": "2026-12-30",
+ "license": "CC0",
+ "note": "學校、銀行、辦公室多用到的現成物件和材質。全部是 CC0：可以商用，不用標出處。格式跟 stuff.json 一樣，版本固定，每個檔案都有檢查碼。",
+ "from": "https://raw.githubusercontent.com/zuujis-cc0/{repo}/{commit}/{path}",
+ "commits": {
+  "ambientcg-atlases": "1e7b01d26d85826f562a70e8de57afcf7142a4fb",
+  "ambientcg-decals": "6634a94cd1fef8ecbc6e6a9137ee0b9460775ae8",
+  "ambientcg-materials-asphalt-2": "019e31db1313260af65cdeb7e44fd32815ab4141",
+  "ambientcg-materials-carpet": "3b19ea9f7dce47798e5509607966ee95d531f368",
+  "ambientcg-materials-facade": "3379c73c79c241d52e3a25355356186125d53acc",
+  "ambientcg-materials-granite": "7f7c611ed71721d5b0ebd0519d8ef745918e4064",
+  "ambientcg-materials-marble": "1cec05955df9504efbce8d2522bbfddea63abb6a",
+  "ambientcg-materials-more": "4e47865b97a9efdb099d59de4896a89b56cf3ce6",
+  "ambientcg-materials-more-7": "f940563ad0879a3ce3f59560c84e1aaab46503a0",
+  "polyhaven-models-apparel-and-personal-items": "e132c1ce3b42cdb7c7bad1689b437b49c214784b",
+  "polyhaven-models-containers-and-storage": "d89e0a55fbf5f46f4991ac72221ac9cef963e1aa",
+  "polyhaven-models-decor-and-art": "3f9d80e2759c8f0940d39aef55d6408c13c379e7",
+  "polyhaven-models-electronics-and-appliances": "95bfc12e621076280c23c01a852cec6b6af43b9e",
+  "polyhaven-models-food-and-kitchen": "33cd0a1a44cb29ec77ebee0b752dbea59383dbcc",
+  "polyhaven-models-industrial-and-infrastructure": "776f9d5712af8b4dd8244cf9b6006f5d42157de8",
+  "polyhaven-models-leisure": "f5dc817da202ce07aefe32d51ee96921c0daa909",
+  "polyhaven-models-nature-3": "954e2f5d40b12fe0221e61f7bf066b8403bca296",
+  "polyhaven-models-nature-5": "5a7479b151be60729601d99b05d989fd6b8006aa",
+  "polyhaven-models-tools-and-equipment": "9a50b7d385bd29d967c3c2e8c20a4040e8f10ed0"
+ },
+ "stuff": [
+  {
+   "name": "bleach_bottle",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "bleach_bottle/1k/bleach_bottle.bin",
+     "as": "bleach_bottle.bin",
+     "bytes": 106328,
+     "sha256": "2b223425b640f6da3924698a5b94ed4ad31e7fef08fa9cfa0004a096b0b5727e"
+    },
+    {
+     "path": "bleach_bottle/1k/bleach_bottle_1k.gltf",
+     "as": "bleach_bottle_1k.gltf",
+     "bytes": 2784,
+     "sha256": "0a0dc6e370afd86f5fc1b2c3fded4edf8e4b0fc8ab1947e0454752fb3e62c80f"
+    },
+    {
+     "path": "bleach_bottle/1k/textures/bleach_bottle_01_arm_1k.jpg",
+     "as": "textures/bleach_bottle_01_arm_1k.jpg",
+     "bytes": 492206,
+     "sha256": "7aec58d92d982aaeb8a23b6ebc3486aa959641badf848eaf2893c271ec767112"
+    },
+    {
+     "path": "bleach_bottle/1k/textures/bleach_bottle_01_diff_1k.jpg",
+     "as": "textures/bleach_bottle_01_diff_1k.jpg",
+     "bytes": 380740,
+     "sha256": "340329a562c3b5a1d5441577cb9ecbb4e1bbbd3e5221439681a392db566b08a1"
+    },
+    {
+     "path": "bleach_bottle/1k/textures/bleach_bottle_01_nor_gl_1k.jpg",
+     "as": "textures/bleach_bottle_01_nor_gl_1k.jpg",
+     "bytes": 286558,
+     "sha256": "cc16f4c13f17c7f511e36a614a91b2e932cdf85263788bba9ea58d2a94e049bf"
+    }
+   ]
+  },
+  {
+   "name": "drain_cleaner",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "drain_cleaner/1k/drain_cleaner.bin",
+     "as": "drain_cleaner.bin",
+     "bytes": 121708,
+     "sha256": "c081c5391edcc472aaadc51cc27e94774dd03f2ef77963c4f61d8195c6a1e6ae"
+    },
+    {
+     "path": "drain_cleaner/1k/drain_cleaner_1k.gltf",
+     "as": "drain_cleaner_1k.gltf",
+     "bytes": 2793,
+     "sha256": "56e4619970f548bd63382bfe13152be86696e2c0243d7607248fc757b088ce87"
+    },
+    {
+     "path": "drain_cleaner/1k/textures/drain_cleaner_arm_1k.jpg",
+     "as": "textures/drain_cleaner_arm_1k.jpg",
+     "bytes": 595640,
+     "sha256": "1952e8400e09765343ba0949bec870a649b49cc60da2b01d316909b02846d99a"
+    },
+    {
+     "path": "drain_cleaner/1k/textures/drain_cleaner_diff_1k.jpg",
+     "as": "textures/drain_cleaner_diff_1k.jpg",
+     "bytes": 559803,
+     "sha256": "e58f5b85d8feb7ff8285ad2837668dd2cca5e0f632084c0b74a6063e289174d9"
+    },
+    {
+     "path": "drain_cleaner/1k/textures/drain_cleaner_nor_gl_1k.jpg",
+     "as": "textures/drain_cleaner_nor_gl_1k.jpg",
+     "bytes": 367355,
+     "sha256": "6f6ac88c6f06ff20d2738eacc45d4de5ddcd804957767f2a76e348a963f8f9d6"
+    }
+   ]
+  },
+  {
+   "name": "multi_cleaner_5_litre",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "multi_cleaner_5_litre/1k/multi_cleaner_5_litre.bin",
+     "as": "multi_cleaner_5_litre.bin",
+     "bytes": 116488,
+     "sha256": "11f978c7be90faa675e3020b3b09e20e35083ce5c591d3c89ad2d2f7250c1ec7"
+    },
+    {
+     "path": "multi_cleaner_5_litre/1k/multi_cleaner_5_litre_1k.gltf",
+     "as": "multi_cleaner_5_litre_1k.gltf",
+     "bytes": 4406,
+     "sha256": "449a1f5ad8d511f635aafe4233b1d1e216eacf0c987cc2202b2052ce2ec879c3"
+    },
+    {
+     "path": "multi_cleaner_5_litre/1k/textures/multi_cleaner_5_litre_arm_1k.jpg",
+     "as": "textures/multi_cleaner_5_litre_arm_1k.jpg",
+     "bytes": 568077,
+     "sha256": "570f40e4989ccd5ed4f59385c9dce05605d7c5f855ba7e422de3a4b38b235ed0"
+    },
+    {
+     "path": "multi_cleaner_5_litre/1k/textures/multi_cleaner_5_litre_diff_1k.jpg",
+     "as": "textures/multi_cleaner_5_litre_diff_1k.jpg",
+     "bytes": 366299,
+     "sha256": "dc59d4cdb8f85c6ef09b3730f17d2bdb7ec2b819de29b8e03e56e69cc0d76a9e"
+    },
+    {
+     "path": "multi_cleaner_5_litre/1k/textures/multi_cleaner_5_litre_nor_gl_1k.jpg",
+     "as": "textures/multi_cleaner_5_litre_nor_gl_1k.jpg",
+     "bytes": 311822,
+     "sha256": "893673ea82d00f4afe84fbcf29ac0d92cde7057a13fb6b5f8b0d719530bfca2b"
+    }
+   ]
+  },
+  {
+   "name": "multi_cleaner_bottle",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "multi_cleaner_bottle/1k/multi_cleaner_bottle.bin",
+     "as": "multi_cleaner_bottle.bin",
+     "bytes": 168848,
+     "sha256": "2163efdc37de9a825cede4b579563db12e5c6b0ef2fc8afab063a4540e98eceb"
+    },
+    {
+     "path": "multi_cleaner_bottle/1k/multi_cleaner_bottle_1k.gltf",
+     "as": "multi_cleaner_bottle_1k.gltf",
+     "bytes": 4289,
+     "sha256": "b04f60e415ef73c86a86520c3fcc49a54966a9db11408b305b87ba03364b7edf"
+    },
+    {
+     "path": "multi_cleaner_bottle/1k/textures/multi_cleaner_bottle_arm_1k.jpg",
+     "as": "textures/multi_cleaner_bottle_arm_1k.jpg",
+     "bytes": 519524,
+     "sha256": "be84cdd1da74c3d0bbde63cfd3b44d1b739c12b2abbc9694d13d3219c53b6882"
+    },
+    {
+     "path": "multi_cleaner_bottle/1k/textures/multi_cleaner_bottle_diff_1k.jpg",
+     "as": "textures/multi_cleaner_bottle_diff_1k.jpg",
+     "bytes": 376440,
+     "sha256": "fcdc4f5f56c3ccc20b76bd9128a7e19a92f421bfb2b1c9c650ce949e930eff4f"
+    },
+    {
+     "path": "multi_cleaner_bottle/1k/textures/multi_cleaner_bottle_nor_gl_1k.jpg",
+     "as": "textures/multi_cleaner_bottle_nor_gl_1k.jpg",
+     "bytes": 311193,
+     "sha256": "19d183f10e95b74bc0ef906ba219e47ef32f2f33ef64b0d429e2bca643e48254"
+    }
+   ]
+  },
+  {
+   "name": "plastic_bottle_gallon",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "plastic_bottle_gallon/1k/plastic_bottle_gallon.bin",
+     "as": "plastic_bottle_gallon.bin",
+     "bytes": 313632,
+     "sha256": "b1b6177d5f54389102442aeaef488364a685d0c2320aa8911abce9b7c97a15a8"
+    },
+    {
+     "path": "plastic_bottle_gallon/1k/plastic_bottle_gallon_1k.gltf",
+     "as": "plastic_bottle_gallon_1k.gltf",
+     "bytes": 2868,
+     "sha256": "1be99f87a6cb9e32917920a5ba4446e6ae83ef69433275b2eda95e8f887108a3"
+    },
+    {
+     "path": "plastic_bottle_gallon/1k/textures/plastic_bottle_gallon_arm_1k.jpg",
+     "as": "textures/plastic_bottle_gallon_arm_1k.jpg",
+     "bytes": 343990,
+     "sha256": "9586b0b81719f6a97213f59682822331e77dbf5291b29869413ee526b18403d4"
+    },
+    {
+     "path": "plastic_bottle_gallon/1k/textures/plastic_bottle_gallon_diff_1k.jpg",
+     "as": "textures/plastic_bottle_gallon_diff_1k.jpg",
+     "bytes": 317396,
+     "sha256": "b763c4dd071baf9aa319eb3a94e8045614fa7f52404fda9e61c660164f8444f2"
+    },
+    {
+     "path": "plastic_bottle_gallon/1k/textures/plastic_bottle_gallon_nor_gl_1k.jpg",
+     "as": "textures/plastic_bottle_gallon_nor_gl_1k.jpg",
+     "bytes": 407414,
+     "sha256": "8cefc29b47a68200fa9c8b4330a6c76a9c21153d0e5e95ef45a4c45793d110a6"
+    }
+   ]
+  },
+  {
+   "name": "cardboard_box_01",
+   "repo": "polyhaven-models-containers-and-storage",
+   "files": [
+    {
+     "path": "cardboard_box_01/1k/cardboard_box_01.bin",
+     "as": "cardboard_box_01.bin",
+     "bytes": 381936,
+     "sha256": "7212d43b4cb56459e46d31ab34dc7c310fcfbe170f4a588416dea07ae5628a4b"
+    },
+    {
+     "path": "cardboard_box_01/1k/cardboard_box_01_1k.gltf",
+     "as": "cardboard_box_01_1k.gltf",
+     "bytes": 2903,
+     "sha256": "6038bcc5bba5a08a5f6643a265977e37e3d14553e62981e144c33a89f10b78e1"
+    },
+    {
+     "path": "cardboard_box_01/1k/textures/cardboard_box_01_arm_1k.jpg",
+     "as": "textures/cardboard_box_01_arm_1k.jpg",
+     "bytes": 398433,
+     "sha256": "5db63828d0f904c6a8d9c83afc912260b2a27261c15a28d06360519384574d2b"
+    },
+    {
+     "path": "cardboard_box_01/1k/textures/cardboard_box_01_diff_1k.jpg",
+     "as": "textures/cardboard_box_01_diff_1k.jpg",
+     "bytes": 567741,
+     "sha256": "122c7ba8c5935e289804a730b480677a4bffdf74a45c91970cba682df92e171c"
+    },
+    {
+     "path": "cardboard_box_01/1k/textures/cardboard_box_01_nor_gl_1k.jpg",
+     "as": "textures/cardboard_box_01_nor_gl_1k.jpg",
+     "bytes": 817424,
+     "sha256": "d2d1f529a851966b65411b5094510dd9eba03cd5c0a89921f79325c377a8e8eb"
+    }
+   ]
+  },
+  {
+   "name": "plunger",
+   "repo": "polyhaven-models-tools-and-equipment",
+   "files": [
+    {
+     "path": "plunger/1k/plunger.bin",
+     "as": "plunger.bin",
+     "bytes": 86740,
+     "sha256": "524187efa34f7dbb9ba2e0c618722b032d50b53b26da02eb8e7647a3d67b5101"
+    },
+    {
+     "path": "plunger/1k/plunger_1k.gltf",
+     "as": "plunger_1k.gltf",
+     "bytes": 2741,
+     "sha256": "9b2b24bf3fd2ada8173107cb74f5b00947c068dc60a7315896176523cda5e1e0"
+    },
+    {
+     "path": "plunger/1k/textures/plunger_arm_1k.jpg",
+     "as": "textures/plunger_arm_1k.jpg",
+     "bytes": 668693,
+     "sha256": "20fad014351a1053467ec42d21e073e27ff42458adc7a44978dc004fb22a0846"
+    },
+    {
+     "path": "plunger/1k/textures/plunger_diff_1k.jpg",
+     "as": "textures/plunger_diff_1k.jpg",
+     "bytes": 543234,
+     "sha256": "ce48fc5581dd06d0d48051acd2a216275ab81b2a074be7afcfc6a22ff2faa035"
+    },
+    {
+     "path": "plunger/1k/textures/plunger_nor_gl_1k.jpg",
+     "as": "textures/plunger_nor_gl_1k.jpg",
+     "bytes": 496565,
+     "sha256": "bef4a6ed90847669cf6253c4910ed94e366d25e889a97dacd448eccce3a490c4"
+    }
+   ]
+  },
+  {
+   "name": "WetFloorSign_01",
+   "repo": "polyhaven-models-industrial-and-infrastructure",
+   "files": [
+    {
+     "path": "WetFloorSign_01/1k/WetFloorSign_01.bin",
+     "as": "WetFloorSign_01.bin",
+     "bytes": 9496,
+     "sha256": "d23cdec8975ac452d64ae97b08f1eecd22e38f052bd5d588d352dbc0f0373af0"
+    },
+    {
+     "path": "WetFloorSign_01/1k/WetFloorSign_01_1k.gltf",
+     "as": "WetFloorSign_01_1k.gltf",
+     "bytes": 2688,
+     "sha256": "ba5b10d2de7bb60b77dc3e44a96446181a078e35597947a490a4b6de906059e4"
+    },
+    {
+     "path": "WetFloorSign_01/1k/textures/WetFloorSign_01_arm_1k.jpg",
+     "as": "textures/WetFloorSign_01_arm_1k.jpg",
+     "bytes": 126370,
+     "sha256": "6cd1d7c6648c36d2d66a7ddfc620ea78374ac770a5726f879b6914366e133e1a"
+    },
+    {
+     "path": "WetFloorSign_01/1k/textures/WetFloorSign_01_diff_1k.jpg",
+     "as": "textures/WetFloorSign_01_diff_1k.jpg",
+     "bytes": 39755,
+     "sha256": "01e18486a858defc0f44a73ec5037c4bee770bae88e7fed5beb6877df120fa90"
+    },
+    {
+     "path": "WetFloorSign_01/1k/textures/WetFloorSign_01_nor_gl_1k.jpg",
+     "as": "textures/WetFloorSign_01_nor_gl_1k.jpg",
+     "bytes": 88138,
+     "sha256": "62269358f3b30569783c1872613d1d70d5eda36babe5b5f04fcfd5e92de1af62"
+    }
+   ]
+  },
+  {
+   "name": "Megaphone_01",
+   "repo": "polyhaven-models-electronics-and-appliances",
+   "files": [
+    {
+     "path": "Megaphone_01/1k/Megaphone_01.bin",
+     "as": "Megaphone_01.bin",
+     "bytes": 430724,
+     "sha256": "439e5dd9bff194a916f5f6c03b39ac5899a5411b914980239b2417b9d5e6a658"
+    },
+    {
+     "path": "Megaphone_01/1k/Megaphone_01_1k.gltf",
+     "as": "Megaphone_01_1k.gltf",
+     "bytes": 2689,
+     "sha256": "f31d84ad6981bea00abc9aa3994b14dfc88322a85abb980848c82a1d1caf0eaf"
+    },
+    {
+     "path": "Megaphone_01/1k/textures/Megaphone_01_arm_1k.jpg",
+     "as": "textures/Megaphone_01_arm_1k.jpg",
+     "bytes": 157841,
+     "sha256": "470df57e1883315d552ed636fac6ee2b8e065945b73298b062c8fa1b21918d9b"
+    },
+    {
+     "path": "Megaphone_01/1k/textures/Megaphone_01_diff_1k.jpg",
+     "as": "textures/Megaphone_01_diff_1k.jpg",
+     "bytes": 75722,
+     "sha256": "d38069955b665a2281cd0dd7e7384dc5f12768f6289654e8886d65bf19154c6c"
+    },
+    {
+     "path": "Megaphone_01/1k/textures/Megaphone_01_nor_gl_1k.jpg",
+     "as": "textures/Megaphone_01_nor_gl_1k.jpg",
+     "bytes": 109183,
+     "sha256": "1645f4507eb1409e4d29bb67aae818784c4d683765aef971fe366115f6b8e407"
+    }
+   ]
+  },
+  {
+   "name": "round_spectacles",
+   "repo": "polyhaven-models-apparel-and-personal-items",
+   "files": [
+    {
+     "path": "round_spectacles/1k/round_spectacles.bin",
+     "as": "round_spectacles.bin",
+     "bytes": 415028,
+     "sha256": "211ccd70fa6e46269c865921051cf77cfd19b5accf76e85e4c024b91c3347540"
+    },
+    {
+     "path": "round_spectacles/1k/round_spectacles_1k.gltf",
+     "as": "round_spectacles_1k.gltf",
+     "bytes": 5976,
+     "sha256": "1e3121eafce63f14d5ab4c562d1c6336c4273ff6473b3ad6d9cc295086340cb7"
+    },
+    {
+     "path": "round_spectacles/1k/textures/round_spectacles_arm_1k.jpg",
+     "as": "textures/round_spectacles_arm_1k.jpg",
+     "bytes": 626683,
+     "sha256": "cc9d84b4fe36617162bc7354b5fd8d6a787b927d9811854477edb563523dbcaf"
+    },
+    {
+     "path": "round_spectacles/1k/textures/round_spectacles_diff_1k.jpg",
+     "as": "textures/round_spectacles_diff_1k.jpg",
+     "bytes": 505715,
+     "sha256": "df3198ae2848d98f55d6696370c8b9cdf0dfa8ee41db34036aaa57d3155daae3"
+    },
+    {
+     "path": "round_spectacles/1k/textures/round_spectacles_nor_gl_1k.jpg",
+     "as": "textures/round_spectacles_nor_gl_1k.jpg",
+     "bytes": 516513,
+     "sha256": "1acd700cbe6551dfc7171ad3b288b58eb96495a767a2f6058eba92f0952f4504"
+    }
+   ]
+  },
+  {
+   "name": "tea_set_01",
+   "repo": "polyhaven-models-food-and-kitchen",
+   "files": [
+    {
+     "path": "tea_set_01/1k/tea_set_01.bin",
+     "as": "tea_set_01.bin",
+     "bytes": 941776,
+     "sha256": "5ddd90f031a71832842f9030c2f7f0aa07b2c96f3d3cc4aa5cfaa5dbb14aa7b0"
+    },
+    {
+     "path": "tea_set_01/1k/tea_set_01_1k.gltf",
+     "as": "tea_set_01_1k.gltf",
+     "bytes": 15836,
+     "sha256": "479b93c5e5f121994a5582b329132c70c2076b2990673f9169721541e5c389a2"
+    },
+    {
+     "path": "tea_set_01/1k/textures/tea_set_01_arm_1k.jpg",
+     "as": "textures/tea_set_01_arm_1k.jpg",
+     "bytes": 559750,
+     "sha256": "160661eccada2ab02a78d4957ca804921d31633489433517f20f34f0db7ef502"
+    },
+    {
+     "path": "tea_set_01/1k/textures/tea_set_01_diff_1k.jpg",
+     "as": "textures/tea_set_01_diff_1k.jpg",
+     "bytes": 509631,
+     "sha256": "110eb0aa11b6f532792e8b161cbe8e7a9a2b94694f217b4d9745fe32f3945ed8"
+    },
+    {
+     "path": "tea_set_01/1k/textures/tea_set_01_nor_gl_1k.jpg",
+     "as": "textures/tea_set_01_nor_gl_1k.jpg",
+     "bytes": 255598,
+     "sha256": "0b3d5998d1d60a46a9807ccdbc8245464de4ba479bbca3eda6257575dc25b342"
+    }
+   ]
+  },
+  {
+   "name": "throw_pillows_01",
+   "repo": "polyhaven-models-decor-and-art",
+   "files": [
+    {
+     "path": "throw_pillows_01/1k/textures/throw_pillows_01_diff_1k.jpg",
+     "as": "textures/throw_pillows_01_diff_1k.jpg",
+     "bytes": 299887,
+     "sha256": "1d52fb47f06b88b5079f20a99309ae1e94547e778a5f89614d70f842c0696412"
+    },
+    {
+     "path": "throw_pillows_01/1k/textures/throw_pillows_01_nor_gl_1k.jpg",
+     "as": "textures/throw_pillows_01_nor_gl_1k.jpg",
+     "bytes": 404720,
+     "sha256": "074da9df1286aecf0d107bdd0839f0ec382fa99b16313626c7f6690d2765b4d7"
+    },
+    {
+     "path": "throw_pillows_01/1k/textures/throw_pillows_01_rough_1k.jpg",
+     "as": "textures/throw_pillows_01_rough_1k.jpg",
+     "bytes": 339241,
+     "sha256": "05518d80893cd4b0a1390ccf1330e94ecae7f386b60e2b55761a1e9856e29f9b"
+    },
+    {
+     "path": "throw_pillows_01/1k/throw_pillows_01.bin",
+     "as": "throw_pillows_01.bin",
+     "bytes": 146012,
+     "sha256": "cac134c38612894a301d265a0b2ad4ddbe57d15d7473d57592c397d445366476"
+    },
+    {
+     "path": "throw_pillows_01/1k/throw_pillows_01_1k.gltf",
+     "as": "throw_pillows_01_1k.gltf",
+     "bytes": 4548,
+     "sha256": "dd3f985a4446c82035028392ae905b9d996b8be10316a4572a870561a57f76fa"
+    }
+   ]
+  },
+  {
+   "name": "pachira_aquatica_01",
+   "repo": "polyhaven-models-nature-3",
+   "files": [
+    {
+     "path": "pachira_aquatica_01/1k/pachira_aquatica_01.bin",
+     "as": "pachira_aquatica_01.bin",
+     "bytes": 2036788,
+     "sha256": "a803777635a4744cc304bd936806242d8875430cc588295c9fa2792a64747c8e"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/pachira_aquatica_01_1k.gltf",
+     "as": "pachira_aquatica_01_1k.gltf",
+     "bytes": 13730,
+     "sha256": "e73b77c0ffadd8b9fa686faabfecf37799123fe4bc756f816145a4f8c9f53364"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_bark_arm_1k.jpg",
+     "as": "textures/pachira_aquatica_01_bark_arm_1k.jpg",
+     "bytes": 588614,
+     "sha256": "7c44f930e3a6c14acb9043e50d8244da7869f8937233c58276d1b3212a3a6960"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_bark_diff_1k.jpg",
+     "as": "textures/pachira_aquatica_01_bark_diff_1k.jpg",
+     "bytes": 592488,
+     "sha256": "9ca175a1c105a3555c47626ebead36505c29482ea0018f4c6e9a5828ce6d7b25"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_bark_nor_gl_1k.jpg",
+     "as": "textures/pachira_aquatica_01_bark_nor_gl_1k.jpg",
+     "bytes": 723624,
+     "sha256": "389b0f8cc3e8bf4ee78ea12c367ff3003d69d8e83de8baf908e6f2e123d1e6a8"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_leaves_arm_1k.jpg",
+     "as": "textures/pachira_aquatica_01_leaves_arm_1k.jpg",
+     "bytes": 372937,
+     "sha256": "42824afde27e7f0111a2e673f0a7cfe0b18bc21d2201b85d9737fce48c1016a3"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_leaves_diff_1k.jpg",
+     "as": "textures/pachira_aquatica_01_leaves_diff_1k.jpg",
+     "bytes": 320484,
+     "sha256": "b3211c240dd2ea7913326e7f21f9db9d029ee487b5e59d58d0e10c8cc77d203f"
+    },
+    {
+     "path": "pachira_aquatica_01/1k/textures/pachira_aquatica_01_leaves_nor_gl_1k.jpg",
+     "as": "textures/pachira_aquatica_01_leaves_nor_gl_1k.jpg",
+     "bytes": 490166,
+     "sha256": "3a442aa75df0e6f37bb7410f8ae09927b419d2dba202943cda40f52a7194804c"
+    }
+   ]
+  },
+  {
+   "name": "potted_plant_01",
+   "repo": "polyhaven-models-nature-5",
+   "files": [
+    {
+     "path": "potted_plant_01/1k/potted_plant_01.bin",
+     "as": "potted_plant_01.bin",
+     "bytes": 5345188,
+     "sha256": "a8dd1f7ce75f50dc25bbedc20809da02ee4193815c155b883a329925fa5548f7"
+    },
+    {
+     "path": "potted_plant_01/1k/potted_plant_01_1k.gltf",
+     "as": "potted_plant_01_1k.gltf",
+     "bytes": 7969,
+     "sha256": "23b30294407684b02f14800d6685bd8938da5d2111e17753ac8dd3c37d8c88a0"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_leaves_diff_1k.jpg",
+     "as": "textures/potted_plant_01_leaves_diff_1k.jpg",
+     "bytes": 124730,
+     "sha256": "b73891a0a606e139d0fcdd9e6fe503cd1210be3fc9c55fbd033941288231ccaa"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+     "as": "textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+     "bytes": 177105,
+     "sha256": "2faa756e0ee2b8341c752b283b93599157bf56f4083a9f61b825cdfa0c7138ff"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_leaves_rough_1k.jpg",
+     "as": "textures/potted_plant_01_leaves_rough_1k.jpg",
+     "bytes": 91706,
+     "sha256": "765e3bd1bfdad39dd0d1cd755eafd1f9f1d46cbbb6013988cbfd1197de27a1f9"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_pot_diff_1k.jpg",
+     "as": "textures/potted_plant_01_pot_diff_1k.jpg",
+     "bytes": 204900,
+     "sha256": "51c9d80e8abe585bd3dbcebe7cba1d3ed1a22b137c7cb66baf0e462c08dca312"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+     "as": "textures/potted_plant_01_pot_nor_gl_1k.jpg",
+     "bytes": 200349,
+     "sha256": "ec02e51751e0822d229d48bea1373b06e2675c3725ff04fd1f87ac516719e620"
+    },
+    {
+     "path": "potted_plant_01/1k/textures/potted_plant_01_pot_rough_1k.jpg",
+     "as": "textures/potted_plant_01_pot_rough_1k.jpg",
+     "bytes": 173192,
+     "sha256": "1256199fe3a88a0534bcd4c8bf141cfa9a28b68fce3f286193d0713796fd8561"
+    }
+   ]
+  },
+  {
+   "name": "potted_plant_02",
+   "repo": "polyhaven-models-nature-5",
+   "files": [
+    {
+     "path": "potted_plant_02/1k/potted_plant_02.bin",
+     "as": "potted_plant_02.bin",
+     "bytes": 1852244,
+     "sha256": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97"
+    },
+    {
+     "path": "potted_plant_02/1k/potted_plant_02_1k.gltf",
+     "as": "potted_plant_02_1k.gltf",
+     "bytes": 6653,
+     "sha256": "c533dcce0d1aa4379eb7db04601a04983f8df2422b28578de922655a416e64a9"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_leaves_diff_1k.jpg",
+     "as": "textures/potted_plant_02_leaves_diff_1k.jpg",
+     "bytes": 167700,
+     "sha256": "3643dce6e6c0a9f40129bd837ec1a11802e8f43ea43cb29e58219d82e0ac632b"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+     "as": "textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+     "bytes": 127232,
+     "sha256": "e0fe090ff7a511729c9bbe59df7288b400430fdab178529443dec75e0f06007d"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_leaves_rough_1k.jpg",
+     "as": "textures/potted_plant_02_leaves_rough_1k.jpg",
+     "bytes": 102396,
+     "sha256": "ac8959f70c0e91e77f3cd6fd3f73578b8aed64ac6c33fc34ac027a4e88276960"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_pot_diff_1k.jpg",
+     "as": "textures/potted_plant_02_pot_diff_1k.jpg",
+     "bytes": 155244,
+     "sha256": "684949bf24821d7e951d46915366b5a388d2e4ccaaa9d5284e718c83604705e9"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+     "as": "textures/potted_plant_02_pot_nor_gl_1k.jpg",
+     "bytes": 108343,
+     "sha256": "981a68721c8b7b9ac26b96d0210334599d5e8f529362f505082c071a0a58e86c"
+    },
+    {
+     "path": "potted_plant_02/1k/textures/potted_plant_02_pot_rough_1k.jpg",
+     "as": "textures/potted_plant_02_pot_rough_1k.jpg",
+     "bytes": 114886,
+     "sha256": "4e92ad8ee0f098050785d9a025e2c5a7d55bc7a7f7e1916cc7627fc7824a938f"
+    }
+   ]
+  },
+  {
+   "name": "potted_plant_04",
+   "repo": "polyhaven-models-nature-5",
+   "files": [
+    {
+     "path": "potted_plant_04/1k/potted_plant_04.bin",
+     "as": "potted_plant_04.bin",
+     "bytes": 241800,
+     "sha256": "158c1d27503d4845eb3573f00c01ae3f4f77f1d6ca8754c67bf1762745946f7f"
+    },
+    {
+     "path": "potted_plant_04/1k/potted_plant_04_1k.gltf",
+     "as": "potted_plant_04_1k.gltf",
+     "bytes": 7081,
+     "sha256": "b3a3bc3e97da75844999c4da07b7104b6c023f729a7c045979929b9504184339"
+    },
+    {
+     "path": "potted_plant_04/1k/textures/potted_plant_04_arm_1k.jpg",
+     "as": "textures/potted_plant_04_arm_1k.jpg",
+     "bytes": 478413,
+     "sha256": "7f3288345570ef700c851ea382ed267490ffc8c901ccc31f2ec5507e4d098e48"
+    },
+    {
+     "path": "potted_plant_04/1k/textures/potted_plant_04_diff_1k.jpg",
+     "as": "textures/potted_plant_04_diff_1k.jpg",
+     "bytes": 577545,
+     "sha256": "8693a971557fbafb12a24a2e23c1a04ab6b04ecdc4d26808c5ad3516a4971f24"
+    },
+    {
+     "path": "potted_plant_04/1k/textures/potted_plant_04_nor_gl_1k.jpg",
+     "as": "textures/potted_plant_04_nor_gl_1k.jpg",
+     "bytes": 817786,
+     "sha256": "66e4627f6691a2d8104a6c53a39b41daddbd5bad8103e73f372c39166a3dcb07"
+    }
+   ]
+  },
+  {
+   "name": "shrub_04",
+   "repo": "polyhaven-models-nature-5",
+   "files": [
+    {
+     "path": "shrub_04/1k/shrub_04.bin",
+     "as": "shrub_04.bin",
+     "bytes": 749084,
+     "sha256": "cb442c39682e54cc63f912aa78ab17a03566f947a61adbbbaaa6473166744f01"
+    },
+    {
+     "path": "shrub_04/1k/shrub_04_1k.gltf",
+     "as": "shrub_04_1k.gltf",
+     "bytes": 2882,
+     "sha256": "782832cbc57e96686b78c6ef9df6234c25f564f78421c8ed4bd42c3631f5aeae"
+    },
+    {
+     "path": "shrub_04/1k/textures/shrub_04_arm_1k.jpg",
+     "as": "textures/shrub_04_arm_1k.jpg",
+     "bytes": 332957,
+     "sha256": "d1085df021928b29b0f38dde7e58e9a2e304c4e8d838e390b37cf57f8aa492e8"
+    },
+    {
+     "path": "shrub_04/1k/textures/shrub_04_diff_1k.jpg",
+     "as": "textures/shrub_04_diff_1k.jpg",
+     "bytes": 373350,
+     "sha256": "0b0fa0a474753d13f3093858cea79d0de05da1e6a0c5d6e181cd351080980b6c"
+    },
+    {
+     "path": "shrub_04/1k/textures/shrub_04_nor_gl_1k.jpg",
+     "as": "textures/shrub_04_nor_gl_1k.jpg",
+     "bytes": 449241,
+     "sha256": "200d791e0474495bfc876ba1c289dade669c6a5b124647c55bc840a875f6b51c"
+    }
+   ]
+  },
+  {
+   "name": "football",
+   "repo": "polyhaven-models-leisure",
+   "files": [
+    {
+     "path": "football/1k/football.bin",
+     "as": "football.bin",
+     "bytes": 109648,
+     "sha256": "89e30e582fca1f33361d247e1bad6012c9e04d81191504327c64cbf64c80b4d1"
+    },
+    {
+     "path": "football/1k/football_1k.gltf",
+     "as": "football_1k.gltf",
+     "bytes": 4366,
+     "sha256": "85d0bcd1135c479891e91c287cb571d321dde82b355b79180ea11a00b60f1dfa"
+    },
+    {
+     "path": "football/1k/textures/football_arm_1k.jpg",
+     "as": "textures/football_arm_1k.jpg",
+     "bytes": 965640,
+     "sha256": "615de9ec1b97329e1b7ef792c234a230610f6f30afd90c9250febb98a1f87a1c"
+    },
+    {
+     "path": "football/1k/textures/football_diff_1k.jpg",
+     "as": "textures/football_diff_1k.jpg",
+     "bytes": 743366,
+     "sha256": "b014796d1be23ac40f11f23082fef1dbe0ba6b66e618709d992df6eb86f4a2a4"
+    },
+    {
+     "path": "football/1k/textures/football_nor_gl_1k.jpg",
+     "as": "textures/football_nor_gl_1k.jpg",
+     "bytes": 939017,
+     "sha256": "313d8d24127865d066825eb94d391d4431136c9c068c0f0dc959bcccb925661f"
+    }
+   ]
+  },
+  {
+   "name": "Leaking001",
+   "repo": "ambientcg-decals",
+   "files": [
+    {
+     "path": "Leaking001/1K-JPG/Leaking001_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 282297,
+     "sha256": "fb4fc7afcb9f5444be1b166fead08591226dfce75b56853e27d89c7f58a8eba5"
+    }
+   ]
+  },
+  {
+   "name": "Leaking003",
+   "repo": "ambientcg-decals",
+   "files": [
+    {
+     "path": "Leaking003/1K-JPG/Leaking003_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 299001,
+     "sha256": "83f44b7175e063b7ee135db4fa7323f80f6d735781d9b37e1246b9ebaaaa6ed7"
+    }
+   ]
+  },
+  {
+   "name": "Leaking004",
+   "repo": "ambientcg-decals",
+   "files": [
+    {
+     "path": "Leaking004/1K-JPG/Leaking004_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 274988,
+     "sha256": "c3ecaf5ab1f129af64476f392b2054db4d6396993b614f66344402544497d612"
+    }
+   ]
+  },
+  {
+   "name": "Leaking007",
+   "repo": "ambientcg-decals",
+   "files": [
+    {
+     "path": "Leaking007/1K-JPG/Leaking007_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 82700,
+     "sha256": "baa8ad7ee670106eae43d1c326d29ac6e3baf8ae4d7c72a5ee6247b302b34977"
+    }
+   ]
+  },
+  {
+   "name": "Leaking008",
+   "repo": "ambientcg-decals",
+   "files": [
+    {
+     "path": "Leaking008/1K-JPG/Leaking008_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 103493,
+     "sha256": "23cc8f0b465f67f02fa00414909451b1b548875be30a193b964a657d49a79c0e"
+    }
+   ]
+  },
+  {
+   "name": "LeafSet023",
+   "repo": "ambientcg-atlases",
+   "files": [
+    {
+     "path": "LeafSet023/1K-JPG/LeafSet023_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 838028,
+     "sha256": "9df47d97be300606915999644093598e3e9cf1721cad754e9c68e3bd2f383a94"
+    },
+    {
+     "path": "LeafSet023/1K-JPG/LeafSet023_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 84667,
+     "sha256": "62fba2a71d2930f9fb7ae59d4c74a798e514181047557910d9327660b108a51a"
+    }
+   ]
+  },
+  {
+   "name": "LeafSet024",
+   "repo": "ambientcg-atlases",
+   "files": [
+    {
+     "path": "LeafSet024/1K-JPG/LeafSet024_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 873195,
+     "sha256": "f5c6cbf36de217af8ae06cf5d7badd035e04c341594aa618abacc2a9d8dbb8c8"
+    },
+    {
+     "path": "LeafSet024/1K-JPG/LeafSet024_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 88675,
+     "sha256": "1b8e15edfc3b28f7f7607097499768cc7110345a3611d9b75d4bf70c54faef0b"
+    }
+   ]
+  },
+  {
+   "name": "Granite002A",
+   "repo": "ambientcg-materials-granite",
+   "files": [
+    {
+     "path": "Granite002A/1K-JPG/Granite002A_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1461024,
+     "sha256": "4fd1615d6122bc62e609dfacb59aa9ced01f104e10f5569a2224dad2c9ff13ae"
+    },
+    {
+     "path": "Granite002A/1K-JPG/Granite002A_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 506916,
+     "sha256": "dee08d0cee2b9a4ce93dc4e67e95bc67054e2b42a693a6b2a3acecdf6f60d203"
+    }
+   ]
+  },
+  {
+   "name": "Granite001A",
+   "repo": "ambientcg-materials-granite",
+   "files": [
+    {
+     "path": "Granite001A/1K-JPG/Granite001A_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 2022816,
+     "sha256": "3df54e01319611b02ec6207e5afa3f468c77cf4af128dcf3f5ec3ed5df12de1b"
+    },
+    {
+     "path": "Granite001A/1K-JPG/Granite001A_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 628377,
+     "sha256": "48f427fc3cb05c334da6e203e5dbb4ae54cb1eeeebeab568497b056aa1427070"
+    }
+   ]
+  },
+  {
+   "name": "Marble014",
+   "repo": "ambientcg-materials-marble",
+   "files": [
+    {
+     "path": "Marble014/1K-JPG/Marble014_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1212351,
+     "sha256": "5142dca26a12163508683b9af17bd2762b05c85c53f29dd805f260cce6733bf9"
+    },
+    {
+     "path": "Marble014/1K-JPG/Marble014_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 549274,
+     "sha256": "47d625968f127f649b0fd120d463bbb3607cef88054d417b45377e3257d3d559"
+    }
+   ]
+  },
+  {
+   "name": "Facade018A",
+   "repo": "ambientcg-materials-facade",
+   "files": [
+    {
+     "path": "Facade018A/1K-JPG/Facade018A_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1034972,
+     "sha256": "d90217ca8d856321776cde57e717dab502338715b885267986dc830a9fd1a8b6"
+    }
+   ]
+  },
+  {
+   "name": "Facade018B",
+   "repo": "ambientcg-materials-facade",
+   "files": [
+    {
+     "path": "Facade018B/1K-JPG/Facade018B_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1120492,
+     "sha256": "c0e80b8b7a45f962b313141a0d61fe31eb43c02af877c8420b9f694b2c30b0c5"
+    },
+    {
+     "path": "Facade018B/1K-JPG/Facade018B_1K-JPG_Emission.jpg",
+     "as": "Emission.jpg",
+     "bytes": 183991,
+     "sha256": "3fc6beff7a1bdf9cb6e9e78940980a27c77c5f7bc27455789b6e127cfdf017dc"
+    }
+   ]
+  },
+  {
+   "name": "Facade022A",
+   "repo": "ambientcg-materials-facade",
+   "files": [
+    {
+     "path": "Facade022A/1K-JPG/Facade022A_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1002147,
+     "sha256": "bd240ccf6c6cc3f94f5432f78b9a817bb00b3e33207afeca9bf0063c6da53b03"
+    }
+   ]
+  },
+  {
+   "name": "Smear004",
+   "repo": "ambientcg-materials-more-7",
+   "files": [
+    {
+     "path": "Smear004/1K-JPG/Smear004_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 636564,
+     "sha256": "e6284f620b04b6bab44837546d179335c70cbfc63b753089f4061b5be09b07f7"
+    }
+   ]
+  },
+  {
+   "name": "Smear002",
+   "repo": "ambientcg-materials-more-7",
+   "files": [
+    {
+     "path": "Smear002/1K-JPG/Smear002_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 505885,
+     "sha256": "e8659f3aadf73f84cb25b8fd2c3304d9c9468218864b8883a69104fe899a84ad"
+    }
+   ]
+  },
+  {
+   "name": "Carpet012",
+   "repo": "ambientcg-materials-carpet",
+   "files": [
+    {
+     "path": "Carpet012/1K-JPG/Carpet012_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1765438,
+     "sha256": "3c4af04d67ad6803be57c82ba4ee2939c24b437dae903061ec3dd1082d0563c5"
+    },
+    {
+     "path": "Carpet012/1K-JPG/Carpet012_1K-JPG_Displacement.jpg",
+     "as": "Displacement.jpg",
+     "bytes": 820243,
+     "sha256": "1a3dbfd137274f269da4caf48ba4b02552517be4f8c21ae66bb3696169b3ee60"
+    }
+   ]
+  },
+  {
+   "name": "Carpet016",
+   "repo": "ambientcg-materials-carpet",
+   "files": [
+    {
+     "path": "Carpet016/1K-JPG/Carpet016_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1207660,
+     "sha256": "c6fca66d1d570d27a921d7cb35b1963e83844e2b8ceec70f0193db5e99e04123"
+    },
+    {
+     "path": "Carpet016/1K-JPG/Carpet016_1K-JPG_Displacement.jpg",
+     "as": "Displacement.jpg",
+     "bytes": 736301,
+     "sha256": "af726f88cdade3677ec46548bb0f2e8c5c12b8143cd87bd37d082015052b173a"
+    }
+   ]
+  },
+  {
+   "name": "Cardboard004",
+   "repo": "ambientcg-materials-more",
+   "files": [
+    {
+     "path": "Cardboard004/1K-JPG/Cardboard004_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 1156430,
+     "sha256": "21236a873daeff5b25c772d38e785aee5d876bf75d037c5cec6d6c863bb7b462"
+    },
+    {
+     "path": "Cardboard004/1K-JPG/Cardboard004_1K-JPG_Displacement.jpg",
+     "as": "Displacement.jpg",
+     "bytes": 537450,
+     "sha256": "98eb9925351f09fccec99fefe13603151310fd70568293f154ad863e04c16815"
+    }
+   ]
+  },
+  {
+   "name": "Asphalt031",
+   "repo": "ambientcg-materials-asphalt-2",
+   "files": [
+    {
+     "path": "Asphalt031/1K-JPG/Asphalt031_1K-JPG_Color.jpg",
+     "as": "Color.jpg",
+     "bytes": 855584,
+     "sha256": "d8301ee35f486ba073bdd5fda3ea9ed7e40f768aa1def75c420bcc5c055e3534"
+    },
+    {
+     "path": "Asphalt031/1K-JPG/Asphalt031_1K-JPG_Roughness.jpg",
+     "as": "Roughness.jpg",
+     "bytes": 838751,
+     "sha256": "b6211415277cad253d6d41330ac1b4b8b3edf631ac56561f7193670935e3d200"
+    },
+    {
+     "path": "Asphalt031/1K-JPG/Asphalt031_1K-JPG_Displacement.jpg",
+     "as": "Displacement.jpg",
+     "bytes": 695243,
+     "sha256": "f4db2fb0be7b52dd9847977108d7d32e5e9c85d3eb1c31a147690f7e9b98c069"
+    }
+   ]
+  },
+  {
+   "name": "GraffitiSet001",
+   "repo": "ambientcg-atlases",
+   "files": [
+    {
+     "path": "GraffitiSet001/1K-JPG/GraffitiSet001_1K-JPG_Opacity.jpg",
+     "as": "Opacity.jpg",
+     "bytes": 285264,
+     "sha256": "57920c238a0d5e86a639065d374599537da57b2fa39c0b72eb1409ba6c5cf3e5"
+    }
+   ]
+  }
+ ]
+}

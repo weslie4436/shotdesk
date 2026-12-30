@@ -33,6 +33,30 @@
 | `phone.py` | 曝光、白平衡、光暈、噪點、銳化 |
 | `stuff.json` | 材質照片的清單，全部是 CC0，可以商用。版本固定，每個檔都有檢查碼 |
 
+## 學校、銀行、辦公室
+
+五個場景的尺寸在 `specs/sets.js`，蓋法跟攝影棚同一套，另外多這幾個檔：
+
+```
+1. python get.py --to 材質資料夾                             攝影棚的材質，這裡也會用到
+2. python get.py --to 材質資料夾 --list stuff_sets.json      再加 61 MB
+3. python sets.py --set SET21 --stuff 材質資料夾 --raw 光 --out 成品     蓋起來、每個機位拍三種時段、洗成手機照片
+```
+
+`sets.py` 要用裝了 `bpy` 的 Python 跑。`--cams A,B`、`--lights L1` 只拍幾張，`--wide 360 --samples 10` 試拍快很多。
+只改曝光、色溫、噪點：改 `sets.py` 最上面的 `LOOK`，不帶 `--stuff` 再跑一次，不用重拍。
+
+| 檔案 | 內容 |
+|---|---|
+| `sets.py` | 入口：照尺寸表蓋、拍、洗。每個場景每種時段的曝光寫在這 |
+| `rooms.py` | 牆、窗、門、地板、天花板、玻璃、日光、燈管 |
+| `school.py`、`bank.py`、`office.py` | 只有那個場景才有的東西 |
+| `common.py` | 好幾個場景都有的東西，用尺寸表裡的名字去找 |
+| `things.py`、`desk.py`、`furniture.py`、`officeware.py`、`clutter.py` | 一件一件的道具：掃具、桌上小物、家具、辦公設備、雜物 |
+| `stuff_sets.json` | 多用到的現成物件和材質，全部是 CC0 |
+
+`python tests/test_places.py` 會檢查尺寸表裡每一樣東西都有人教怎麼做。漏掉的話，照片裡會出現一塊桃紅色。
+
 ## 不能進 GitHub 的
 
 材質照片、拍出來的圖、算好的衣服。這裡只放程式和清單。

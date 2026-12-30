@@ -1,6 +1,7 @@
 """把 stuff.json 列的材質照片抓下來。全部是 CC0，可以商用，不用標出處。
 
-  python get.py --to 材質資料夾
+  python get.py --to 材質資料夾                            攝影棚
+  python get.py --to 材質資料夾 --list stuff_sets.json     再加學校、銀行、辦公室
 
 版本是固定的，每個檔案都對檢查碼，對不上就不留。已經有的不重抓，斷掉再跑一次就好。
 """
@@ -57,8 +58,9 @@ def fetch(job, to):
 def main(argv=None):
     a = argparse.ArgumentParser()
     a.add_argument("--to", required=True)
+    a.add_argument("--list", default=None, help="別的清單。學校、銀行、辦公室用 stuff_sets.json")
     A = a.parse_args(argv)
-    jobs = listing()
+    jobs = listing(os.path.join(HERE, A.list) if A.list else None)
     print("材質 %d 個檔案，共 %.0f MB" % (len(jobs), sum(j[2] for j in jobs) / 1e6), flush=True)
     with ThreadPoolExecutor(4) as pool:
         got = list(pool.map(lambda j: fetch(j, A.to), jobs))

@@ -94,7 +94,7 @@
     (set.parts || []).forEach((p, i) => {
       const [nx, dx, ny, dy] = p.grid || [1, 0, 1, 0], [sx, sa] = p.loose || [0, 0], list = p.kind ? kinds[p.kind] : [{ ...p, at: [0, 0, 0], turn: 0 }];
       if (!list) throw new Error(set.id + " 沒有這種家具：" + p.kind);
-      const more = { name: p.name || p.kind }; for (const k of ["only", "hide", "extra", "blank", "see", "move"]) if (p[k] !== undefined) more[k] = p[k];
+      const more = { name: p.name || p.kind }; for (const k of ["only", "hide", "extra", "blank", "see", "move", "soft"]) if (p[k] !== undefined) more[k] = p[k];
       for (let iy = 0, k = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++, k++) {
         if ((p.skip || []).includes(k) || (p.keep && !p.keep.includes(k))) continue;
         const at = [p.at[0] + ix * dx + off(k, 1) * sx, p.at[1] + iy * dy + off(k, 2) * sx, p.at[2] || 0], turn = (p.turn || 0) + off(k, 3) * sa;

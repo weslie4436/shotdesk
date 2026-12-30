@@ -16,7 +16,7 @@ must(JSON.stringify(ALL) === JSON.stringify(SD_SETS), "specs/sets.js 不是純 J
 const away = (b, x, y) => { const c = Math.cos(-(b.turn || 0) * D), s = Math.sin(-(b.turn || 0) * D), u = x - b.at[0], v = y - b.at[1], p = Math.abs(u * c - v * s) - b.size[0] / 2, q = Math.abs(u * s + v * c) - b.size[1] / 2; return p > 0 || q > 0 ? Math.hypot(Math.max(p, 0), Math.max(q, 0)) : Math.max(p, q); };
 const low = (b) => b.at[2] - b.size[2] / 2, high = (b) => b.at[2] + b.size[2] / 2, door = (b) => b.move || (b.trim && /門$|門把|拉門/.test(b.name));
 const inside = (set, x, y, z) => set.rooms.some((r) => x > r.x[0] && x < r.x[1] && y > r.y[0] && y < r.y[1] && (!r.h || z < r.h));
-/* 本來就會連在一起的：柱子和樑、對面的大樓、披在椅背上的外套 */
+/* 本來就會連在一起的：柱子和樑、對面的大樓、披在椅背上的外套。搭著、靠著、插在別的東西裡的，尺寸表裡寫 soft */
 const joined = (a, b) => { const build = (n) => /柱子|樑$|牆$|對面|橫桿/.test(n); return (build(a.name) && build(b.name)) || /外套/.test(a.name + b.name); };
 /* 兩塊東西互相插進去多深（公尺）：三個方向裡最淺的那個。轉過角度的用外框估，差不多就好 */
 const box = (b) => { const c = Math.abs(Math.cos((b.turn || 0) * D)), s = Math.abs(Math.sin((b.turn || 0) * D)); return [(b.size[0] * c + b.size[1] * s) / 2, (b.size[0] * s + b.size[1] * c) / 2, b.size[2] / 2]; };
@@ -59,7 +59,7 @@ for (const set of ST.all()) {
   /* 家具互相插進去 */
   const seen = new Set();
   for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
-    const a = solid[i], b = solid[j]; if (a.of === b.of || a.ball || b.ball || door(a) || door(b) || (a.only && b.only && !a.only.some((l) => b.only.includes(l)))) continue;
+    const a = solid[i], b = solid[j]; if (a.of === b.of || a.ball || b.ball || a.soft || b.soft || door(a) || door(b) || (a.only && b.only && !a.only.some((l) => b.only.includes(l)))) continue;
     if (Math.abs(a.at[0] - b.at[0]) > 30 || (a.wall && b.wall) || joined(a, b)) continue;
     const d = dug(a, b), k = a.name + "／" + b.name; if (d > 0.07 && !seen.has(k)) { seen.add(k); no(k + " 插在一起 " + Math.round(d * 100) + " 公分"); }
   }
