@@ -394,7 +394,7 @@ console.log(JSON.stringify(JSON.parse(process.argv[3]).map(SD.bedOf)));"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js"]) require(process.argv[1] + "/" + f);
 const sets = [SD_STUDIO, ...SD.ST.all()], say = JSON.parse(process.argv[2]);
 console.log(JSON.stringify(sets.map((s) => [s.id, say.concat(s.cams.flatMap((c) => [c.name, c.id + " 機位", c.id.toLowerCase(), c.name + "那邊", c.name.slice(0, -1)])).map((t) => [t, SD.parseScript("鏡頭：" + t + "，不動。", [], s.cams)[0].cam])])));"""
-        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(["空拍機", "主鏡", "全景", "門口", "特寫", "Z", "正面", "看得到手"])], capture_output=True, text=True, encoding="utf-8")
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(["空拍機", "主鏡", "全景", "門口", "特寫", "Z", "正面", "看得到手", "近景", "中近景", "中景", "MS", "遠景", "全身", "過肩", "反打", "俯拍", "側拍", "CU", "空鏡", "手持，近景", "慢慢靠近，全景", "近景，手持"])], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
         import writer
         n = 0
@@ -404,6 +404,35 @@ console.log(JSON.stringify(sets.map((s) => [s.id, say.concat(s.cams.flatMap((c) 
                 self.assertEqual((place.cam(text + "，不動。") or {}).get("id", ""), want, (sid, text))
                 n += bool(want)
         self.assertGreater(n, 100)
+
+    def test_a_close_up_of_a_face_or_of_a_hand(self):
+        """只寫「特寫」：後面寫到手和東西才是手部特寫，不然就是臉。後面那幾行也要看，兩邊看的一樣多。"""
+        import writer
+        more = ["", "△ F001的手翻著稿子。", "△ F001抬頭看著稿子。", "F001：這支筆給你。", "音效：手機震動", "△ F001愣住。\n△ 桌上的手機亮了。", "△ 紙條從門縫塞進來。", "鏡頭：正面主鏡。\n△ F001的手。", "（停 1 秒）\n△ F001走過去。\n△ 門開了。\n△ 她的手在抖。", "（停 1 秒）\n△ 她的手在抖。", "旁白：那支筆，她留了三年。", "△ 歌手F001抬頭。\\n△ 她的手在抖。", "△ F001坐在桌前，眼眶紅了。", "△ 新手機放在桌上。", "△ 助手手上拿著信封。", "△ 她對手機發呆。"]
+        say = [[x, y] for x in ("特寫，不動。", "特寫，手持。", "特寫。", "大特寫，手持。", "CU，不動。", "特寫，F001的手。", "手部特寫，不動。", "臉部特寫，不動。") for y in more]
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/core.js"]) require(process.argv[1] + "/" + f);
+console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([x, y]) => SD.parseScript("鏡頭：" + x + (y ? "\\n" + y : ""), [{ id: "P", name: "F001" }], SD_STUDIO.cams)[0].cam)));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(say)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        place, web = writer.Place({"id": "SET01"}, core.set_of("SET01")), json.loads(out.stdout)
+        self.assertEqual([[x, y, (place.cam(x, writer.upnext(["鏡頭：" + x] + y.split("\n"), 0)) or {}).get("id", "")] for x, y in say], [[x, y, w] for (x, y), w in zip(say, web)])
+        self.assertEqual((web[0], web[1], web[2]), ("A3", "E", "A3"))
+        self.assertEqual(dict(zip([y for x, y in say if x == "特寫，手持。"], [w for (x, y), w in zip(say, web) if x == "特寫，手持。"])),
+                         {**dict.fromkeys(more, "A3"), **dict.fromkeys([more[i] for i in (1, 4, 6, 9, 10, 13, 14, 15)], "E")}, "手持不是手")
+
+    def test_who_is_not_speaking_aloud(self):
+        """心裡的話、旁白：網頁認得的寫法，副導也要認得，不然它會叫人改掉，或抄漏了變成講出口。"""
+        import writer
+        said = ["OS", "os", "VO", "V.O.", "旁白", "畫外音", "內心獨白", "心裡想", "心裡的話", "心聲", "暗想", "小聲", "畫面外左邊", "CEO", "轉頭向左", "VOICE", "O.S.", "傷心", "小心"]
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/core.js"]) require(process.argv[1] + "/" + f);
+const l = JSON.parse(process.argv[2]), face = (s) => (SD.parseScript(s, [{ id: "P", name: "F001" }], SD_STUDIO.cams).find((x) => x.type === "line") || {}).face === "offm";
+console.log(JSON.stringify([l.map((x) => face("F001（" + x + "）：好。")), ["旁白", "口白", "畫外音", "小美"].map((x) => face(x + "：好。")), ["場景", "時間", "地點", "人物", "備註", "場次", "日", "夜", "內", "外", "音效", "旁白", "小美"].map((x) => SD.parseScript(x + "：好。", [], SD_STUDIO.cams).some((y) => y.type === "line" && y.kind === "say"))]));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(said)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        mind, nobody, aloud = json.loads(out.stdout)
+        self.assertEqual([bool(writer.MIND.search(x)) for x in said], mind)
+        self.assertEqual([bool(writer.NOBODY.fullmatch(x)) for x in ("旁白", "口白", "畫外音", "小美")], nobody)
+        self.assertEqual([bool(writer.lines(x + "：好。")) and x != "音效" for x in ("場景", "時間", "地點", "人物", "備註", "場次", "日", "夜", "內", "外", "音效", "旁白", "小美")], aloud)
 
     def test_room_photos(self):
         """空景圖的名字，網頁和主機要認同一套。兩個人同框、沒特別擺位置的話，第二個人坐副位：那張椅子不在空景圖裡，也要講。"""

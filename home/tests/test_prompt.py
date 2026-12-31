@@ -605,6 +605,25 @@ class WhereTest(unittest.TestCase):
         self.assertIn("The man listens with the lips closed.", self.shot([a, b], sip, [("ACT01", "你管我。")], last=sip).text())
         self.assertIn("The woman listens to someone outside the frame and does not speak.", self.shot([a], sip[:1], [("ACT02", "少喝一點。", ("face", "offl"))], last=sip[:1], lib=[a, b]).text())
 
+    def test_thoughts_and_narration(self):
+        """心裡的話、旁白後製才加：模型不會看到那句話，人在畫面裡嘴巴閉著，別人也不會在聽。有人真的在講話的，照平常那樣寫。"""
+        a, b, here, mind = who(1), who(2, sex="M"), [at(1, 0.3), at(2, 0.7)], ("face", "offm")
+        for more in ({}, {"lock": False}, {"hear": True}):
+            s = self.shot([a], here[:1], [("ACT01", "又是颱風。", mind)], last=here[:1], **more)
+            self.assertIn("The woman is lost in thought with the lips closed.", s.text(), more)
+            self.assertNotRegex(s.text() + s.still("first")[0], "颱風|says|listens|looks at", more)
+        self.assertIn("The woman is lost in thought, on the edge of tears, with the lips closed.", self.shot([a], here[:1], [("ACT01", "又是颱風。", mind, ("mood", "快哭出來"))], last=here[:1], say=lambda t: t.replace("快哭出來", "on the edge of tears")).text())
+        sip = [at(1, 0.4, pose="sit_drink")]
+        self.assertIn("The woman is lost in thought and does not speak.", self.shot([a], sip, [("ACT01", "好燙。", mind)], last=sip).text(), "正在喝水的人，不能叫她閉著嘴")
+        self.assertIn("The woman is lost in thought with the lips closed. The man stays silent with the lips closed.", self.shot([a, b], here, [("ACT01", "他怎麼還不走。", mind)], last=here).text())
+        self.assertIn("The woman and the man stay silent with the lips closed.", self.shot([a, b], here, [("", "那一年。", mind, ("name", "旁白"))], last=here).text())
+        s = self.shot([a, b], here, [("ACT02", "你先坐。"), ("ACT01", "他怎麼還不走。", mind)], last=here)
+        self.assertIn("The man (S1) looks at the woman and says", s.text())
+        self.assertIn("The woman listens with the lips closed.", s.text())
+        self.assertNotIn("怎麼還不走", s.text())
+        air = self.shot([a, b], here, [("ACT01", "各位觀眾晚安。", ("face", "cam"), ("how", "anchor")), ("ACT01", "又是我。", mind), ("ACT02", "欸，稿子錯了。")], last=here)
+        self.assertTrue(air.on_air("ACT01"), "播報到一半心裡想別的，還是在播報，不會轉頭")
+
     def test_facing(self):
         """朝哪邊是量出來的：0 正對鏡頭，正的朝畫面右邊。頭轉到另一邊要分開講；已經寫了他看著誰，就不用再講頭。"""
         say = lambda body, look=None, **k: prompt.facing({"body": body, "look": body if look is None else look}, **k)

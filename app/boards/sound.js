@@ -28,7 +28,7 @@
     const step = k > 90 ? 1 : k > 34 ? 2 : 5, marks = [];
     requestAnimationFrame(T.head);
     for (let t = 0; t <= len; t += step) marks.push(t);
-    const lanes = [["say", "對白", (l) => l.kind === "say" && !l.face.startsWith("off")], ["off", "畫面外", (l) => l.kind === "say" && l.face.startsWith("off")], ["breath", "呼吸", (l) => l.kind === "breath"], ["fx", "音效", (l) => l.kind === "fx"], ["room", "環境", (l) => l.kind === "room"]]
+    const lanes = [["say", "對白", (l) => l.kind === "say" && !l.face.startsWith("off")], ["off", "畫面外", (l) => l.kind === "say" && /^off[lr]/.test(l.face)], ["mind", "旁白", (l) => l.kind === "say" && l.face === "offm"], ["breath", "呼吸", (l) => l.kind === "breath"], ["fx", "音效", (l) => l.kind === "fx"], ["room", "環境", (l) => l.kind === "room"]]
       .filter(([key, , f]) => key === "say" || key === "breath" || s.lines.some(f));
     const seek = (e) => {
       const box = e.currentTarget.closest(".tl-in").getBoundingClientRect(), lab = SD.small() ? 44 : 58;
@@ -112,10 +112,10 @@
 
   /* 從上往下看的小圖：人在中間、鏡頭在下面，點一個方向就是往那邊講。「對方」是跟他講話的那個人，站在哪裡都看過去 */
   const facePad = (l) => {
-    const pos = { mate: [40, 30], cam: [118, 92], left: [58, 74], right: [178, 74], down: [118, 60], away: [118, 14], offl: [22, 104], offr: [214, 104] };
+    const pos = { mate: [40, 30], cam: [118, 92], left: [58, 74], right: [178, 74], down: [118, 60], away: [118, 14], offl: [22, 104], offr: [214, 104], offm: [196, 14] };
     return h("svg", { class: "face", viewBox: "0 0 236 128", role: "group", "aria-label": "往哪個方向講" },
       h("path", { d: "M40 124 L118 36 L196 124", fill: "none", stroke: "var(--line2)" }), h("circle", { cx: 118, cy: 38, r: 11, fill: "var(--clip)", stroke: "var(--ink2)" }), h("rect", { x: 108, y: 112, width: 20, height: 13, rx: 2, fill: "var(--ink2)" }),
-      R.face.map((f) => { const [x, y] = pos[f.key], on = l.face === f.key, t = { mate: "對方", cam: "鏡頭", left: "左", right: "右", down: "低頭", away: "背對", offl: "外左", offr: "外右" }[f.key], w = t.length * 13 + 12; return h("g", { key: f.key, onclick: () => setLine(l.id, "改方向", { face: f.key }), style: "cursor:default" }, h("rect", { x: x - w / 2, y: y - 10, width: w, height: 20, rx: 3, fill: on ? "var(--ink)" : "var(--in)", stroke: "var(--line2)" }), h("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 12, fill: on ? "var(--inv)" : "var(--ink)" }, t)); }));
+      R.face.map((f) => { const [x, y] = pos[f.key], on = l.face === f.key, t = { mate: "對方", cam: "鏡頭", left: "左", right: "右", down: "低頭", away: "背對", offl: "外左", offr: "外右", offm: "旁白" }[f.key], w = t.length * 13 + 12; return h("g", { key: f.key, onclick: () => setLine(l.id, "改方向", { face: f.key }), style: "cursor:default" }, h("rect", { x: x - w / 2, y: y - 10, width: w, height: 20, rx: 3, fill: on ? "var(--ink)" : "var(--in)", stroke: "var(--line2)" }), h("text", { x, y: y + 4, "text-anchor": "middle", "font-size": 12, fill: on ? "var(--inv)" : "var(--ink)" }, t)); }));
   };
 
   const side = () => {
@@ -133,7 +133,7 @@
       say && h("div", null, SD.tick(!!l.lead, (v) => edit(v ? "開口前先嘆氣" : "不嘆氣了", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v) x.lead = "嘆氣"; else delete x.lead; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); }), "開口前先嘆一口氣")),
       say && how.hint && h("p", { class: "sm dim" }, how.hint),
       l.kind === "breath" && SD.field("誰的呼吸", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: SD.tagOf(x) })), (v) => setLine(l.id, "改誰的呼吸", { who: v, name: "" }), { none: l.name || "跟旁邊那句同一個人" })),
-      say && SD.field("往哪邊講", facePad(l), "「對方」是看著跟他講話的人。左右是畫面的左右，聲音會跟著偏一邊、變悶、退後。"),
+      say && SD.field("往哪邊講", facePad(l), "「對方」是看著跟他講話的人。左右是畫面的左右，聲音會跟著偏一邊、變悶、退後。「旁白」也用在心裡的話：人在畫面裡，嘴巴不動。"),
       h("div", { class: "pair" }, SD.field("從第幾秒", SD.num(l.at, (v) => setLine(l.id, "移動台詞", { at: SD.r2(v) }), { min: 0, step: 0.1 })), SD.field("幾秒", SD.num(l.dur, (v) => edit("改長度", (sc) => SD.setDur(sc, l.id, v)), { min: 0.2, step: 0.1 }), l.audio ? "" : "照語速估的")),
       h("hr"),
       h("h3", null, "聲音"),

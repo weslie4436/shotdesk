@@ -507,6 +507,10 @@ step("學校、銀行、辦公室：選角板看得到，空景自己分到對�
 step("寫戲：換場景、挑機位和位置加進劇本；右邊看得到每個 cut 開始和結束站在哪，拍不到的會講", async (p) => {
   const pen = ".pen > textarea", script = () => app(p, () => SD.scene().script), marks = (k, i = 0) => app(p, ([k, i]) => SD.scene().cuts[i].block[k].map((x) => x.who + "@" + x.mark).sort(), [k, i]);
   await app(p, async () => { await SD.newFilm("插隊"); const one = (id, name, sex, height) => ({ id, name, sex, age: 30, height, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false }); SD.editLib("加人", (l) => { l.people = [one("ACT01", "林行員", "F", 163), one("ACT02", "阿德", "M", 172)]; }); SD.go({ board: "write" }); }); await waitDraw(p);
+  /* 講到兩個地方：對得上的詞多的那間才是；主播是人不是地方，她也會去銀行 */
+  const spot = (t) => p.waitForFunction((t) => (document.querySelector(".idea").innerText.match(/比較像「[^」]+」|現在選的是/) || ["沒講"])[0] === t, t);
+  for (const [say, t] of [["主播去銀行匯款，行員認出她", "比較像「小型銀行」"], ["主播播到一半停電", "沒講"], ["林行員躲在銀行的廁所哭", "比較像「小型銀行」"], ["林行員躲在廁所哭", "比較像「男生廁所」"], ["", "沒講"]]) { await p.fill(".idea textarea", say); await spot(t); }
+  for (const [say, t] of [["場景：小型銀行\n林行員：好。", "現在選的是"], ["場景：銀行的廁所\n林行員：好。", "比較像「小型銀行」"], ["", "沒講"]]) { await p.fill(pen, say); await spot(t); }
   await p.fill(".idea textarea", "銀行裡有人插隊，行員硬撐著笑"); await p.waitForFunction(() => /比較像「小型銀行」/.test(document.querySelector(".idea").innerText)); await p.click("text=換過去"); await waitDraw(p); assert.equal(await app(p, () => SD.scene().place), "SET21");
   await p.locator('select[aria-label="加一行鏡頭"]').selectOption("A"); await waitDraw(p); assert.equal(await script(), "鏡頭：櫃檯正面，不動。");
   await p.keyboard.type("\n△ 林行員坐在"); await p.locator('select[aria-label="加一個位置"]').selectOption("teller"); await waitDraw(p); await p.keyboard.type("的位子，低頭數鈔票。\n林行員：後面還有三位，請您稍等一下。\n△ 阿德衝到"); await p.locator('select[aria-label="加一個位置"]').selectOption("cust"); await waitDraw(p); await p.keyboard.type("的位子，手拍在櫃檯上。\n阿德（急）：我趕時間！");
@@ -522,6 +526,32 @@ step("寫戲：換場景、挑機位和位置加進劇本；右邊看得到每�
   /* 站位的姿勢照坐著、站著分組；沒椅子的位置沒有坐著的；挑一個存進去 */
   await app(p, (n) => SD.go({ board: "board", cut: SD.scene().cuts[n].id, which: "last" }), n); await waitDraw(p); const pose = p.locator('select[aria-label="姿勢"]'); assert.deepEqual(await pose.evaluateAll((l) => l.map((s) => [...s.querySelectorAll("optgroup")].map((g) => g.label).sort())), [["坐著", "手上有事，頭轉向旁邊", "站著"], ["手上有事，頭轉向旁邊", "站著"]].map((l) => l.sort()));
   await pose.nth(1).selectOption({ label: "兩手拿著紙或資料" }); await waitDraw(p); assert.equal(await app(p, (n) => SD.scene().cuts[n].block.last[1].pose, n), "hold"); await app(p, () => SD.go({ board: "sound", which: "first" })); await waitDraw(p);
+});
+step("寫戲：別的地方寫好的整份貼進來：列出哪些不拍不唸，挑誰來演，拆成幾場，換掉沒有的機位，都能復原；副導補過的，備註還在", async (p) => {
+  const was = await app(p, () => [SD.app.film.id, JSON.stringify(SD.app.lib.people)]), script = () => app(p, () => SD.scene().script), scenes = () => app(p, () => SD.app.film.scenes.map((s) => s.place)), says = (sel, re) => p.waitForFunction(([sel, re]) => new RegExp(re).test((document.querySelector(sel) || {}).innerText), [sel, re.source]);
+  const bot = "好的！以下是根據您的想法寫的短劇劇本：\n\n# 《下播之後》\n\n**登場人物：**\n- 小美：電視台主播，30 歲\n- 阿強：導演，講話直接\n\n---\n\n## 第一場：攝影棚／夜／內\n\n**鏡頭 1（正面主鏡）**\n（燈光漸暗，小美還坐在主播台前。）\n\n**阿強**（拿著平板走過來）：今天的收視率出來了。\n**小美**（抬頭，微笑）：怎麼樣？\n（停頓）\n**小美**：（OS）又是零點三。\n*遠處傳來關燈聲*\n**字幕：** 每個人都有自己的戰場。\n\n## 第二場：咖啡店／白天／內\n\n**鏡頭 2（近景）**\n小美看著窗外，咖啡已經涼了。\n**店員**：小姐，要不要幫您換一杯熱的？\n**小美**：不用了，謝謝。\n「明天會更好的。」\n\n---\n希望這份劇本符合您的需求！";
+  await app(p, async () => { await SD.newFilm("貼進來的"); const one = (id, name, sex, height) => ({ id, name, sex, age: 30, height, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false }); SD.editLib("加人", (l) => { l.people = [one("ACT01", "F001", "F", 168), one("ACT02", "M001", "M", 172)]; }); SD.go({ board: "write" }); }); await waitDraw(p);
+  await p.fill(".pen > textarea", bot); await says(".seen", /這份寫了 2 場：攝影棚、咖啡店。一場只能在一個地方拍，先拆開再排。/); await says(".seen", /有 1 句沒寫是誰講的，不會唸：「明天會更好的/);
+  await p.click(".asides summary"); assert.match(await p.innerText(".asides"), /有 \d 行不拍也不唸[^]*每個人都有自己的戰場/);
+  /* 不在選角板上的人：挑一個來演，每一場的名字和動作一起換 */
+  await p.selectOption('select[aria-label="找人演小美"]', "ACT01"); await waitDraw(p); assert.match(await script(), /\*\*F001\*\*：不用了[^]*/); assert(!/小美/.test((await script()).split("---")[1])); await p.click(".toast button"); await waitDraw(p); assert.equal(await script(), bot, "復原一個字都不能少");
+  for (const [n, id] of [["小美", "ACT01"], ["阿強", "ACT02"]]) { await p.selectOption(`select[aria-label="找人演${n}"]`, id); await waitDraw(p); } assert.equal(await p.locator('select[aria-label^="找人演"]').count(), 1, "只剩店員沒人演");
+  /* 拆場：每一場自己的場景和燈光，復原就是原本那一份 */
+  const whole = await script(); await p.click(".foot button:has-text(\"拆成 2 場\")"); await waitDraw(p); assert.deepEqual(await scenes(), ["SET01", "SET51"]); await p.click(".toast button"); await waitDraw(p); assert.deepEqual([(await scenes()).length, await script()], [1, whole]); await p.click(".foot button:has-text(\"拆成 2 場\")"); await waitDraw(p);
+  await p.click("text=照劇本排時間"); await waitDraw(p); const one = await app(p, () => { const s = SD.scene(); return [s.lines.map((l) => [l.kind, SD.nameOf(l.who), l.face, l.text]), s.cuts.every((c) => c.cam === "A"), [...new Set(s.cuts.flatMap((c) => c.who))].sort()]; });
+  assert.deepEqual(one, [[["say", "M001", "mate", "今天的收視率出來了。"], ["say", "F001", "mate", "怎麼樣？"], ["say", "F001", "offm", "又是零點三。"], ["fx", "", "mate", "遠處傳來關燈聲"]], true, ["ACT01", "ACT02"]]); await see(p, ".tl-row.mind");
+  /* 第二場：咖啡店沒有「近景」，旁邊直接換一個；只動那一行 */
+  await app(p, () => SD.go({ board: "write", scene: SD.app.film.scenes[1].id })); await waitDraw(p); await says(".odd", /沒有「近景」這個機位/); const two = await script(); const pick = p.locator('select[aria-label="「近景」改用哪個機位"]'); await pick.selectOption(await pick.locator("option", { hasText: /^靠牆的位子/ }).getAttribute("value")); await waitDraw(p);
+  const got = await script(), rows = (t) => t.split("\n"); assert.equal(rows(got).filter((x, i) => x !== rows(two)[i]).length, 1); assert(!/近景/.test(got)); await p.waitForFunction(() => !/沒有「/.test((document.querySelector(".odd") || { innerText: "" }).innerText));
+  /* 交給副導：備註一起給它參考；它補完的，備註放回原本的位置 */
+  await p.locator(".idea button", { hasText: "把下面這份補齊" }).click(); await waitDraw(p); const j = await app(p, () => SD.app.jobs.find((x) => x.kind === "write").text); assert.match(j, /場景：第二場：咖啡店[^]*店員：小姐/); assert.match(j, /備註：希望這份劇本/);
+  await app(p, () => { const x = SD.app.jobs.find((y) => y.kind === "write"); x.state = "done"; x.result = "鏡頭：靠牆的位子，不動。\n△ F001坐在靠牆的皮長椅，看著窗外。\n店員：小姐，要不要幫您換一杯熱的？\nF001：不用了，謝謝。\nF001：明天會更好的。"; SD.app.jobRev++; SD.draw(); }); await see(p, ".draft");
+  await p.click("text=換掉原本的"); await waitDraw(p); assert.equal(await script(), "場景：第二場：咖啡店／白天／內\n鏡頭：靠牆的位子，不動。\n△ F001坐在靠牆的皮長椅，看著窗外。\n店員：小姐，要不要幫您換一杯熱的？\nF001：不用了，謝謝。\nF001：明天會更好的。\n備註：希望這份劇本符合您的需求！");
+  /* 貼錯格：整份貼到「想法」會講，按一下搬到劇本；寫大綱的不會被當成劇本 */
+  const box = ".idea textarea", warn = (n) => p.waitForFunction((n) => document.querySelectorAll(".idea .whole").length === n, n), had = await script();
+  await p.fill(box, "開頭：F001上播\n衝突：稿子拿反了\n結尾：她硬撐著笑"); await waitDraw(p); await warn(0); await p.fill(box, "小美：你來了。\n\n阿強：對。\n\n小美：坐。"); await warn(1);
+  await p.click("text=接到下面的劇本後面"); await waitDraw(p); assert.deepEqual([await script(), await p.inputValue(box)], [had + "\n\n小美：你來了。\n\n阿強：對。\n\n小美：坐。", ""]); await warn(0); await p.click(".toast button"); await waitDraw(p); assert.equal(await script(), had); await warn(1);
+  await app(p, async ([film, people]) => { const gone = SD.app.film.id; await SD.open(film); await SD.dropFilm(gone); SD.editLib("收尾", (l) => { l.people = JSON.parse(people); }); }, was); await waitDraw(p);
 });
 step("聽聲音：選單上沒有的語氣自己補一句；劇本括號裡寫的也留著；語氣改了，機器唸的那段標「舊的語氣」", async (p) => {
   const line = (i) => app(p, (i) => { const l = SD.scene().lines[i]; return [l.how, l.mood || ""]; }, i), note = p.locator(".field", { hasText: "語氣再補一句" }).locator("input"), rows = () => p.locator(".lines .tell").allInnerTexts(), was = await app(p, () => [SD.app.film.id, JSON.stringify(SD.app.lib.people)]);

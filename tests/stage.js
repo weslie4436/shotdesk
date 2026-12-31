@@ -1,4 +1,4 @@
-/* 檢查「照劇本排機位和站位」（app/core.js 讀劇本、切 cut，app/stage.js 擺人）。
+/* 檢查「讀劇本、照劇本排機位和站位」（app/core.js 讀劇本、切 cut，app/stage.js 擺人）。別的地方寫好、貼進來的劇本也在這裡測。
    node tests/stage.js        有不對的才列出來
    node tests/stage.js -v     把每一場排出來的樣子印出來 */
 const assert = require("assert").strict, path = require("path"), R = path.join(__dirname, ".."), loud = process.argv.includes("-v");
@@ -369,6 +369,69 @@ const tests = {
     const s = run("鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位。\n林主播（播報）：市場旁邊的老水管又破了，附近兩百多戶從下午三點開始沒有水，水公司說最快要到半夜才修得好。"), lack = (i) => SD.missing(s, i, []).filter((x) => /動作|聲音/.test(x));
     assert(s.cuts.length > 1 && s.cuts.some((c) => !c.act)); s.lines.forEach((l) => (l.audio = "V1"));
     assert.deepEqual(s.cuts.map((c, i) => lack(i)), s.cuts.map(() => [])); s.lines = []; assert.deepEqual(s.cuts.map((c, i) => lack(i)), s.cuts.map((c) => (c.act ? [] : ["動作"])));
+  },
+  "照這裡的寫法寫的：一個字都不會動；零點幾秒也讀對": () => {
+    const t = "鏡頭：正面主鏡，固定。右下角被螢幕擋到一點。\n△ 林主播坐在主播位，低頭對稿子。\n林主播（播報）：各位觀眾晚安。\n（停 0.5 秒）\n△ 小安從門口衝到桌子前面。\n小安（急，打斷）：稿子反了！\n（吸一口氣）\n林主播（強裝鎮定）：我們先看下一則。", g = SD.tidy(t, P, S.cams);
+    assert.deepEqual([g.text, g.parts, g.aside, g.scenes], [t, [t], [], []]); assert.deepEqual(SD.parseScript(t, P, S.cams).filter((x) => x.type === "wait").map((x) => x.sec), [0.5]);
+    for (const [w, sec] of [["（停頓）", 1], ["（停一下）", 1], ["【停頓】", 1], ["（沉默）", 2], ["（沉默三秒）", 3], ["（停頓 2 秒）", 2], ["（靜默五秒）", 5], ["△ 停頓兩秒。", 2]]) assert.deepEqual(SD.parseScript(`林主播：好。\n${w}\n小安：嗯。`, P, S.cams).slice(1, -1), [{ type: "wait", sec }], w);
+    assert.deepEqual(SD.parseScript("林主播：我……（沉默三秒）沒事。", P, S.cams).map((x) => x.sec || x.text), ["我……", 3, "沒事。"], "寫在一句話中間也是停，不唸出來");
+  },
+  "聊天機器人寫的整份貼進來：標題、開場白、字幕不拍也不唸，都列得出來；分得出幾場": () => {
+    const t = "好的！以下是根據您的想法寫的短劇劇本：\n\n# 《下播之後》\n\n**類型：** 職場\n\n## 登場人物\n- **林主播**：電視台主播，30 歲\n- **阿德**：導演，講話直接\n\n---\n\n### 第一場：攝影棚／夜／內\n\n（燈光漸暗，林主播還坐在主播台前。）\n\n**阿德**（拿著平板走過來）：今天的收視率出來了。\n\n**林主播**（抬頭，微笑）：怎麼樣？\n\n（沉默三秒）\n\n**阿德**：（嘆氣）零點三。\n\n*遠處傳來關燈聲*\n\n**林主播**（OS）：又是零點三。\n\n字幕：每個人都有自己的戰場\n\n### 第二場：咖啡店／日／內\n\n**旁白**：隔天早上，她一個人坐在角落。\n\n**林主播**：一杯熱美式，謝謝。\n\n---\n\n希望這個劇本符合您的需求！如果需要調整，請告訴我。";
+    const g = SD.tidy(t, P, S.cams), read = (x) => SD.parseScript(x, P, S.cams), say = (x) => (x.type === "line" ? `${x.kind}:${x.name}:${x.face}:${x.text}` : x.sec || x.text);
+    assert.deepEqual(read(t).map(say), ["燈光漸暗，林主播還坐在主播台前。", "阿德拿著平板走過來", "say:阿德:mate:今天的收視率出來了。", "林主播抬頭", "say:林主播:mate:怎麼樣？", 3, "say:阿德:mate:零點三。", "fx::mate:遠處傳來關燈聲", "say:林主播:offm:又是零點三。", "say:旁白:offm:隔天早上，她一個人坐在角落。", "say:林主播:mate:一杯熱美式，謝謝。"]);
+    assert.equal(read(t).find((x) => x.text === "零點三。").lead, "嘆氣"); assert.deepEqual(g.scenes, ["攝影棚／夜／內", "咖啡店／日／內"]);
+    assert.deepEqual([g.aside.map((x) => x.kind), g.aside.find((x) => x.kind === "字幕").text], [["說明", "標題", "介紹", "介紹", "字幕", "說明"], "每個人都有自己的戰場"]);
+    assert.equal(g.parts.length, 2); assert.deepEqual(g.parts.flatMap(read), read(t), "拆開之後讀起來要一樣"); assert.deepEqual(SD.tidy(g.parts.join("\n\n"), P, S.cams).parts, g.parts, "整理過的再整理一次不會變");
+    for (const x of ["類型： 職場", "登場人物", "字幕：每個人都有自己的戰場", "希望這個劇本"]) assert(g.parts.join("\n").includes("備註：" + x), "整份裡留著，寫成備註：" + x);
+  },
+  "分場的標題：外面包幾層符號都認得；底下沒內容的不算一場；第一場沒寫標題也算": () => {
+    const g = (t) => SD.tidy(t, P, S.cams), head = (t) => { const x = g("小安：嗯。\n" + t + "\n小安：走吧。"); return x.parts.length === 2 ? x.parts[1].split("\n")[0] : x.parts.join("／"); };
+    for (const t of ["### 第二場：更衣室／夜", "- ### 第二場：更衣室／夜", "> **第二場：更衣室／夜**", "1. ## 第二場：更衣室／夜", "**### 第二場：更衣室／夜**", "＃＃ 第二場：更衣室／夜", "=== 第二場：更衣室／夜 ===", "—— 第二場：更衣室／夜 ——"]) assert.equal(head(t), "場景：第二場：更衣室／夜", t);
+    assert.equal(head("【第二場】更衣室／夜"), "場景：第二場 更衣室／夜");
+    for (const t of ["> ---", "1. ---", "＊　＊　＊", "=====", "- - -"]) assert.deepEqual(g("小安：嗯。\n" + t + "\n小安：走吧。").parts, ["小安：嗯。\n小安：走吧。"], t + " 只是分隔線");
+    const list = g("第一場：攝影棚\n第二場：更衣室\n\n第一場：攝影棚\n小安：晚安。\n第二場：更衣室\n內景 更衣室 - 夜\n小安：好累。");      /* 最前面列了大綱；同一場寫了兩行標題 */
+    assert.deepEqual(list.scenes, ["攝影棚", "內景 更衣室 - 夜"]); assert.deepEqual(list.aside.map((x) => x.text), ["第一場：攝影棚", "第二場：更衣室"], "大綱不算一場，可是列得出來");
+    assert.deepEqual(list.parts, ["備註：第一場：攝影棚\n備註：第二場：更衣室\n場景：第一場：攝影棚\n小安：晚安。", "場景：第二場：更衣室 內景 更衣室 - 夜\n小安：好累。"]);
+    assert.deepEqual(g("鏡頭：正面主鏡。\n小安：晚安。\n\n第二場 更衣室\n小安：好累。").scenes, ["", "更衣室"], "先寫了一場，後面才接第二場");
+    assert.deepEqual(g("旁白：那一年。\n第一場：攝影棚\n小安：晚安。").scenes, ["攝影棚"], "開場的旁白不是一場");
+    assert.deepEqual(g("第一場：攝影棚\n小安：晚安。\n第二場：更衣室").scenes, ["攝影棚"], "剛打完標題，底下還沒寫");
+  },
+  "名字自己一行、下一行才是台詞；只有名字還沒寫台詞的，不要把下一段當成他講的；眾人齊聲不是搶話": () => {
+    const read = (t) => SD.parseScript(t, P, S.cams).map((x) => (x.type === "line" ? `${x.name}${x.over ? "（搶）" : ""}：${x.text}` : "△ " + x.text)), again = (t) => assert.deepEqual(read(SD.tidy(t, P, S.cams).parts.join("\n\n")), read(t), "整理完讀起來要一樣：" + t);
+    const two = "林主播：\n「又是他？」小安拉了張椅子坐下。", none = "林主播：\n\n他每次都這樣講。\n小安：\n\n△ 林主播走進來。";
+    assert.deepEqual(read(two), ["林主播：又是他？", "△ 小安拉了張椅子坐下。"]); again(two);
+    assert.deepEqual(read(none), ["△ 他每次都這樣講。", "△ 林主播走進來。"]); again(none);
+    assert.deepEqual(read("小安：嗯。\n眾人（齊聲）：好！\n林主播（同時）：等一下！"), ["小安：嗯。", "眾人：好！", "林主播（搶）：等一下！"]);
+    const cam = (t) => SD.parseScript(t, P, S.cams).filter((x) => x.type === "cam").map((x) => x.cam).join();
+    assert.equal(cam("鏡頭：特寫。"), cam("鏡頭：特寫。\n小安：好。"), "只寫特寫，後面還沒寫：先當成臉"); assert.notEqual(cam("鏡頭：特寫。"), cam("鏡頭：特寫。\n△ 小安的手翻著稿子。"), "寫到手就是手部特寫");
+  },
+  "分鏡表、編劇軟體的寫法也讀得懂；沒寫是誰講的講出來，不自己猜": () => {
+    const say = (x) => (x.type === "cam" ? "@" + x.cam : x.type === "line" ? `${x.kind}:${x.name}:${x.how}:${x.text}` : x.text), read = (t) => SD.parseScript(t, P, S.cams).map(say);
+    assert.deepEqual(read("| 鏡號 | 景別 | 畫面 | 台詞 | 音效 |\n|---|---|---|---|---|\n| 1 | 全景 | 林主播坐在主播位，低頭看稿 | | 空調聲 |\n| 2 | 近景 | 小安從門口衝到桌子前面 | 小安：稿子反了！ | |\n| 3 | 近景 | 林主播抬頭，愣住 | 林主播：（小聲）什麼？ | |"),
+      ["@A2", "林主播坐在主播位，低頭看稿", "fx::chat:空調聲", "@A3", "小安從門口衝到桌子前面", "say:小安:chat:稿子反了！", "@A3", "林主播抬頭，愣住", "say:林主播:whisper:什麼？"]);
+    assert.deepEqual(read("內景　攝影棚　夜\n\n林主播坐在主播台前，低頭對稿子。\n\n          小安\n     （喘著氣）\n稿子反了！\n\n          林主播\n什麼？\n\n                    淡出"), ["林主播坐在主播台前，低頭對稿子。", "breath:小安:chat:喘", "say:小安:pant:稿子反了！", "say:林主播:chat:什麼？"]);
+    const g = SD.tidy("△ 林主播看著窗外。\n「明天會更好的。」\n林主播：嗯。", P, S.cams); assert.deepEqual(g.aside, [{ kind: "沒寫是誰講的", text: "明天會更好的" }]); assert(!read("△ 林主播看著窗外。\n「明天會更好的。」\n林主播：嗯。").some((x) => x.includes("更好")));
+  },
+  "心裡的話、旁白：人在畫面裡，嘴巴不動，也不會多一個人；音效不佔時間": () => {
+    const s = run("鏡頭：正面主鏡，固定。\n△ 林主播坐在主播位，低頭看手機。\n林主播（OS）：他怎麼還不回我，明明已經讀了三個小時了。\n旁白：那一年，她每天都在等同一個人的訊息，一天看手機一百多次。\n音效：手機震動聲\n林主播：喂？");
+    const at = (t) => s.lines.find((l) => l.text.includes(t)), cut = (l) => s.cuts.find((c) => l.at >= c.in - 0.01 && l.at < c.out);
+    assert.deepEqual(["怎麼還", "那一年", "喂"].map((t) => at(t).face), ["offm", "offm", "mate"]); assert(s.cuts.every((c) => c.who.join() === "ACT01"), "旁白不是一個人");
+    for (const t of ["怎麼還", "那一年"]) for (const k of ["first", "last"]) assert(!/talk/.test(cut(at(t)).block[k].map((p) => p.pose).join()), t + "：嘴巴不動");
+    const fx = at("震動"), next = at("喂"); assert.deepEqual([fx.kind, fx.dur > 0, next.at - fx.at < 0.6], ["fx", true, true], "音效跟下一句同時"); assert.deepEqual(s.odd, []);
+    const one = run("鏡頭：正面主鏡，固定。\n旁白：那一年，她每天都在等同一個人的訊息。\n△ 林主播坐在主播位，低頭看手機。"); assert.deepEqual([...new Set(one.cuts.flatMap((c) => c.who))], ["ACT01"]);
+  },
+  "不在選角板上的人挑誰來演：名字、動作一起換，台詞裡講到他的不動": () => {
+    const t = "**小美**：（累）終於下班了。\n△ 小美把包包放下，看著小美麗的海報。\n旁白（小美）：那天我沒有接。\n小安：小美，妳要去哪？\n場景：小美家／夜\n字幕：小美的房間", g = SD.castAs(t, "小美", "林主播", ["小美", "小美麗"]);
+    assert.equal(g, t.replace("**小美**", "**林主播**").replace("△ 小美把", "△ 林主播把").replace("旁白（小美）", "旁白（林主播）"));
+    assert.deepEqual(SD.parseScript(g, P, S.cams).filter((x) => x.type === "line").map((x) => x.name + ":" + x.face), ["林主播:mate", "林主播:offm", "小安:mate"]);
+  },
+  "這裡沒有「近景」這個機位，換一個：只動那一行；副導補過的那份，備註和場景放回原本的位置": () => {
+    const cams = ST.kit("SET51").S.cams, t = "鏡頭：近景，手持。左邊有杯子。\n△ 小安看著窗外。\n小安：要不要換一杯？\n鏡頭：近景。\n林主播：不用了。", bad = (x) => SD.parseScript(x, P, cams).filter((i) => i.type === "cam").map((i) => i.bad);
+    assert.deepEqual(bad(t), ["近景", "近景"]); const g = SD.lensAs(t, "近景", "靠牆的位子", P, cams); assert.equal(g, t.replace(/近景/g, "靠牆的位子")); assert.deepEqual(bad(g), ["", ""]);
+    const odd = run(t, "SET51").odd; assert.deepEqual(odd.map((x) => x.bad), ["近景", "近景"], "機位還沒選，不要先講誰拍不到");
+    assert.equal(SD.keepNotes("備註：《下播之後》\n場景：第一場：攝影棚／夜\n△ 小安低頭整理稿子。\n小安（抬頭）：怎麼樣？\n備註：字幕：零點三\n林主播：（嘆氣）零點三。\n備註：轉場：淡出", "鏡頭：正面主鏡，固定。\n△ 小安低頭，把稿子對齊。\n小安：怎麼樣？\n（停 1 秒）\n林主播（嘆氣）：零點三。"),
+      "備註：《下播之後》\n場景：第一場：攝影棚／夜\n鏡頭：正面主鏡，固定。\n△ 小安低頭，把稿子對齊。\n小安：怎麼樣？\n備註：字幕：零點三\n（停 1 秒）\n林主播（嘆氣）：零點三。\n備註：轉場：淡出");
   },
   "肚子：矮胖、發福的側面看得出來，背不動；瘦的和一般身材不受影響": () => {
     const side = (waist, more = {}) => { const H = 1.6, M = PV.scene(S, [{ at: [0, 0], yaw: 0, pose: "stand", who: { height: H * 100, sex: "M", hair: "thin", build: { waist, ...more } } }], S.cams[0], "L1");

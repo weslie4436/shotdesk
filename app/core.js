@@ -90,17 +90,21 @@
   /* ---------- 劇本 → 動作和台詞 ---------- */
   const BREATH = /吸(一口)?氣|喘|嘆|呼(一口|出)|深呼吸|清.{0,2}喉嚨|咳|吞口水|吐(一口)?氣/;
   const HEAD = /^(場景|時間|地點|人物|備註|場次|日|夜|內|外)$/;
-  const NUMS = { 半: 0.5, 一: 1, 兩: 2, 二: 2, 三: 3, 四: 4, 五: 5 };
+  const NUMS = { 半: 0.5, 一: 1, 兩: 2, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
   const pauseOf = (s) => {
-    const m = /停(?:頓|了|個)?\s*(\d+(?:\.\d+)?|[半一兩二三四五])\s*秒/.exec(s || "");
+    const m = /停(?:頓|了|個)?\s*(\d+(?:\.\d+)?|[半一兩二三四五六七八九十])\s*秒/.exec(s || "");
     return m ? (NUMS[m[1]] || parseFloat(m[1])) : 0;
   };
   const OVER = /搶話|搶著|打斷|插嘴|插話/;               /* 對方還沒講完就開口 */
   /* 情境先比：「小聲威脅」是威脅，不是普通的氣音 */
   const howOf = (hint, dflt) => { const hit = (h) => h.words.some((w) => hint.includes(w)); return (R.how.find((h) => h.scene && hit(h)) || R.how.find(hit) || { key: dflt }).key; };
+  /* 人不在這裡、只聽得到聲音：耳機裡、電話那頭、門外、隔壁。「看向窗外」不是 */
+  const FAR = /(?:^|，)(?:從|在|隔著)?(?:(?:耳機|電話|手機|話筒|對講機|廣播|喇叭|電視)(?:裡面?|那頭|那端|另一頭|傳來|傳出)|對講機|廣播|(?:門|窗|牆|房間?|浴室|廁所)外面?|隔(?:壁|著門|著牆|著窗)|遠處|樓[上下])(?:傳來|大?喊|說|叫)?(?=，|$)/;
   const faceOf = (hint) => {
     const right = /右/.test(hint);
-    if (/(畫面|鏡頭)外|畫外|旁白|\bOS\b|\bO\.S|\bVO\b|\bV\.O/i.test(hint)) return right ? "offr" : "offl";
+    if (/(畫面|鏡頭)外|畫外(?!音)|\bO\.S/i.test(hint)) return right ? "offr" : "offl";
+    if (FAR.test(hint)) return "offl";
+    if (/旁白|畫外音|內心|心聲|心裡|心想|暗想|獨白|(?<![A-Za-z])(OS|VO)(?![A-Za-z])|\bV\.O/i.test(hint)) return "offm";
     if (/背對/.test(hint)) return "away";
     if (/低頭|低著頭/.test(hint)) return "down";
     if (/轉頭|旁邊|側過|[往向朝看][左右]|看[著向了][左右]/.test(hint)) return right ? "right" : "left";
@@ -108,12 +112,12 @@
   };
   /* 括號裡寫的動作：「走進畫面」「站在桌子右邊」「拍桌」。不是語氣也不是方向，拿出來當一行動作。STEP 是人換地方、換姿勢，HAND 是手上和臉上的動作 */
   const STEP = /[衝跑走闖追逃溜鑽][進出到過回向近上開入離來掉]|往.{1,8}[衝跑走]|[站坐蹲跪趴躺]([起下在著到回進]|了)|起身|離開|轉身|進來|出去|過[來去]|(湊|靠|退|繞|擠|撲)(到|近|過|後|開|回|向|在)/;
-  const HAND = new RegExp("^(一邊|邊|又|再|突然|忽然|猛地|慢慢|緩緩|立刻|馬上|用力|輕輕|大力|雙手|單手|兩手|伸手|用手|手|把|將)*(拿|抓|放(?![軟輕低慢柔鬆])|丟|推(?!託|卸|辭)|拉|指(?!責)|遞|伸|揮|拍(?!馬)|敲|擦|摸|抱(?!怨|歉)|握|翻|打開|打字|關上|關掉|按|踢|踹|搥|捶|撐|捏|摀|捂|遮|擋|咬(?!牙)|喝(?!斥|令|止|叱)|吃(?!驚|力|醋|虧)|嚼|掀|撿|撥|收(?!斂)|整理|寫|簽|戴|脫|穿|綁|扯|甩|摔|砸|撞|攤|聳|皺|瞪|盯|瞄|愣|點頭|搖頭|抬頭|抬起頭|回頭|閉|睜|瞇|眨|鞠躬|彎腰|比(了|出|個|著)|看.{0,3}(手機|稿|錶|螢幕|文件|窗)|(看|望|盯|瞄)(著|向)(?![她他你妳對鏡觀左右旁]))|(講|打|接|聽|拿|滑|看|對).{0,3}(電話|手機|對講機)");
+  const HAND = new RegExp("^(一邊|邊|又|再|突然|忽然|猛地|慢慢|緩緩|立刻|馬上|用力|輕輕|大力|雙手|單手|兩手|伸手|用手|手|把|將)*(拿|抓|放(?![軟輕低慢柔鬆])|丟|推(?!託|卸|辭)|拉|指(?!責)|遞|伸|揮|拍(?!馬)|敲|擦|摸|抱(?!怨|歉)|握|翻|打開|打字|關上|關掉|按|踢|踹|搥|捶|撐|捏|摀|捂|遮|擋|咬(?!牙)|喝(?!斥|令|止|叱)|吃(?!驚|力|醋|虧)|嚼|掀|撿|撥|收(?!斂)|整理|寫|簽|戴|脫|穿|綁|扯|甩|摔|砸|撞|攤|聳|皺|瞪|盯|瞄|愣|點頭|搖頭|抬頭|抬起頭|回頭|閉|睜|瞇|眨|鞠躬|彎腰|停(下|住(?!話)|手)|想了?(想|一下|一會)|遲疑了|猶豫了|比(了|出|個|著)|看.{0,3}(手機|稿|錶|螢幕|文件|窗)|(看|望|盯|瞄)(著|向)(?![她他你妳對鏡觀左右旁]))|(講|打|接|聽|拿|滑|看|對).{0,3}(電話|手機|對講機)");
   const bits = (hint) => hint.split(/[，,、；;]|\s+/).map((x) => x.trim()).filter(Boolean), deed = (x) => STEP.test(x) || (HAND.test(x) && !/^低頭$/.test(x));
   /* 他自己形容的語氣（快哭出來、壓著火、像在背書），清單上沒有的，原字留著交給配音和影片，不能默默丟掉。
      「很生氣」「壓低聲音」拿掉語氣的字和虛字就沒剩什麼，不用再記一次；「氣到講不出話」還有別的意思，整句留 */
   const FILL = /非常|有點|有些|一點|稍微|微微|故意|刻意|突然|聲音|語氣|口氣|語調|樣子|[很好更最太超的地得著了些說講話在用以帶]/g;
-  const moodOf = (hint, how) => bits(hint.replace(/停(頓|了|個)?\s*[\d.半一兩二三四五]+\s*秒/g, "，")).filter((x) => {
+  const moodOf = (hint, how) => bits(hint.replace(/停(頓|了|個)?\s*[\d.半一兩二三四五六七八九十]+\s*秒/g, "，")).filter((x) => {
     const own = [how, "chat"].flatMap((k) => HOW[k] ? [HOW[k].label, ...HOW[k].words] : []).filter((w) => x.includes(w)), cut = (s) => own.reduce((y, w) => y.replace(w, ""), s);
     return !deed(x) && !faceOf(x) && !OVER.test(x) && !BREATH.test(x) && !/^(看|望|對|朝|面對|轉)[著向了]?[她他你妳對]/.test(x) && (own.length ? Math.min(cut(x).replace(FILL, "").length, cut(x.replace(FILL, "")).length) > 1 : /\p{L}/u.test(x));
   }).join("，").slice(0, 40);
@@ -146,7 +150,10 @@
       const m = !it.move && x.length < 9 && has(x);
       if (m) it.move = m.key; else if (!c) rest.push(x);
     });
-    if (!it.cam && cams.length) { it.bad = head.split(/[，,、；;]/)[0].trim(); if (it.bad.length < 9 && rest[0] === it.bad && !/^只?(看|拍|擋|露)|擋[到住]|偏[左右]|[看拍]得?到/.test(it.bad)) rest.shift(); }      /* 找不到的機位名字不混進「怎麼框」 */
+    const wide = it.cam ? -1 : rest.slice(0, 2).findIndex((x) => sized(x, cams)); if (wide >= 0) it.cam = sized(rest.splice(wide, 1)[0], cams).id;      /* 「近景」「全景」：這裡沒有叫這個名字的機位，找拍起來最像的 */
+    if (!it.cam && !it.move && rest.length && has(rest[0])) it.move = has(rest[0]).key, it.keep = true;      /* 「慢慢推近F001的臉」「跟著F001走到更衣室」：機位照舊，整句留著當怎麼框 */
+    else if (!it.cam && it.move && !rest.length && has(head.trim())) it.keep = true;      /* 「鏡頭：慢慢靠近。」：機位照舊 */
+    else if (!it.cam && cams.length) { it.bad = head.split(/[，,、；;]/)[0].trim(); if (it.bad.length < 9 && rest[0] === it.bad && !/^只?(看|拍|擋|露)|擋[到住]|偏[左右]|[看拍]得?到/.test(it.bad)) rest.shift(); }      /* 找不到的機位名字不混進「怎麼框」 */
     it.note = [rest.join("，"), tail.trim()].filter(Boolean).join("。").replace(/。$/, "");
     return it;
   };
@@ -161,9 +168,9 @@
   };
   /* whole：整個就是他的名字才算（交給副導的那份，多出來的字不能掉）；沒給的話，寫一半、多幾個字也認 */
   const whoIs = (name, people, whole) => {
-    const code = SD.codeOf(name), one = (f) => people.find(f), some = (String(name || "").match(CODE) || []).map(SD.codeOf);
+    const code = SD.codeOf(name), one = (f) => people.find(f), his = (x) => name.slice(name.indexOf(x) + x.length).trim()[0] === "的", some = (String(name || "").match(CODE) || []).filter((x) => !his(x)).map(SD.codeOf);      /* 「F001的媽媽」是另一個人 */
     return one((x) => x.name === name || x.id === name) || (code && one((x) => SD.codeOf(x.name) === code)) || one((x) => x.alias && x.alias === name)
-      || (name && !whole && (one((x) => (SD.codeOf(x.name) ? some.includes(SD.codeOf(x.name)) : x.name && (name.includes(x.name) || x.name.includes(name)))) || one((x) => x.alias && (x.alias.includes(name) || name.includes(x.alias))))) || null;
+      || (name && !whole && (one((x) => (SD.codeOf(x.name) ? some.includes(SD.codeOf(x.name)) : x.name && ((name.includes(x.name) && !his(x.name)) || x.name.includes(name)))) || one((x) => x.alias && (x.alias.includes(name) || (name.includes(x.alias) && !his(x.alias)))))) || null;
   };
   /* 用流水號的人，不管劇本怎麼叫他，出來都寫號碼 */
   const nameFor = (p, said) => (p && SD.codeOf(p.name) ? p.name : said);
@@ -189,11 +196,448 @@
     return film;
   };
 
+  /* ---------- 別人的寫法 → 這裡的寫法 ----------
+     貼進來的劇本（聊天機器人、分鏡表、編劇軟體、小說）先換成這裡的標準寫法再讀。本來就照這裡寫的，一個字都不動。
+     回傳 text：拿來拍、拿來唸的。aside：不拍也不唸的（字幕、配樂、轉場），寫戲那頁會列出來，不會偷偷不見。
+     scenes：一份裡寫了好幾場，每一場的抬頭寫什麼。parts：換好的整份，一場一段，編號、時間碼、粗體拿掉，不拍不唸的收成備註，內容一句都不會少 */
+  const COUNT = "[\\d０-９一二三四五六七八九十百]+", only = (s) => new RegExp(`^(?:${s})$`, "i");
+  /* 冒號前面不是人名的那些字，各自怎麼辦 */
+  const LOST = "沒寫是誰講的", LABEL = Object.entries({
+    /* 抬頭和註記，跟「備註」一樣跳過去 */
+    note: "註|注|附註|備註|說明|提示|注意|提醒|P\\.?S\\.?|(?:故事|劇情)?(?:大綱|簡介|摘要|梗概)|一句話|片名|劇名|標題|主題|類型|風格|調性|氛圍|基調|(?:總|預估|預計)?(?:時長|片長|長度)|秒數|(?:畫面)?比例|尺寸|平台|版本|日期|作者|編劇|(?:登場|出場|主要)?(?:人物|角色)(?:表|介紹|設定)?|登場|出場|演員表?|卡司|目的|重點|(?:拍攝|製作|剪輯|導演)(?:重點|建議|手法|提示|筆記|備註|說明|注意事項)|第.{1,3}集|季節|天氣|人|物|(?:參考)?(?:資料|來源|出處|連結)|資料來源|https?",
+    /* 不拍也不唸，但要講一聲 */
+    aside: "(?:片頭|片尾|畫面|螢幕|中文|英文|下方|底部)?(?:字幕|字卡|字板|文字|疊字)|標題卡|跑馬燈|圖卡|標語|鏡面|下標|新聞標題|SUPER|CG|(?:背景)?音樂|配樂|BGM|(?:主題|片頭|片尾)曲|歌曲|環境[音聲]|背景音|氛圍音|轉場|剪接|剪輯|後製|特效|服裝|造型|妝髮|妝容|道具|燈光|打光|光線|色調|美術|佈景|布景|陳設",
+    fx: "音效|聲效|特殊音效|聲音效果|SFX|S\\.?E\\.?|FX|聲音",
+    /* 後面寫的是畫面 */
+    act: "(?:畫面|動作|劇情|鏡頭)(?:描述|內容|說明)?|描述|表演|走位|開場|開頭|結尾|結局|收尾|情節|內容|場面|行動|表情|反應|事件",
+    /* 後面寫的是台詞，誰講的看前後文 */
+    line: "台詞|臺詞|對白|對話|口播稿?|播報稿?|(?:主播|新聞)稿|稿頭|講稿|HOOK|CTA|鉤子|開場白|結語|行動呼籲",
+    told: "旁白|口白|畫外音|過音稿?|配音|NARRAT(?:OR|ION)",
+    /* 剛剛那個人心裡的話 */
+    mind: "(?:旁白|內心|心裡)?\\s*(?:OS|O\\.S\\.|VO|V\\.O\\.)|(?:內心)?獨白|內心話?|心聲|心裡的?話",
+    /* 拍多大、怎麼拍。lens 是後面才寫 */
+    size: "(?:臉部|手部|面部|局部|桌面)?大?特寫|中?近景|中景|中遠景|大?全景|大?遠景|半身|胸上|全身|過肩(?:鏡頭)?|反打|俯拍|俯視|仰拍|主觀(?:鏡頭)?|空鏡(?:頭)?|建立鏡頭|側拍|手持|跟拍|推近|推進|拉近|定鏡|固定(?:鏡頭|鏡位|機位)?|E?CU|MCU|MS|MLS|LS|WS|ELS|OTS|POV|CLOSE[- ]?UP",
+    lens: "景別|鏡別|運鏡|鏡頭(?:運動|角度|語言|設計)|角度|拍法|拍攝(?:角度|方式)|攝影機?",
+  }).map(([k, s]) => [k, only(s)]);
+  const kindOf = (s) => (LABEL.find(([, re]) => re.test(s.replace(/\s*[\d０-９]+$/, ""))) || [""])[0];
+  const NONE = /^(?:無|沒有|N\/?A|none|[-–—\s.。]*)$/i;
+  /* 人物介紹、聊天機器人的開場白和客套話 */
+  const CAST = /^(?:(?:登場|出場|主要)?(?:人物|角色)(?:表|介紹|設定)?|演員表?|卡司)$/, BIO = /歲|公分|cm|個性|性格|身高|飾|扮演|年約|外型|外表|身材|職業|擔任|主角|配角|女主|男主/i;
+  const CHAT = /^(?:好的?[，,！!]|當然(?:可以|沒問題|好)?[，,！!]|沒問題[，,！!]|以下(?:是|為)|這(?:是|裡是|份)(?:一[份個]|為|根據|劇本)|希望(?:這|你|您|能)|如果(?:你|您)?(?:需要|想要?|希望|還|有)|如需|需要我|要不要我|(?:你|您)(?:可以|也可以)(?:再|告訴|依|根據|自行)|祝(?:你|您))/;
+  /* 第一場、場景一、S1、INT.：後面沒接標點或空白的不算（「第一場比賽輸了」是台詞）。攝影棚／夜：地方加時間，也是抬頭 */
+  const SCENE = new RegExp(`^(?:第\\s*${COUNT}\\s*(?:場戲?|幕|景)|場景\\s*${COUNT}|場次?\\s*${COUNT}|S(?:C(?:ENE)?)?\\.?\\s*-?\\d{1,3}|(?=[內外]景)|(?=(?:INT|EXT|I\\/E)\\b))(?=$|[\\s：:，,。.、／/｜|\\-–—【（(內外IE])[\\s：:，,。.、／/｜|\\-–—]*(.*)$`, "i");
+  const WHEN = "(?:[日夜晨昏晚內外]|[日夜][內外景]|清晨|早晨|早上|上午|中午|下午|傍晚|黃昏|晚上|深夜|半夜|凌晨|白天)", PLACE = new RegExp(`^[^，。：:！？!?「（(]{1,14}?(?:\\s*[／/|｜\\-–—、]\\s*|\\s+)${WHEN}(?:[\\s／/|｜\\-–—、]+${WHEN})*$`);
+  const SHOT = new RegExp(`^(?:鏡頭?|分鏡|鏡次|鏡號|畫面|SHOT|C(?:UT)?|卡)\\s*#?\\s*${COUNT}[A-Za-z]?(?=$|[\\s：:，,。.、／/｜|\\-–—【（(])\\s*(.*)$`, "i"), PART = new RegExp(`^(?:第\\s*${COUNT}\\s*(?:段|部分|節|拍)|段落\\s*${COUNT}|片段\\s*${COUNT}|PART\\s*\\.?\\s*${COUNT})(?=$|[\\s：:，,。.、／/｜|\\-–—（(])[\\s：:，,。.、／/｜|\\-–—]*(.*)$`, "i");
+  const TURN = /^(?:轉場|(?:畫面|鏡頭)?(?:逐漸|漸漸|慢慢|緩緩|漸)?(?:淡入淡出|淡出淡入|淡入|淡出|轉黑|變黑|全黑|暗下來?|黑掉)|溶接|疊化|切黑|黑畫面|黑屏|黑幕|定格|跳接|硬切|切換|切[至到入出]?|跳至|CUT TO|FADE (?:IN|OUT)|FADE TO BLACK|DISSOLVE(?: TO)?|(?:SMASH|MATCH) CUT(?: TO)?|全?劇終|全文完|本集完|第.{1,3}[集場]完|完|THE END|END|FIN|未完待續|待續)\s*[：:。.…]*$/i;
+  /* 聽得到、不是這個人發出來的：手機震動聲、電話鈴響、後面傳來笑聲。小聲、哼一聲、啜泣聲是人自己的 */
+  const NOISE = /(?:鈴響|響起?|震動|[^小大低輕高柔悄失出吭噤齊哭笑叫喊無厲哼嗓息吸一兩幾連應同作做泣嘆咳嗽鼾呼嗝尖吼罵嬌顫沙]聲)$|傳[來出]/;
+  const SOUND = /^(?:遠[處方]|外面|門外|窗外|屋外|後[面方]|背景|隔壁|樓[上下]|走廊|這時|突然|忽然|手機|電話|門鈴|鈴聲|鬧鐘|警報|廣播|電視).{0,12}(?:聲音?|響起?|鈴響)$|^[^，。]{0,10}(?:傳[來出].{0,10}(?:聲音?|響)|聲響起|響起.{1,8}聲音?)$/;
+  /* 整句就是在停：停頓、沉默三秒、停了幾秒、空一拍。回傳幾秒，不是就 0。「停下腳步」「等一下」「安靜地」不是 */
+  const restOf = (s) => {
+    const x = String(s || "").replace(/[\s。…]+|\.(?!\d)/g, "");
+    if (/^(?:許久|良久|久久)$/.test(x)) return 3;
+    if (/^(?:片刻|半晌|a?beat|pause)$/i.test(x)) return 1;
+    const m = /^(先|又|再|稍作?|略作?|稍微|略微|小小?的?|短暫的?|一陣|一片|長長的|長時間的?|長)?(停頓|停|頓|沉默|靜默|安靜|空|等|隔|過)[了個]?(.*)$/.exec(x), left = m ? m[3] : "";
+    if (!m) return 0;
+    const n = /^(?:大約|約|差不多)?(\d+(?:\.\d+)?|[半一兩二三四五六七八九十])(?:秒鐘?|拍)(半)?$/.exec(left);
+    if (n) return (NUMS[n[1]] || parseFloat(n[1])) + (n[2] ? 0.5 : 0);
+    if (/^(?:好?幾|數|兩三)(?:秒鐘?|拍)$/.test(left)) return 3;
+    if (/[空等隔過]/.test(m[2]) || (m[2] === "安靜" && !left && !m[1])) return 0;
+    if (/^長/.test(m[1] || "") || /^(?:很久|好久|許久|良久|好一會兒?|好一陣子?)$/.test(left)) return 3;
+    return /^(?:一下子?|一會兒?|片刻|半晌|頓|停)?$/.test(left) ? (/[默靜]/.test(m[2]) ? 2 : 1) : 0;
+  };
+  const later = (x) => { const r = restOf(x); return r && r !== pauseOf(x) ? r : 0; };      /* 要換成「停 N 秒」的才回秒數，本來就這樣寫的不動 */
+  const CLOCK = "\\d{1,2}[:：]\\d{2}(?:[:：]\\d{2})?(?:\\.\\d+)?", TILL = "\\s*[-–—~～至到]\\s*";
+  const STAMP = new RegExp(`^[（(\\[【]?\\s*(?:${CLOCK}(?:${TILL}${CLOCK})?|\\d+(?:\\.\\d+)?\\s*(?:秒|s)?${TILL}\\d+(?:\\.\\d+)?\\s*(?:秒|s)(?![後前鐘內]))\\s*[）)\\]】]?\\s*[|｜:：，、]?\\s*`, "i"), LASTS = /^[（(]?\s*(?:約|大約|時長|長度)?\s*[：:]?\s*\d+(?:\.\d+)?\s*(?:秒鐘?|s|sec)\s*[）)]?\s*[，,：:]?\s*/i;
+  const BULLET = /^(?:[-–—+•●○◎◆◇■□▪▫▸▹►→➤➔➢‣✦★☆·‧✓✔]|\*(?=\s)|\d{1,3}\s*[.．、)）]|[（(]\d{1,3}[）)]|[①-⑳])\s*(?=[^\s\-–—\d.])/, EMOJI = /\d\ufe0f?\u20e3|[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\ufe0f]/gu;
+  const BOX = /[【\[〔［](?![:：])([^】\]〕］]*)[】\]〕］]/g, QUOTE = { "「": "」", "『": "』", "“": "”", "\"": "\"" };
+  /* 「小聲地說」「接著問」：後面那個「說」「問」不用演。喊、吼、罵有語氣，留著 */
+  const SAYS = /(?:接著|繼續|然後|開口|突然|忽然|又|再|便|就)*(?:說道?|道|問道?|回?答道?|回應道?|回道?|開口|表示|補充道?|解釋道?)$/, SHOUT = /(?:大喊|大叫|尖叫|哭喊|喊道?|吼道?|叫道?|罵道?|笑道|嘀咕|嘟囔|喃喃自語|自言自語|低語|耳語|哀求)$/;
+  const WHERE = /[內外]景|白天|[早晚]上|[上下]午|清晨|傍晚|黃昏|深夜|半夜|凌晨|稍後|同時|連續|\b(?:INT|EXT|DAY|NIGHT)\b|[內外日夜晨昏\s：:，,。.、／/｜|\-–—]/gi, CROWD = /^(?:眾人|大家|所有人|全[體班場部]|[兩三四五六七八九十幾]個?人|.{1,6}們)$/;
+  const BOTH = /^(?:同時|一起|異口同聲地?|齊聲)(?:說|講|開口)?$/, SIGN = /(?:寫[著道到]?|顯示|出現|跳出|印著|貼著|標示著?|如下|包括|例如|像是|內容是|標題是|上面是|畫面上)$/;
+  const VERB = new RegExp(`${STEP.source}|低頭|抬頭|抬起頭|轉[頭身過開]|回頭|點頭|搖頭|皺眉|微笑|笑了|苦笑|嘆|愣|沉默|看[著了向]|望[著向]|盯|瞪|瞄|拿[起著出了]|放[下回在到進了]|伸手|[站坐走跑蹲躺趴跪]|推[開門了]|拉[開上著了]|打開|打[了著]|關[上掉]|按[下著了]|遞|揮|擦|摀|抓|握|抱[住著起了]|拍[了著拍打]|敲|翻|穿[上著好]|脫[下掉了]|戴[上著]|收[拾好起到]|喝|吃|咬|接[起過]|掛[上斷掉著]|滑[著手]|靠[近在著]|端|提[著起]|背[著起]|摔|跌|震動|亮起|響起|停[下住]|對看|^把|出現|消失|離開`);
+  /* 拍片的人講的大小，這裡沒有叫這個名字的機位，就找拍起來最像的。真的沒有就空著，寫戲那頁會講 */
+  const SIZES = [[/特寫|近景|半身|胸上|CU$|CLOSE/i, /半身/], [/全景|遠景|全身|空鏡|建立|LS$|WS$/i, /全景|整間/], [/過肩|反打|OTS/i, /反打|肩後/], [/側/, /側/], [/俯/, /往下看/]];
+  const sized = (x, cams) => {
+    if (kindOf(x) !== "size") return null;
+    if (/^(?:中景|MS|MLS|中遠景)$/i.test(x)) return cams[0];
+    const hit = SIZES.find(([re]) => re.test(x)); return (hit && cams.find((c) => hit[1].test(c.name || ""))) || null;
+  };
+
+  const tidy = (text, people, cams) => {
+    const out = [], from = [], aside = [], scenes = [], flat = [], side = [], raw = String(text || "").split(/\r?\n/), whom = (s) => whoIs(s, people, true), called = (p) => [p.name, p.alias].filter((x) => x && x.length > 1);
+    /* spoke：寫出去的上一行是台詞。said：讀進來的上一行也是（中間沒有換場、字幕），再來一行沒有抬頭的就是接著講。last：剛剛是誰在講。fresh：抬頭後面還沒有內容。open：上一行是這裡拼出來的鏡頭，還可以接。top：這一行是標題。at：讀到第幾行 */
+    let spoke = false, said = false, last = "", fresh = true, open = false, top = false, at = 0;
+    const add = (s, row = (flat[at] || {}).row) => { out.push(s); from.push(row); };      /* from：這一行是原本第幾行來的，-1 是好幾行併的 */
+    const put = (s, talk = false) => { add(s); spoke = said = talk; fresh = open = false; };
+    const keep = (s) => side.push([out.length, s]);      /* 不進 text，可是要留在 parts 裡的 */
+    const skip = (kind, body) => { if (NONE.test(body)) return; aside.push({ kind, text: body.replace(/[。.]$/, "") }); keep(kind === LOST ? `「${body}」` : `備註：${/^(?:標題|說明|介紹)$/.test(kind) ? "" : kind + "："}${body}`); };
+    const hush = (s) => keep(/^備註\s*[：:]/.test(s) ? s : "備註：" + s.replace(/^(?:註|注|附註|※|P\.?S\.?)\s*[：:.]?\s*/i, ""));
+    const act = (x) => put(/^[△▲]/.test(x) ? x : "△ " + x);
+
+    /* ----- 誰 ----- */
+    /* 開頭就是某個演員的名字、編號或別名：[這個人, 劇本怎麼叫他, 後面剩什麼] */
+    const opens = (s) => {
+      const code = /^[FMＦＭ]\s?[0-9０-９]{1,5}(?![A-Za-z0-9０-９])/i.exec(s), by = code && people.find((p) => SD.codeOf(p.name) && SD.codeOf(p.name) === SD.codeOf(code[0]));
+      const hit = by ? [by, code[0]] : people.flatMap((p) => called(p).filter((x) => s.startsWith(x) && !/^(?:室|辦公|椅|桌|車|家|台|的位子)/.test(s.slice(x.length)) && !/[0-9０-９]{2}/.test(x.slice(-1) + s[x.length])).map((x) => [p, x])).sort((a, b) => b[1].length - a[1].length)[0];
+      return hit ? [...hit, s.slice(hit[1].length)] : null;
+    };
+    /* 「他」「她」是最近提到的那一位 */
+    const lately = (sex) => {
+      for (let i = out.length - 1; i >= 0; i--) {
+        const l = people.filter((p) => (p.sex || "F") === sex).map((p) => [p, Math.max(-1, ...called(p).map((n) => out[i].lastIndexOf(n)))]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]);
+        if (l.length) return l[0][0];
+      }
+      return null;
+    };
+    const subject = (s) => { const o = opens(s), g = /^([他她])(?!們)(.*)$/.exec(s), p = !o && g && lately(g[1] === "她" ? "F" : "M"); return o ? (/^\s*的/.test(o[2]) ? null : o) : p ? [p, p.name, g[2]] : null; };
+    /* 沒寫是誰的台詞：剛剛在畫面裡做事的，不然就是剛剛在講話的，不然整份只有一個人 */
+    const whose = () => {
+      for (let i = out.length - 1; i >= 0 && !/^鏡頭/.test(out[i]); i--) if (/^△/.test(out[i])) { const o = opens(out[i].replace(/^△\s*/, "")); if (o && !/^\s*的/.test(o[2])) return o[1]; } else if (last) break;
+      const all = people.filter((p) => raw.some((x) => called(p).some((n) => x.includes(n)))); return last || (all.length === 1 ? all[0].name : "");
+    };
+
+    /* ----- 鏡頭 ----- */
+    /* 這一段是在講機位、大小或運鏡 */
+    const lensy = (x) => !!x && x.length < 12 && (kindOf(x) === "size" || move(x) || cams.some((c) => c.name && (x.includes(c.name) || (x.length > 1 && c.name.includes(x)))));
+    /* 特寫的是臉還是手：看這一格寫了什麼。沒寫到手和東西的就是臉 */
+    const zoom = (x, what) => {
+      if (!/^(?:大?特寫|E?CU|CLOSE[- ]?UP)$/i.test(x)) return x;
+      what = what.replace(/手持|對手(?![機上裡])|[歌助選新高水兇殺幫]手(?![機上裡])|分手|住手|手忙腳亂|手足無措|指[導責示望揮]|桌[前邊旁]|包[圍容括含]/g, "");      /* 有「手」「桌」，可是不是在拍手和東西 */
+      const hand = what.search(/手|指|稿|紙|桌|筆|杯|鍵盤|螢幕|信封|錢|證件|袋|盒|包/), face = what.search(/臉|表情|眼|嘴|淚|眉|笑|哭|抬頭|低頭|看|盯|瞪|愣|[：:]/);
+      return hand >= 0 && (face < 0 || hand < face) ? x : "臉部特寫";
+    };
+    const ahead = () => { const l = []; for (const r of flat.slice(at + 1, at + 4)) { if (!r.s || r.lens || SHOT.test(r.s) || SCENE.test(r.s) || /^(?:鏡頭|機位|鏡位)\s*[：:]/.test(r.s) || /^(?:size|lens)$/.test(kindOf(r.s.split(/[：:]/)[0]))) break; l.push(r.s.replace(/^[^：:]{1,4}[：:]/, (x) => (kindOf(x.slice(0, -1)) ? "" : x))); } return l.join(" "); };
+    /* 景別、機位、運鏡分開寫的，併成同一行；寫得出機位名字的放前面 */
+    const lens = (l, more) => {
+      const was = open && more ? (from.pop(), out.pop()).replace(/^鏡頭：|。$/g, "").split("，") : [], all = [...was, ...l], cam = all.findIndex((x) => cams.some((c) => c.name && (x.includes(c.name) || (x.length > 1 && c.name.includes(x)))));
+      if (cam > 0) all.unshift(...all.splice(cam, 1));
+      put(`鏡頭：${all.join("，")}。`); open = true; if (was.length) from[from.length - 1] = -1;
+    };
+    /* 「側面，手持，F001坐在主播台」：前面是機位和運鏡，後面是動作。all：整段都在講怎麼拍 */
+    const move = (x) => R.moves.some((m) => (m.words || []).some((w) => x.replace(/^(?:鏡頭|機器|慢慢|緩緩|輕輕)+/, "").startsWith(w)));
+    const shot = (body, all) => {
+      said = false;
+      const bare = (x) => x.replace(/[，,。；;、：:\s]+$/, "").trim(), got = [];
+      const l = body.replace(STAMP, "").replace(LASTS, "").replace(/^[（(]([^）)]*)[）)]\s*[：:]?\s*/, "$1，").replace(/^(?:[^，,。：:「（(\s]{1,12}(?:\s*[/／|｜]\s*|\s+[-–—]\s+))+/, (x) => x.replace(/\s*[/／|｜]\s*|\s+[-–—]\s+/g, "，")).replace(/^([^\s，,。：:]{2,8})\s+/, (x, a) => (lensy(a) ? a + "，" : x)).split(/(?<=[，,。；;、：:])/);
+      while (l.length && (!bare(l[0]) || lensy(bare(l[0])))) { const x = bare(l.shift()); if (x) got.push(x); }
+      let rest = l.join("").trim();
+      if (got.length && rest && (all || (!VERB.test(rest) && !/[：:「『“"（(]/.test(rest)))) { got.push(bare(rest)); rest = ""; }      /* 「特寫：F001的手」：在講拍哪裡，不是動作 */
+      if (got.length) lens(got.map((x) => zoom(x, got.slice(1).join() + (rest || " " + ahead()))), all || got.every(move));
+      else if (rest && (all || (top && !VERB.test(rest) && !/[。！？!?：:「]/.test(rest)))) { skip(all ? "運鏡" : "標題", rest); rest = ""; }
+      if (rest) one(rest, true);
+    };
+
+    /* ----- 台詞 ----- */
+    /* 台詞裡的括號：停頓換成「停 N 秒」；別人的動作、音效、字幕不是這個人的語氣，拿出來自己一行 */
+    const inner = (x, p) => {
+      const r = later(x), m = /^([^：:]{1,8}?)\s*[：:]\s*(.+)$/.exec(x), kind = m && kindOf(m[1].trim()), who = opens(x) || others.filter((n) => x.startsWith(n)).map((n) => ["", n, x.slice(n.length)])[0];
+      if (r) return { keep: `（停 ${r} 秒）` };
+      if (kind === "aside") return { row: () => skip(m[1].trim(), m[2]) };
+      if (kind === "fx" || (NOISE.test(x) && !BREATH.test(x) && !opens(x))) return { row: () => put("音效：" + (kind === "fx" ? m[2] : x)) };
+      return !who || !VERB.test(who[2]) ? { keep: `（${x}）` } : who[0] && who[0] === p ? { keep: `（${who[2].trim()}）` } : { row: () => act(x) };
+    };
+    /* 整句用引號包起來的，引號拿掉。句子裡引用別人的話不動 */
+    const unquote = (b) => {
+      const q = b[0], end = QUOTE[q]; if (!end) return b;
+      const left = b.split(new RegExp(`${q}[^${end}]*${end}`)).join("").replace(/[（(][^）)]*[）)]|[\s。，,.]/g, "");
+      return left ? b : b.split(q).join("").split(end).join("").trim();
+    };
+    /* 一句台詞。call 是劇本怎麼叫他，p 是哪一位（選角板上沒有就空著）。row 有給、又沒有要改的，就照抄 */
+    const speak = (call, p, hint, body, row) => {
+      const both = said && row ? "搶話" : "";              /* 「同時」：一個人的是跟上一句疊在一起，好幾個人的不用再記 */
+      const bio = /\d\s*歲/.test(hint), h0 = bio ? "" : hint.trim(), h1 = MUTE.test(body) ? h0 : h0.split(/[，,、；;]/).map((x) => { const r = later(x), y = x.trim(); return r ? `停 ${r} 秒` : BOTH.test(y) ? (CROWD.test(call) ? y : both) : /^(?:CONT['’]?D?\.?|CONTINUED|續|[男女]性?)$/i.test(y) ? "" : y; }).filter(Boolean).join("，"), words = unquote(body.replace(BOX, "（$1）").trim());
+      const parts = words.split(/([（(][^）)]*[）)])/).filter((x) => x).map((x) => { const n = /^[（(]([^）)]*)[）)]$/.exec(x); return { was: x, ...(!n ? { keep: x } : BOTH.test(n[1].trim()) ? { keep: CROWD.test(call) ? x : both && `（${both}）` } : inner(n[1].trim(), p)) }; });
+      last = call; if (bio) hush(`${call}，${hint.trim()}`);
+      if (row && h1.replace(/\s/g, "") === hint.trim().replace(/[；;、,]/g, "，").replace(/\s/g, "") && words === body.trim() && parts.every((x) => x.keep === x.was || x.keep === x.was.replace("(", "（").replace(")", "）"))) return put(row, true);
+      const early = [], tone = () => bits([h1, ...early].join("，")).filter((x) => !deed(x) && !OVER.test(x) && !pauseOf(x)).join("，"); let buf = "", how = h1;      /* 話講到一半插進別的事，後半句的語氣照前半句 */
+      for (const x of parts) { if (/^[（(]/.test(x.was) && x.keep) early.push(x.was.slice(1, -1)); else break; }
+      const flush = () => { if (buf.trim()) { put(`${call}${how ? `（${how}）` : ""}：${buf.trim()}`, true); how = tone(); } buf = ""; };
+      for (const x of parts) { if (x.row) { flush(); x.row(); } else buf += x.keep; }
+      flush(); said = true;
+    };
+    /* 冒號前面那段是誰、怎麼講：「F001小聲地說」「F001 OS」「F001、M010」。不是人就回 null */
+    const voices = (label) => {
+      if (!label || SIGN.test(label)) return null;
+      const many = label.split(/\s*(?:[、，,&＆＋+／/]|和|跟|與|及)\s*/).filter(Boolean);
+      if (many.length > 1 && many.every(whom)) return many.map((x, i) => [x, whom(x), i ? "搶著" : ""]);
+      if (whom(label)) return [[label, whom(label), ""]];
+      const o = subject(label);
+      if (o) {
+        const rest = o[2].trim(), toward = (x, to) => (/鏡頭|觀眾/.test(to) || !(opens(to) || /^[他她]|大家|對方|旁邊/.test(to)) ? x : "");
+        return [[o[1], o[0], rest.replace(/^[\s，,、]+/, "").replace(SAYS, "").replace(/(?:轉頭|轉身)?(?:對著?|跟|向|朝|朝著)\s*([^，,]{1,8})$/, toward).replace(/[，,\s]+$/, "").replace(/[地得]$/, "")]];
+      }
+      if (opens(label)) return label.length < 13 ? [[label, null, ""]] : null;      /* 「F001的媽媽」是另一個人 */
+      const os = /^(.{1,8}?)\s*((?:旁白|內心|心裡)?\s*(?:OS|O\.S\.?|VO|V\.O\.?)|內心|心聲)$/i.exec(label);
+      if (os) return [[os[1].trim(), null, os[2].trim()]];
+      const says = SAYS.exec(label), way = says ? label.slice(0, says.index) : SHOUT.test(label) ? label : "", cut = way && R.how.flatMap((x) => x.words).concat("笑", "哭", "急", "嘀咕", "嘟囔", "喃喃", "自言", "低語", "耳語").map((w) => way.indexOf(w)).concat(way.search(STEP)).filter((n) => n > 0).sort((a, b) => a - b)[0];
+      if (way && way.length < 13 && (says || cut)) return [[cut ? way.slice(0, cut).replace(/[很更最非常有點]+$/, "") : way, null, cut ? way.slice(cut).replace(/[地得]$/, "") : ""]];
+      return label.length < 13 ? [[label, null, ""]] : null;
+    };
+    const talk = (label, hint, body, row) => {
+      const l = voices(label); if (!l) return false;
+      for (const [call, p, way] of l) speak(call, p, [way, hint].filter(Boolean).join("，"), body, l.length === 1 && !way && call === label ? row : "");
+      return true;
+    };
+    /* 小說那樣寫的：「又是他？」M010拉了張椅子坐下。F001抬起頭，說：「好。」引號裡是話，外面是動作或怎麼講 */
+    const tale = (s) => {
+      const l = s.replace(/"([^"]*)"/g, "「$1」").split(/([「『“][^」』”]*[」』”])/).filter((x) => x.trim()), quoted = (x) => !!x && !!QUOTE[x[0]] && x.length > 2, bare = (x) => (x || "").trim().replace(/[，,：:。.\s]+$/, ""), tag = (x) => SAYS.test(bare(x)) || SHOUT.test(bare(x));
+      /* 裡面有標點收尾，或外面寫了「說」「問」的才是話。「寫著「停播」的紙條」不是 */
+      const talks = l.map((x, i) => quoted(x) && (/[。！？!?…，,～~—]$/.test(x.slice(1, -1)) || (/[：:]\s*$/.test(l[i - 1] || "") && /^$|^[，,。（(\s]/.test(l[i + 1] || "")) || tag(l[i - 1]) || tag(l[i + 1]))), seg = [];
+      l.forEach((x, i) => { const p = seg[seg.length - 1]; if (!talks[i] && p && !p.q) p.t += x; else seg.push({ q: talks[i], t: x }); });
+      const i = seg.findIndex((x) => x.q); if (i < 0) return false;
+      const find = (x, back) => { const c = ((x || {}).t || "").split(/[。！？!?，,、；;：:]/).map((y) => subject(y.trim().replace(/^(?:這時|突然|忽然|然後|接著)/, ""))).filter(Boolean); return back ? c.pop() : c[0]; };
+      const near = seg[i - 1] && (/[：:，,]\s*$/.test(seg[i - 1].t) || tag(seg[i - 1].t)) && find(seg[i - 1], true), who = near || find(seg[i + 1]) || find(seg[i - 1], true) || (voices(bare((seg[i + 1] && tag(seg[i + 1].t) ? seg[i + 1] : seg[i - 1] || {}).t)) || []).map((x) => [x[1], x[0]])[0];
+      if (!who) return false;
+      let buf = "", how = [];
+      const flush = () => { if (buf) speak(who[1], who[0], how.filter(Boolean).join("，"), buf, ""); buf = ""; how = []; };
+      /* 「F001抬起頭，小聲地說」去掉名字和「說」，剩下怎麼講 */
+      const manner = (x) => { const c = x.split(/(?<=[，,、])/), n = c.findIndex((y) => subject(y.trim())); if (n >= 0) c.splice(0, n + 1, subject(c[n].trim())[2]); return c.join("").replace(/[（(]([^）)]*)[）)]/g, "，$1，").replace(SAYS, "").replace(/^[，,、\s]+|[，,、\s]+$/g, "").replace(/[，,]{2,}/g, "，").replace(/[地得]$/, ""); };
+      seg.forEach((x, k) => {
+        if (x.q) { buf += x.t.slice(1, -1); return; }
+        const c = x.t.replace(/^[，,。、\s]+/, "").split(/(?<=[。！？!?])/).map((y) => y.trim()).filter(Boolean);
+        c.forEach((y, n) => {
+          const o = subject(y), left = o && o[2].replace(/[（(][^）)]*[）)]/g, "").trim();
+          if (o && !left) { how.push(o[2].replace(/[（）()]/g, "").trim()); return; }      /* 「F001（小聲）「便當到了沒？」」：只有名字和語氣 */
+          if ((n === c.length - 1 && seg[k + 1] && (/[，,：:]$/.test(y) || tag(y))) || (!n && k && tag(y))) { how.push(voices(bare(y)) && !subject(bare(y)) && !find({ t: y }) ? (voices(bare(y))[0] || [])[2] : manner(bare(y))); return; }
+          flush(); act(subject(y) || find({ t: y }) ? y : who[1] + y);
+        });
+      });
+      flush(); return true;
+    };
+
+    /* ----- 一行 ----- */
+    const HOP = /^(?:鏡頭|畫面)?(?:切換?|跳|換|轉|拉|帶)[到至回]\s*(.+?)[。.]?$/;
+    const one = (s, gap) => {
+      /* 本來就照這裡寫的 */
+      if (/^[△▲]/.test(s)) {
+        const x = s.replace(/^[△▲]\s*/, "").replace(/^[（(](.*)[）)]$/, "$1"), r = restOf(x), to = HOP.exec(x);
+        return r ? put(`（停 ${r} 秒）`) : to && lensy(to[1]) ? lens([to[1]]) : put(s);
+      }
+      const cam = /^(?:鏡頭|機位|鏡位)\s*[：:]\s*(.*)$/.exec(s), doer = cam && opens(cam[1]);
+      if (cam) {
+        if (doer && VERB.test(doer[2]) && !/^\s*的/.test(doer[2])) return act(cam[1]);      /* 「鏡頭：F001坐在主播台前」寫的是畫面 */
+        const big = /^(?:大?特寫|E?CU|CLOSE[- ]?UP)(?=$|[，,。\s])/i.exec(cam[1]); return put(big ? s.replace(big[0], zoom(big[0], cam[1].slice(big[0].length) + ahead())) : s);      /* 「特寫」多半是臉，不要拿去對「桌面特寫」「手部特寫」 */
+      }
+      const box = /^[【\[〔［](?![:：])([^】\]〕］]+)[】\]〕］]\s*[：:]?\s*(.*)$/.exec(s);
+      if (box) {
+        const x = box[1].trim(), rest = box[2];
+        if (/^(?:鏡頭|機位|鏡位)$/.test(x)) return rest && shot(rest);
+        if (rest) return one(kindOf(x) || HEAD.test(x) || whom(x) ? `${x}：${rest}` : `（${x}）${rest}`, gap);
+        return x.length > 15 || /[。！？!?，,：:]/.test(x) || opens(x) || VERB.test(x) || restOf(x) || NOISE.test(x) || TURN.test(x) || SHOT.test(x) || lensy(x) ? one(x, gap) : skip("標題", x);
+      }
+      if (!/^備註\s*[：:]/.test(s)) s = s.replace(BOX, "（$1）");
+      if (/^(?:※|P\.?S\.?[\s.：:]|https?:)/i.test(s)) return hush(s);
+      const nth = SHOT.exec(s), part = PART.exec(s), bare = s.replace(/^[（(](.*)[）)]$/, "$1").replace(/^[\s\-–—~～*=]+|[\s\-–—~～*=]+$/g, "");
+      if (nth) open = false;
+      if (nth) return shot(nth[1].replace(/^[：:，,。.、／/｜|\-–—\s]+/, ""));
+      if (part) { said = false; const x = part[1].replace(STAMP, "").trim(); return !x ? undefined : /[。！？!?：:「]/.test(x) || VERB.test(x) ? one(x, true) : skip("標題", x); }
+      if (TURN.test(bare)) { said = false; return skip("轉場", bare.replace(/[：:。.\s]+$/, "")); }
+      if (/^(?:act|line|note|told)$/.test(kindOf(s))) { said = false; return; }      /* 只有「台詞」「畫面」兩個字，內容在下一行 */
+      const alone = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s);
+      if (alone) {
+        const x = alone[1].trim(), r = later(x), m = /^([^：:]{1,8}?)\s*[：:]\s*(.+)$/.exec(x);
+        if (r || x === "安靜") return put(`（停 ${r || 2} 秒）`);
+        if (kindOf(x) === "size") return lens([zoom(x, ahead())]);
+        if (m && kindOf(m[1])) return one(x, gap);
+        return (NOISE.test(x) || /[笑哭叫喊泣]聲$/.test(x)) && !BREATH.test(x) && !opens(x) ? put("音效：" + x) : put(s);
+      }
+      /* 「（近景）F001看著稿子」「（OS）他怎麼還不回我」「（F001）各位觀眾」 */
+      const front = /^[（(]([^（）()]{1,10})[）)]\s*[：:]?\s*(.+)$/.exec(s), fx = front && front[1].trim(), fk = front && kindOf(fx);
+      if (fk === "size") return shot(fx + "，" + front[2]);
+      if (fk === "mind" || fk === "told") { const w = fk === "mind" && whose(); return speak(w || "旁白", w ? whom(w) : null, w ? "OS" : "", front[2], ""); }
+      if (front && whom(fx)) return talk(fx, "", front[2], "");
+      s = s.replace(/^(?:BITE|SB|SOT)[\s：:]+(?=\S+[：:])/i, "");
+      const m = /^([^：:（(「『“]{1,30}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s), clock = m && /\d$/.test(m[1]) && /^\d{2}(?!\d)/.test(m[3]);
+      if (/[「『“"]/.test(s) && !clock && !(m && kindOf(m[1].trim())) && !/^[^：:「『“"]{1,30}[：:]\s*[「『“"][^」』”"]*[」』”"]$/.test(s) && (!m || /^[「『“"]/.test(m[3])) && tale(s)) return;
+      if (clock) return act(s);                             /* 「晚上 10:30，攝影棚裡只剩F001」 */
+      if (m) {
+        const [, a, hint = "", body] = m, label = a.trim(), kind = whom(label) ? "" : kindOf(label), w = /^(?:mind|line)$/.test(kind) ? whose() : "", from = /^(?:told|mind)$/.test(kind) && whom(hint.trim());
+        if (HEAD.test(label) || /^\d+$/.test(label)) return void add(s);
+        if (kind === "note" || (kind && NONE.test(body))) { said = kind === "note" && said; if (!NONE.test(body)) hush(s); return; }
+        if (kind === "aside") { said = false; return skip(label, body); }
+        if (kind === "fx") return put("音效：" + (hint ? hint + "，" : "") + body);
+        if (kind === "size") return shot([label, hint].filter(Boolean).join("，") + "，" + body);
+        if (kind === "lens") return shot(body, true);
+        if (from) return speak(hint.trim(), from, "OS", body, "");
+        if (kind === "told") return speak("旁白", null, hint, body, label === "旁白" ? s : "");
+        if (kind === "mind") return speak(w || "旁白", w ? whom(w) : null, [w && "OS", hint].filter(Boolean).join("，"), body, "");
+        if (kind === "act") return one(/^[△▲（(]/.test(body) || (/^[^：:]{1,16}[：:]/.test(body) && opens(body)) ? body : "△ " + body, gap);
+        if (kind === "line") return /^[^：:「」『』“”"，。]{1,16}[：:]/.test(body) ? one(body, gap) : w ? speak(w, whom(w), hint, body, "") : skip(LOST, unquote(body));
+        if (SIGN.test(label)) return act(s);
+        if (body && talk(label, hint, body, s)) return;
+        if (label.length < 13) return put(s, !!body);
+      }
+      const to = HOP.exec(s), size = /^([^\s，,。]{2,8})\s*[，,\s]\s*(.+)$/.exec(s), word = s.replace(/[。.]$/, ""), rest = restOf(word), who = opens(s), bar = who && /^(?:\s*[|｜]|\s+[-–—]+\s)\s*(.+)$/.exec(who[2]), chat = who && /^\s+(\S.*)$/.exec(who[2]);
+      if (rest) return put(`（停 ${rest} 秒）`);
+      if (SOUND.test(word) && !opens(word) && !/[你妳我您咱他她]/.test(word)) return put("音效：" + word);
+      if (to && lensy(to[1])) return lens([to[1]]);
+      if (/^(?:鏡頭|機器)(?!前|外|旁|裡|後|上|的|都|沒)/.test(s) && s.length < 24) { const x = word.replace(/^(?:鏡頭|機器)\s*/, ""); said = false; const l = x.split(/[，,。]/).map((y) => y.trim()).filter(Boolean); return lensy(l[0].slice(0, 11)) ? lens(l, move(l[0])) : skip("運鏡", word); }
+      if (kindOf(word) === "size") return lens([zoom(word, ahead())]);
+      if (size && kindOf(size[1]) === "size") return shot(s);
+      if (size && /^(?:aside|fx)$/.test(kindOf(size[1])) && /^\s/.test(s.slice(size[1].length))) return one(`${size[1]}：${size[2]}`, gap);
+      if (bar || (chat && speechy(chat[1]))) return talk(who[1], "", (bar || chat)[1], "");
+      if (/^[「『“]/.test(s) && unquote(s) !== s) { said = false; return skip(LOST, unquote(s)); }
+      /* 台詞下面、開頭是某個人在做什麼的：是動作，不要接在台詞後面唸出來。整份沒用 △ 的，空一行才寫的也是動作 */
+      const doing = said && !/[你妳我您咱][們]?|[？?]|[嗎吧呢啊喔啦]/.test(s) && (() => { const x = who ? who[2] : (others.filter((n) => s.startsWith(n)).map((n) => s.slice(n.length))[0] || (/^(?:兩人|兩個人|眾人|所有人|鏡頭|畫面)(.*)$/.exec(s) || [])[1]); return !!x && !/^[，,、。！!]/.test(x) && (/^的/.test(x) ? /響|震|亮|掉|倒|[開關]了/ : VERB).test(x.slice(0, 14)); })();
+      return spoke && (!said || doing || (gap && !marked)) ? act(s) : put(s, said);
+    };
+
+    /* ----- 先把每一行前面的雜物拿掉：項目符號、編號、時間碼、粗體、表情符號 ----- */
+    const marked = raw.some((x) => /^\s*[△▲]/.test(x)), times = raw.filter((x) => STAMP.test(x.trim())).length, rows = []; let gap = true;
+    raw.forEach((x, row) => {
+      let s = x.replace(/[\u200b-\u200f\u2060\ufeff]/g, "").replace(EMOJI, "").replace(/[︰﹕∶]/g, "：").trim(), head = false, dot = false;
+      if (!s) { gap = true; return; }
+      const strip = () => {
+        if (!/[*#>`_＃＊]|[=＝~～]{2}|[-–—]{2}/.test(s)) return;
+        s = s.replace(/^(?:>\s*)+/, "").replace(/^[#＃]{1,6}\s*/, () => { head = true; return ""; }).replace(/^＊\s+/, "").replace(/^([=＝*~～_]{2,}|[-–—]{2,})\s*([^=＝~～_].*?)\s*(?:[=＝*~～_]{2,}|[-–—]{2,})$/, (y, a, z) => (/[*]/.test(a) || (/[-–—]/.test(a) && !SCENE.test(z) && !SHOT.test(z)) ? y : ((head = true), z))).replace(/^\*\*([^*]+)\*\*$/, (y, z) => { head = head || /^[^：:]*$|[：:]$/.test(z) ? head || "bold" : head; return z; }).replace(/\*{2,3}|`+/g, "").replace(/^\*([^*]+)\*$|^_+([^_]+)_+$/, (y, a, b) => (/[：:（(「『“【\[]/.test(a || b) ? a || b : `（${a || b}）`));      /* 整行斜體是動作或聲音，不是台詞 */
+        s = s.replace(/\*([^*\s][^*]{0,30}?)\*/g, (y, z, i, all) => (/[\p{L}\p{N}]$/u.test(all.slice(0, i)) && /^[\p{L}\p{N}]/u.test(all.slice(i + y.length)) ? z : `（${z}）`)).trim();      /* *嘆氣* 是動作，「今天*真的*好累」是加重 */
+      };
+      const rule = () => { if (!/^(?:\d{1,3}\s*[.．、)）]\s*)?[-–—=＝_*＊~～\s]{3,}$/.test(s)) return false; gap = true; rows.push({ s: "", gap, row, rule: true }); return true; };
+      if (rule()) return; strip(); if (rule()) return;
+      for (let k = 0; k < 2; k++) {
+        s = s.replace(BULLET, () => { dot = true; return ""; }).replace(/^\[[ xX✓]?\]\s*/, "");
+        const t = STAMP.exec(s), rest = t && s.slice(t[0].length);
+        if (t && (times > 1 || /[-–—~～至到]/.test(t[0]) || /^[（(\[【]/.test(s) || /^[△▲]/.test(rest) || opens(rest))) s = rest;
+        if (!k && /^[>#＃*]/.test(s)) strip();                      /* 「- ### 第二場」「> - **某某**：…」：剝掉一層，裡面還有一層 */
+      }
+      if (s) rows.push({ s, gap, row, head, dot });
+      gap = false;
+    });
+
+    /* ----- 表格（分鏡表）：第一列寫每一欄是什麼，照欄位拆成一行一行 ----- */
+    const cellsOf = (s) => (/^\|.*\|?$/.test(s) ? s.replace(/^\||\|$/g, "").split("|") : s.split("\t").length > 2 ? s.split("\t") : null);
+    const COLS = [["", /^(?:#|no\.?|編號|序號?|鏡號|鏡頭號|鏡次|cut|shot|分鏡|鏡|時間碼?|秒數?|時長|長度|場次?|場景|地點)$/i], ["act", /描述|內容/], ["lens", /景別|機位|鏡位|鏡頭|運鏡|角度|拍法/], ["who", /^(?:角色|人物|誰|說話者|講者|演員)$/], ["how", /語氣|情緒|怎麼講/], ["say", /台詞|臺詞|對白|旁白|口白|對話/], ["fx", /音效|聲音/], ["aside", /字幕|字卡|文字|音樂|配樂|BGM|轉場|特效|道具|服裝|燈光/i], ["act", /畫面|動作|場面|表演|走位|劇情/]];
+    let cols = null;
+    for (const r of rows) {
+      const c = !r.rule && cellsOf(r.s), l = c && c.map((x) => x.replace(/<br\s*\/?>/gi, "\n").trim());
+      if (!l) { cols = null; flat.push(r); continue; }
+      if (l.every((x) => /^[:\-–—\s]*$/.test(x))) continue;
+      const names = l.map((x) => (COLS.find(([, re]) => re.test(x)) || ["?"])[0]), cell = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean).forEach((x) => flat.push({ s: x, gap: true, row: r.row }));
+      if (!cols && names.filter((x) => x !== "?").length >= Math.max(2, l.length / 2)) { cols = names.map((k, i) => [k, l[i]]); continue; }
+      if (!cols) { const w = l.findIndex((x) => whom(x)); if (w >= 0 && l[w + 1]) cell(`${l[w]}：${l[w + 1]}`); l.forEach((x, i) => { if (!(w >= 0 && (i === w || i === w + 1)) && !NONE.test(x) && !/^[\d.:：\s\-–—秒s]+$/i.test(x)) cell(x); }); continue; }
+      const got = (k) => l.filter((x, i) => (cols[i] || [])[0] === k && !NONE.test(x)), look = got("lens").join("，"), who = got("who")[0] || "", how = got("how").join("，"), acts = got("act");
+      if (look) flat.push({ s: look, gap: true, row: r.row, lens: true });
+      acts.forEach((x) => cell(x.split("\n").map((y) => (/^[△▲]|[：:]/.test(y) ? y : "△ " + y)).join("\n"))); got("fx").forEach((x) => cell("音效：" + x));
+      l.forEach((x, i) => { const [k, name] = cols[i] || ["?", ""]; if (/^(?:aside|\?)$/.test(k) && !NONE.test(x)) cell(k === "?" ? `備註：${name && kindOf(name) !== "note" ? name + "：" : ""}${x.replace(/\n/g, " ")}` : `${name}：${x}`); });
+      const own = who || (acts.map((y) => opens(y.replace(/^[△▲]\s*/, ""))).find(Boolean) || [])[1], told = cols.some((y) => /旁白|口白/.test(y[1])) && !cols.some((y) => /台詞|臺詞|對白|對話/.test(y[1]));
+      for (const x of got("say").flatMap((y) => y.split("\n"))) cell(/^[^：:「」，。]{1,16}[：:]/.test(x) ? x : own && !told ? `${own}${how ? `（${how}）` : ""}：${x}` : `${told ? "旁白" : "台詞"}：${x}`);
+    }
+
+    /* ----- 一行一行讀 ----- */
+    /* 劇本裡別的地方講過話、選角板上沒有的人（助理、導播）：看到「助理衝進來」就知道是在講他 */
+    const others = [...new Set(flat.map((r) => (/^([^：:（(「，。\s]{2,6})\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*\S/.exec(r.s) || [])[1]).filter((x) => x && !kindOf(x) && !HEAD.test(x) && !opens(x)).concat("有人", "工作人員", "助理", "導播", "攝影師", "手機", "電話", "螢幕"))];
+    const wrapped = (r) => /^[（(][^（）()]*[）)]$/.test(r.s), plain = (r) => r && r.s && !r.gap && !r.head && !/^[△▲【\[]/.test(r.s) && !wrapped(r) && !whom(r.s) && !/^[^：:「」，。]{1,16}[：:]/.test(r.s);
+    /* 「22:31 F019 你在哪」：名字空一格就接話的那種。整份都這樣寫才算，不然「F001 坐在主播台」是動作 */
+    const bold = (x) => /^[你妳我您欸誒喂嘿蛤]|[？?！!]$|[嗎吧呢啊喔啦欸耶]$|什麼|怎麼/.test(x), after = flat.map((r) => (/[：:]/.test(r.s) ? null : /^\s+(\S.*)$/.exec((opens(r.s) || [])[2] || ""))).filter(Boolean).map((x) => x[1]), chatty = after.length > 2 && after.filter(bold).length * 2 >= after.length;
+    const speechy = (x) => /^[你妳我您欸誒喂嘿蛤]/.test(x) || (!VERB.test(x.slice(0, 6)) && (chatty || bold(x)));
+    const tail = [], polite = (r, last) => { if (r && !r.done && CHAT.test(r.s)) { r.done = true; if (last) tail.unshift(r.s); else skip("說明", r.s); } }, solid = flat.filter((r) => r.s);
+    for (let k = 0; k < solid.length && k < 3 && (CHAT.test(solid[k].s) || solid[k].head); k++) polite(solid[k]);
+    for (let k = solid.length - 1; k > 0 && solid[k].gap && CHAT.test(solid[k].s); k--) polite(solid[k], true);
+    /* 編劇軟體：名字自己一行、下面才是台詞。整份這樣寫過，選角板上沒有的名字也認 */
+    const column = flat.some((r, k) => r.s && r.gap && r.s.length < 9 && whom(r.s.replace(/\s*[（(].*$/, "")) && flat[k + 1] && !flat[k + 1].gap && flat[k + 1].s);
+    const nth = (x) => { const m = SCENE.exec(x); return m ? x.slice(0, x.length - m[1].length).replace(/[\s：:，,。.、／/｜|\-–—]/g, "") : ""; };
+    let block = "", notes = 0;                              /* 「登場人物：」下面一條一條的介紹，不是台詞 */
+    for (at = 0; at < flat.length; at++) {
+      const r = flat[at], s = r.s; top = !!r.head;
+      if (r.done) continue;
+      if (r.rule) { block = ""; continue; }
+      const inside = s.replace(/^[【\[〔［]([^】\]〕］]+)[】\]〕］]\s*[：:]?\s*/, "$1 ").trim(), title = !/^[（(]/.test(s) && (SCENE.exec(inside) || (PLACE.test(inside) && !opens(inside) && !VERB.test(inside) && [inside, inside]));
+      if (title) {
+        const rest = title[1].replace(STAMP, "").trim(), body = opens(rest) || (/。$/.test(rest) && VERB.test(rest));
+        scenes.push({ say: body ? "" : rest, head: body ? inside.slice(0, inside.length - title[1].length).replace(/[\s：:，,。.、／/｜|\-–—]+$/, "") : inside, no: nth(inside) }); keep(scenes[scenes.length - 1]); block = ""; fresh = true; said = open = false; if (body) one(rest, true); continue;
+      }
+      const spot = /^(?:[【\[]\s*(?=(?:場景|地點|時間|場次)\s*[】\]]))?(場景|地點|景|時間|時|場次|日|夜|內|外)\s*(?:[】\]]\s*[：:]?|[：:])\s*(.*)$/.exec(s);
+      if (spot) {
+        block = ""; said = open = false; const now = scenes[scenes.length - 1];
+        if (fresh && now && !(now.no && nth(spot[2]) && nth(spot[2]) !== now.no)) { if (!now.say.includes(spot[2])) { now.say = [now.say, spot[2]].filter(Boolean).join(" "); now.head = [now.head, spot[2]].filter(Boolean).join(" "); } } else if (/場景|地點|^景/.test(spot[1])) { scenes.push({ say: spot[2], head: spot[2], no: nth(spot[2]) }); keep(scenes[scenes.length - 1]); fresh = true; } else keep(s);
+        continue;
+      }
+      const word = s.replace(/\s*[：:]$/, ""), kind = kindOf(word);
+      const plate = r.head && !kind && !whom(s) && !SHOT.test(s) && !PART.test(s) && !/[：:].|[。！？!?]$/.test(s) && (r.head !== "bold" || !(wrapped(r) || TURN.test(s) || NOISE.test(s) || VERB.test(s) || lensy(s) || opens(s)));
+      if (plate) { block = ""; if (!/^.{0,4}(?:劇本|分鏡|正文|腳本).{0,3}$/.test(s)) skip("標題", s); continue; }
+      if (kind === "note" && (r.head || word !== s || CAST.test(word))) { block = r.head ? "head" : "list"; notes = 0; keep("備註：" + word); continue; }
+      if (block) {
+        const end = /^[△▲]|^(?:鏡頭|機位|鏡位)\s*[：:]/.test(s) || SHOT.test(s) || (!r.dot && !BIO.test(s) && ((r.gap && notes) || (block === "list" && /[。！？!?」…]$/.test(s))));
+        if (!end) { notes++; skip("介紹", s); continue; }
+        block = "";
+      }
+      if (!out.length && /^[^：:]{1,12}[：:]/.test(s) && opens(s) && BIO.test(s) && !/[。！？!?…」]$|[我你妳您]/.test(s)) { skip("介紹", s); continue; }
+      if (r.lens) { shot(s); continue; }
+      const solo = /^([^：:（(，。！？!?「]{1,16}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]?$/.exec(s), mind = solo && opens(solo[1]);
+      if (solo && (whom(solo[1]) || (mind && /^\s*(?:OS|O\.S\.?|VO|V\.O\.?)$/i.test(mind[2])) || (column && r.gap && solo[1].length < 7 && !kindOf(solo[1]) && !VERB.test(solo[1]) && !TURN.test(s) && !restOf(s)))) {
+        let n = at + 1, hint = solo[2] || "", body = "";
+        if (flat[n] && !flat[n].gap && wrapped(flat[n])) hint = [hint, flat[n++].s.slice(1, -1)].filter(Boolean).join("，");
+        while (plain(flat[n]) || (body && flat[n] && !flat[n].gap && wrapped(flat[n]) && plain(flat[n + 1]))) body += flat[n++].s;
+        if (body) { one(`${solo[1].trim()}${hint ? `（${hint}）` : ""}：${body}`, true); at = n - 1; continue; }
+      }
+      one(s, r.gap);
+    }
+    tail.forEach((x) => skip("說明", x));
+    const trim = (x) => x.replace(/^[\s：:，,／/\-–—|｜]+|[\s：:，,／/\-–—|｜]+$/g, "");
+    /* 標題底下什麼都沒有，就不算一場：同一場寫了兩行標題的併起來，最前面列的大綱收成備註 */
+    const heads = side.filter((x) => typeof x[1] !== "string"), full = heads.map((x, k) => out.slice(x[0], heads[k + 1] ? heads[k + 1][0] : out.length).some((y) => y && !/^(?:場景|時間|地點|人物|備註|場次)：/.test(y))), core = (x) => x.replace(WHERE, "");
+    const spoken = (x) => /^(?!(?:鏡頭|音效|備註|場景|旁白|口白|畫外音)[：（])[^：:△（「]{1,24}(?:（[^）]*）)?：./.test(x), ahead1 = heads.length > 0 && out.slice(0, heads[0][0]).some(spoken);      /* 第一個標題前面就有人講話了 */
+    if (ahead1 || full.some(Boolean)) heads.forEach((x, k) => {
+      if (full[k]) return;
+      const a = x[1], b = heads[k + 1] && heads[k + 1][1], join = (p, q) => (q.includes(p) ? q : p.includes(q) ? p : `${p} ${q}`), near = b && (core(b.say).includes(core(a.say)) || core(a.say).includes(core(b.say)));
+      scenes.splice(scenes.indexOf(a), 1);
+      if (b && ((a.no && !b.no) || (near && (!a.no || a.no === b.no)))) { b.say = join(trim(a.say), trim(b.say)); b.head = join(trim(a.head), trim(b.head)); b.no = b.no || a.no; x[1] = ""; } else { x[1] = `備註：${trim(a.head)}`; aside.push({ kind: "標題", text: trim(a.head) }); }
+    });
+    /* 那是沒寫標題的一場：先寫了一場，後面才接「第二場：更衣室」。只有旁白、說明的不算 */
+    if (ahead1 && scenes.length) scenes.unshift({ say: "", head: "", no: "" });
+    const parts = [[]];
+    for (let k = 0, i = 0; k <= out.length; k++) {
+      for (; i < side.length && side[i][0] <= k; i++) { const x = side[i][1]; if (typeof x === "string") { if (x) parts[parts.length - 1].push(x); } else { if (x !== scenes[0]) parts.push([]); parts[parts.length - 1].push(`場景：${trim(x.head)}`); } }      /* 第一場抬頭前面的說明，跟第一場放在一起 */
+      if (k < out.length) parts[parts.length - 1].push(out[k], ...(/^[^：:△]{1,24}：$/.test(out[k]) || whom(out[k]) ? [""] : []));      /* 只有名字、還沒寫台詞的，後面空一行，不要把下一段當成他講的 */
+    }
+    return { text: out.join("\n"), from, aside, scenes: scenes.map((x) => trim(x.say)), parts: parts.map((l) => l.join("\n")) };
+  };
+  /* 寫戲那頁打一個字，同一份要問好幾次：算過的先記著 */
+  const kept = new Map();
+  SD.tidy = (text, people = [], cams = []) => {
+    const key = [text || "", ...people.map((p) => [p.id, p.name, p.alias, p.sex].join()), "", ...cams.map((c) => c.id + c.name)].join("\u0001");
+    if (!kept.has(key)) { if (kept.size > 7) kept.clear(); kept.set(key, tidy(text, people, cams)); }
+    return kept.get(key);
+  };
+
+  /* 「小美」找 F001 來演：冒號前面、動作、括號裡的名字換掉。講出口的話不動，別人還是叫她小美。
+     others 是劇本裡別的名字：換「助理」的時候，「助理導播」不要跟著變 */
+  SD.castAs = (text, name, to, others = []) => {
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp([...others.filter((x) => x !== name && x.includes(name)), name].map(esc).join("|"), "g");
+    const swap = (s) => s.split(/([「『“][^」』”]*[」』”])/).map((x, i) => (i % 2 ? x : x.replace(re, (y) => (y === name ? to : y)))).join("");
+    const long = name.length > 1, row = (s) => {      /* 只有一個字的（媽、爸）只換冒號前面，不然「媽媽」會變成怪字 */
+      const m = /^([^：:「『“]{0,40}[^\d\s：:「『“]\s*[：:])(.*)$/.exec(s); if (!m) return long ? swap(s) : s;
+      const label = m[1].replace(/[（(].*$|[\s*#>•·\-【】[\]：:]/g, ""), kind = kindOf(label), shown = /^[△▲]/.test(label) || /^(?:鏡頭|機位|鏡位)$/.test(label) || label === "人物" || /^(?:act|size|lens|fx|note)$/.test(kind) || (kind === "line" && /^[^：:「『“]{1,20}[：:]/.test(m[2]));
+      return (long || !shown ? swap(m[1]) : m[1]) + (shown ? row(m[2]) : m[2].split(/([（(][^）)]*[）)])/).map((x, i) => (i % 2 && long ? swap(x) : x)).join(""));
+    };
+    return String(text || "").split("\n").map(row).join("\n");
+  };
+  /* 副導補過的那份裡沒有備註和場景抬頭：照原本的位置放回去，接在原本前面那一句的後面。沒寫是誰講的那句，它有補上名字就不用放回去 */
+  SD.keepNotes = (old, now) => {
+    const rows = String(now || "").split("\n"), key = (x) => x.replace(/^[^：:（(△▲]{1,12}?\s*(?:[（(][^）)]*[）)])?\s*[：:]|[（(][^）)]*[）)]/g, "").replace(/[^\u3400-\u9fffA-Za-z0-9]/g, "");
+    let at = 0;
+    for (const x of String(old || "").split("\n")) {
+      if (/^\s*(?:備註|場景)\s*[：:]/.test(x) || (/^\s*[「『][^「」『』]+[」』]\s*$/.test(x) && !rows.some((y) => key(y) === key(x)))) { if (!rows.includes(x)) rows.splice(at, 0, x); at = rows.indexOf(x) + 1; continue; }
+      const k = key(x), i = k ? rows.findIndex((y, n) => n >= at && key(y) === k) : -1; if (i >= 0) at = i + 1;
+    }
+    return rows.join("\n");
+  };
+  /* 劇本寫的機位這個場景沒有（特寫、鳥瞰），改用 name 那個：只動講鏡頭的那一行。那一行還寫了別的（鏡頭 1（近景）：F001坐在…），就換成整理過的那份再改 */
+  SD.lensAs = (text, bad, name, people = [], cams = []) => {
+    const old = String(text || ""), t = SD.tidy(old, people, cams), rows = old.split(/\r?\n/), swap = (x) => { const m = /^鏡頭：(.+)$/.exec(x); return m && lensOf(m[1].trim(), cams).bad === bad ? "鏡頭：" + m[1].replace(bad, () => name) : x; };
+    const hit = t.text.split("\n").map((x, i) => [swap(x), x, t.from[i]]).filter(([now, was]) => now !== was);
+    if (!hit.every(([, , i]) => i >= 0 && t.from.filter((x) => x === i).length === 1)) return t.parts.join("\n\n").split("\n").map(swap).join("\n");
+    for (const [now, , i] of hit) rows[i] = now;
+    return rows.join("\n");
+  };
+
   SD.parseScript = (text, people = [], cams = []) => {
-    const out = [], rows = String(text || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean), mend = callsIn(people);
+    const out = [], rows = SD.tidy(text, people, cams).text.split("\n").map((x) => x.trim()).filter(Boolean), mend = callsIn(people);
     for (const s of rows) {
-      const lens = /^[△▲]?\s*(?:鏡頭|機位|鏡位)\s*[：:]\s*(.+)$/.exec(s);
-      if (lens) { const it = lensOf(lens[1], cams); out.push({ ...it, note: mend(it.note) }); continue; }
+      const lens = /^[△▲]?\s*(?:鏡頭|機位|鏡位)\s*[：:]\s*(.+)$/.exec(s), noise = /^音效\s*[：:]\s*(.+)$/.exec(s);
+      if (lens) { const { keep, ...it } = lensOf(lens[1], cams); out.push({ ...it, ...(keep ? { cam: (out.filter((x) => x.type === "cam").pop() || {}).cam || "" } : {}), note: mend(it.note) }); continue; }
+      if (noise) { out.push({ type: "line", kind: "fx", who: "", name: "", how: "chat", face: "", text: noise[1].replace(/[。.]$/, "") }); continue; }
       if (/^[△▲]/.test(s)) { out.push({ type: "act", text: mend(s.replace(/^[△▲]\s*/, "")) }); continue; }
       const only = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s);
       if (only) {
@@ -205,15 +649,16 @@
       }
       const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s);
       if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
-        const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, m[1].trim()), hint = m[2] || "";
+        const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, m[1].trim()), hint = [!p && /^(?:旁白|口白|畫外音)$/.test(m[1].trim()) && "旁白", m[2]].filter(Boolean).join("，");
         const say = (body, inner, first) => {
           /* 走動的那幾個字不拿來看方向：「走到她旁邊」不是轉頭看旁邊 */
-          const all = hint + inner, mine = first ? all : inner, b = mine.match(BREATH), face = faceOf(bits(all).filter((x) => !STEP.test(x)).join("，")), away = /^off/.test(face), does = MUTE.test(body) && !away ? [] : bits(mine).filter((x) => (away ? STEP : { test: deed }).test(x) && !pauseOf(x));
+          const all = hint + inner, mine = first ? all : inner, b = mine.match(BREATH), face = faceOf(bits(all).filter((x) => !STEP.test(x)).join("，")), away = /^off[lr]/.test(face), does = MUTE.test(body) && !away ? [] : bits(mine).filter((x) => (away ? STEP : { test: deed }).test(x) && !pauseOf(x));
           const act = does.length > 0 && { type: "act", text: mend(name + does.join("，")), by: who || name };
           if (act && !away) out.push(act);
           if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face, text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
           if (MUTE.test(body)) { if (!b) out.push(mute(name, all)); }
           else if (body) { const how = howOf(all, "chat"), mood = moodOf(all, how); out.push({ type: "line", kind: "say", who, name, how, ...(mood ? { mood } : {}), face, text: body, ...(first && OVER.test(all) ? { over: true } : {}) }); }
+          else if (first && !act && !b) { const l = bits(inner).filter((x) => !pauseOf(x) && (!howOf(x, "") || /笑|哭|淚|臉紅|發抖|顫抖/.test(x))); if (l.length) out.push({ type: "act", text: mend(name + l.join("，")), by: who || name }); }      /* 「F001：（笑）」：沒講話，就是笑一下 */
           if (act && away) out.push(act);                /* 「畫面外左邊，走進畫面」：先聽到聲音，人才進來 */
         };
         /* 括號裡的不唸。台詞中間寫了（停 1 秒）就真的停在那裡，前後變成同一個人的兩句 */
@@ -259,15 +704,16 @@
       if (it.type === "cam") { cams.push({ at: i ? r2((end + t) / 2) : 0, cam: it.cam, move: it.move, note: it.note, bad: it.bad }); return; }
       if (it.type === "wait") { t += it.sec; end = t; return; }
       if (it.type === "act") {
-        const next = items[i + 1], sec = actSec(it.text, next && next.type === "line");
+        const next = items.slice(i + 1).find((x) => x.kind !== "fx"), sec = actSec(it.text, next && next.type === "line");
         acts.push({ at: r2(t), dur: sec, text: it.text });
         t += sec; end = t;
         return;
       }
-      const dur = SD.lineSec(it), prev = items[i - 1] && items[i - 1].type === "line" && lines[lines.length - 1];
+      const dur = SD.lineSec(it), was = items.slice(0, i).filter((x) => x.kind !== "fx").pop(), prev = was && was.type === "line" && lines.filter((l) => l.kind !== "fx").pop();
       if (it.over && prev) t = Math.max(prev.at + 0.4, prev.at + prev.dur - 0.35);      /* 搶話：前一句的尾巴還沒講完 */
       said.push(it.name);
       lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, ...(it.mood ? { mood: it.mood } : {}), face: it.face, at: r2(t), dur, src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) });
+      if (it.kind === "fx") return;                      /* 音效跟後面那件事一起響，不另外佔時間。位置在「聽聲音」拖 */
       end = t + dur;
       t = end + (it.kind === "breath" ? 0.1 : /[。！？!?]$/.test(it.text) ? 0.4 : 0.25);
     });
@@ -334,13 +780,13 @@
     scene.built = SD.hash(scene.script);                  /* 記下是照哪一版劇本排的，之後劇本又改過才看得出來 */
     scene.cuts = spans.map(([a, b], i) => {
       const act = plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text).join(" ");
-      const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !l.face.startsWith("off")).map((l) => l.who))], v = at(a), was = i && at(spans[i - 1][0]);
+      const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !/^off[lr]/.test(l.face)).map((l) => l.who))], v = at(a), was = i && at(spans[i - 1][0]);
       return SD.newCut(id(), a, b, { act, who, link: i && (v || {}).cam === (was || {}).cam ? "still" : "none", ...(v ? { cam: v.cam, move: v.move || "still", note: v.note } : {}) });
     });
     if (hall) {
       hall.odd = shots.filter((x) => x.bad).map((x) => ({ cut: (scene.cuts.find((c) => c.out > x.at + 0.1) || {}).id, bad: x.bad }));
       const nth = (x) => scene.cuts.findIndex((c) => c.id === x.cut);
-      if (shots.length) hall.odd.push(...hall.stage(scene, plan.acts, plan.lines.reduce((o, l, i) => (l.who && plan.said[i] ? { ...o, [plan.said[i]]: l.who } : o), {})));
+      if (shots.length) hall.odd.push(...hall.stage(scene, plan.acts, plan.lines.reduce((o, l, i) => (l.who && plan.said[i] ? { ...o, [plan.said[i]]: l.who } : o), {})).filter((x) => (scene.cuts[nth(x)] || {}).cam !== ""));      /* 機位還空著的，拍不拍得到等你挑好再說 */
       hall.odd.sort((a, b) => nth(a) - nth(b));
     }
     return scene;

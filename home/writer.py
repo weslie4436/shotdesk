@@ -64,6 +64,20 @@ ONAIR = re.compile("主播|記者|播報|新聞|連線|開播|播出|攝影棚")
 LIVE = re.compile("播報|連線|開播|播出|攝影棚|唸稿|讀稿")      # 在別的地方：主播去銀行辦事不是在播報，行員更不會用播報的語氣講話
 OFFAIR = re.compile("下播|播完|收播|收工|卸妝|(播報|連線|直播)(結束|完)")      # 新聞播完了，人在攝影棚也是平常講話。真的跑過：下播之後聊收視率，她還用播報腔問「是哪個時段跌最慘的？」
 
+# 別的地方寫好的劇本貼進來，會有這幾種。認法跟 app/core.js 一樣
+ASIDE = re.compile(r"^\s*(?:場景|時間|地點|人物|備註|場次|日|夜|內|外)\s*[：:]")      # 抬頭和備註，不是台詞
+MIND = re.compile(r"旁白|畫外音|內心|心聲|心裡|心想|暗想|獨白|(?<![A-Za-z])(?:OS|VO)(?![A-Za-z])|(?<![A-Za-z])V\.O", re.I)      # 寫在括號裡：聽得到，嘴巴不動
+NOBODY = re.compile("旁白|口白|畫外音")                       # 寫在冒號前面：沒有這個人
+INNER = re.compile(r"旁白|口白|畫外音|獨白|心聲|內心話|心裡的?(?:話|聲音)|(?<![A-Za-z])(?:OS|VO)(?![A-Za-z])|(?<![A-Za-z])V\.O", re.I)      # 想法裡講到要有這種聲音。「她心裡很慌」不是
+LOOSE = re.compile("[「『][^「」『』]+[」』]")                # 整行只有引號：沒寫是誰講的
+# 拍片的人講的大小，這裡沒有叫這個名字的機位，就找拍起來最像的
+SIZE = re.compile(r"(?:(?:臉部|手部|面部|局部|桌面)?大?特寫|中?近景|中景|中遠景|大?全景|大?遠景|半身|胸上|全身|過肩(?:鏡頭)?|反打|俯拍|俯視|空鏡(?:頭)?|建立鏡頭|側拍|E?CU|MCU|MS|MLS|LS|WS|ELS|OTS|CLOSE[- ]?UP)", re.I)
+SIZES = (("特寫|近景|半身|胸上|CU$|CLOSE", "半身"), ("全景|遠景|全身|空鏡|建立|LS$|WS$", "全景|整間"), ("過肩|反打|OTS", "反打|肩後"), ("側", "側"), ("俯", "往下看"))
+
+CLOSE = re.compile(r"\s*(?:大?特寫|E?CU|CLOSE[- ]?UP)(?=$|[，,。\s])", re.I)      # 只寫「特寫」：臉還是手，看後面寫什麼
+NOHAND = re.compile("手持|對手(?![機上裡])|[歌助選新高水兇殺幫]手(?![機上裡])|分手|住手|手忙腳亂|手足無措|指[導責示望揮]|桌[前邊旁]|包[圍容括含]")      # 有「手」「桌」，可是不是在拍手和東西
+HAND, FACE = re.compile("手|指|稿|紙|桌|筆|杯|鍵盤|螢幕|信封|錢|證件|袋|盒|包"), re.compile("臉|表情|眼|嘴|淚|眉|笑|哭|抬頭|低頭|看|盯|瞪|愣|[：:]")
+
 
 class Place:
     """這場戲在哪裡拍：機器能架在哪、每個機位拍得到哪些位置。副導只能從這裡挑，網頁才排得出來。
@@ -82,15 +96,33 @@ class Place:
         if not any(self.sees.values()):              # 換過場景，表對不上了：不講哪裡拍得到，也不挑這個錯
             self.sees = {}
 
-    def cam(self, text):
-        """劇本寫的機位是哪一個。寬鬆的程度跟網頁一樣（app/core.js 的 lensOf）。"""
-        head = re.split("[，,、；;。]", text.strip())[0].strip()
-        ab = re.match(r"^(?:機位|鏡位)?\s*([A-Za-z]\d?)\s*(?:機位|鏡位|機)?$", head)
-        for c in self.cams:
-            if c["name"] == head or (ab and c["id"] == ab.group(1).upper()):
-                return c
-        held = sorted((c for c in self.cams if c["name"] in head), key=lambda c: -len(c["name"])) or sorted((c for c in self.cams if len(head) > 1 and head in c["name"]), key=lambda c: len(c["name"]))
-        return held[0] if held else None
+    def cam(self, text, after=""):
+        """劇本寫的機位是哪一個。寬鬆的程度跟網頁一樣（app/core.js 的 lensOf）。after 是這個鏡頭接下來那幾行。"""
+        big = CLOSE.match(text)
+        if big:
+            hand, face = (w.search(NOHAND.sub("", text[big.end():] + after)) for w in (HAND, FACE))
+            if not hand or (face and face.start() < hand.start()):
+                text = "臉部特寫" + text[big.end():]
+        parts, rest, moved = [x.strip() for x in re.split("[，,、；;]", text.strip().split("。")[0]) if x.strip()], [], False
+        for head in parts[:2]:
+            ab = re.match(r"^(?:機位|鏡位)?\s*([A-Za-z]\d?)\s*(?:機位|鏡位|機)?$", head)
+            same = [c for c in self.cams if c["name"] == head or (ab and c["id"] == ab.group(1).upper())]
+            held = same or sorted((c for c in self.cams if c["name"] in head), key=lambda c: -len(c["name"])) or sorted((c for c in self.cams if len(head) > 1 and head in c["name"]), key=lambda c: len(c["name"]))
+            if held:
+                return held[0]
+        for x in parts if self.cams else ():                                      # 「手持，近景」：運鏡先拿掉，再看大小
+            if not moved and len(x) < 9 and re.sub("^(鏡頭|機器|運鏡|慢慢|輕輕|稍微|微微|一直)+", "", x).startswith(tuple(w for m in R["moves"] for w in m.get("words") or [])):
+                moved = True
+            else:
+                rest.append(x)
+        for x in filter(SIZE.fullmatch, rest[:2]):
+            if re.fullmatch("中景|MS|MLS|中遠景", x, re.I):
+                return self.cams[0]
+            hit = next((name for word, name in SIZES if re.search(word, x, re.I)), None)
+            like = [c for c in self.cams if hit and re.search(hit, c["name"])]
+            if like:
+                return like[0]
+        return None
 
     def say(self):
         if not self.cams:
@@ -238,9 +270,10 @@ class Writer:
         寫完自己先挑一次錯，有錯就把錯處講給它聽再寫一次，最多三次，留毛病最少的那份。改不掉的不會藏起來，網頁上會標。"""
         cast = [p for p in people if p.get("name")]
         place, idea, now = place or Place(), named(idea.strip(), cast), named(now, cast)
+        notes, now = [x.strip() for x in now.splitlines() if ASIDE.match(x)], "\n".join(x for x in now.splitlines() if x.strip() and not ASIDE.match(x))      # 抬頭和備註給它參考，不用抄。網頁會照原本的位置放回去
         air = "（播報" in now or not OFFAIR.search(idea + title) and (place.air or bool(LIVE.search(idea + title + now)))
         how = [h for h in R["how"] if h["key"] != "chat" and (air or not reads(h))]
-        told = "\n".join([idea, title, now])
+        told = "\n".join([idea, title, now] + notes)
         names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in sorted(cast, key=lambda p: 0 if any(n in told for n in (p["name"], p.get("alias")) if n) else 2 if (p.get("story") or "").strip() else 1))      # 它多半從最前面挑：點到名的先，再來是沒寫背景的。寫了「主播」的人不會被派去當別人的同事
         tales = stories(cast, told)
         system = SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
@@ -248,13 +281,24 @@ class Writer:
                                lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("group") == "情境") + "，", example=place.example(),
                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")
         ask = ("導演說：\n%s\n" % idea if idea else "") + ("這場叫「%s」。\n" % title if title else "")
-        if now.strip():
-            ask += "\n現在的劇本：\n%s\n\n這份是導演寫的，把它補齊，不是重寫：缺的鏡頭、走位、動作、停頓補上，動作可以寫得更具體。已經有的台詞一個字都不要改、不要加、不要刪，誰講的、先後順序都不要動。整份寫出來。\n" % now.strip()
+        if now:
+            ask += "\n現在的劇本：\n%s\n\n這份是導演寫的，把它補齊，不是重寫：缺的鏡頭、走位、動作、停頓補上，動作可以寫得更具體。已經有的台詞一個字都不要改、不要加、不要刪，誰講的、先後順序都不要動。整份寫出來。\n" % now
+            says = lines(now)
+            more = [w for w in dict.fromkeys(w for w, _, _ in says) if cast and w != "音效" and not NOBODY.fullmatch(w) and not core.who_is(w, cast, True)]
+            ask += "".join(x + "\n" for x in ("劇本裡的%s不在演員名單上，名字照寫，不要換成別人，也不要刪。" % "、".join(more) if more else "",
+                                              "「旁白：」和括號裡寫 OS、心裡的話、內心的，是聽得到、嘴巴不動的聲音，整行照抄，括號也要抄。" if any(mind(h, x) or NOBODY.fullmatch(w) for w, h, x in says) else "",
+                                              "「音效：」是聽得到的聲音，整行照抄，放在原本的位置。" if any(w == "音效" for w, _, _ in says) else "",
+                                              "只有引號、前面沒有名字的那行，看前後是誰講的，補上名字，字不要改。" if any(LOOSE.fullmatch(x.strip()) for x in now.splitlines()) else "") if x)
+        if notes:
+            ask += "\n導演另外記的，給你參考，不要抄進劇本：\n%s\n" % "\n".join("- " + re.sub(r"^備註\s*[：:]\s*", "", x) for x in notes)[:800]
+        if INNER.search(idea):
+            ask += "\n旁白寫成「旁白：……」。心裡的話寫成「名字（OS）：……」，人在畫面裡，嘴巴不動。\n"
         if cast:
             ask += "\n演員只有這些人，用得到的才寫：%s。想法裡講到的每一個人物，都從裡面挑一個人來演，挑年紀和樣子最像的，劇本上寫他的%s，不寫角色。想法沒講到的人物不要加。人不夠的，讓那個角色只在畫面外出聲。\n" % (names, "編號（像 %s）" % next(p["name"] for p in cast if core.CODE.match(p["name"])) if any(core.CODE.match(p["name"]) for p in cast) else "名字") + tales
         best, least, more = "", 1e9, ""
         for warm in (0.7, 0.6, 0.8):
-            got = named(flat(clean(self.ask(system, ask + more, warm, most=2400 + 2 * len(now))), now), cast)
+            raw = self.ask(system, ask + more, warm, most=2400 + 2 * len(now))
+            got = kept(theirs(named(flat(clean(raw), now), cast), now, told, cast, parts(raw)), now)
             if not any("語氣" in x for x in (R["taste"] if taste is None else taste)):       # 「副導的規則」裡你自己寫了語氣怎麼用，就照你的，不幫你減
                 got = calm(got, now)
             bad = faults(got, ask, place, cast, now, air) if got else []
@@ -325,7 +369,8 @@ def clean(s):
         x = re.sub(r"^[▲∆Δ]\s*", "△ ", x)
         x = re.sub(r"^△(?=\S)", "△ ", x)
         x = re.sub(r"^(?:△\s*)?(?:鏡頭|機位|鏡位)\s*[\d一二三]*\s*[：:]\s*", "鏡頭：", x)
-        if x and not re.match(r"^(劇本|以下|場景|時間|地點|人物|好的|當然)[：:，,]?|^(演員|角色|卡司)[：:]", x):
+        x = re.sub(r"^([^△「『“]{1,40}[：:]\s*)[「『“]([^「」『』“”]+)[」』”]$", r"\1\2", x)      # 某某：「台詞」→ 某某：台詞
+        if x and not re.match(r"^(劇本|以下|場景|時間|地點|人物|好的|當然)[：:，,]?|^(演員|角色|卡司|備註)[：:]", x):
             out.append(x)
     return "\n".join(out)
 
@@ -375,6 +420,7 @@ def reads(h):
 # 括號裡寫這些等於沒寫；寫方向、動作、搶話的不是語氣
 FLAT, AIM = re.compile(r"(很|比較|有點)?(平淡|平常|正常|一般|自然|普通|平穩|平平)(地|的|語氣|講話|說話)?|變了|不變|無|沒有|"), re.compile("轉頭|低頭|抬頭|點頭|搖頭|轉身|起身|離開|進來|出去|揮手|聳肩|皺眉|[衝跑走][進出到過回向近開]|[站坐蹲跪]([起下在著到回]|了)|(拍|敲|指|遞|拿|放|擦|摀|抓|推)(著|起|下|開|住|向|給|桌|手|門|臉)|背對|(畫面|鏡頭)外|打斷|搶話|看著|對著|[嘆吸呼吐倒]了?[一口大長幾]*氣|呼吸|咳|清喉嚨|停(頓|.{0,4}秒)")
 # 語氣有輕有重：太多的時候先留重的。沒列到的（疲累、無奈、強裝鎮定……）算輕，自己形容的算中間
+BREATH = re.compile("氣|呼吸|咳|喉嚨|喘|吞口水")
 HARD, FIRM = {"sob", "angry", "shock", "afraid", "plead", "loud", "ache", "threat", "pant", "jolt"}, {"rush", "whisper", "happy", "tense", "coax", "cold", "sneer", "fed"}
 
 
@@ -398,13 +444,13 @@ def calm(s, now=""):
     kinds = sorted(R["how"], key=lambda h: not h.get("scene"))                    # 跟網頁認語氣的順序一樣：情緒、情境先，基本的在後
     for k, x in enumerate(rows):
         m = SAY.match(x)
-        if not m or m.group(1) in ("鏡頭", "機位", "鏡位") or bare(m.group(3)) in his:
+        if not m or m.group(1) in ("鏡頭", "機位", "鏡位", "音效") or bare(m.group(3)) in his:
             continue
         n += 1
         heavy, rest = 0, []
         for w in [w.strip() for w in re.split("[，,、]", m.group(2) or "") if w.strip()]:
             h = next((h for h in kinds if any(y in w for y in h["words"])), None)
-            if AIM.search(w) or h and reads(h):
+            if AIM.search(w) or MIND.search(w) or h and reads(h):
                 rest.append(w)
             else:
                 heavy = max(heavy, 1 if h and h["key"] not in HARD | FIRM else 3 if h and h["key"] in HARD else 2)
@@ -421,9 +467,84 @@ def calm(s, now=""):
     return "\n".join(rows)
 
 
+def parts(s):
+    """它開頭那行「演員：誰演誰」，一段一個。這行不進劇本，可是看得出它派了誰。"""
+    return [y.strip(" *") for x in s.splitlines() for m in [re.match(r"^[\s*#>-]*(?:演員|角色|卡司)\**\s*[：:]\s*(.+)$", x)] if m for y in re.split("[，,、。；;]", m.group(1)) if y.strip(" *")]
+
+
+def theirs(s, now, told, cast, says=()):
+    """劇本裡有人不在選角板上（助理、櫃檯小姐），副導會自己派一個演員去演，叫它「名字照寫」也沒用（真的跑過）。
+    誰來演由導演挑，網頁上有選單；這裡把名字換回劇本寫的，台詞和動作一起換。導演自己點名的、一個人演兩個角色的不動。"""
+    his, got = lines(now), lines(s)
+    extra = [w for w in dict.fromkeys(w for w, _, _ in his) if cast and w != "音效" and not NOBODY.fullmatch(w) and not core.who_is(w, cast, True)]
+    plays = {}
+    for who in extra:
+        only = {words(x) for w, _, x in his if w == who} - {words(x) for w, _, x in his if w != who}      # 只有他講過的話
+        for w in {w for w, _, x in got if words(x) in only} & {p["name"] for p in cast}:
+            plays.setdefault(w, set()).add(who)
+    for w, hint, _ in got:                             # 「助理（F021）：…」
+        for n in {x.strip() for x in re.split("[，,、]", hint)} & {p["name"] for p in cast} if w in extra else ():
+            plays.setdefault(n, set()).add(w)
+            s = re.sub(r"^%s\s*[（(]%s(?:[，,、]\s*([^）)]+))?[）)]" % (re.escape(w), re.escape(n)), lambda m: w + ("（%s）" % m.group(1) if m.group(1) else ""), s, flags=re.M)
+    for x in says:                                     # 「F001演櫃檯小姐」，台詞寫櫃檯小姐，動作卻寫 F001
+        y, role = core.called(x, cast), [w for w in extra if w in x]
+        who, role = [p["name"] for p in cast if re.search(r"(?<![A-Za-z0-9])%s(?!\d)" % re.escape(p["name"]), y)], [w for w in role if not any(w != z and w in z for z in role)]
+        if len(who) == 1 and len(role) == 1:
+            plays.setdefault(who[0], set()).add(role[0])
+    for actor, roles in plays.items():
+        if len(roles) == 1 and actor not in told and sum(roles <= r for r in plays.values()) == 1:
+            s = re.sub(r"(?<![A-Za-z0-9])%s(?!\d)" % re.escape(actor), lambda m: min(roles), s)
+    return s
+
+
+def acted(w, who, rows):
+    """括號裡的動作，副導在前面那幾行 △ 寫過了：「（拿著平板走過來）」→「△ 某某走進畫面，拿著平板。」再放回去就做兩次。
+    語氣、方向、OS、一口氣不算動作：那是這一句怎麼講，一定要留在這一句。"""
+    if MIND.search(w) or BREATH.search(w) or re.search("轉頭|低頭|低著頭|背對|(畫面|鏡頭)外|對著?鏡頭|左|右|打斷|搶話|停", w) or any(y in w for h in R["how"] for y in h["words"]):
+        return False
+    two, walk = lambda t: {t[k:k + 2] for k in range(len(t) - 1)}, re.compile("[衝跑走][進出到過回向近開]|[過進回]來|[過出回]去")
+    return any(who in x and (2 * len(two(w) & two(x)) >= len(two(w)) or walk.search(w) and walk.search(x)) for x in rows)
+
+
+def kept(s, now):
+    """導演寫好的那幾句，他自己寫在括號裡的要留著：小聲、轉頭向左、OS、講到一半停一下。副導抄台詞常常漏掉括號，漏了「OS」，心裡的話就變成講出口。
+    導演寫了語氣，副導另外給的語氣就不要；只寫方向或 OS，它給的語氣可以留。"""
+    mine, out = {}, []
+    for who, hint, x in lines(now):
+        mine.setdefault((who, words(x)), []).append((hint, x))
+    for x in s.splitlines():
+        m = SAY.match(x)
+        own = m and mine.get((m.group(1), words(m.group(3))))
+        if own:
+            hint, text = own.pop(0) if len(own) > 1 else own[0]
+            cut = lambda t: [w.strip() for w in re.split("[，,、]", t or "") if w.strip()]
+            near = next((k for k in range(len(out) - 1, -1, -1) if SAY.match(out[k])), -1)      # 前一句台詞之後的那幾行
+            want = [w for w in cut(hint) if not acted(w, m.group(1), [y for y in out[near + 1:] if y.startswith("△")])]
+            inside, had = re.findall(r"[（(]([^）)]*)[）)]", text), cut(m.group(2))
+            got = [w for w in had if w not in inside or w in want]                # 把「（嘆氣）唉」的嘆氣搬到前面去了
+            if set(want) - set(got):
+                got = want + [w for w in got if w not in want and (AIM.search(w) or all(AIM.search(y) or MIND.search(y) for y in want))]
+            if bare(text) != bare(m.group(3)) and out and re.fullmatch(r"[（(][^）)]*[）)]", out[-1]) and out[-1] not in now and BREATH.search(out[-1]) and any(map(BREATH.search, inside)):
+                out.pop()                                                         # 嘆氣拆成自己一行了：放回句子裡，不要嘆兩次
+            if got != had or bare(text) != bare(m.group(3)):
+                x = "%s%s：%s" % (m.group(1), "（%s）" % "，".join(got) if got else "", text)
+        out.append(x)
+    return "\n".join(out)
+
+
+def mind(hint, text):
+    """這句是心裡的話、旁白：括號寫在名字後面，或寫在冒號後面。"""
+    return bool(MIND.search((hint or "") + "，" + "，".join(re.findall(r"[（(]([^）)]*)[）)]", text or ""))))
+
+
 def lines(s):
-    """劇本裡的台詞 [(誰, 括號裡寫的, 講什麼)]"""
-    return [m.groups(default="") for m in (SAY.match(x.strip()) for x in s.splitlines()) if m and m.group(1) not in ("鏡頭", "機位", "鏡位")]
+    """劇本裡的台詞 [(誰, 括號裡寫的, 講什麼)]。「音效：」也算一句，導演寫好的要照抄。抬頭和備註不算"""
+    return [m.groups(default="") for m in (SAY.match(x.strip()) for x in s.splitlines() if not ASIDE.match(x)) if m and m.group(1) not in ("鏡頭", "機位", "鏡位")]
+
+
+def words(x):
+    """一句裡講出口的字：括號裡的嘆氣、停頓不算。整句都在括號裡就照算。"""
+    return bare(re.sub(r"[（(][^）)]*[）)]", "", x)) or bare(x)
 
 
 def named(text, cast):
@@ -436,6 +557,16 @@ def named(text, cast):
     return "\n".join(out)
 
 
+def upnext(rows, i):
+    """第 i 行那個鏡頭，接下來拍的是什麼（最多三行，跟網頁一樣）。"""
+    out = []
+    for x in rows[i + 1:i + 4]:
+        if LENS.match(x):
+            break
+        out.append(re.sub("^(?:音效|旁白|口白|畫外音)[：:]", "", x))
+    return " ".join(out)
+
+
 def faint(rows, place, known, told=""):
     """整場講話都看不到表情的人：臉太小，或一直背對鏡頭（真的跑過：銀行那場從頭到尾用「兩個窗口」，行員的臉只有 18 點寬、客人整場背對；15 場裡有 6 場這樣）。
     只講一句的、不知道站哪裡的不算；導演自己點名要那個機位就照他的。回傳講給副導聽的話。網頁上另外真的擺一次再算（app/stage.js 的 faint）。"""
@@ -444,11 +575,11 @@ def faint(rows, place, known, told=""):
     names = "|".join(map(re.escape, sorted(set(place.marks.values()), key=len, reverse=True)))
     go = re.compile(r"(?:到|在|回|往|向|進|坐|站|停|靠|近)[了著]?\s*(%s)" % names)
     cam, at, looks = None, {}, {}
-    for x in rows:
+    for i, x in enumerate(rows):
         m, say = LENS.match(x), SAY.match(x)
         if m:
-            cam = place.cam(m.group(1)) or cam
-        elif say and cam and say.group(1) in known and "畫面外" not in (say.group(2) or ""):
+            cam = place.cam(m.group(1), upnext(rows, i)) or cam
+        elif say and cam and say.group(1) in known and "畫面外" not in (say.group(2) or "") and not mind(say.group(2), say.group(3)):
             looks.setdefault(say.group(1), []).append((cam, at.get(say.group(1))))
         if m or x.startswith("△"):
             for part in re.split("[，,。；;]", x) if m else [x]:      # 鏡頭那行會一次講好幾個人在哪裡
@@ -491,10 +622,10 @@ def faults(got, ask, place, cast, now="", air=True):
     cam, last, seen = None, "", set()                # seen：這個機位裡已經站好的人
     if place.cams and not (rows and LENS.match(rows[0])):
         out.append((3, "第一行要是「鏡頭：機位，運鏡。」"))
-    for x in rows:
+    for i, x in enumerate(rows):
         m = LENS.match(x)
         if m and place.cams:
-            cam, last, seen = place.cam(m.group(1)), re.split("[，,。]", m.group(1))[0], set()
+            cam, last, seen = place.cam(m.group(1), upnext(rows, i)), re.split("[，,。]", m.group(1))[0], set()
             if not cam:
                 out.append((3, "「%s」不是這裡的機位，只能從這些挑：%s。" % (last, "、".join(c["name"] for c in place.cams))))
         elif not m and x[0] not in "△（(" and not SAY.match(x):
@@ -521,13 +652,17 @@ def faults(got, ask, place, cast, now="", air=True):
                 break
     known, told = [p["name"] for p in cast], now + ask.split("\n演員只有")[0]
     out += [(1, x) for x in faint(rows, place, known, told)]
-    for who in dict.fromkeys(w for w, hint, _ in lines(got) if known and "畫面外" not in hint and not any(w in n or n in w for n in known)):
-        out.append((1, "「%s」不在演員名單上。從名單挑一個人來演他，寫那個人的名字；或在括號裡寫畫面外左邊、畫面外右邊，只聽到聲音。" % who))
+    his = {w for w, _, _ in lines(now)}                # 導演自己寫的名字，不在名單上也照他的。網頁會問他找誰演
+    for who in dict.fromkeys(w for w, hint, _ in lines(got) if known and "畫面外" not in hint and w not in his and not any(w in n or n in w for n in known)):
+        if who == "音效":
+            out.append((1, "「音效：」這行不要寫。是什麼東西發出聲音，寫成動作，例：△ 手機在桌上震了一下。"))
+        elif not (NOBODY.fullmatch(who) and INNER.search(told)):
+            out.append((1, "「%s」不在演員名單上。從名單挑一個人來演他，寫那個人的名字；或在括號裡寫畫面外左邊、畫面外右邊，只聽到聲音。" % who))
     for n in known + [p["alias"] for p in cast if p.get("alias")]:      # 「短髮圓框眼鏡」「老清潔工」這種是選角用的代號，不會有人這樣叫人。兩三個字的多半是真的名字，不管
         said = [x for _, _, x in lines(got) if n in x and not (core.CODE.match(n) and x in now)]
         if said and (core.CODE.match(n) or len(n) > 3 and n not in told):
             out.append((1, "台詞裡不要叫「%s」，那是演員的代號。要叫人就叫職稱、輩分，或「欸」。" % n))
-    ages, extra = {p["name"]: p.get("age") for p in cast}, any(who not in known for who, _, _ in lines(got))
+    ages, extra = {p["name"]: p.get("age") for p in cast}, any(who not in known and who != "音效" and not NOBODY.fullmatch(who) for who, _, _ in lines(got))
     for who, _, x in [] if extra else lines(got):    # 對面的人才 30 歲，不會有人當面叫阿姨。有名單以外的人在出聲就不管，叫的可能是他
         m, them = OLDER.search(x), [ages[n] for n in known if n != who and any(n in y for y in rows)]
         if m and them and all(them) and max(them) < 45 and m.group(1) not in told:
@@ -536,14 +671,17 @@ def faults(got, ask, place, cast, now="", air=True):
     if not air:
         for hint in dict.fromkeys(hint for _, hint, _ in lines(got) if any(w in hint for h in R["how"] if reads(h) for w in h["words"]) and hint not in now):
             out.append((1, "「%s」是主播唸稿的語氣，這裡沒有人在播報。平常講話括號不用寫，不然就從說好的語氣挑一個。" % hint))
-    said, at = [(w, bare(x)) for w, _, x in lines(got)], 0
+    said, at = [(w, words(x)) for w, _, x in lines(got)], 0
     for who, _, x in lines(now):                     # 導演寫好的：字不能改、不能換人講、先後不能調
-        mine = [(k, w) for k, (w, t) in enumerate(said) if bare(x) and bare(x) == t]
+        mine = [(k, w) for k, (w, t) in enumerate(said) if words(x) and words(x) == t]
         after = [k for k, w in mine if w == who and k >= at]
         if after:
             at = after[0]
         elif bare(x):
             out.append((4, "導演寫好的這句不見了或被改過，要照抄：「%s」" % x if not mine else "「%s」是%s講的，不能換人講。" % (x, who) if all(w != who for _, w in mine) else "「%s」的先後被調過，照導演原本的順序。" % x))
+    for x in filter(LOOSE.fullmatch, map(str.strip, now.splitlines())):
+        if words(x) not in [t for _, t in said]:
+            out.append((2, "%s這句沒寫是誰講的，挑一個在場的人講，前面寫他的名字，字不要改。" % x))
     on = {p["name"] for p in cast if any(p["name"] in x for x in rows)}
     if len(on) > 3 and len(on) > len({n for n in known if n in told}):
         out.append((1, "人太多，畫面裡一次放不下，留 3 個以內：%s。" % "、".join(sorted(on))))

@@ -348,7 +348,7 @@ class Script:
     def partner(self, line):
         """這句是對誰講的：台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個（跟 app/stage.js 轉頭的規則一樣）。
         回傳 (角色編號, 他是不是在場)：叫了名字、講過話、或這個 cut 裡就會出聲的，都算在場；之後才走進來的不算。沒有別人就是 (None, False)。不在選角裡的人，編號是空的。"""
-        order = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and (l.get("who") or l.get("name"))), key=lambda l: l["at"])
+        order = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and l.get("face") != "offm" and (l.get("who") or l.get("name"))), key=lambda l: l["at"])
         me = lambda l: l.get("who") or l.get("name")
         called = next((w for w, p in self.people.items() if w != line.get("who") and len(p.get("name") or "") > 1 and p["name"] in (line.get("text") or "")), None)
         if called:
@@ -378,7 +378,7 @@ class Script:
     def gazes(self, which, who):
         """這張圖裡每個人看哪裡，{誰: (一句話, 是不是看著畫面裡的人)}：開口的人看對方，聽的人也看他。看不到臉的、眼睛本來就在忙別的（低頭寫字、洗手）不寫。"""
         c, out, last = self.cut, {}, which == "last"
-        said = [l for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"]) if l["kind"] == "say"]
+        said = [l for l in core.lines_in(self.scene.get("lines"), c["in"], c["out"]) if l["kind"] == "say" and l.get("face") != "offm"]      # 旁白、心裡的話：別人聽不到，不會有人在聽
         for w in who:
             r = self.view(which).get(w) or {}
             if not self.face_seen(which, w) or r.get("pose") in BUSY:
@@ -399,7 +399,7 @@ class Script:
 
     def on_air(self, w):
         """他這時候是不是對著鏡頭播報：旁邊有人講話也不轉頭。看他到這個 cut 為止最後一句，還沒講過就看下一句。"""
-        own = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and l.get("who") == w), key=lambda l: l["at"])
+        own = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and l.get("who") == w and l.get("face") != "offm"), key=lambda l: l["at"])
         l = next((l for l in own[::-1] if l["at"] < self.cut["out"]), own[0] if own else {})
         return (l.get("face") or "cam") == "cam" if l else False
 
@@ -429,7 +429,7 @@ class Script:
                     him = self.people.get(l.get("who"), {}).get("sex") == "M"
                     out.append("%s %s." % (cap(self.speaker(l)[0]), act.replace("her", "his") if him else act))
                 continue
-            if off and self.lock and not self.cut.get("hear"):
+            if off and (l["face"] == "offm" or (self.lock and not self.cut.get("hear"))):      # 旁白、心裡的話一律後製才加，模型不用知道，嘴巴才不會動
                 continue
             text, cut_a, cut_b = heard(l, self.t0, self.t1)
             if not text:
@@ -453,17 +453,23 @@ class Script:
     def quiet(self):
         """有人在旁邊聽：講清楚誰的嘴不要動，不然兩張嘴會一起動。"""
         who, end = self.cut.get("who") or [], self.end
-        said = [l for l in core.lines_in(self.scene.get("lines"), self.t0, self.t1) if l["kind"] == "say" and l["at"] < end - 0.05]
+        every = [l for l in core.lines_in(self.scene.get("lines"), self.t0, self.t1) if l["kind"] == "say" and l["at"] < end - 0.05]
+        said, mind = [l for l in every if l.get("face") != "offm"], [w for w in who if any(l.get("who") == w and l.get("face") == "offm" for l in every)]      # mind：這句是他心裡的話
         talk = [w for w in who if any(l.get("who") == w and not (l.get("face") or "cam").startswith("off") for l in said)]
         rest = [w for w in who if w not in talk]
         one = lambda l: "s" if len(l) == 1 else ""
         shut = lambda l: "%s and do%s not speak" % ("%s", "es" if len(l) == 1 else "") if any((self.view(k).get(w) or {}).get("pose") in CHEW for w in l for k in ("first", "last")) else "%s with the lips closed"
+        still = lambda l, do: "%s %s." % (cap(join([self.short(w) for w in l])), shut(l) % do)
+        if who and every and not said:                                                   # 只有旁白、心裡的話
+            calm = [w for w in who if w not in mind]
+            mood = next((self.say(core.TONE + l["mood"]).replace(core.TONE, "") for l in every if l.get("mood") and l.get("who") in mind), "")      # 他自己形容的語氣，嘴巴不動，臉上也要看得出來
+            return [still(mind, ("is" if len(mind) == 1 else "are") + " lost in thought" + (", " + mood + "," if mood else ""))] * bool(mind) + [still(calm, "stay%s silent" % one(calm))] * bool(calm)
         if talk and rest:
-            return ["%s %s." % (cap(join([self.short(w) for w in rest])), shut(rest) % ("listen" + one(rest)))]
+            return [still(rest, "listen" + one(rest))]
         if len(talk) > 1:
             return ["Only the person who is speaking moves the lips."]
         if who and said and not talk and (self.lock and not self.cut.get("hear")):       # 只有畫面外的聲音，那句後製才加
-            return ["%s %s." % (cap(join([self.short(w) for w in who])), shut(who) % ("listen%s to someone outside the frame" % one(who)))]
+            return [still(who, "listen%s to someone outside the frame" % one(who))]
         return []
 
     def body(self):
