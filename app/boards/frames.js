@@ -60,26 +60,26 @@
   /* ---------- 跟本人比：圖裡每個人的臉和身體裁出來，放在核准的照片旁邊，一樣大。裁哪裡照站位圖記的（app/previz.js 的 seen）；自己傳的圖沒有記，就放整張 ---------- */
   const pool = (s, c) => SD.mediaOf(A.ui.pool === "scene" ? SD.full(A.film.id, s.id) : owner(s, c), "still");
   const photo = (p, ...keys) => keys.map((k) => p.img[k]).find(Boolean), someone = (c) => c.who.some((w) => { const p = SD.who(w); return p && photo(p, ...R.views.map((v) => v.key)); });
-  const FACE = 0.75, BODY = 0.5625, TURNS = { face: [["face_front", "正面"], ["face_3q", "半側"], ["face_side", "側面"]], body: [["view_front", "正面"], ["view_side", "側面"], ["view_back", "背面"]] }, angle = {};
+  const FACE = 0.75, BODY = 0.5625, TURNS = { face: [["face_front", "正面"], ["face_3q", "半側"], ["face_side", "側面"]], body: [["view_front", "正面"], ["view_side", "側面"], ["view_back", "背面"]] }; let angle = {};
   /* 一格。shape 是框的寬除以高，同一排照它分寬度就會一樣高（app/style.css 的 .tile）；next 有給的可以點 */
   const tile = (key, shape, src, say, o = {}) => h(o.next ? "button" : "figure", { key, ...(o.next ? { type: "button", onclick: o.next, title: "點一下換角度" } : {}), class: "tile", style: `--s:${shape}` }, h("span", { class: "pic " + (o.cls || "") }, src && h("img", { src, alt: say, draggable: "false", style: o.style })), h("span", { class: "sm dim row g4" }, say, o.next && SD.icon("swap", 12)));
   /* 只露出圖上的一塊：左右以 x 為中間，從 top 往下 tall（都是佔整張圖的幾成） */
   const part = (x, top, tall) => `position:absolute;width:auto;max-width:none;height:${100 / tall}%;left:50%;top:${(-100 * top) / tall}%;transform:translateX(${-100 * x}%)`;
-  /* 核准的照片先給照站位該有的那個角度。機器常常把側身的人轉回正面，所以點一下能換 */
-  const turned = (p, what, first) => {
-    const has = TURNS[what].filter(([k]) => p.img[k]), key = p.id + what, at = Math.max(0, has.findIndex(([k]) => k === (angle[key] || first)));
-    return has.length ? { id: p.img[has[at][0]], say: "，" + has[at][1], next: has.length > 1 && (() => { angle[key] = has[(at + 1) % has.length][0]; SD.draw(); }) } : { id: what === "face" ? photo(p, "anchor_head", "anchor_face") : "", say: "" };
+  /* 核准的照片先給照站位該有的那個角度。機器常常把側身的人轉回正面，所以點一下能換，換到哪張記在 angle，視窗重開才忘掉。own 是穿著這場這套的定裝照，沒有就不列 */
+  const turned = (p, what, first, own) => {
+    const has = [...(own ? [[own, "穿這場的"]] : []), ...TURNS[what].filter(([k]) => p.img[k])], key = p.id + what, find = (k) => has.findIndex((x) => x[0] === k), at = Math.max(0, find(angle[key]) < 0 ? find(first) : find(angle[key]));
+    return has.length ? { id: p.img[has[at][0]] || has[at][0], say: "，" + has[at][1], next: has.length > 1 && (() => { angle[key] = has[(at + 1) % has.length][0]; SD.draw(); }) } : { id: what === "face" ? photo(p, "anchor_head", "anchor_face") : "", say: "" };
   };
   const beside = (s, m, r) => {
-    const p = SD.who(r.who), src = SD.url(m.id, 900), look = Math.abs(r.look || 0), turn = Math.abs(r.body || 0), tall = (p.height || 165) / 100, room = tall + 0.16, suit = SD.suit((s.wear || {})[p.id]);
+    const p = SD.who(r.who), src = SD.url(m.id, 900), look = Math.abs(r.look || 0), turn = Math.abs(r.body || 0), tall = (p.height || 165) / 100, room = tall + 0.16, suit = SD.suit((s.wear || {})[p.id]), fit = suit && ((p.outfits || []).find((o) => o.wear === suit.id && A.media.has(o.id)) || {}).id;
     const hid = r.out ? "頭沒入鏡" : r.head < 0.25 ? "頭被擋住了" : look > 115 ? "背對鏡頭，看不到臉" : "", face = !hid && turned(p, "face", look < 28 ? "face_front" : look < 75 ? "face_3q" : "face_side");
-    const body = p.local ? turned(p, "body", turn > 130 ? "view_back" : turn > 75 ? "view_side" : "view_front") : {}, at = body.id ? SD.bodyAt(p, body.id) : { m: 1 / 2.05, top: 1 - tall / 2.05 };
+    const body = p.local ? turned(p, "body", turn > 130 ? "view_back" : turn > 75 ? "view_side" : fit || "view_front", fit) : {}, at = body.id ? SD.bodyAt(p, body.id) : { m: 1 / 2.05, top: 1 - tall / 2.05 };
     return h("div", { key: p.id, class: "col g4" }, h("div", { class: "row" }, h("h3", null, p.name), hid && h("span", { class: "sm dim" }, hid)), h("div", { class: "versus" },
       !hid && tile("f1", FACE, src, "這張", { style: part(r.x, r.y - 0.18 * r.m, 0.36 * r.m) }), face && face.id && tile("f2", FACE, SD.url(face.id, 600), "核准的臉" + face.say, { cls: "fill top", next: face.next }),
       tile("b1", BODY, src, "這張", { style: part(r.x, r.out ? 0 : r.y - 0.195 * r.m, room * r.m) }), tile("b2", BODY, body.id ? SD.url(body.id, 900) : SD.mannequin(p, 900, 2.05, turn > 130 ? 0 : turn > 75 ? 270 : 180), body.id ? "核准的全身" + body.say : "你設定的體型", { style: part(0.5, at.top - 0.08 * at.m, room * at.m), next: body.next }),
-      suit && suit.img && tile("w", BODY, SD.url(suit.img, 600), "這場要穿的")));
+      suit && suit.img && !(fit && body.id === fit) && tile("w", BODY, SD.url(suit.img, 600), "這場要穿的")));
   };
-  const versus = (sid, cid, which, id) => SD.ask(() => {
+  const versus = (sid, cid, which, id) => { angle = {}; SD.ask(() => {
     const s = A.film.scenes.find((x) => x.id === sid), i = s ? s.cuts.findIndex((x) => x.id === cid) : -1, all = i < 0 ? [] : pool(s, s.cuts[i]), k = all.findIndex((m) => m.id === id), m = all[k];
     if (!m) return [h("p", null, "這張圖不在了"), SD.btn("關掉", SD.shut)];
     const c = s.cuts[i], other = m.face ? all.find((x) => x.id === m.face) : all.find((x) => x.face === m.id), step = (d) => { id = all[(k + d + all.length) % all.length].id; SD.draw(); }, cur = which === "last" ? c.last : SD.firstOf(s, i).id;
@@ -87,7 +87,7 @@
     return [h("div", { class: "row" }, h("h2", { class: "grow" }, `${c.id} ${which === "last" ? "尾幀" : "首幀"}，跟本人比`), h("span", { class: "dim nw" }, `${k + 1} / ${all.length}`)), said && h("p", { class: "dim" }, said),
       at.length ? at.map((r) => beside(s, m, r)) : h("div", { class: "versus" }, tile("all", wide() ? 1.7778 : BODY, SD.url(m.id, 900), "這張"), c.who.map(SD.who).filter(Boolean).flatMap((p) => [photo(p, "face_front", "anchor_head", "anchor_face"), p.local && photo(p, "view_front")].filter(Boolean).map((x) => tile(x, BODY, SD.url(x, 600), p.name)))),
       h("div", { class: "acts" }, m.id === cur ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn("用這張", () => { setPic(s, i, which, m.id); SD.shut(); }, { pri: true }), other && SD.btn(m.face ? "看原本的" : "看修過的", () => { id = other.id; SD.draw(); }), SD.btn("上一張", () => step(-1), { off: all.length < 2 }), SD.btn("下一張", () => step(1), { off: all.length < 2 }), SD.btn("關掉", SD.shut))];
-  });
+  }); };
 
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
   const choices = (s, c, key) => {
