@@ -116,6 +116,9 @@ class Crew(night.Night):
     def most(self, seat="still"):
         return min(self.cap or 99, super().most(seat))
 
+    def crowded(self, j, who):
+        """平常畫不對就不畫。考試就是要看它現在畫不畫得對，照畫。"""
+
 
 class Sitting:
     """一顆模型考一輪。"""

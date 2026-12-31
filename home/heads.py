@@ -133,6 +133,10 @@ class Heads:
         who = self.known(people)
         return None if not pics or not who or self.lost() else self.ask([{"pic": x, **({"used": u} if u else {})} for x, u in itertools.zip_longest(pics, used)], who, order)
 
+    def only(self, pics):
+        """這幾張近照裁到只剩頭，直接蓋回去（都是引擎資料夾裡的那一份，選角的照片不動）。小模型不在、照片上認不出臉，就整張給它看。"""
+        return self.ask([{"pic": x, "only": True} for x in pics], [], None) if pics and not self.lost() else None
+
     def ask(self, jobs, who, order=None):
         """叫另一頭做。它出了什麼問題都回 None，圖照樣給你挑，只是沒比過。"""
         cfg = self.cfg.get("check") or {}
@@ -646,10 +650,23 @@ def gauge(eye, job, people, order=None):
     return out
 
 
+def alone(eye, job, people, order=None):
+    """近照裁到只剩頭：頭髮上面留一點，下巴底下只留一點點脖子，衣服不要入鏡。認不出臉就不動，回 False。"""
+    im = read(job["pic"])
+    f = eye.faces(im)
+    if not len(f):
+        return False
+    r = eye.mesh(im, f[0])[RING, :2]
+    h, x = float(np.ptp(r[:, 1])), float(r[:, 0].max() + r[:, 0].min()) / 2
+    y, z, a, b = (int(round(v)) for v in (r[:, 1].min() - h * 0.7, r[:, 1].max() + h * 0.08, x - h, x + h))
+    write(job["pic"], im[max(0, y):z, max(0, a):b])
+    return True
+
+
 def main(task):
     eye = Eye(task["models"], task.get("limit"))
     people = [Person(eye, w) for w in task["who"]]
-    return [(settle if "put" in job else carve if "cut" in job else one if "to" in job else gauge)(eye, job, people, task.get("order")) for job in task["jobs"]]
+    return [(alone if "only" in job else settle if "put" in job else carve if "cut" in job else one if "to" in job else gauge)(eye, job, people, task.get("order")) for job in task["jobs"]]
 
 
 if __name__ == "__main__":

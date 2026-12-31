@@ -136,6 +136,24 @@ class Back(unittest.TestCase):
         self.assertTrue((was[far] == new[far]).all(), "頭以外的地方一點都不能動")
         self.assertLess(np.abs(new[170:180, 195:205].astype(int) - was[170:180, 195:205]).mean(), 12, "膚色跟著機器那張")
 
+    def test_only_the_head(self):
+        """認臉的近照裁到只剩頭：衣服不能入鏡，頭髮不能切到。認不出臉的整張不動。"""
+        near, cloth = {"box": (150, 170, 220, 280)}, (90, 30, 110)                      # 下巴在 450
+        pic = self.eye.draw(self.at("近照.png"), near, size=(520, 900))
+        im = heads.read(pic)
+        im[480:] = cloth
+        heads.write(pic, im)
+        self.assertTrue(heads.alone(self.eye, {"pic": pic}, []))
+        got = heads.read(pic)
+        self.assertFalse((got == cloth).all(2).any(), "衣服還在")
+        hair = lambda x: int((x == (34, 30, 28)).all(2).sum())                              # noqa: E731
+        self.assertGreaterEqual(hair(got), hair(im[:450]), "下巴以上的頭髮少了")
+        self.assertGreater(got.shape[0], 280 * 1.4)
+        bare = self.eye.draw(self.at("沒有臉.png"), size=(300, 400))
+        was = heads.read(bare)
+        self.assertFalse(heads.alone(self.eye, {"pic": bare}, []))
+        self.assertTrue((heads.read(bare) == was).all())
+
     def test_skin_follows_the_light_there(self):
         a = self.person("甲", face_front={})
         pic = self.eye.draw(self.at("暗.png"), {"box": (150, 120, 100, 124), "skin": (70, 92, 120)})
@@ -507,6 +525,16 @@ class Host(unittest.TestCase):
     def test_who_has_photos(self):
         self.assertEqual(self.heads.known(self.people), [{"id": "ACT01", "img": {"face_front": self.media_path("f1"), "expr_2": self.media_path("e1")}}], "全身照不拿來比；只有表情照的不比")
         self.assertEqual(self.heads.known([{"id": "ACT01", "img": {"face_front": "gone"}}]), [])
+
+    def test_head_only_needs_the_small_models(self):
+        asked = []
+        self.heads.ask = lambda *a: asked.append(a)
+        self.heads.only(["a.png"])
+        self.assertEqual(asked, [], "小模型不在就整張給它看，不要卡住")
+        self.stock()
+        self.heads.only([])
+        self.heads.only(["a.png", "b.png"])
+        self.assertEqual(asked, [([{"pic": "a.png", "only": True}, {"pic": "b.png", "only": True}], [], None)])
 
     def test_one_more_to_pick(self):
         self.stock()

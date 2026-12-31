@@ -520,8 +520,9 @@ class Night:
             self.pace(seat, (time.time() - began) / 60 / len(made))      # 佇列那頁算「今晚幾點拍完」用
 
     def copies(self, pics, name="s"):
-        """要給模型看的圖放進引擎。模型照圖抄身材，所以衣服圖和他的全身照先推成這個人的身材。回傳 (檔名, 誰的沒推成)。"""
+        """要給模型看的圖放進引擎。模型照圖抄身材，所以衣服圖和他的全身照先推成這個人的身材；認臉的近照先裁到只剩頭。回傳 (檔名, 誰的沒推成)。"""
         refs = [self.picture(x, "%s%d.png" % (name, k)) for k, x in enumerate(pics)]
+        self.heads.only([os.path.join(self.engine.work, "input", r) for r, x in zip(refs, pics) if isinstance(x, prompt.Head)])
         copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]
         done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head, "view": x.view} for r, x in copied])
         return refs, list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
@@ -612,6 +613,12 @@ class Night:
         """這顆靜圖模型一次看得懂幾張參考圖。"""
         return self.kind(seat).get("most", 6)
 
+    def crowded(self, j, who):
+        """有的靜圖模型一次只畫得對一個人（graph.STILL 的 alone）。這一格有兩個以上就不要白畫，講清楚讓他選。"""
+        seat = self.which_still(j)
+        if len(who) > 1 and self.kind(seat).get("alone"):
+            raise Broken("這一格有 %d 個人，%s 一次只畫得對一個人（考過），所以沒有畫。到進階設定把「%s」換一顆再出，或拆成一個人一個 cut" % (len(who), models.pick(self.cfg, seat)["name"], models.role(models.table(), seat)["name"]))
+
     def sheet(self, j):
         """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
         if j.get("person"):
@@ -627,8 +634,11 @@ class Night:
             before = None
         before, at = before if before and self.store.media_path(before) else None, self.seen(j.get("layout"))
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words, seen={**({"first": self.seen(before)} if before else {}), **({which: at} if at else {})})
-        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)), edit=self.kind(self.which_still(j)).get("edit"), draft=self.draft(j))
+        there = s.on("first") if before else []                                    # 尾幀是改挑好的那張首幀，人本來就在上面，不算
+        if any(w not in there for w in s.shown(which)):
+            self.crowded(j, s.shown(which))
         kept = was.get("suit") or {} if before else None
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)), edit=self.kind(self.which_still(j)).get("edit"), draft=self.draft(j), kept=kept)
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {}), **({"layout": j["layout"]} if j.get("layout") else {})}      # 照哪張站位圖畫的：之後要照這張構圖出正式的，才知道站位有沒有改過
 

@@ -103,11 +103,12 @@ def video(names, shot):
 #      下面寫 edit 的不從灰模開始畫：2511 試過，假人會留在圖上，所以人那一塊從雜訊畫起（still 的 fresh）。它們的 skip 只有重畫頭、照構圖改的時候用
 # last 貼好照片之後輕輕修一遍，只畫最後四分之一，前面跳過幾步
 # edit 這顆本來就會改照片：選角換衣服整張照片直接給它，不先塗底圖、不鎖臉；首尾幀把站位圖講成「要改的那張照片」。塗了、從灰模開始，它連糊的、灰的都照抄（knowledge/casting.md「大顆的會照抄」）。沒考過的不寫，照小顆那一套
-# draft 這顆可以照他挑好的構圖出正式的，只把人換成本人。一樣考過才寫
+# draft 這顆可以照他挑好的構圖出正式的，只把人換成本人。一樣考過才寫；2511 考過四種畫法都沒過（同一份筆記），所以沒寫，正式的照站位圖畫
+# alone 這顆一次只畫得對一個人：兩個人以上的首幀不要白畫，講清楚讓他選（night.crowded）。考過畫得對就拿掉
 STILL = {
     "flux2": {"clip": "flux2", "most": 6, "name": "Image %d", "base": 1, "step": 16, "skip": 1, "last": 3},
     "flux3": {"clip": "flux3", "most": 6, "name": "<ref_image_%d>", "base": 0, "step": 16, "skip": 2, "last": 12},
-    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16, "skip": 1, "last": 3, "edit": True},
+    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16, "skip": 1, "last": 3, "edit": True, "alone": True},
     "qwen21": {"clip": "qwen_image", "most": 6, "name": "<image%d>", "base": 1, "step": 32, "skip": 2, "last": 6},
 }
 
