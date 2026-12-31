@@ -65,6 +65,11 @@ LOOK = {
         "L2": dict(ev=3.2, auto=0.45, awb=0.82, noise=0.011, lift=0.25, tint=4600, green=0.01, hdr=0.3),
         "L3": dict(ev=8.0, auto=0.5, awb=0.74, noise=0.013, lift=0.28, tint=4500, green=0.02),
     },
+    "SET71": {
+        "L1": dict(ev=2.6, auto=0.45, awb=0.88, noise=0.010, lift=0.23, tint=5200, green=0.015, hdr=0.5),
+        "L2": dict(ev=3.4, auto=0.45, awb=0.78, noise=0.012, lift=0.24, tint=4900, green=0.02, hdr=0.3),
+        "L3": dict(ev=8.0, auto=0.5, awb=0.70, noise=0.014, lift=0.28, tint=4600, green=0.03, cams={c: dict(ev=9.0, awb=0.72, tint=3100, green=0.02) for c in ("I", "I2", "J", "K")}),
+    },
 }
 
 
@@ -149,7 +154,7 @@ def grey(p, K, at, turn):
 
 def recipes(sid):
     import importlib
-    mod = importlib.import_module({"SET1": "school", "SET2": "bank", "SET3": "office", "SET4": "parcel", "SET5": "cafe", "SET6": "gym"}[sid[:4]])
+    mod = importlib.import_module({"SET1": "school", "SET2": "bank", "SET3": "office", "SET4": "parcel", "SET5": "cafe", "SET6": "gym", "SET7": "eatery"}[sid[:4]])
     return mod
 
 

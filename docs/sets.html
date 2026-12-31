@@ -3,25 +3,25 @@
 <head>
 <meta charset="utf-8">
 <title>學校、銀行、辦公室、店面場景規格</title>
-<meta name="claude:search" content="Shotdesk 攝影棚以外八個場景的建模規格，2026-12-30 照這份用 Blender 建：高中教室含走廊、男生廁所、教職員辦公室、小型銀行、小型辦公室、店到店取貨小店、連鎖咖啡店和員工休息室、健身房自由重量區。每個場景有固定機位、三種時段的燈光、俯視圖和尺寸，可以自己換機位、換人、換站位看構圖。圖是照尺寸即時算的灰模，版面是素的灰白說明頁。">
+<meta name="claude:search" content="Shotdesk 攝影棚以外九個場景的建模規格，2026-12-31 照這份用 Blender 建：高中教室含走廊、男生廁所、教職員辦公室、小型銀行、小型辦公室、店到店取貨小店、連鎖咖啡店和員工休息室、健身房自由重量區、小吃店和店裡的髒廁所。每個場景有固定機位、三種時段的燈光、俯視圖和尺寸，可以自己換機位、換人、換站位看構圖。圖是照尺寸即時算的灰模，版面是素的灰白說明頁。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="doc.css">
 <style>
 select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2); border-radius: 4px; min-height: 36px; padding: 4px 8px; width: 100%; } .seg { display: inline-flex; max-width: 100%; } .seg button { border-radius: 0; margin-left: -1px; } .seg button:first-child { border-radius: 4px 0 0 4px; margin: 0; } .seg button:last-child { border-radius: 0 4px 4px 0; }
-.covers { display: grid; grid-template-columns: repeat(8, 1fr); gap: 16px 12px; margin: 20px 0 8px; } .covers a { text-decoration: none; } .covers canvas, .cams canvas, #one { width: 100%; height: auto; border-radius: 3px; } .covers b, .cams b { display: block; font-size: 14px; line-height: 1.4; margin-top: 6px; } .covers span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink2); } .covers a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.covers { display: grid; grid-template-columns: repeat(9, 1fr); gap: 16px 12px; margin: 20px 0 8px; } .covers a { text-decoration: none; } .covers canvas, .cams canvas, #one { width: 100%; height: auto; border-radius: 3px; } .covers b, .cams b { display: block; font-size: 14px; line-height: 1.4; margin-top: 6px; } .covers span { display: block; font-size: 13px; line-height: 1.5; color: var(--ink2); } .covers a:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .room { border-top: 1px solid var(--line2); margin-top: 52px; } .room > h2 { margin-top: 28px; font-size: 24px; } .bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 16px 0 12px; } .bar p { margin: 0; }
 .cams { display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px 12px; margin: 0 0 8px; } .cams figure { margin: 0; } .cams p { font-size: 13px; line-height: 1.5; margin: 2px 0 0; color: var(--ink2); } .cams p.warn { color: var(--rev); } .shot { display: block; padding: 0; border: 0; min-height: 0; width: 100%; background: none; border-radius: 3px; cursor: pointer; } .shot:hover { background: none; opacity: .88; }
 .set { display: grid; grid-template-columns: 280px 1fr 270px; grid-template-areas: "top top top" "pic plan pick" "pic plan say"; grid-template-rows: auto auto 1fr; gap: 14px 24px; align-items: start; } .top { grid-area: top; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .top label { display: flex; gap: 8px; align-items: center; white-space: nowrap; } .top select { width: 15em; } .pic { grid-area: pic; } #plan { grid-area: plan; } .pick { grid-area: pick; display: grid; gap: 16px; } .pick fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; } .pick legend { font-weight: 650; padding: 0; margin-bottom: 6px; } .say { grid-area: say; font-size: 15px; line-height: 1.65; margin: 0; min-height: 5em; }
 #plan svg { display: block; margin: 0 auto; touch-action: manipulation; } #plan text { fill: var(--ink); font-family: inherit; } #plan .hot { cursor: pointer; }
 .dims td:first-child { width: 11em; } nav.toc a[aria-current] { color: var(--ink); font-weight: 650; } .covers a[aria-current] canvas { outline: 2px solid var(--ink); outline-offset: 2px; } #planhow { margin-top: 12px; }
-@media (max-width: 1000px) { .covers { grid-template-columns: repeat(4, 1fr); } .cams { grid-template-columns: repeat(3, 1fr); } .set { grid-template-columns: 260px 1fr; grid-template-areas: "top top" "pic pick" "pic say" "plan plan"; grid-template-rows: auto auto 1fr auto; } }
-@media (max-width: 720px) { .covers { gap: 14px 8px; } .covers b { font-size: 13px; } .cams { grid-template-columns: 1fr 1fr; } .set { grid-template-columns: 46% 1fr; grid-template-areas: "top top" "pic pick" "say say" "plan plan"; grid-template-rows: none; gap: 12px 12px; } .top label { width: 100%; } .top select { width: 100%; } .pick { gap: 12px; } .pick fieldset { gap: 6px; } .pick legend { font-size: 14px; margin-bottom: 4px; } select { font-size: 16px; min-height: 40px; } .seg button { min-height: 40px; } .say { min-height: 3.3em; } .dims td:first-child { width: 8em; } }
+@media (max-width: 1000px) { .covers { grid-template-columns: repeat(5, 1fr); } .cams { grid-template-columns: repeat(3, 1fr); } .set { grid-template-columns: 260px 1fr; grid-template-areas: "top top" "pic pick" "pic say" "plan plan"; grid-template-rows: auto auto 1fr auto; } }
+@media (max-width: 720px) { .covers { grid-template-columns: repeat(3, 1fr); gap: 14px 8px; } .covers b { font-size: 13px; } .cams { grid-template-columns: 1fr 1fr; } .set { grid-template-columns: 46% 1fr; grid-template-areas: "top top" "pic pick" "say say" "plan plan"; grid-template-rows: none; gap: 12px 12px; } .top label { width: 100%; } .top select { width: 100%; } .pick { gap: 12px; } .pick fieldset { gap: 6px; } .pick legend { font-size: 14px; margin-bottom: 4px; } select { font-size: 16px; min-height: 40px; } .seg button { min-height: 40px; } .say { min-height: 3.3em; } .dims td:first-child { width: 8em; } }
 </style>
 </head>
 <body>
-<nav class="toc"><div><a href="#classroom">教室</a><a href="#restroom">男廁</a><a href="#staffroom">教職員辦公室</a><a href="#bank">銀行</a><a href="#office">辦公室</a><a href="#parcel">店到店</a><a href="#cafe">咖啡店</a><a href="#gym">健身房</a><a href="#sizes">尺寸哪來的</a><a href="#risk">會失敗的地方</a><a href="#next">怎麼用</a></div></nav>
+<nav class="toc"><div><a href="#classroom">教室</a><a href="#restroom">男廁</a><a href="#staffroom">教職員辦公室</a><a href="#bank">銀行</a><a href="#office">辦公室</a><a href="#parcel">店到店</a><a href="#cafe">咖啡店</a><a href="#gym">健身房</a><a href="#eatery">小吃店</a><a href="#sizes">尺寸哪來的</a><a href="#risk">會失敗的地方</a><a href="#next">怎麼用</a></div></nav>
 <main>
-<h1>八個場景的建模規格</h1>
+<h1>九個場景的建模規格</h1>
 <p class="lead">已經照這份建好了。下面的圖還是照尺寸即時算的灰模，看格局、比例、會不會出畫面用。真的空景圖放在分鏡桌的「選角 → 場景」。</p>
 <div class="covers" id="covers"></div>
 
@@ -32,6 +32,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 <li><b>銀行和辦公室一樣。</b>銀行有點鈔機、印章、老花眼鏡、碎紙機、血壓計，騎樓停著機車。辦公室有還沒拆的包裹、茶水間的碗盤架、沒收的吸塵器和壞掉的椅子。</li>
 <li><b>盡量不放布。</b>窗簾、外套、抱枕、坐墊、抹布、地毯都拿掉了，換成百葉窗、紙、鐵盒、安全帽、會反光的地磚。只留你點名要的書包和廁所的拖把。</li>
 <li><b>多了三間店。</b>店到店、連鎖咖啡店、健身房照台灣真的店排：進門先報到再到櫃檯等叫號、點餐和取餐在同一條吧台上、啞鈴架對著一排啞鈴椅。店名和商標都空著。</li>
+<li><b>再多一間小吃店。</b>賣乾麵、黑白切那種，沒有裝潢，鐵桌配塑膠凳，跟路邊攤差不多。店裡附一間很髒的廁所。</li>
 <li><b>半夜也要拍得到。</b>銀行後場留一盞燈給監視器看，辦公室的倉庫燈忘了關，窗外看得到別棟大樓亮著幾格窗。</li>
 </ul>
 
@@ -70,6 +71,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 </ul>
 <p>這三條我看到的是搜尋結果的摘要，原文在雲端打不開，沒有逐字核對。</p>
 <p>三間店的擺設，照查到的文章和照片排：<a href="https://seller.shopee.tw/edu/article/16613">有店員的取貨店怎麼取件</a>、<a href="https://travel.udn.com/travel/story/7185/7589381">連鎖咖啡店的吧台和座位</a>、<a href="https://hankwan27.blogspot.com/2019/04/fitness-factory.html">健身房有哪些器材</a>。咖啡店的員工休息室長怎樣、健身房的鏡子在哪一面，沒有查到，是照一般的做法估的。</p>
+<p>小吃店也是照查到的排：<a href="https://www.walkerland.com.tw/article/view/110476">福州乾麵老店</a>和<a href="https://hedonistjun.com/wanjia-heibaiqie/">黑白切小店</a>的樣子、<a href="https://biggo.com.tw/s/5%E5%B0%BA8%E6%94%A4%E8%BB%8A">五尺八的攤車</a>、<a href="https://ischair.com/index.php?product_id=680&amp;route=product%2Fproduct">60 × 90 公分的折疊桌</a>。廁所有多髒、髒在哪裡沒有查到參考，是照一般印象做的。</p>
 <p>其他都是我照常見大小估的：桌椅、黑板、小便斗、銀行櫃檯、提款機、電梯、辦公家具、貨架、咖啡機、健身器材。差幾公分在畫面上看不出來。哪一樣你很在意，拿捲尺量給我，我改一個數字，整套就重算。</p>
 
 <h2>每個場景都一樣的規矩</h2>
@@ -77,7 +79,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 <li><b>字全部留白。</b>黑板、公佈欄、號碼牌、匯率牌、菜單、招牌、公司名稱都空著，後製再貼，才不會亂碼。</li>
 <li><b>學生由成年角色演。</b>穿制服也一樣。</li>
 <li><b>沒有真的名字。</b>銀行、學校、公司、店家都不放真實的名稱和標誌。提款機的按鍵不入鏡。</li>
-<li><b>廁所只拍外面。</b>洗手台、走道、隔間門外。小便斗正面和隔間裡面不放機位。</li>
+<li><b>廁所只拍外面。</b>洗手台、走道、隔間門外。小便斗正面和隔間裡面不放機位。小吃店的廁所只有一間，機位才放在裡面，高度跟站著的人一樣，拍洗手、刷地、講話用。</li>
 <li><b>不收乾淨。</b>桌子歪一點、紙箱沒收、牆上留著撕掉海報的膠帶，前面常有東西擋掉一角。</li>
 </ul>
 
@@ -87,7 +89,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
 <li><b>近看還是假。</b>東西放得夠多了，但是電腦畫的東西邊緣太直、每一件都太完整。你覺得哪一張假，跟我說是哪個機位，我先修那一件。</li>
 <li><b>人多的畫面。</b>空景裡沒有人，學生和客人要一個一個放進去。驗證階梯最多只驗兩個人同框，全班坐滿先不要寫進劇本。</li>
 <li><b>全景的臉。</b>標「只交代環境」的機位臉太小，認不出是誰。講話用近的機位。</li>
-<li><b>細線條會閃。</b>磁磚縫、百葉窗、欄杆，影片模型容易每一格畫得不一樣。</li>
+<li><b>細線條會閃。</b>磁磚縫、百葉窗、欄杆、塑膠袋的條紋，影片模型容易每一格畫得不一樣。</li>
 <li><b>玻璃和鏡子。</b>人是後來才放進空景的，玻璃不會照出他。鏡子大多避開不拍，只有健身房的 A3 拍得到整面鏡子，裡面不會有人，人離鏡子遠、動作簡單的時候才用。公司的玻璃門和提款區的玻璃上只看得到燈的反光，人走近時要留意。</li>
 </ul>
 
@@ -141,7 +143,11 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg
     SET61: { hash: "gym", tab: "健身房", cover: "A2", x: [-4.4, 4.4], y: [-2.7, 9.0],
       notes: ["左邊整面鏡子和兩座啞鈴架，中間是啞鈴椅，右邊窗下是臥推架，最裡面是史密斯機和深蹲架。門口隔著玻璃看得到走道。", "深蹲架旁邊和入口旁邊都有一來一回的機位，對話可以直接切。", "機位都跟站著、坐著的人差不多高，沒有從下往上拍的。", "深夜只剩兩排燈，一半是暗的。"],
       dims: [["自由重量區", "room:gym"], ["鏡子", "長 5.3 公尺，高 1.9 公尺"], ["啞鈴架", "kind:啞鈴架"], ["啞鈴椅", "kind:啞鈴椅"], ["臥推架", "kind:臥推架"], ["深蹲架", "kind:深蹲架"], ["史密斯機", "kind:史密斯機"]],
-      names: [[0, 8.75, "Rgym"], [-3.65, 3.1, "鏡子", "end"], [3.65, 2.1, "窗", "start"], [3.65, 5.9, "窗", "start"], [2.35, 7.75, "深蹲架"], [-0.4, 7.75, "史密斯機"], [0.1, -0.42, "入口"], [2.9, -1.3, "走道"]] }
+      names: [[0, 8.75, "Rgym"], [-3.65, 3.1, "鏡子", "end"], [3.65, 2.1, "窗", "start"], [3.65, 5.9, "窗", "start"], [2.35, 7.75, "深蹲架"], [-0.4, 7.75, "史密斯機"], [0.1, -0.42, "入口"], [2.9, -1.3, "走道"]] },
+    SET71: { hash: "eatery", tab: "小吃店", cover: "A2", x: [-3.3, 3.3], y: [-3.6, 6.9],
+      notes: ["門口左邊擋著一台麵攤車，客人從右邊走進去。店裡三張桌子，騎樓再擺一張。最裡面往左是洗碗的地方，往右是廁所。沒有裝潢。", "攤頭的老闆和點菜的客人、靠牆那桌的兩個人，都有一來一回的機位，對話可以直接切。", "廁所很髒：牆角發霉、馬桶發黃、地上有衛生紙和煙蒂。中午和晚上門關著，收攤以後門開著，只剩一顆黃燈泡。", "收攤以後鐵捲門拉下一截，凳子收上桌，適合兩個人留下來講話。"],
+      dims: [["店裡", "room:shop"], ["麵攤車", "kind:麵攤車"], ["鐵桌", "kind:摺疊鐵桌"], ["洗碗的地方", "room:back"], ["廁所", "room:wc"], ["騎樓", "深 3.2 公尺"]],
+      names: [[0.15, 2.3, "Rshop"], [-0.82, 0.5, "麵攤車"], [2.0, 1.8, "第一桌", "start"], [2.0, 3.3, "第二桌", "start"], [-2.0, 3.25, "左邊那桌", "end"], [-2.0, 5.36, "洗碗", "end"], [2.0, 5.6, "廁所", "start"], [1.95, -1.78, "騎樓那桌", "start"], [-1.2, -2.5, "騎樓"], [-2.0, 1.24, "湯鍋", "end"]] }
   };
   const plain = (t) => t.replace(/（.*）/, ""), small = matchMedia("(max-width: 720px)"), byHash = (h) => ST.all().find((s) => PAGE[s.id].hash === h);
   const cast = (c) => (c.show || []).map(([who, mark, pose, yaw]) => ({ key: who, who: WHO[who], mark, pose, yaw }));

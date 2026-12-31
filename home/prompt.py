@@ -1107,6 +1107,12 @@ ROOM = {
     "SET51": {"": "a chain coffee shop in Taiwan, with a counter, a pastry case, an espresso machine, wooden tables, a long leather bench and a dark ceiling",
               "B B2": "the inside of the counter of a coffee shop in Taiwan, with an espresso machine, grinders and shelves of paper cups", "G G2": "a narrow staff room at the back of a coffee shop in Taiwan"},
     "SET61": {"": "the free weight area of a gym in Taiwan, with a mirrored wall, dumbbell racks, black rubber flooring and a dark open ceiling", "F": "the corridor outside a gym in Taiwan"},
+    "SET71": {"": "a tiny old noodle shop in Taiwan with an open front, a stainless steel food cart, folding metal tables, plastic stools, plain wall tiles and no decoration",
+              "D": "the covered walkway in front of a tiny old noodle shop in Taiwan, with one folding table and plastic stools", "G": "the washing-up corner at the back of a tiny old noodle shop in Taiwan, with a double steel sink and stacks of bowls",
+              "I J K": ("the cramped and very dirty toilet of a tiny old noodle shop in Taiwan, with stained wall tiles, mould in the corners and a yellowed toilet",
+                        {"L1": "The lamp is off and only dim daylight comes in through a small high window.", "L2": "One cold white tube is on.", "L3": "Only one small yellow bulb is on."}),
+              "I2": ("the inside of the cramped and very dirty toilet of a tiny old noodle shop in Taiwan, facing its door, with stained wall tiles and mould on the plaster",
+                     {"L1": "The lamp is off and only dim daylight comes in through a small high window.", "L2": "One cold white tube is on.", "L3": "Only one small yellow bulb is on."})},
 }
 LIGHT = {
     "SET01": {"L1": "The studio lights are on and the ceiling lights are off, so the faces are bright and the edges of the room are dark.", "L2": "One studio light is on at half power, mixed with ordinary ceiling tubes.",
@@ -1119,6 +1125,7 @@ LIGHT = {
     "SET41": {"L1": "The tubes are on and daylight comes in through the glass front.", "L2": "It is dark outside and all the tubes in the shop are on.", "L3": "The shutter is half down, the front lights are off and only one tube at the back is on."},
     "SET51": {"L1": "Daylight comes in through the big window and the pendant lamps are on.", "L2": "It is dark outside, the lamps inside are warm yellow and the window shows reflections.", "L3": "The seats are in the dark and only the lamps over the counter are on."},
     "SET61": {"L1": "Daylight comes in from the side and the long ceiling lights are on.", "L2": "It is dark outside, the long ceiling lights are on and the window shows reflections.", "L3": "Only two rows of lights are on and half of the room is dark."},
+    "SET71": {"L1": "Daylight comes in through the open front and two ceiling tubes are on.", "L2": "It is dark outside, and the ceiling tubes and the bulbs over the food cart are on.", "L3": "The shutter is partly down, and only one ceiling tube and one bulb over the food cart are on."},
 }
 STUDIO = core.studio()
 SIDE, CAMS = {m["id"] for m in STUDIO["marks"] if m.get("room")}, {c["id"]: c for c in STUDIO["cams"]}

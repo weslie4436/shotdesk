@@ -22,7 +22,7 @@ import table
 with open(os.path.join(ROOT, "specs", "sets.js"), encoding="utf-8") as f:
     t = f.read()
 BOOK = json.loads(re.sub(r";\s*$", "", t[t.index("=", t.index("window.SD_SETS")) + 1:].strip()))
-HOME = {"SET1": "school.py", "SET2": "bank.py", "SET3": "office.py", "SET4": "parcel.py", "SET5": "cafe.py", "SET6": "gym.py"}
+HOME = {"SET1": "school.py", "SET2": "bank.py", "SET3": "office.py", "SET4": "parcel.py", "SET5": "cafe.py", "SET6": "gym.py", "SET7": "eatery.py"}
 
 
 def code(name):
@@ -76,7 +76,7 @@ class Cloth(unittest.TestCase):
     def test_only_the_bags(self):
         """場景裡盡量不放布（AGENTS.md「場景要像真的」）。會用到布料材質的，只剩他點名要的書包和背包。"""
         ok = {"satchel", "backpack"}
-        for f in ("bank", "cafe", "clutter", "common", "desk", "furniture", "goods", "gym", "office", "officeware", "parcel", "rooms", "school", "traces"):
+        for f in ("bank", "cafe", "clutter", "common", "desk", "eatery", "furniture", "goods", "gym", "office", "officeware", "parcel", "rooms", "school", "traces"):
             for n in code(f + ".py").body:
                 hit = [c for c in ast.walk(n) if isinstance(c, ast.Call) and getattr(c.func, "attr", getattr(c.func, "id", "")) == "cloth_mat"]
                 self.assertTrue(not hit or getattr(n, "name", "") in ok, f"{f}.py 的 {getattr(n, 'name', '?')} 用了布")
