@@ -175,6 +175,62 @@ class Check(unittest.TestCase):
         w.script("稿子反了", cast, place=self.place(), now=mine)
         self.assertEqual(w.asked, 1)
 
+    def test_numbers_and_what_he_wrote_about_them(self):
+        """角色叫 F001、M001：想法裡寫 f1、別名都認得，交出來一律寫號碼，台詞裡不能叫號碼。背景和個性它讀得到：點到名的給整段，其他人只給開頭。"""
+        cast = [{"name": "F001", "alias": "早班主播", "sex": "F", "age": 30, "height": 163, "story": "屏東人，家裡賣魚。\n表面客氣，其實記仇，緊張就一直摸耳環。" + "很長" * 400}, {"name": "F002", "alias": "短髮圓框眼鏡", "sex": "F", "age": 26, "height": 158, "story": "話很多" * 40},
+                {"name": "M001", "alias": "", "sex": "M", "age": None, "height": 185}]
+        good = RUSH.replace("女主播", "F001").replace("小安", "F002")
+        w = self.go(good.replace("F002（急", "短髮圓框眼鏡（急").replace("△ F001", "△ 早班主播"))
+        self.assertEqual((w.script("f1 的稿子反了", cast, place=self.place()), w.asked), (good, 1), "它寫別名也收成號碼")
+        for x in ("導演說：\nF001 的稿子反了", "F001（女，30 歲，163 公分，長相代號「早班主播」）", "F002（女，26 歲，158 公分，長相代號「短髮圓框眼鏡」）", "M001（男，185 公分）", "劇本上寫他的編號（像 F001）", "- F001：屏東人，家裡賣魚。 表面客氣，其實記仇，緊張就一直摸耳環。很長", "- F002：話很多"):
+            self.assertIn(x, w.user)
+        told = {n: next(x for x in w.user.splitlines() if x.startswith("- %s：" % n)) for n in ("F001", "F002")}
+        self.assertTrue(writer.STORY < len(told["F001"]) < writer.STORY + 20 and 60 < len(told["F002"]) < 80 and "- M001" not in w.user, told)
+        self.assertIn("也不要叫他自己把背景講出來", w.system)
+        for line in ("F002：F001，妳先不要講話。", "F002：短髮圓框眼鏡在叫妳。"):
+            w = self.go(good + "\n" + line, good)
+            self.assertEqual((w.script("f1 的稿子反了", cast, place=self.place()), w.asked), (good, 2), line)
+            self.assertIn("台詞裡不要叫「", w.user)
+        w = self.go(good + "\nF002：F001，妳先不要講話。")
+        w.script("", cast, place=self.place(), now="f2：F001，妳先不要講話。")
+        self.assertEqual(w.asked, 1, "你自己寫的台詞照抄")
+        w = self.go(RUSH)
+        w.script("稿子反了", CAST, place=self.place())
+        self.assertTrue("背景和個性" not in w.system + w.user and "劇本上寫他的名字" in w.user)
+
+    def test_nobody_calls_a_thirty_year_old_auntie(self):
+        """真的發生過：代號裡有「阿姨」，助理就對 30 歲的主播喊阿姨。在場的人都不到 45 歲就叫它改；真的有年紀的、講到不在場的阿姨、名單外的人在出聲、導演自己這樣寫的，都不管。"""
+        cast = [{"name": "F001", "alias": "早班阿姨", "sex": "F", "age": 30}, {"name": "F002", "sex": "F", "age": 26}, {"name": "M001", "sex": "M", "age": 67}]
+        head, good = "鏡頭：正面半身，不動。\n△ F001坐在主播位，翻稿子。\n", "F002（急）：稿子換了。"
+        for line, idea, asked in (("F002（急）：阿姨！稿子換了！", "f1 的稿子換了", 2), ("F002：欸，阿姨，妳等一下。", "f1 的稿子換了", 2), ("F002：打掃阿姨剛走。", "f1 的稿子換了", 1), ("F002：阿姨！稿子換了！", "f1 的外甥女喊她阿姨", 1),
+                                  ("F002：阿姨！\n清潔人員（畫面外左邊）：來了。", "f1 的稿子換了", 1), ("△ M001從門口走進來。\nF002：阿伯，這裡不能進來。", "f1 的稿子換了", 1), ("M001：阿姨，借過。", "f1 的稿子換了", 2)):
+            w = self.go(head + line, head + good)
+            got = w.script(idea, cast, place=self.place())
+            self.assertEqual((w.asked, "阿姨" in got or "阿伯" in got), (asked, asked == 1), line)
+            if asked == 2:
+                self.assertRegex(w.user, "台詞裡叫「阿姨」，可是在場的人最大才 30 歲")
+
+    def test_what_others_wrote_about_the_ones_in_the_scene(self):
+        """想法只講到 F001，可是 F021 的背景最後一句寫到 F001：那一句也要讓副導看到。"""
+        cast = [{"name": "F001", "sex": "F", "age": 30}, {"name": "F021", "sex": "F", "age": 27, "story": "南部來的，做事很快。" * 8 + "平常對誰都客氣。只有對 F001 口氣很差，覺得她拖累大家。家裡養貓。"}]
+        w = self.go("鏡頭：正面半身，不動。\n△ F001坐在主播位，翻稿子。\nF001：這張反了。")
+        w.script("f1 的稿子反了", cast, place=self.place())
+        self.assertRegex(w.user, r"- F021：南部來的.*……只有對 F001 口氣很差，覺得她拖累大家。\n")
+        self.assertNotIn("養貓", w.user)
+
+    def test_ways_to_talk(self):
+        """他寫的一句和背景，拆成幾種不一樣的講法，一個候選照一種。格式不對、講到年紀、男女寫錯、同一種寫兩次的不收；想過的記住。"""
+        lines = ["1. 屁孩、不耐煩 | She is bratty and impatient, dragging out her endings.", "- 「懶散」｜Her voice is lazy and flat, mumbling a little", "這行沒有分開", "年紀 | Her voice is 20 years old and calm.",
+                 "幼 | She sounds small, sweet and fast.", "小朋友 | She sounds like a child, high and thin.", "寫成男的 | His voice is quick and careless.", "懶散 | Her voice is lazy again, very slow."]
+        w = self.go("她講話很快", "\n".join(lines), "", "冷、平 | His voice is flat and unhurried.")
+        good = [["屁孩、不耐煩", "She is bratty and impatient, dragging out her endings."], ["懶散", "Her voice is lazy and flat, mumbling a little."]]
+        self.assertEqual((w.ways("屁孩一點", "手機成癮，\n長不大"), w.ways("屁孩一點", "手機成癮，\n長不大"), w.asked), (good, good, 2))
+        self.assertIn("導演想要的聲音：屁孩一點\n背景和個性：手機成癮， 長不大", w.user)
+        self.assertIn('"Her voice is" or "She"', w.system)
+        self.assertEqual((w.ways("", "沉默寡言", True), w.asked), ([["冷、平", "His voice is flat and unhurried."]], 4), "第一次空的，再想一次")
+        self.assertTrue('"His voice is" or "He"' in w.system and "導演想要" not in w.user)
+        self.assertEqual((w.ways(" ", ""), w.asked), ([], 4), "什麼都沒寫就不用問")
+
     def test_nothing_at_all(self):
         with self.assertRaises(RuntimeError):
             self.go("", "", "").script("稿子拿反")

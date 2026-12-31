@@ -37,6 +37,11 @@ MARK = re.compile(r"\[:[^\]]*\]")                     # 注音記號，例：長
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "simple.txt"), encoding="utf-8") as _f:
     SIMPLE = dict(zip(*_f.read().split("\n")[1:3]))      # 繁體字 → 同一個字的簡體寫法
 LOOK = set("眾櫃檯颱販畫廠")                          # 換幾次種子都唸錯、寫成簡體就對的。怎麼量的寫在 knowledge/voice.md
+# 請機器編聲音的時候，三個候選各往一個方向編，聽起來才真的是三個人。(他看得到的說法, 給引擎的那句, 該落在多高)
+WAYS = (("穩", "low-pitched, calm and steady", "low"), ("咬字清楚", "clear and bright, every word crisp", "high"), ("軟", "soft and gentle, a little slow", ""),
+        ("冷", "cool and dry, with little emotion", "low"), ("暖", "warm and full", ""), ("懶懶的", "lazy and relaxed, slightly nasal", ""))
+HIGH = {"F": (210, 237, 270, 300), "M": (112, 128, 148, 170)}      # 這幾條線把聲音高低分成五段（Hz）
+DULL = {"F": -48, "M": -62}                          # 中高音比這個少就是悶。男生本來就少，他說像的那兩段是 -53、-58
 NUM = "零一二三四五六七八九"
 PAIR = "個位名人次天年隻張支件家台輛車艘架部杯碗公噸坪倍成分小塊元萬千百億兆點週季層間棟戶條根片顆朵包盒瓶罐箱袋句步趟遍場口度秒組排圈邊側旁岸國縣市校者手眼腳死傷"      # 這些字前面的 2 要唸「兩」
 
@@ -127,6 +132,32 @@ def tidy(x, db):
     x *= 10 ** ((db - loud) / 20)
     top = np.abs(x).max()
     return x * (0.89 / top) if top > 0.89 else x
+
+
+def tone(x):
+    """這段聲音多高（Hz，取中間那一格，量不到是 0）、中高音剩多少（dB）。中高音太少就是悶在棉被裡，每句台詞照它學都會悶。"""
+    n, w = SR // 50, SR // 25
+    if len(x) < w or np.abs(x).max() < 1e-4:
+        return 0, 0
+    s = x[np.arange((len(x) - w) // n + 1)[:, None] * n + np.arange(w)].astype(np.float64)
+    s = s[(s ** 2).mean(1) > (x.astype(np.float64) ** 2).mean() / 4]                    # 只看有在講話的那幾格
+    k, lag, hz = np.hanning(w), slice(SR // 420, SR // 65), np.fft.rfftfreq(2048, 1 / SR)
+    p = np.abs(np.fft.rfft((s - s.mean(1, keepdims=True)) * k, 2048)) ** 2
+    q, a = np.fft.irfft(np.abs(np.fft.rfft(k, 2048)) ** 2), np.fft.irfft(p)
+    a = a[:, lag] / np.maximum(a[:, :1], 1e-12) / (q[lag] / q[0])                         # 往後錯開幾格還跟自己像不像，1 是一模一樣
+    top, m = a.max(1), p.mean(0)
+    f = SR / ((a > top[:, None] * 0.94).argmax(1) + lag.start)[top > 0.75]                # 錯開兩倍也會像，拿最短的那個
+    return (float(np.median(f)) if len(f) else 0), float(sum(10 * np.log10(m[(hz >= lo) & (hz < hi)].sum() / m.sum() + 1e-12) for lo, hi in ((2000, 4000), (4000, 6000))))
+
+
+def aim(want):
+    """他寫的那句要低的還是要高的。寫了「不要」的就不猜，照原句給它，編完也不挑高低。"""
+    return "" if re.search("[不別]", want) else "low" if re.search("[低沉粗]", want) else "high" if re.search("高一點|高音|音高|聲音高|[尖亮細嬌]", want) else ""
+
+
+def high(hz, man):
+    """這個人的聲音算低還是高。0 是量不到。"""
+    return "" if not hz else ("低", "偏低", "中等", "偏高", "高")[sum(hz >= x for x in HIGH["M" if man else "F"])]
 
 
 def shake(x, seed=0, strong=1.0):
@@ -357,43 +388,66 @@ class Voices:
         for k in [how, HOW.get(how, {}).get("base") or "anchor", "anchor", "chat"] + list(mine):
             p = self.store.media_path(mine.get(k)) if mine.get(k) else None
             if p:
-                text = ((person.get("said") or {}).get(k) or "").strip() or HOW[k]["read"]
-                x = media.load(p, SR)[:SR * 20, 0]
-                made = any(m["id"] == mine[k] and m.get("nc") for m in self.store.media(mine[k], "voice"))      # 挑的是機器編的
+                m = next((m for m in self.store.media(mine[k], "voice") if m["id"] == mine[k]), {})
+                text = ((person.get("said") or {}).get(k) or "").strip() or m.get("said") or HOW[k]["read"]
+                x, made = media.load(p, SR)[:SR * 20, 0], bool(m.get("nc"))      # nc：挑的是機器編的
                 return {"key": mine[k], "text": text, "wav": pack(x), "who": person.get("id"), "sec": len(x) / SR, "nc": made}, k == how and not made
         return self.stand_in(person, name), False
 
     def stand_in(self, person, name=""):
         """沒有錄音、也還沒挑的：用編好的第一個，沒編過就先編一個。編好就固定，不會每句換一個人。"""
+        text = HOW["chat"]["read"]
         if person:
-            key = next((m["id"] for m in self.store.media(person["id"] + "_M", "voice") if self.store.media_path(m["id"])), None) or self.invent(person)
+            m = next((m for m in self.store.media(person["id"] + "_M", "voice") if self.store.media_path(m["id"])), {})
+            key, text = m.get("id") or self.invent(person), m.get("said") or text
             path = self.store.media_path(key)
         else:
             key = "extra_" + hashlib.sha1((name or "").encode()).hexdigest()[:6]
             path = os.path.join(self.keep, key + ".wav")
             if not os.path.isfile(path):
-                media.save(path, self.made_up(not re.search(r"[女姐姊妹媽婆她]|小姐|阿姨|太太", name or ""), 45, key), SR)
+                media.save(path, self.made_up(not re.search(r"[女姐姊妹媽婆她]|小姐|阿姨|太太", name or ""), 45, key)[0], SR)
         with open(path, "rb") as f:
-            return {"key": key, "text": HOW["chat"]["read"], "wav": f.read(), "who": (person or {}).get("id") or key, "sec": 6, "nc": True}
+            return {"key": key, "text": text, "wav": f.read(), "who": (person or {}).get("id") or key, "sec": 6, "nc": True}
 
-    def invent(self, person):
-        """照性別和年齡編一個聲音，存進他的資料夾。選角板聽得到，用哪個由他挑。"""
-        mid = self.store.next_media(person["id"], "M")
-        x = self.made_up(person.get("sex") == "M", person.get("age"), mid)
+    def invent(self, person, want="", way=None, like=None):
+        """照性別和年齡編一個聲音，存進他的資料夾。選角板聽得到，用哪個由他挑。
+
+        want 是他寫的「想要怎樣的聲音」，way 是第幾個候選。like 是副導照他寫的和背景想的其中一種講法 [中文說明, 英文]，有就照它編。
+        沒有副導就把他寫的那句直接給機器；什麼都沒寫，每個候選往不同方向編。"""
+        mid, man = self.store.next_media(person["id"], "M"), person.get("sex") == "M"
+        name, say, to = (*like, aim(want)) if like else ("照你寫的", want, aim(want)) if want else WAYS[way % len(WAYS)] if way is not None else ("", "", "")
+        if say and not like and say.isascii():
+            say = "%s voice is %s." % ("His" if man else "Her", say)
+        x, hz = self.made_up(man, person.get("age"), mid, say, to, to == "high" and bool(want), 2 if like else 1.5)
         path = self.store.path("library", person["id"], mid + ".wav")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         media.save(path, x, SR)
-        self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / SR, 2), nc=True)
+        self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / SR, 2), nc=True, tone="、".join(filter(None, [high(hz, man), name])))
         return mid
 
-    def made_up(self, man, age, seed):
-        """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。沒填年齡就不講幾歲。"""
-        text = HOW["chat"]["read"]
+    def made_up(self, man, age, seed, want="", to="", sharp=False, cfg=1.5):
+        """表演聲音不用錄音也能編一個人（試聽過，像台灣人）。每個種子是不同的人。沒填年齡就不講幾歲。回傳 (聲音, 多高)。
+
+        指令寫「低」，十個有三四個出來不低，所以編完量一次：該低的不低、該高的不高、悶住的，換一個再編，最多三次，都不行就拿最接近的。
+        太尖的也換：聽起來像小孩，跟大人的臉對不上。他自己寫要高的（sharp）就不管。"""
+        text, best = HOW["chat"]["read"], None
         say = "A Taiwanese %s%s speaking Mandarin with a natural Taiwanese accent in an everyday voice." % ("man" if man else "woman", ", about %d years old," % age if age else "")
-        x, _ = self.sane(lambda again, off: self.ask_acting(easy(text, off), say, 1.5, None, int(hashlib.sha1(seed.encode()).hexdigest()[:6], 16) + again), -23, text, HOW["chat"]["rate"])
-        if x is None:
+        say += " " + want if want else ""
+        line, dull = HIGH["M" if man else "F"], DULL["M" if man else "F"]
+        for turn in range(3 if want else 1):
+            at = int(hashlib.sha1((seed + "x" * turn).encode()).hexdigest()[:6], 16)
+            x, _ = self.sane(lambda again, off: self.ask_acting(easy(text, off), say, cfg, None, at + again), -23, text, HOW["chat"]["rate"])
+            if x is None:
+                continue
+            hz, air = tone(x)
+            bad = (air < dull) * 1000 + (max(0, hz - line[0] - 8) if to == "low" else max(0, line[1] - hz) if to == "high" else 0) + (0 if sharp else max(0, hz - line[3]))
+            if best is None or bad < best[0]:
+                best = bad, x, hz
+            if bad < 8:
+                break
+        if best is None:
             raise RuntimeError("編出來是空的，再按一次試試")
-        return x
+        return best[1:]
 
     # ------------------------------------------------------------ 唸一句
     def line(self, l, person, start=0):

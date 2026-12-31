@@ -271,7 +271,7 @@ class Script:
     def acts(self):
         """動作一句一句拆開。整個 cut 都拍不到的人做的事不寫，不然會多畫一個人出來。"""
         out = []
-        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", self.cut.get("act") or ""):
+        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", core.called(self.cut.get("act"), list(self.people.values()))):
             said = sorted((x.index(p["name"]), -len(p["name"]), w) for w, p in self.people.items() if p.get("name") and p["name"] in x)
             if not said or said[0][2] in (self.cut.get("who") or []):          # 一句話的主角是第一個提到的人
                 out.append(x)
@@ -283,7 +283,7 @@ class Script:
         away = [n for n in ((self.people.get(w) or {}).get("name") for w in self.cut.get("who") or [] if w not in here) if n]
         out = []
         for x in self.acts():
-            if any(n in x or (len(n) > 2 and n[-2:] in x) for n in away):           # 「林主播」在劇本裡常常只寫「主播」
+            if any(n in x or (len(n) > 2 and not core.CODE.match(n) and n[-2:] in x) for n in away):           # 「林主播」在劇本裡常常只寫「主播」
                 if which == "first":
                     break
                 continue

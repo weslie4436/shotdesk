@@ -45,6 +45,10 @@
     const top = list.reduce((m, x) => { const id = String(x.id || x), n = num(id); return !new RegExp("^" + prefix + "\\d").test(id) || (prefix === "ACT" && n > 97) ? m : Math.max(m, n); }, 0);
     return prefix + String((Math.floor(top / step) + 1) * step).padStart(width, "0");
   };
+  /* 演員的流水號：女生 F001 起、男生 M001 起。f1、F01、全形的 Ｆ００１ 都認得，回傳寫正的；不是流水號就回空的。
+     接下一號要看拿掉過的，不然以前劇本裡的 F003 會變成別人 */
+  SD.codeOf = (s) => { const m = /^\s*([FM])\s?(\d{1,3})\s*$/i.exec(String(s || "").normalize("NFKC")); return m && +m[2] ? m[1].toUpperCase() + String(+m[2]).padStart(3, "0") : ""; };
+  SD.nextCode = (lib, sex) => SD.nextId([...lib.people.map((p) => p.name || ""), ...(lib.gone || [])], sex === "M" ? "M" : "F", 3);
   /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。
      gone 是用過又拿掉的號碼：不能再發，不然新的 cut 會接收舊 cut 拍過的片和判定。 */
   SD.idBetween = (list, i, prefix, gone = []) => {
@@ -129,29 +133,62 @@
     it.note = [rest.join("，"), tail.trim()].filter(Boolean).join("。").replace(/。$/, "");
     return it;
   };
+  /* 動作裡叫演員的各種寫法，都換成他的名字：f1、F01、全形的流水號，還有別名（「值班店長」）。台詞一個字都不動。
+     「電視在播 F1」「F1 賽車」「M1 筆電」不是演員，「走進院長室」也不是在講院長。別名跟別人的名字撞到（別名主播、另一位叫林主播）就不換 */
+  const CODE = /(?<![A-Za-z0-9０-９]|播\s*)[FMＦＭ]\s?[0-9０-９]{1,3}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))/gi;
+  const callsIn = (people) => {
+    const by = new Map(people.filter((p) => SD.codeOf(p.name)).map((p) => [SD.codeOf(p.name), p.name]));
+    const also = people.filter((p) => p.name && (p.alias || "").length > 1 && !people.some((q) => q.name && q.name.includes(p.alias))).sort((a, b) => b.alias.length - a.alias.length)
+      .map((p) => [new RegExp(p.alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?!室|辦公|椅|桌|車|家|台|的位子)", "g"), p.name]);
+    return (s) => also.reduce((t, [re, name]) => t.replace(re, () => name), String(s || "").replace(CODE, (x) => by.get(SD.codeOf(x)) || x));
+  };
+  /* whole：整個就是他的名字才算（交給副導的那份，多出來的字不能掉）；沒給的話，寫一半、多幾個字也認 */
+  const whoIs = (name, people, whole) => {
+    const code = SD.codeOf(name), one = (f) => people.find(f), some = (String(name || "").match(CODE) || []).map(SD.codeOf);
+    return one((x) => x.name === name || x.id === name) || (code && one((x) => SD.codeOf(x.name) === code)) || one((x) => x.alias && x.alias === name)
+      || (name && !whole && (one((x) => (SD.codeOf(x.name) ? some.includes(SD.codeOf(x.name)) : x.name && (name.includes(x.name) || x.name.includes(name)))) || one((x) => x.alias && (x.alias.includes(name) || name.includes(x.alias))))) || null;
+  };
+  /* 用流水號的人，不管劇本怎麼叫他，出來都寫號碼 */
+  const nameFor = (p, said) => (p && SD.codeOf(p.name) ? p.name : said);
+  const TALK = /^([^：:（(]{1,12}?)(\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*.*)$/;
+  /* 整份劇本（或一句想法）裡的叫法換好，交給副導之前用。它只認得名單上的名字 */
+  SD.callNames = (text, people = []) => {
+    const mend = callsIn(people);
+    return String(text || "").split(/\r?\n/).map((raw) => { const m = !/^\s*([△▲]|(鏡頭|機位|鏡位)\s*[：:])/.test(raw) && TALK.exec(raw.trim()), p = m && whoIs(m[1].trim(), people, true); return p ? nameFor(p, m[1].trim()) + m[2] : m && !HEAD.test(m[1].trim()) ? mend(m[1]) + m[2] : mend(raw); }).join("\n");
+  };
+
+  /* 流水號換過之後，劇本裡寫的跟著換。to：{F001: "F026"}。台詞不動 */
+  SD.recode = (text, to) => {
+    const swap = (s) => s.replace(CODE, (x) => to[SD.codeOf(x)] || x);
+    return String(text || "").split(/\r?\n/).map((raw) => { const m = !/^\s*([△▲]|(鏡頭|機位|鏡位)\s*[：:])/.test(raw) && TALK.exec(raw.trim()); return m && !HEAD.test(m[1].trim()) ? swap(m[1]) + m[2] : swap(raw); }).join("\n");
+  };
+  /* 整支片：劇本、想法、每個 cut 的動作和提醒、台詞是誰講的 */
+  SD.recodeFilm = (film, to) => {
+    for (const s of film.scenes || []) {
+      for (const k of ["script", "idea"]) if (s[k]) s[k] = SD.recode(s[k], to);
+      for (const c of s.cuts || []) for (const k of ["act", "note"]) if (c[k]) c[k] = SD.recode(c[k], to);
+      for (const l of s.lines || []) if (l.name && to[SD.codeOf(l.name)]) l.name = to[SD.codeOf(l.name)];
+    }
+    return film;
+  };
+
   SD.parseScript = (text, people = [], cams = []) => {
-    const out = [];
-    const idOf = (name) => {
-      const p = people.find((x) => x.name === name || x.id === name) || people.find((x) => name && x.name && (x.name.includes(name) || name.includes(x.name)));
-      return p ? p.id : "";
-    };
-    for (const raw of String(text || "").split(/\r?\n/)) {
-      const s = raw.trim();
-      if (!s) continue;
+    const out = [], rows = String(text || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean), mend = callsIn(people);
+    for (const s of rows) {
       const lens = /^[△▲]?\s*(?:鏡頭|機位|鏡位)\s*[：:]\s*(.+)$/.exec(s);
-      if (lens) { out.push(lensOf(lens[1], cams)); continue; }
-      if (/^[△▲]/.test(s)) { out.push({ type: "act", text: s.replace(/^[△▲]\s*/, "") }); continue; }
+      if (lens) { const it = lensOf(lens[1], cams); out.push({ ...it, note: mend(it.note) }); continue; }
+      if (/^[△▲]/.test(s)) { out.push({ type: "act", text: mend(s.replace(/^[△▲]\s*/, "")) }); continue; }
       const only = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s);
       if (only) {
         const wait = pauseOf(only[1]);
         if (wait) out.push({ type: "wait", sec: wait });
         if (BREATH.test(only[1])) out.push({ type: "line", kind: "breath", who: "", name: "", how: "chat", face: "", text: only[1] });
-        else if (!wait) out.push({ type: "act", text: only[1] });
+        else if (!wait) out.push({ type: "act", text: mend(only[1]) });
         continue;
       }
       const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s);
       if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
-        const name = m[1].trim(), hint = m[2] || "", who = idOf(name);
+        const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, m[1].trim()), hint = m[2] || "";
         const say = (body, inner, first) => {
           const all = hint + inner, b = (first ? all : inner).match(BREATH);
           if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face: faceOf(all), text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
@@ -172,7 +209,7 @@
       if (m) continue;                                   // 場景、時間這種抬頭，不進時間軸
       const last = out[out.length - 1];
       if (last && last.type === "line" && last.kind === "say") last.text += s;
-      else out.push({ type: "act", text: s });
+      else out.push({ type: "act", text: mend(s) });
     }
     /* 後面緊接著同一個人的台詞，就併進那句 */
     return aimAt(out).filter((x, i) => {

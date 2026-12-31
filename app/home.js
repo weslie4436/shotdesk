@@ -122,7 +122,7 @@
   };
   H.upload = () => H.push();
   H.when = (t) => new Date(t).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
-  H.nameOf = (id, doc) => (id === "library" ? "選角資料" : `「${doc.title || id}」`);
+  H.nameOf = (id, doc) => (id === "library" ? "選角資料" : `「${doc.title || "還沒取名"}」`);
   /* 同一台開兩個分頁，兩頁會同時發現對不上。一頁弄完才輪下一頁，不然會搬兩次，或同一題問兩遍、兩邊答得不一樣 */
   const turnOf = async (f) => {
     if (!navigator.locks) return f();

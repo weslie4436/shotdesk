@@ -184,6 +184,7 @@
   SD.countOf = (key) => A.film.scenes.reduce((n, s) => n + s.cuts.filter((c, i) => SD.stateOf(s, i).key === key).length, 0);
   SD.who = (id) => A.lib.people.find((p) => p.id === id) || null;
   SD.nameOf = (id) => { const p = SD.who(id); return p ? p.name : id; };
+  SD.tagOf = (p) => p.name + (p.alias ? " " + p.alias : "");      /* 清單上要認人的地方：流水號後面跟著別名 */
 
   /* ---------- 圖、聲音、影片 ---------- */
   const urls = new Map(), asked = new Set(), away = new Set();      /* away：這台沒有存、只有家裡有的。網址每次現算，通道換了才跟得上 */
@@ -423,7 +424,7 @@
   };
 
   /* ---------- 判定和工作單：先在這台記下，再送回家 ---------- */
-  const mark = () => Date.now().toString(36) + rand();
+  const mark = SD.mark = () => Date.now().toString(36) + rand();
   SD.queue = async (op) => { op.key = mark(); A.out.push(op); await box.put("out", op.key, op); };
   const putOut = async (op, always) => {
     if (A.film.demo && !always) return;
@@ -570,13 +571,17 @@
     await box.put("doc", to, { ...swapId(d, was, to), rev: 0, dirty: true }); await box.del("doc", was);
     return to;
   };
-  /* 選角：同一個編號同一個名字當成同一個人，家裡有的為準、缺的補上；名字不同就是兩個人，這台的換新號碼 */
+  /* 同一個編號，是不是同一個人：在網頁上加的看出生記號，匯入的看表格的代號，都沒有才看名字和別名。
+     不能只看名字：兩台各加一位，都會自動叫 F001 */
+  const twin = (a, b) => (a.born || b.born ? a.born === b.born : a.seed && b.seed ? a.seed === b.seed : [b.name, b.alias].includes(a.name) || (!!a.alias && a.alias === b.name));
+  /* 選角：同一個人，家裡有的為準、缺的補上；不同人，這台的換新號碼 */
   SD.mergeLib = async (home) => {
     const mine = (await box.get("doc", "library")).doc, out = copy(home), films = (await box.all("doc")).filter((d) => isFilm(d) && !d.rev), map = {};
-    const worn = await addPeople(out, mine, async (was, to) => {
+    const coded = {}, worn = await addPeople(out, mine, async (was, to) => {
       map[was] = to; await moveMedia(was, to);
       for (const d of (await box.all("doc")).filter(isFilm)) if (!d.rev) await box.put("doc", d.id, { ...swapId(d, was, to), dirty: true });
-    });
+    }, coded);
+    if (Object.keys(coded).length) for (const f of films) { const d = await box.get("doc", f.id); await box.put("doc", d.id, { ...d, doc: SD.recodeFilm(d.doc, coded), dirty: true }); }
     Object.assign(map, worn);
     for (const f of films) if ((f.doc.scenes || []).some((s) => s.wear)) { const d = await box.get("doc", f.id); f.doc.scenes.forEach((s, k) => { if (s.wear) d.doc.scenes[k].wear = rewear(s.wear, map); }); await box.put("doc", d.id, { ...d, dirty: true }); }
     for (const m of await box.all("media")) if (m.suit && films.some((f) => m.id.startsWith(f.id + "_"))) await box.put("media", m.id, { ...m, suit: rewear(m.suit, map) });
@@ -584,15 +589,17 @@
     return { doc: out, differ: SD.unlike(out, mine, worn) };
   };
   /* 同一個人，兩邊的設定不一樣的地方，要拿去問他（SD.askUnlike），不自己決定。沒寫的不算：空的不等於要清掉。身材定案的人不比身體和衣服 */
-  const SET = [["height", "身高"], ["age", "年齡"], ["sex", "性別"], ["hair", "髮型"], ["build", "體型"], ["wear", "衣服"], ["dress", "衣服"], ["marks", "特徵"], ["keep", "不能變的"], ["note", "備註"]], BODY = ["height", "hair", "build", "wear", "dress"];
+  const SET = [["name", "名字"], ["alias", "別名"], ["height", "身高"], ["age", "年齡"], ["sex", "性別"], ["hair", "髮型"], ["build", "體型"], ["wear", "衣服"], ["dress", "衣服"], ["marks", "特徵"], ["keep", "不能變的"], ["story", "背景和個性"], ["note", "備註"]], BODY = ["height", "hair", "build", "wear", "dress"];
   const flat = (v) => (v && typeof v === "object" ? Object.keys(v).filter((k) => v[k]).sort().map((k) => k + v[k]).join() : String(v === undefined || v === null ? "" : v));
   SD.unlike = (lib, more, worn = {}) => (more.people || []).map((x) => {
-    const a = lib.people.find((q) => q.id === x.id && q.name === x.name), b = { ...x, dress: worn[x.dress] || x.dress }, set = {};
-    if (a) for (const [k] of SET) if (flat(b[k]) && flat(a[k]) !== flat(b[k]) && !(a.local && BODY.includes(k))) set[k] = b[k];
+    const a = lib.people.find((q) => q.id === x.id && twin(q, x)), b = { ...x, dress: worn[x.dress] || x.dress }, set = {};
+    const just = (k) => k === "name" && (b.name === a.alias || SD.codeOf(a.name) || SD.codeOf(b.name));      /* 只是一邊改成流水號，不用問 */
+    if (a) for (const [k] of SET) if (!just(k) && flat(b[k]) && flat(a[k]) !== flat(b[k]) && !(a.local && BODY.includes(k))) set[k] = b[k];
     return Object.keys(set).length ? { id: a.id, name: a.name, set, what: [...new Set(SET.filter(([k]) => k in set).map((s) => s[1]))] } : null;
   }).filter(Boolean);
-  /* 把 more 裡的人和場景加進 out。moved(原本, 新號碼)：撞號的換了號碼，跟著他的東西也要改 */
-  const addPeople = async (out, more, moved) => {
+  /* 把 more 裡的人和場景加進 out。moved(原本, 新號碼)：撞號的換了號碼，跟著他的東西也要改。
+     coded：流水號跟別人撞到、改了的，{F001: "F026"}，劇本裡寫的要跟著改 */
+  const addPeople = async (out, more, moved, coded = {}) => {
     const worn = {};                                         /* 衣服換了號碼，穿著它的人也要跟著改 */
     if (more.words) out.words = { ...more.words, ...(out.words || {}) };
     for (const w of more.wardrobe || []) {
@@ -606,8 +613,11 @@
     for (const kind of ["people", "places"]) for (const p0 of more[kind] || []) {
       out[kind] = out[kind] || [];
       const p = { ...p0, ...(p0.dress ? { dress: re(p0.dress) } : {}), ...(p0.outfits ? { outfits: p0.outfits.map((o) => (o.wear ? { ...o, wear: re(o.wear) } : o)) } : {}) }, h = out[kind].find((x) => x.id === p.id), used = (out.gone || []).includes(p.id);
+      const same = h && (kind === "people" ? p.name !== "還沒取名" && twin(h, p) : h.name === p.name && JSON.stringify(h.cams) === JSON.stringify(p.cams));
+      if (kind === "people" && !same && SD.codeOf(p.name) === p.name && out.people.some((x) => x.name === p.name)) { const was = p.name; p.name = SD.nextCode({ people: [...out.people, ...more.people], gone: out.gone }, p.sex); coded[was] = p.name; }
       if (!h && !used) { out[kind].push(p); continue; }
-      if (h && h.name === p.name && p.name !== "還沒取名" && JSON.stringify(h.cams) === JSON.stringify(p.cams)) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
+      if (same && SD.codeOf(p.name) && h.name !== p.name) coded[p.name] = h.name;      /* 同一個人，兩邊編的號碼不一樣：照這裡的 */
+      if (same) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
       const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])], p.id.slice(0, 3));
       await moved(p.id, to); out[kind].push(swapId(p, p.id, to));
     }
@@ -685,9 +695,10 @@
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
     const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
     delete first.film.demo; delete first.film.stamp; first.film.born = mark();      /* 匯進來的是另外一份，不是原本那支 */
-    let x = first, map = {};
+    let x = first, map = {}, coded = {};
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
-    await SD.changeLib(async (lib) => { x = first; map = {}; Object.assign(map, await addPeople(lib, copy(j.library || {}), async (a, b) => { map[a] = b; x = swapId(x, a, b); })); });
+    await SD.changeLib(async (lib) => { x = first; map = {}; coded = {}; Object.assign(map, await addPeople(lib, copy(j.library || {}), async (a, b) => { map[a] = b; x = swapId(x, a, b); }, coded)); });
+    if (Object.keys(coded).length) SD.recodeFilm((x = x === first ? copy(first) : x).film, coded);
     (first.film.scenes || []).forEach((s, k) => { if (s.wear) x.film.scenes[k].wear = rewear(s.wear, map); });
     first.media.forEach((m, k) => { if (m.suit) x.media[k].suit = rewear(m.suit, map); if (m.wear) x.media[k].wear = map[m.wear] || m.wear; });
     if (taken) x = swapId(x, was, await nextFilm()); else await SD.usedFilm(was);

@@ -10,7 +10,7 @@
   /* ---------- 會拍成怎樣：拿一份抄本先排一次，不動到真的。odd 是排不出來、要你決定的 ---------- */
   let memo = { key: "", out: null, odd: [] };
   const tryOut = (s, text) => {
-    const pl = SD.placeOf(s), key = [A.film.id, A.film.ratio, s.id, pl.id, s.light, (pl.cams || []).map((c) => c.id + c.name).join(), A.lib.people.map((p) => p.id + p.name + p.sex).join(), text].join("\u0001");
+    const pl = SD.placeOf(s), key = [A.film.id, A.film.ratio, s.id, pl.id, s.light, (pl.cams || []).map((c) => c.id + c.name).join(), A.lib.people.map((p) => p.id + p.name + (p.alias || "") + p.sex).join(), text].join("\u0001");
     if (memo.key !== key) { const hall = SD.hallOf(s); memo = { key, out: SD.buildScene({ ...SD.copy(s), script: text }, A.lib.people, SD.usedCuts(s), hall), odd: hall.odd }; }
     return memo;
   };
@@ -71,7 +71,8 @@
     if (!idea && !text) return SD.say("先寫一句這場發生什麼事");
     if (idea.length > 2000 || (text || "").length > 4000) return SD.say("太長了，副導一次讀不完。先分成兩場再交給它");
     for (const j of A.jobs.filter((x) => x.kind === "write" && x.scene === s.id)) SD.dropJob(j.id);
-    SD.addJob("write", { scene: s.id, idea, ...SD.seesOf(s), ...(text ? { text } : {}) }); SD.say(on() ? "副導開始寫了" : "記下來了，電腦接上後副導會先做這件");
+    const named = (x) => SD.callNames(x, A.lib.people);      /* 副導只認得名單上的名字：f1、別名先換好 */
+    SD.addJob("write", { scene: s.id, idea: named(idea), ...SD.seesOf(s), ...(text ? { text: named(text) } : {}) }); SD.say(on() ? "副導開始寫了" : "記下來了，電腦接上後副導會先做這件");
   };
   const idea = (s) => {
     const j = draft(s), busy = j && (j.state === "queued" || j.state === "running" || j.state === "wait"), had = !!s.script.trim();
@@ -88,7 +89,7 @@
     const use = (text) => { edit("用副導寫的劇本", (sc) => { sc.script = text; }); SD.dropJob(j.id); SD.say("放進劇本了，在這裡改", { label: "復原", run: SD.undo }); };
     const now = j.text ? says(s, j.result).map((x) => x.key) : [], lost = j.text ? says(s, j.text).filter((x) => !now.includes(x.key)) : [];
     return h("div", { class: "draft", key: "draft" }, h("h3", null, j.text ? "副導補齊了，先看一下" : "副導寫好了，先看一下"),
-      lost.length > 0 && h("p", { class: "sm warn" }, `你原本的台詞有 ${lost.length} 句被改掉、漏掉或換了人講：${lost.map((x) => `「${x.text}」`).join("")}`), j.text && had && j.text.trim() !== had && h("p", { class: "sm warn" }, "交出去之後你又改過劇本，那些改動不在這份裡。"),
+      lost.length > 0 && h("p", { class: "sm warn" }, `你原本的台詞有 ${lost.length} 句被改掉、漏掉或換了人講：${lost.map((x) => `「${x.text}」`).join("")}`), j.text && had && j.text.trim() !== SD.callNames(had, A.lib.people).trim() && h("p", { class: "sm warn" }, "交出去之後你又改過劇本，那些改動不在這份裡。"),
       h("pre", null, j.result), h("div", { class: "row wrap" }, SD.btn(had ? "換掉原本的" : "放進劇本", () => use(j.result), { pri: true }), had && !j.text && SD.btn("接在後面", () => use(s.script.replace(/\s+$/, "") + "\n" + j.result)), SD.btn("不要", () => SD.dropJob(j.id))));
   };
 

@@ -144,7 +144,7 @@
   };
 
   /* ---------- 輸出：家裡的電腦照順序接成一支，還沒通過的 cut 用靜圖頂著 ---------- */
-  const filmName = (m) => `${A.film.title || A.film.id}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""} ${m.id.split("_").pop()}`;
+  const filmName = (m) => `${A.film.title || "還沒取名"}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""} ${m.id.split("_").pop()}`;
   const flaws = (m) => [m.hole && m.hole.length > 0 && `${m.hole.length} 個 cut 還沒通過，先用靜圖頂著：${m.hole.slice(0, 6).join("、")}${m.hole.length > 6 ? "…" : ""}`, m.nc > 0 && `有 ${m.nc} 句用了「只准非商用」的聲音，要拿去賺錢的話先換掉`].filter(Boolean);
   /* iPhone、iPad：先整支拿到手上，再交給「分享」。關掉視窗就不拿了 */
   let got = "";

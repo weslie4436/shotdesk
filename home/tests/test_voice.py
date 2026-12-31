@@ -96,6 +96,13 @@ def talk(n, sec=0.2):
     return np.tile(one, n).astype(np.float32)
 
 
+def hum(hz, sec, air=1.0):
+    """一個人一直講話的樣子：固定的高低，字和字中間小聲一點。air 是中高音多不多。"""
+    t = np.arange(int(SR * sec)) / SR
+    one = sum(np.sin(2 * np.pi * hz * k * t) / k * (1 if hz * k < 2000 else air) for k in range(1, int(6000 / hz)))
+    return (one * (0.6 + 0.4 * np.sin(2 * np.pi * 4 * t)) * 0.1).astype(np.float32)
+
+
 def air(sec, loud=0.02, seed=1):
     """一口氣：沒有音高的沙沙聲，慢慢起來、慢慢收掉。"""
     n = int(SR * sec)
@@ -210,6 +217,60 @@ class Takes(unittest.TestCase):
         self.assertEqual([re.findall(r"\d+", t) for t in told], [[], ["62"]])
         self.assertTrue(all(t.startswith("A Taiwanese man") and "Taiwanese accent" in t for t in told), told)
 
+    def test_three_different_voices(self):
+        """沒寫想要怎樣的，三個候選各往一個方向編；寫了就照他寫的。編完會量：要低的不低，換一個再編，最多三次。旁邊標的高低是量到的，不是照要求寫的。"""
+        told, hz = [], []
+        def ask(text, say, cfg_, ref, seed):
+            told.append((say, seed))
+            return hum(*(hz.pop(0) if hz else (220, 5)))
+        self.v.ask_acting = ask
+        who = {"id": "ACT05", "sex": "F", "age": 28}
+        for k in range(3):
+            self.v.invent(who, "", k)
+        first = [next(s for s, _ in told if x in s) for x in ("low-pitched", "clear and bright", "soft and gentle")]
+        self.assertEqual(len(set(first)), 3)
+        self.assertTrue(all(s.startswith("A Taiwanese woman, about 28 years old,") and "Her voice is " in s for s in first), first)
+        self.assertEqual([m["tone"] for m in self.store.media("ACT05_M", "voice")], ["偏低、穩", "偏低、咬字清楚", "偏低、軟"])      # 要它低、量到的是偏低，就寫偏低
+        for hz[:], want, times, tone in (([(300, 5), (270, 5), (190, 5)], "低一點，有點沙啞", 3, "低、照你寫的"), ([(190, 5)], "低一點，有點沙啞", 1, "低、照你寫的"), ([(300, 5), (280, 5), (290, 5)], "沉", 3, "偏高、照你寫的"), ([(310, 5)], "高一點", 1, "高、照你寫的"), ([(180, 5)], "講話慢", 1, "低、照你寫的"), ([(180, 5, 0.05), (290, 5)], "講話慢", 2, "偏高、照你寫的")):
+            told.clear()
+            mid = self.v.invent(who, want, 0)
+            self.assertEqual((len(told), len({s for _, s in told}), next(m["tone"] for m in self.store.media(mid, "voice"))), (times, times, tone), want)
+            self.assertTrue(all(want in s for s, _ in told), told)
+        hz[:] = [(350, 5), (340, 5), (260, 5)]                       # 工具自己編的太尖就換，像小孩；他自己寫要高的，照他的
+        told.clear()
+        mid = self.v.invent(who, "", 1)
+        self.assertEqual((len(told), next(m["tone"] for m in self.store.media(mid, "voice"))), (3, "中等、咬字清楚"))
+        hz[:] = [(350, 5), (260, 5)]
+        told.clear()
+        mid = self.v.invent(who, "聲音高一點，很尖", 1)
+        self.assertEqual((len(told), next(m["tone"] for m in self.store.media(mid, "voice"))), (1, "高、照你寫的"))
+        hz[:] = [(255, 5), (330, 5), (280, 5)]                       # 副導把他寫的拆成幾種講法：一個候選照一種，說明也寫那一種。太尖的還是換
+        told.clear()
+        mids = [self.v.invent(who, "屁孩一點", k, way) for k, way in enumerate((["不耐煩", "She is bratty and impatient."], ["懶散", "Her voice is lazy."]))]
+        self.assertEqual([s.split("everyday voice. ")[1] for s, _ in told], ["She is bratty and impatient.", "Her voice is lazy.", "Her voice is lazy."])
+        self.assertEqual([next(m["tone"] for m in self.store.media(x, "voice")) for x in mids], ["中等、不耐煩", "偏高、懶散"])
+        hz.clear()
+        told.clear()
+        self.v.invent({"id": "ACT06", "sex": "M", "age": None}, "", 0)
+        self.assertTrue(all("His voice is low-pitched" in s and "years old" not in s for s, _ in told), told)
+        told.clear()
+        self.v.stand_in({"id": "ACT07", "sex": "F", "age": 40})      # 沒挑過、也沒請它編：只照性別和年齡，不會全部的人都變低
+        self.assertEqual([s for s, _ in told], ["A Taiwanese woman, about 40 years old, speaking Mandarin with a natural Taiwanese accent in an everyday voice."])
+
+    def test_what_he_wants(self):
+        """看得懂他要低的還是高的。寫「不要」的不亂猜。"""
+        want = {"低一點，有點沙啞": "low", "沉穩": "low", "高一點，像小女生": "high", "聲音亮": "high", "有點沙啞": "", "不要太低沉": "", "不要那麼高": "", "高中老師的感覺": "", "講話慢": ""}
+        self.assertEqual({k: voice.aim(k) for k in want}, want)
+
+    def test_how_high(self):
+        """量得出聲音高低，沒聲音和氣音不會亂講。"""
+        self.assertEqual([voice.high(voice.tone(hum(f, 2))[0], False) for f in (180, 220, 250, 285, 320)], ["低", "偏低", "中等", "偏高", "高"])
+        self.assertEqual([voice.high(voice.tone(hum(f, 2))[0], True) for f in (95, 120, 138, 160, 190)], ["低", "偏低", "中等", "偏高", "高"])
+        self.assertEqual([voice.tone(x)[0] for x in (np.zeros(SR, np.float32), np.zeros(10, np.float32), np.random.default_rng(1).normal(0, 0.1, SR).astype(np.float32))], [0, 0, 0])
+        self.assertEqual(voice.high(0, True), "")
+        self.assertLess(voice.tone(hum(200, 2, 0.05))[1], voice.DULL["F"])                        # 悶在棉被裡的那種
+        self.assertGreater(voice.tone(hum(200, 2))[1], voice.DULL["F"])
+
     def test_pick_a_voice(self):
         """選角板編了三個，他挑第二個：每句都照第二個。編的聲音不算「錄了這種語氣」，也不能商用。"""
         who = {"id": "ACT02", "sex": "M", "age": 62}
@@ -222,6 +283,8 @@ class Takes(unittest.TestCase):
         mine = os.path.join(self.tmp.name, "data", "library", "ACT02", "ACT02_anchor_Rabc.wav")
         voice.media.save(mine, talk(12), SR)
         self.store.add_media("ACT02_anchor_Rabc", "voice", mine)
+        self.store.add_media("ACT02_M02", "voice", self.store.media_path("ACT02_M02"), nc=True, said="湯頭很濃。")      # 這段唸的是別句話：照它自己記的字；他在網頁上改過的字優先
+        self.assertEqual([self.v.ref({**who, "voice": {"chat": "ACT02_M02"}, "said": s}, "chat")[0]["text"] for s in ({}, {"chat": "湯頭好濃。"})], ["湯頭很濃。", "湯頭好濃。"])
         ref, same = self.v.ref({**who, "voice": {"anchor": "ACT02_anchor_Rabc", "chat": "ACT02_M02"}}, "anchor")
         self.assertEqual((ref["key"], ref["nc"], same), ("ACT02_anchor_Rabc", False, True))
 

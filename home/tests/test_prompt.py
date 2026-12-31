@@ -299,6 +299,18 @@ class PromptTest(unittest.TestCase):
         self.assertNotIn("跑出畫面", s.still("last")[0])
         self.assertIn("leaves the frame before the shot ends.", s.text())
 
+    def test_serial_numbers_in_the_action(self):
+        """演員叫 F001、M001：動作裡寫 f1、寫別名，都要對到同一個人。首幀寫到還沒進來的那個人就停；別人的號碼長得像，不能當成他。"""
+        a, b = who(1, name="F001", alias="早班主播"), who(20, name="M001", alias="值班店長", sex="M")
+        for act, first in (("F001坐著翻稿子。M001從右邊走進來。F001抬頭。", "<F001坐著翻稿子。>"), ("早班主播坐著翻稿子。值班店長從右邊走進來。", "<F001坐著翻稿子。>"), ("f1 坐著翻稿子，電視在播 F1。m1 走進來。", "<F001 坐著翻稿子，電視在播F1。>"),
+                           ("F001坐著，旁邊放著一台 M1 筆電。", "<F001坐著，旁邊放著一台M1 筆電。>")):
+            s = self.cut([a, b])
+            s.cut["act"] = act
+            s.cut["seen"] = {"first": ["ACT01"], "last": ["ACT01", "ACT20"]}
+            s.on = lambda which: s.cut["seen"][which]
+            self.assertEqual("<%s>" % s.moment("first"), first, act)
+            self.assertEqual("M001" in s.moment("last"), "店長" in act or "m1" in act or "M001" in act, act)
+
     def test_two_people_at_one_spot(self):
         """衝到主播旁邊：兩個人派在同一個位置。站著的那個寫成在她旁邊，跟灰模畫的一樣，誰先寫都一樣。"""
         sat, up = {"who": "ACT01", "mark": "seat", "pose": "sit_read"}, {"who": "ACT02", "mark": "seat", "pose": "stand_talk"}

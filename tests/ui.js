@@ -386,6 +386,32 @@ step("匯入：衣服兩邊號碼不一樣，每場挑的、圖上記的、定�
     const gone = A.film.id; await SD.open(was.id); await SD.dropFilm(gone); SD.editLib("收尾", (l) => { l.wardrobe = was.lib.wardrobe; l.people = was.lib.people; }); return out;
   }); assert.deepEqual(r, [{ ACT66: "洋裝", ACT01: "套裝", ACT02: "別的" }, { ACT66: "洋裝", ACT01: "別的" }, ["洋裝", "套裝", "套裝"], false]);
 });
+step("選角：新角色接下一個流水號，拿掉的不重發；別名、背景和個性寫得進去；劇本打 f1、別名都認得，台詞不動", async (p) => {
+  await app(p, async () => { await SD.newFilm("流水號"); SD.editLib("清空", (l) => { l.people = []; l.gone = []; }); SD.go({ board: "people", tab: "people", person: "" }); }); await waitDraw(p);
+  const add = async () => { await p.locator("button", { hasText: "加角色" }).first().click(); await waitDraw(p); }, names = () => app(p, () => SD.app.lib.people.map((x) => x.name)), box = (name) => p.locator(".field", { has: p.locator("span", { hasText: new RegExp("^" + name + "$") }) }).locator("input, select, textarea").first();
+  await add(); await add(); assert.deepEqual(await names(), ["F001", "F002"]); await box("性別").selectOption("M"); await waitDraw(p); assert.deepEqual(await names(), ["F001", "M001"]); await box("性別").selectOption("F"); await waitDraw(p); assert.deepEqual(await names(), ["F001", "F002"]); await box("性別").selectOption("M");
+  await box("別名").pressSequentially(" Lin W "); await waitDraw(p); assert.equal(await box("別名").inputValue(), " Lin W ", "打到一半的空格不能吃掉"); await box("背景和個性").focus(); await waitDraw(p); assert.equal(await box("別名").inputValue(), "Lin W"); await box("別名").fill("值班店長"); await box("背景和個性").fill("基層做上來的。\n怕上面的人"); await waitDraw(p); assert.deepEqual(await app(p, () => { const x = SD.app.lib.people[1]; return [x.alias, x.story, !!x.born]; }), ["值班店長", "基層做上來的。\n怕上面的人", true]);
+  assert.match(await p.innerText(".lineup"), /M001\s*值班店長/);
+  assert.equal(await p.locator("text=有點長").count(), 0); await box("背景和個性").fill("怕上面的人。".repeat(101)); await waitDraw(p); await see(p, "text=有點長"); await box("背景和個性").fill("基層做上來的。\n怕上面的人"); await waitDraw(p); assert.match(await p.locator("h2", { hasText: "M001" }).locator("xpath=following-sibling::p[1]").innerText(), /^值班店長，男/); assert.match(await p.innerText(".body"), /背景和個性：基層做上來的。\n怕上面的人/);
+  await add(); await app(p, () => SD.go({ person: SD.app.lib.people[2].id })); await waitDraw(p); await p.click('button[title="拿掉這個角色"]'); await waitDraw(p); await add(); assert.deepEqual(await names(), ["F001", "M001", "F003"], "F002 是拿掉的那位的，不給別人"); await app(p, () => SD.undo()); await app(p, () => SD.undo()); assert.deepEqual(await names(), ["F001", "M001", "F002"]);
+  await app(p, () => { SD.setPlace("SET21"); SD.go({ board: "write" }); }); await waitDraw(p); await p.fill(".idea textarea", "f1在數鈔票，值班店長衝進來"); await p.fill(".pen > textarea", "鏡頭：櫃檯正面，不動。\n△ f1 坐在二號窗口的行員的位子，低頭數鈔票。\nf001：您稍等。電視在播 F1 喔。\n△ 值班店長衝到二號窗口的客人的位子。\n值班店長（急）：院長室在哪？");
+  await p.click("text=照劇本排時間"); await waitDraw(p); const r = await app(p, () => { const s = SD.scene(), id = (n) => SD.app.lib.people.find((x) => x.name === n).id; return { who: s.lines.map((l) => [SD.nameOf(l.who), l.name, l.text]), acts: s.cuts.map((c) => c.act).join("|"), typed: s.script.includes("△ f1 坐在"), in: s.cuts.some((c) => ((c.block || {}).last || []).some((b) => b.who === id("M001"))) }; });
+  assert.deepEqual(r.who, [["F001", "", "您稍等。電視在播 F1 喔。"], ["M001", "", "院長室在哪？"]]); assert(/F001 坐在/.test(r.acts) && /M001衝到/.test(r.acts) && !/值班店長|f1/.test(r.acts) && r.typed && r.in, JSON.stringify(r));
+  await nav(p, "寫戲"); await waitDraw(p); await p.locator(".idea button", { hasText: "把下面這份補齊" }).click(); await waitDraw(p); const j = await app(p, () => { const j = SD.app.jobs.find((x) => x.kind === "write"); return [j.idea, j.text]; }); assert.equal(j[0], "F001在數鈔票，M001衝進來"); assert.match(j[1], /△ F001 坐在[^]*\nF001：您稍等。電視在播 F1 喔。\n△ M001衝到[^]*\nM001（急）：院長室在哪？$/, "交給副導的寫號碼，台詞照抄"); await p.click("text=不要了"); await waitDraw(p);
+});
+step("匯入：兩邊各有一位 F001，不是同一個人就換號碼，劇本裡寫的一起換；是同一個人就對到他身上", async (p) => {
+  const r = await app(p, async () => {
+    const was = { id: SD.app.film.id, lib: SD.copy(SD.app.lib) }, one = (id, name, more) => ({ id, name, alias: "", story: "", sex: "F", age: 30, height: 160, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false, ...more });
+    SD.editLib("這裡的", (l) => { l.people = [one("ACT01", "F001", { born: "a1" }), one("ACT02", "F002", { seed: "s-two", alias: "短髮妹", story: "愛計較" }), one("ACT03", "小安", { seed: "s-three" })]; l.gone = []; }); await SD.flush();
+    /* 檔案裡：F001 是另一位；F003 就是這裡的 F002；F002 就是這裡改名叫小安的那位 */
+    const theirs = [one("ACT01", "F001", { born: "b1" }), one("ACT02", "F003", { seed: "s-two", alias: "短髮妹", story: "愛計較，記仇" }), one("ACT03", "F002", { seed: "s-three" })];
+    const cut = SD.newCut("C010", 0, 4, { who: ["ACT01", "ACT02"], act: "F001 站著，f3 看著她" }), film = { ...SD.copy(SD.app.film), id: "F901", title: "撞號", scenes: [{ id: "SC01", title: "", place: "SET01", light: "L1", idea: "F001和F003吵架", script: "△ F001 站著，f3 看著她。\nF003：F001 是誰？\nF002：我。", lines: [{ id: "L010", kind: "say", who: "ACT02", name: "F003", text: "F001 是誰？", how: "chat", face: "mate", at: 0, dur: 1 }], cuts: [cut] }] };
+    const x = await SD.importFilm(new File([JSON.stringify({ kind: "shotdesk", v: 1, film, library: { v: 1, people: theirs, places: [], wardrobe: [] }, takes: [], media: [] })], "x.shotdesk")), s = SD.app.film.scenes[0];
+    const out = { people: SD.app.lib.people.map((q) => [q.id, q.name, q.born || q.seed]), script: s.script, idea: s.idea, act: s.cuts[0].act, who: s.cuts[0].who, line: s.lines[0].name + "：" + s.lines[0].text, ask: x.differ.map((d) => [d.name, d.what.join()]), read: SD.parseScript(s.script, SD.app.lib.people).map((q) => q.who || q.text) };
+    const gone = SD.app.film.id; await SD.open(was.id); await SD.dropFilm(gone); SD.editLib("收尾", (l) => { l.people = was.lib.people; l.gone = was.lib.gone || []; }); return out;
+  });
+  assert.deepEqual(r, { people: [["ACT01", "F001", "a1"], ["ACT02", "F002", "s-two"], ["ACT03", "小安", "s-three"], ["ACT04", "F004", "b1"]], script: "△ F004 站著，F002 看著她。\nF002：F001 是誰？\n小安：我。", idea: "F004和F002吵架", act: "F004 站著，F002 看著她", who: ["ACT04", "ACT02"], line: "F002：F001 是誰？", ask: [["F002", "背景和個性"]], read: ["F004 站著，F002 看著她。", "ACT02", "ACT03"] });
+});
 step("程式加人加到一半、你剛好也在改選角，兩邊都留著；別台刪片的時候你剛改完，片子留著", async (p) => {
   const r = await app(p, async () => {
     let runs = 0; const nap = (ms) => new Promise((ok) => setTimeout(ok, ms)), who = { id: "ACT77", name: "匯進來的", sex: "F", age: 30, height: 160, hair: "bob", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {} };
@@ -542,10 +568,10 @@ step("電腦裝好之前先寫：iPhone 會說要從哪裡寫，桌機不用說�
 step("iPhone：匯出走「分享」，手指按下去那一刻才叫；匯入選得到自己的檔，選錯會講；按播放就算切靜音也有聲音", async (p) => {
   await other(p, "iPhone 13", { pinned: true }, async (q) => {
     await begin(q, "手機寫的"); await films(q); await q.click("dialog >> text=匯出這支片"); await q.click("dialog button >> text=存起來"); await q.waitForFunction(() => !SD.app.dialog);
-    assert.deepEqual(await app(q, () => shared), [["F001_手機寫的.shotdesk", true, true]]); const file = Buffer.from(await app(q, async () => (await SD.exportFilm()).file.text()));
+    assert.deepEqual(await app(q, () => shared), [["手機寫的.shotdesk", true, true]]); const file = Buffer.from(await app(q, async () => (await SD.exportFilm()).file.text()));
     const pick = async (f) => { await films(q); const [box] = await Promise.all([q.waitForEvent("filechooser"), q.click("dialog >> text=匯入")]); assert.deepEqual(await box.element().evaluate((i) => [i.accept, i.isConnected]), ["", true]); await box.setFiles(f); };
     for (const bad of [Buffer.alloc(9000, 7), file.subarray(0, file.length - 40)]) { await app(q, () => { document.querySelector(".toast") && SD.say(""); }); await pick({ name: "別的.mp4", mimeType: "video/mp4", buffer: bad }); await q.waitForFunction(() => /不是從這裡匯出的檔案/.test((document.querySelector(".toast") || {}).innerText)); }
-    await pick({ name: "F001_手機寫的.shotdesk", mimeType: "application/octet-stream", buffer: file }); await q.waitForFunction(() => SD.app.film.id === "F002" && SD.app.film.title === "手機寫的"); assert.equal(await q.locator("input[type=file]").count(), 0);
+    await pick({ name: "手機寫的.shotdesk", mimeType: "application/octet-stream", buffer: file }); await q.waitForFunction(() => SD.app.film.id === "F002" && SD.app.film.title === "手機寫的"); assert.equal(await q.locator("input[type=file]").count(), 0);
     await app(q, () => SD.open("F000")); await nav(q, "聽聲音"); await q.locator('button[title^="播放"]').first().click(); await q.waitForFunction(() => SD.sound.playing); assert.equal(await app(q, () => navigator.audioSession.type), "playback");
   });
 });

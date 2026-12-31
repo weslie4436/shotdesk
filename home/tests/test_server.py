@@ -213,6 +213,13 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.s.take(t["id"])["verdict"], "pass")
         self.assertEqual(self.ask("POST", "/api/op", {"key": "a3", "op": "judge", "take": "F001_SC09_C010_T01", "verdict": "pass"})[0], 200)
 
+    def test_a_voice_keeps_what_it_says(self):
+        """手機把聲音補傳回來：這段唸的是哪句話、標的「低、穩」要留著，不然機器會拿錯的字對。太長、不是字的不收。"""
+        for said, kept in (("湯頭很濃。", "湯頭很濃。"), ("長" * 400, None), (["x"], None)):
+            self.assertEqual(self.ask("PUT", "/api/media/ACT01_M01?meta=" + urllib.parse.quote(json.dumps({"dur": 4.2, "said": said, "tone": "低、穩", "nc": True})), b"x" * 50, Content_Type="audio/wav")[0], 200)
+            m = self.s.media("ACT01_M", "voice")[0]
+            self.assertEqual((m.get("said"), m["tone"], m["dur"]), (kept, "低、穩", 4.2))
+
     def test_upload_and_play_in_pieces(self):
         body = bytes(range(256)) * 40
         self.assertEqual(self.ask("PUT", "/api/media/F001_SC01_C010_U0abc?meta=%7B%22w%22%3A480%2C%22h%22%3A864%7D", body, Content_Type="image/png")[0], 200)

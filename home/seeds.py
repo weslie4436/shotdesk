@@ -26,6 +26,7 @@ import re
 import shutil
 import struct
 import sys
+import wave
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))      # 引擎附的 Python 不會自己找同資料夾的檔案
 import config
@@ -33,7 +34,7 @@ import core
 from store import Store
 
 PICS = (".png", ".jpg", ".jpeg", ".webp")
-COLS = {"編號": "id", "slug": "slug", "代號": "slug", "名字": "name", "名稱": "name", "性別": "sex", "年齡": "age", "身高": "height", "身高cm": "height", "髮型": "hair",
+COLS = {"編號": "id", "slug": "slug", "代號": "slug", "名字": "name", "名稱": "name", "別名": "alias", "背景和個性": "story", "背景": "story", "性別": "sex", "年齡": "age", "身高": "height", "身高cm": "height", "髮型": "hair",
         "特徵": "marks", "招牌特徵": "marks", "不能變的": "keep", "不可變動事項": "keep", "穿著": "wear", "衣服": "dress", "備註": "note", "身材定案": "done",
         "身材類型": "body", **{b["label"]: b["key"] for b in core.R["build"]}}
 HAIR = {"短髮": "short", "長髮": "long", "鮑伯頭": "bob", "及肩": "mid", "包頭": "bun", "馬尾": "tail", "雙馬尾": "tails", "光頭": "bald", "禿頭": "thin", "帽子": "cap", "蒙面": "mask"}
@@ -131,6 +132,11 @@ def looks(text):
     return next(((k, True) for k, words in LOOKS if re.search(words, text or "")), (None, False))
 
 
+def hints(row, name):
+    """看得出髮型的那幾格：特徵、名字、別名。"""
+    return "，".join([row.get("marks") or "", name, row.get("alias") or ""])
+
+
 def figure(row, who):
     """表格上的身材：每一條填 -2（少）到 2（多），0 或空白是一般。「身材類型」先給一組，有填數字的那幾條照數字。"""
     kind = next((b["build"] for b in core.R["bodies"] if b["sex"] == who["sex"] and row.get("body") in (b["key"], b["label"])), {})
@@ -142,8 +148,8 @@ def person(row):
     """表格的一列 → 選角資料。"""
     man = row.get("sex", "") in ("男", "M", "m")
     who = {"id": row["id"], "name": row.get("name") or row["id"], "sex": "M" if man else "F"}
-    return {**who, "age": years(row.get("age"))[0], "height": _num(row.get("height")),
-            "hair": HAIR.get(row.get("hair", "")) or looks((row.get("marks") or "") + "，" + who["name"])[0] or ("short" if man else "long"),
+    return {**who, "alias": row.get("alias", ""), "story": row.get("story", ""), "age": years(row.get("age"))[0], "height": _num(row.get("height")),
+            "hair": HAIR.get(row.get("hair", "")) or looks(hints(row, who["name"]))[0] or ("short" if man else "long"),
             "build": figure(row, who),
             "marks": row.get("marks", ""), "keep": row.get("keep", ""), "wear": row.get("wear", ""), "dress": row.get("dress", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False,
             "done": row.get("done", "") in ("是", "定案", "y", "Y", "yes", "1", "v", "V")}
@@ -178,7 +184,7 @@ def scan(folder):
     rows = read_table(table) if os.path.isfile(table) else []
     if not rows:
         problems.append(("擋", "找不到 people.csv，或裡面沒有角色。"))
-    dirs = {d: os.path.join(r, d) for r in packs for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d)) and d.lower() not in WARD}
+    dirs = {d: os.path.join(r, d) for r in packs for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d)) and d.lower() not in WARD + VOICE}
     seen, used = set(), set()
     for i, row in enumerate(rows):
         row["numbered"], row["id"] = bool(row.get("id")), (row.get("id") or "ACT%02d" % (i + 1)).upper()
@@ -191,6 +197,7 @@ def scan(folder):
                 rows.append({**more, "numbered": bool(more.get("id")), "id": (more.get("id") or "ACT%02d" % (len(rows) + 1)).upper()})
             else:
                 problems.append(("提醒", "「%s」寫的「%s」對不到 people.csv 裡的人，這一列先跳過。" % (f, more.get("slug") or more.get("id") or more.get("name"))))
+    said = voices(packs)
     for row in rows:
         numbered, p = row["numbered"], person(row)
         p["seed"], p["numbered"] = row.get("slug") or p["id"], numbered
@@ -212,8 +219,12 @@ def scan(folder):
             problems.append(("擋", "%s：年齡 %d，種子庫只收成年角色。" % (tag, p["age"])))
         elif years(row.get("age"))[1]:
             guess.append("%s %d" % (p["name"], p["age"]))
-        if not HAIR.get(row.get("hair", "")) and not looks((row.get("marks") or "") + "，" + p["name"])[1]:
+        if not HAIR.get(row.get("hair", "")) and not looks(hints(row, p["name"]))[1]:
             bare.append(p["name"])
+        p["sound"] = said.pop(p["id"].lower(), None) or said.pop(p["seed"].lower(), None) or ""
+        if p["sound"] and not seconds(p["sound"]):
+            problems.append(("提醒", "%s：聲音「%s」打不開，先跳過。要存成一般的 wav。" % (tag, os.path.basename(p["sound"]))))
+            p["sound"] = ""
         d = folder_of(row, dirs)
         p["files"] = {}
         if not d:
@@ -252,6 +263,8 @@ def scan(folder):
         problems.append(("提醒", "年齡寫的是字，先當成：%s。不對的在選角板改。" % "、".join(guess)))
     if bare:
         problems.append(("提醒", "看不出髮型，先照性別給一種：%s。可以在表格加「髮型」一欄，或在選角板改。" % "、".join(bare)))
+    for f in said.values():
+        problems.append(("提醒", "聲音「%s」對不到 people.csv 裡的人，先跳過。檔名要是編號或代號，例如 ACT01.wav。" % os.path.basename(f)))
     for d in dirs:
         if d not in used:
             problems.append(("提醒", "資料夾「%s」對不到 people.csv 裡的人。" % d))
@@ -259,6 +272,22 @@ def scan(folder):
 
 
 WARD = ("服裝庫", "服裝", "wardrobe")
+VOICE = ("聲音", "voice", "voices")
+
+
+def seconds(path):
+    """這段聲音幾秒。打不開就是 0。"""
+    try:
+        with wave.open(path) as w:
+            return round(w.getnframes() / w.getframerate(), 2)
+    except (wave.Error, EOFError, OSError, ZeroDivisionError):
+        return 0
+
+
+def voices(packs):
+    """「聲音」資料夾：每人一段 wav，檔名是編號或代號，講的是選角板「講話」那一句。唸別句的，旁邊放一個同名的 .txt 寫那句。都是機器編的（非商用）。回傳 {小寫檔名: 完整路徑}。"""
+    return {os.path.splitext(f)[0].lower(): os.path.join(r, d, f) for r in reversed(packs) for d in os.listdir(r) if d.lower() in VOICE and os.path.isdir(os.path.join(r, d))
+            for f in sorted(os.listdir(os.path.join(r, d))) if f.lower().endswith(".wav")}
 
 
 def scan_clothes(folder):
@@ -294,7 +323,7 @@ def dictionary(folder):
     return {r["中文"].strip(): r["英文"].strip() for f in files for r in sheet(f) if (r.get("中文") or "").strip() and (r.get("英文") or "").strip()}
 
 
-TEXT = ("name", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")
+TEXT = ("name", "alias", "story", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")
 
 
 BODIES = ("view_front", "view_side", "view_back")
@@ -333,6 +362,24 @@ def copy_in(store, src, owner, mid):
     return mid
 
 
+def copy_voice(store, src, owner):
+    """聲音複製進他的資料夾，記成機器編的那一種。同一段匯入過就用原本那個號碼；換了一段一定給新號碼，手機才不會一直放舊的。"""
+    said, note = "", os.path.splitext(src)[0] + ".txt"
+    if os.path.isfile(note):
+        with open(note, encoding="utf-8-sig", errors="replace") as f:
+            said = " ".join(f.read().split())[:300]
+    for m in store.media(owner + "_M", "voice"):
+        f = store.media_path(m["id"])
+        if f and filecmp.cmp(src, f, shallow=False) and (m.get("said") or "") == said:
+            return m["id"]
+    mid = store.next_media(owner, "M")
+    dst = store.path("library", owner, mid + ".wav")
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.copyfile(src, dst)
+    store.add_media(mid, "voice", dst, type="audio/wav", size=os.path.getsize(dst), dur=seconds(dst), nc=True, **({"said": said} if said else {}))
+    return mid
+
+
 def bring_in_clothes(store, lib, clothes):
     """衣服放進服裝庫。你在網頁上改過的名字、說明、換過的圖不動。回傳 {檔名或名稱: 號碼}，表格的「衣服」那一欄照這個對。"""
     ward = lib.setdefault("wardrobe", []) if clothes else lib.get("wardrobe") or []
@@ -352,30 +399,53 @@ def bring_in_clothes(store, lib, clothes):
     return {key: w["id"] for w in ward for key in (w["name"], w.get("seed"), w["id"]) if key}
 
 
+def code_for(p, want, people, gone):
+    """他的流水號。要的那個有別人在用，或以前是別人的（拿掉過，劇本裡可能還寫著），就給下一號。"""
+    used, gone = {x["name"] for x in people if x["id"] != p["id"] and x.get("name")}, set(gone or [])
+    if want not in used and (want not in gone or p["id"] in gone):
+        return want
+    return "%s%03d" % (p["sex"], 1 + max(int(n[1:]) for n in used | gone | {want} if core.CODE.match(n) and n[0] == p["sex"]))
+
+
 def bring_in(store, people, clothes=(), words=None):
     """匯入。身材已經定案的人（local），種子圖不會蓋掉他的圖，只更新文字設定。
+    名字改成流水號，女生 F001 起、男生 M001 起，照表格的順序；表上原本的名字變成別名。表上已經寫號碼的照它，你在網頁上取過名字的不動。
     表格裡的編號如果已經給了你手動加的別人，種子換新號碼，不動你加的那位。回傳換過號碼的 [(原本, 現在, 名字)]。"""
     rev, lib = store.library()
-    have, moved = {p["id"]: p for p in lib["people"]}, []
+    have, moved, turn = {p["id"]: p for p in lib["people"]}, [], {"F": 0, "M": 0}
     came = {p["seed"]: p for p in lib["people"] if p.get("seed")}          # 上次匯入過的，照表格裡的代號或編號認
     taken = set(have) | {p["id"] for p in people} | set(lib.get("gone") or [])
     ward = bring_in_clothes(store, lib, clothes)
     if words:
         lib["words"] = {**(lib.get("words") or {}), **words}
     for p in people:
-        files, numbered, done, no = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p["id"]
+        files, numbered, done, no, sound = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p["id"], p.pop("sound", "")
         was, seed = have.get(no), p.get("seed") or no
         p["dress"] = ward.get(p.get("dress")) or ""
+        turn[p["sex"]] += 1
+        plain = "" if core.CODE.match(p["name"]) else p["name"]
+        want = "%s%03d" % (p["sex"], turn[p["sex"]]) if plain else p["name"]
+        p["name"], p["alias"] = want if not plain else "", p.get("alias") or ("" if plain == no else plain)
         now = {**{k: p.get(k) for k in TEXT}, "build": dict(p["build"]), "done": done}
-        old = came.get(seed) or (was if was and not was.get("seed") and was["name"] in (p["name"], no) else None)
+        old = came.get(seed) or (was if was and not was.get("seed") and was["name"] in (plain or want, no) else None)
         if old:
+            named = old["name"]
             p = merge(old, now, old.get("table"))
+            if not core.CODE.match(named) and named in (plain, no):      # 已經有號碼的、你在網頁上取過名字的，都不動
+                p["name"] = code_for(p, want, have.values(), lib.get("gone"))
+            elif p["name"] != named:                                     # 表上這次寫了新的號碼
+                p["name"] = code_for(p, p["name"], have.values(), lib.get("gone"))
         elif was:
             p["id"] = next("ACT%02d" % n for n in range(1, 98) if "ACT%02d" % n not in taken)
             taken.add(p["id"])
+        if not old:
+            p["name"] = code_for(p, want, have.values(), lib.get("gone"))
         if numbered and p["id"] != no:
-            moved.append((no, p["id"], p["name"]))
-        p["seed"], p["table"] = seed, now
+            moved.append((no, p["id"], p["alias"] or p["name"]))
+        if not plain and p["name"] != want and not old:
+            moved.append((want, p["name"], p["alias"] or p["id"]))
+        before, p["seed"], p["table"] = (p.get("table") or {}).get("voice"), seed, now
+        now["voice"] = before
         if not p.get("local") or done:               # 表格寫定案的，種子圖就是他；在本地挑過身材的，種子圖的身材不要混進來
             img = p.setdefault("img", {})
             for v, src in files.items():
@@ -388,6 +458,10 @@ def bring_in(store, people, clothes=(), words=None):
                         p["shots"][mid] = now["build"]
         if not p.get("shots"):
             p.pop("shots", None)
+        if sound:                                    # 你在網頁上換過的聲音，不換回來
+            now["voice"], mine = copy_voice(store, sound, p["id"]), p.setdefault("voice", {})
+            if mine.get("chat") in (None, "", before):
+                mine["chat"] = now["voice"]
         if not old:
             p["local"] = done
         have[p["id"]] = p
@@ -513,7 +587,8 @@ def main(argv):
     clothes, more = scan_clothes(argv[1])
     problems += more
     stop, done = [t for k, t in problems if k == "擋"], [p["name"] for p in people if p["done"]]
-    print("讀到 %d 位角色，圖片 %d 張%s。" % (len(people), sum(len(p["files"]) for p in people), "，服裝 %d 套" % len(clothes) if clothes else ""))
+    heard = sum(bool(p["sound"]) for p in people)
+    print("讀到 %d 位角色，圖片 %d 張%s%s。" % (len(people), sum(len(p["files"]) for p in people), "，服裝 %d 套" % len(clothes) if clothes else "", "，聲音 %d 位" % heard if heard else ""))
     if done:
         print("  身材定案的 %d 位：%s。其他人的身材和衣服都還可以改。" % (len(done), "、".join(done)))
     for k, t in problems:
@@ -526,6 +601,9 @@ def main(argv):
         return 0
     for was, new, name in bring_in(Store(config.load().path("data")), people, clothes, dictionary(argv[1])):
         print("  %s 已經有別人在用，%s 改成 %s。" % (was, name, new))
+    codes = sorted(p["name"] for p in Store(config.load().path("data")).library()[1]["people"] if core.CODE.match(p["name"]))
+    if codes:
+        print("  名字照流水號：%s。原本的名字放在「別名」，劇本寫哪個都認得。" % "、".join("%s生 %s 到 %s" % (who, l[0], l[-1]) for who, l in (("女", [c for c in codes if c[0] == "F"]), ("男", [c for c in codes if c[0] == "M"])) if l))
     print("\n匯入好了。原本的檔案沒有動，是複製一份進來。")
     return 0
 

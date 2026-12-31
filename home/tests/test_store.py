@@ -2,12 +2,14 @@
 import contextlib
 import io
 import itertools
+import math
 import os
 import shutil
 import struct
 import sys
 import tempfile
 import unittest
+import wave
 import zlib
 from unittest import mock
 
@@ -262,7 +264,7 @@ class SeedTest(unittest.TestCase):
             moved = seeds.bring_in(s, seeds.scan(self.dir)[0])
             self.assertEqual(moved, [("ACT01", "ACT03", "小安")])
         p = {x["id"]: x for x in s.library()[1]["people"]}
-        self.assertEqual({k: v["name"] for k, v in p.items()}, {"ACT01": "老王", "ACT02": "阿明", "ACT03": "小安", "ACT99": "頂替高個子"})
+        self.assertEqual({k: (v["name"], v.get("alias")) for k, v in p.items()}, {"ACT01": ("老王", None), "ACT02": ("M001", "阿明"), "ACT03": ("F001", "小安"), "ACT99": ("頂替高個子", None)})
         self.assertEqual(p["ACT03"]["img"], {"anchor_face": "ACT03_anchor_face"})
         self.assertEqual((p["ACT02"]["height"], p["ACT02"]["img"], p["ACT02"]["voice"]), (185, {"face_front": "ACT02_U1"}, {"calm": "ACT02_R1"}))
         s.db.close()
@@ -279,6 +281,53 @@ class SeedTest(unittest.TestCase):
         seeds.bring_in(s, seeds.scan(self.dir)[0])
         p = s.library()[1]["people"][0]
         self.assertEqual((p["age"], p["height"], p["img"]["anchor_face"]), (31, 164, "ACT01_local"))
+        s.db.close()
+
+    def test_voices_come_with_the_pack(self):
+        """包裡有「聲音」資料夾：每人一段，匯入就是他講話的聲音。再匯入不會多一份；在網頁上換過的不換回來；換了一段會給新號碼。"""
+        def say(name, hz):
+            os.makedirs(os.path.join(self.dir, "聲音"), exist_ok=True)
+            with wave.open(os.path.join(self.dir, "聲音", name), "wb") as w:
+                w.setparams((1, 2, 24000, 0, "NONE", ""))
+                w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(6.283 * hz * i / 24000))) for i in range(24000)))
+        self.table("編號,代號,名字,性別,年齡,身高\nACT01,an,小安,女,30,163\nACT02,ming,阿明,男,34,185\nACT03,mei,小美,女,25,158\n")
+        say("ACT01.wav", 200)
+        say("Ming.wav", 120)
+        say("ACT77.wav", 300)
+        with open(os.path.join(self.dir, "聲音", "mei.wav"), "wb") as f:
+            f.write("這不是聲音".encode("utf-8"))
+        people, problems = seeds.scan(self.dir)
+        text = "\n".join(t for _, t in problems)
+        self.assertIn("ACT77.wav", text)
+        self.assertRegex(text, "小美：聲音「mei.wav」打不開")
+        self.assertNotIn("資料夾「聲音」", text)
+        s = Store(os.path.join(self.tmp.name, "data"))
+        who = lambda: {p["id"]: p for p in s.library()[1]["people"]}
+        for _ in range(2):
+            seeds.bring_in(s, seeds.scan(self.dir)[0])
+            p = who()
+            self.assertEqual([p[k]["voice"] for k in sorted(p)], [{"chat": "ACT01_M01"}, {"chat": "ACT02_M01"}, {}])
+        m = s.media("ACT01_M", "voice")
+        self.assertEqual([(x["id"], x["nc"], x["dur"]) for x in m], [("ACT01_M01", True, 1.0)])
+        self.assertTrue(s.media_path("ACT01_M01").endswith("ACT01_M01.wav"))
+        say("ACT01.wav", 210)                        # 包裡換了一段：沒在網頁上動過的跟著換，號碼是新的
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual(who()["ACT01"]["voice"], {"chat": "ACT01_M02"})
+        rev, lib = s.library()
+        lib["people"][0]["voice"]["chat"] = "ACT01_R1"      # 自己換過的，之後怎麼匯入都不動
+        s.save_library(lib, rev)
+        say("ACT01.wav", 220)
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual(who()["ACT01"]["voice"], {"chat": "ACT01_R1"})
+        with open(os.path.join(self.dir, "聲音", "Ming.txt"), "wb") as f:      # 這段唸的是別句話：旁邊放文字檔，記在那段聲音身上。只補文字也算換一段
+            f.write("\ufeff湯頭很濃，\r\n 我自己吃完一整碗。\r\n".encode("utf-8"))
+        for _ in range(2):
+            seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual([(m["id"], m.get("said")) for m in s.media("ACT02_M", "voice")], [("ACT02_M01", None), ("ACT02_M02", "湯頭很濃， 我自己吃完一整碗。")])
+        self.assertEqual(who()["ACT02"]["voice"], {"chat": "ACT02_M02"})
+        shutil.rmtree(os.path.join(self.dir, "聲音"))       # 之後的包沒帶聲音，原本的還在
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual([who()[k]["voice"] for k in ("ACT01", "ACT02")], [{"chat": "ACT01_R1"}, {"chat": "ACT02_M02"}])
         s.db.close()
 
     def test_clothes_from_the_table_or_the_page(self):
@@ -425,7 +474,7 @@ class SeedTest(unittest.TestCase):
             _, lib, told = bring()
             a, b = lib["people"]
             self.assertEqual((a["id"], a["build"]["waist"], a["age"]), ("ACT01", 0.0, 30))
-            self.assertEqual((b["id"], b["name"], b["height"], b["age"]), ("ACT02", "乙", 165.0, 41))
+            self.assertEqual((b["id"], b["name"], b["alias"], b["height"], b["age"]), ("ACT02", "F002", "乙", 165.0, 41))
             self.assertEqual({k: b["build"][k] for k in ("waist", "bust", "hip", "shoulder")}, {"waist": -1.2, "bust": 1.3, "hip": 0.5, "shoulder": -1.5})
             self.assertEqual(told, ["「people_身材.csv」寫的「c-three」對不到 people.csv 裡的人，這一列先跳過。"])
         # 新來的人：表上有、圖的資料夾也在，接在最後面。再補一次、另外那張表還在，都不會多一個人
@@ -436,8 +485,8 @@ class SeedTest(unittest.TestCase):
             f.write("編號,slug,名稱,性別,身高cm,髮型,身材定案\nACT07,d-four,丁,女,160,長髮,\n,e-five,戊,男,170,短髮,是\n")
         for _ in range(2):
             _, lib, told = bring()
-            self.assertEqual([(p["id"], p["name"], p["height"], p["age"], p["local"], sorted(p["img"])) for p in lib["people"]][2:],
-                             [("ACT04", "戊", 170.0, None, True, ["anchor_head"]), ("ACT07", "丁", 160.0, None, False, ["anchor_head"])])
+            self.assertEqual([(p["id"], p["name"], p["alias"], p["height"], p["age"], p["local"], sorted(p["img"])) for p in lib["people"]][2:],
+                             [("ACT04", "M001", "戊", 170.0, None, True, ["anchor_head"]), ("ACT07", "F003", "丁", 160.0, None, False, ["anchor_head"])])
             self.assertEqual((lib["people"][1]["build"]["waist"], len(told)), (-1.2, 1))
         s.db.close()
 
@@ -518,9 +567,37 @@ class SeedTest(unittest.TestCase):
         png(os.path.join(self.dir, "ACT01_小安", "全身正面.png"), 640, 800)       # 這張你重新出過
         seeds.bring_in(s, seeds.scan(self.dir)[0])
         p = {x["id"]: x for x in s.library()[1]["people"]}
-        self.assertEqual({k: v["name"] for k, v in p.items()}, {"ACT01": "小安", "ACT02": "老王", "ACT04": "阿明"})
+        self.assertEqual({k: (v["name"], v.get("alias")) for k, v in p.items()}, {"ACT01": ("F001", "小安"), "ACT02": ("老王", None), "ACT04": ("M001", "阿明")})
         self.assertEqual((p["ACT01"]["img"]["anchor_face"], p["ACT01"]["said"], p["ACT01"]["voice"]), ("ACT01_U0abc", {"calm": "今天天氣不錯"}, {"calm": "ACT01_R0abc"}))
         self.assertEqual([m["id"] for m in s.changes("", seq)["media"]], ["ACT01_view_front"], "只有換過內容的那張要手機重拿")
+        s.db.close()
+
+    def test_numbers_for_names(self):
+        """名字改流水號：照表的順序，男女分開；表上原本的名字變別名。拿掉過的號碼不給別人，你取過的名字不動，表上寫好號碼的照它。"""
+        s = Store(os.path.join(self.tmp.name, "data"))
+
+        def bring(*rows, head="slug,名稱,性別,身高cm,年齡,髮型,背景和個性"):
+            self.pack(*rows, head=head)
+            moved = seeds.bring_in(s, seeds.scan(self.dir)[0])
+            rev, lib = s.library()
+            return rev, lib, {p["id"]: (p["name"], p["alias"]) for p in lib["people"]}, moved
+        rows = ["a-one,短髮妹,女,160,30,,家裡開水電行。嘴硬，心軟", "b-two,大叔,男,170,50,禿頭,", "c-three,長髮姐,女,165,41,,", "d-four,阿弟,男,175,22,,"]
+        rev, lib, names, moved = bring(*rows)
+        self.assertEqual((names, moved), ({"ACT01": ("F001", "短髮妹"), "ACT02": ("M001", "大叔"), "ACT03": ("F002", "長髮姐"), "ACT04": ("M002", "阿弟")}, []))
+        a = lib["people"][0]
+        self.assertEqual((a["story"], a["hair"]), ("家裡開水電行。嘴硬，心軟", "short"), "別名裡的「短髮」還是看得出髮型")
+        # 你在網頁上：改了 ACT01 的背景、把 ACT03 改名叫小安、拿掉 ACT04，還加過一位 M003 又拿掉（號碼都記著）
+        a["story"], lib["people"][2]["name"], lib["people"] = "改過的背景", "小安", lib["people"][:3]
+        lib["gone"] = ["ACT04", "M002", "ACT09", "M003"]
+        s.save_library(lib, rev)
+        for _ in range(2):                           # 阿弟匯回來，號碼還是他的；新來的不能拿 M003
+            rev, lib, names, _ = bring(*rows, "e-five,新來的,男,180,33,,", "f-six,新妹,女,158,24,,")
+            self.assertEqual(names, {"ACT01": ("F001", "短髮妹"), "ACT02": ("M001", "大叔"), "ACT03": ("小安", "長髮姐"), "ACT04": ("M002", "阿弟"), "ACT05": ("M004", "新來的"), "ACT06": ("F003", "新妹")})
+            self.assertEqual(lib["people"][0]["story"], "改過的背景")
+        # 表上直接寫號碼的照它，跟別人撞到才往下排
+        _, _, names, moved = bring("g-seven,F009,女,160,30,,,小七", "h-eight,F001,女,161,31,,,小八", "a-one,F001,女,160,30,,,", head="slug,名稱,性別,身高cm,年齡,髮型,背景和個性,別名")
+        self.assertEqual(sorted(v for k, v in names.items() if k not in ("ACT01", "ACT02", "ACT03", "ACT04", "ACT05", "ACT06")), [("F009", "小七"), ("F010", "小八")])
+        self.assertEqual((names["ACT01"], [m for m in moved if m[0] == "F001"]), (("F001", "短髮妹"), [("F001", "F010", "小八")]))
         s.db.close()
 
 

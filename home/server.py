@@ -141,7 +141,7 @@ class App:
         elif kind == "job":
             j, film = b.get("job") or {}, ""
             if j.get("person"):                      # 選角：不屬於哪支片
-                good = re.match(r"^ACT\d{2,3}$", str(j["person"])) and (j.get("kind") == "voice" or j.get("kind") == "still" and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400 and re.match(r"^(W\d{2,3})?$", str(j.get("wear") or "")))
+                good = re.match(r"^ACT\d{2,3}$", str(j["person"])) and (j.get("kind") == "voice" and len(str(j.get("text") or "")) <= 200 or j.get("kind") == "still" and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400 and re.match(r"^(W\d{2,3})?$", str(j.get("wear") or "")))
             else:
                 film = str(j.get("film"))
                 good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film) and (j["kind"] != "write" or script_ok(j))
@@ -185,7 +185,7 @@ class App:
             f.write(body)
         proc.swap(path + ".part", path)
         at = seen_ok(meta.get("seen"), {p["id"] for p in self.store.library()[1].get("people") or []}) if what == "layout" else None
-        meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say") or k == "place" and re.fullmatch(r"SET\d\d", str(v))}      # place：傳這張首尾幀的時候，這場在哪拍
+        meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say") or k in ("said", "tone") and isinstance(v, str) and len(v) <= 300 or k == "place" and re.fullmatch(r"SET\d\d", str(v))}      # place：傳這張首尾幀的時候，這場在哪拍
         if at is not None:
             meta["seen"] = at
         self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice", "signs": "sign"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)

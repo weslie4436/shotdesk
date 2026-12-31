@@ -7,6 +7,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -114,6 +115,35 @@ def lead(l):
 def said_text(l):
     """這句話連同開口前那聲嘆氣（lead）。算設定有沒有改過、聲音是不是舊的詞，都看這個。"""
     return ("（%s）" % l["lead"] if lead(l) else "") + (l.get("text") or "")
+
+
+CODE = re.compile(r"^[FM]\d{3}$")                     # 演員的流水號：女生 F001 起、男生 M001 起
+CALL = re.compile(r"(?<![A-Za-z0-9０-９播])(?<!播 )[FMＦＭ]\s?[0-9０-９]{1,3}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))", re.I)
+
+
+def code_of(s):
+    """f1、F01、全形的 Ｆ００１ → F001。不是流水號就是空的。跟 app/core.js 的 SD.codeOf 一樣。"""
+    m = re.fullmatch(r"\s*([FM])\s?([0-9]{1,3})\s*", unicodedata.normalize("NFKC", str(s or "")), re.I)
+    return "%s%03d" % (m.group(1).upper(), int(m.group(2))) if m and int(m.group(2)) else ""
+
+
+def called(text, people):
+    """動作裡叫演員的各種寫法，都換成他的名字：f1、F01，還有別名（「值班店長」）。跟 app/core.js 的 callsIn 一樣。"""
+    by = {code_of(p.get("name")): p["name"] for p in people if code_of(p.get("name"))}
+    out = CALL.sub(lambda m: by.get(code_of(m.group())) or m.group(), text or "")
+    also = [p for p in people if p.get("name") and len(p.get("alias") or "") > 1 and not any(p["alias"] in (q.get("name") or "") for q in people)]
+    for p in sorted(also, key=lambda p: -len(p["alias"])):
+        out = re.sub(re.escape(p["alias"]) + "(?!室|辦公|椅|桌|車|家|台|的位子)", lambda m, n=p["name"]: n, out)
+    return out
+
+
+def who_is(name, people, whole=False):
+    """劇本上冒號前面寫的是誰：名字、編號、流水號、別名，寫一半、多幾個字也認（whole：整個就是他的名字才算）。跟 app/core.js 的 whoIs 一樣。"""
+    code, one, some = code_of(name), lambda f: next((p for p in people if f(p)), None), [code_of(m.group()) for m in CALL.finditer(name or "")]
+    said = lambda p: p.get("name") or ""
+    also = lambda p: p.get("alias") or ""
+    exact = (one(lambda p: name in (said(p), p.get("id"))) or (code and one(lambda p: code_of(said(p)) == code)) or one(lambda p: also(p) == name)) if name else None
+    return exact if exact or whole or not name else (one(lambda p: code_of(said(p)) in some if code_of(said(p)) else said(p) and (said(p) in name or name in said(p))) or one(lambda p: also(p) and (name in also(p) or also(p) in name))) or None
 
 
 def beside(sc, l):

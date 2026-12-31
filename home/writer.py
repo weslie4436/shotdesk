@@ -36,10 +36,10 @@ SCRIPT = """你是台灣短片的副導。導演只講一個想法，剩下的�
 規矩：
 {lens_rule}- 動作只寫鏡頭拍得到的：手在做什麼、眼睛看哪裡、碰到什麼東西。不寫心情，不寫比喻，不寫旁白。
 - 台詞是台灣人平常講話的樣子，一句不超過 25 個字，會講一半、會沒人接、會停一下再講。
-- 演員的名字是代號，寫在冒號前面和動作裡。台詞裡要叫人，就叫職稱、輩分，或「欸」。
+- 演員的名字是代號，寫在冒號前面和動作裡。台詞裡要叫人，就叫職稱，或「欸」；叫輩分要看兩個人差幾歲。
 - 話講到一半被打斷，句尾寫「……」。{scene}要演的東西直接寫進台詞：結巴寫「影響三……三萬戶」，乾笑寫「哈哈」，忍痛就把句子拆短。
 - 不要用中國的用詞，例如視頻、屏幕、質量、信息、靠譜、給力、破防、小夥伴。
-- 一場只講一件事，用 1 到 3 個人，不要再牽扯別人進來。
+{tale_rule}- 一場只講一件事，用 1 到 3 個人，不要再牽扯別人進來。
 - 整場 20 到 60 秒，大約 8 到 18 行，除非導演有說。
 
 例子，只學寫法，故事、人名、東西都不要抄：
@@ -132,6 +132,45 @@ class Place:
             "（停 1 秒）", "△ 阿明嘴裡還有飯，筷子停在半空。", "阿明（%s）：哈哈，我……我手機沒電。" % awkward])
 
 
+TALES = "- 演員有寫背景和個性的，照那個演：他碰到事情怎麼反應、怎麼講話、有什麼小動作；旁邊的人平常怎麼對他，演在對方的口氣和動作裡。這場碰不到的不用寫，也不要叫他自己把背景講出來。\n"
+OLDER = re.compile(r"(?:^|(?<=[，。！？、…,!?\s]))(阿姨|阿嬤|阿婆|大媽|大嬸|阿伯|阿公|伯伯|大叔|叔叔)(?=[，。！？、…,!?\s]|$)")      # 當面這樣叫人
+
+
+WAYS = """You cast voice actors in Taiwan. The director tells you in Chinese what the voice should be like, or what kind of person the character is, or both. Think of %(n)d ways this one person could sound that all fit, clearly different from each other, so that the director can choose by ear.
+Write %(n)d lines and nothing else. Each line: a Chinese label, then |, then one English sentence.
+- The label is Traditional Chinese, at most 10 characters, and says how this one sounds.
+- The English sentence starts with "%(His)s voice is" or "%(He)s" and is an instruction for the voice actor, at most 25 words: pitch, tone, pace, energy, attitude, how sentences end.
+- Every line keeps what the director asked for. Only the way of doing it changes.
+- No age, looks, family, places or things that happen. Never write that %(he)s sounds like a child."""
+
+
+STORY = 600      # 一個人的背景和個性，一次讀前面這麼多字。選角頁超過會提醒，兩邊要一樣
+
+
+def stories(cast, told):
+    """導演在選角頁寫的背景和個性。想法裡點到名的給整段，其他人只給開頭，讓副導挑人的時候有個印象；裡面提到這場的人的那幾句（誰對誰不好）也給。都沒寫就是空的。"""
+    out, here = [], [n for p in cast for n in (p["name"], p.get("alias")) if n and n in told]
+    for p in cast:
+        text = " ".join((p.get("story") or "").split())
+        most = STORY if p["name"] in here or p.get("alias") in here else 60
+        if text:
+            about = "".join(x for x in re.findall(r"[^。！？!?]+[。！？!?]?", text[most:]) if any(n in x for n in here))[:120]
+            out.append("- %s：%s%s" % (p["name"], text[:most].rstrip("，。、"), "……" + about if len(text) > most else "。"))
+    return "\n他們的背景和個性：\n%s\n" % "\n".join(out) if out else ""
+
+
+def ways_of(line, man):
+    """副導寫的一行「說明 | 英文」拆開。格式不對、講到年紀、男女寫錯的不要。"""
+    m = re.match(r"^[\s\-*・\d.、)]*(.{1,24}?)\s*[|｜]\s*(.+)$", line.strip())
+    if not m:
+        return None
+    name, en = re.sub(r"[「」『』“”\"*]", "", m.group(1)).strip(" ，。："), " ".join(m.group(2).split()).strip('"“” ')
+    good = 1 < len(name) <= 14 and re.search(r"[\u4e00-\u9fff]", name) and en.isascii() and 10 < len(en) < 260
+    if not good or re.search(r"\d|\byears?\b|\bold\b|\bchild|\bkids?\b|\b(little|small|young) (girl|boy)", en, re.I) or re.search(r"\b(her|she)\b" if man else r"\b(his|he)\b", en, re.I):
+        return None
+    return [name, en if en.endswith((".", "!")) else en + "."]
+
+
 class Writer:
     def __init__(self, cfg, store):
         self.cfg, self.store = cfg, store
@@ -176,23 +215,24 @@ class Writer:
     def script(self, idea, people=(), title="", place=None, taste=None, now=""):
         """一句想法補成一整場。now 是你已經寫好的劇本：台詞照抄，只補缺的。
         寫完自己先挑一次錯，有錯就把錯處講給它聽再寫一次，最多三次，留毛病最少的那份。改不掉的不會藏起來，網頁上會標。"""
-        place, idea = place or Place(), idea.strip()
+        cast = [p for p in people if p.get("name")]
+        place, idea, now = place or Place(), named(idea.strip(), cast), named(now, cast)
         air = place.air or bool(ONAIR.search(idea + title + now))
         how = [h for h in R["how"] if h["key"] != "chat" and (air or not reads(h))]
-        cast = [p for p in people if p.get("name")]
-        names = "、".join("%s（%s，%s 歲%s）" % (p["name"], "男" if p.get("sex") == "M" else "女", p.get("age") or "", "，%s 公分" % p["height"] if p.get("height") else "") for p in cast)
+        names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in cast)
+        tales = stories(cast, "\n".join([idea, title, now]))
         system = SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
-                               cast_line="最前面先寫一行「演員：誰演誰」，想好了再往下寫。後面" if cast else "",
+                               cast_line="最前面先寫一行「演員：誰演誰」，想好了再往下寫。後面" if cast else "", tale_rule=TALES if tales else "",
                                lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("scene")) + "，", example=place.example(),
                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")
         ask = ("導演說：\n%s\n" % idea if idea else "") + ("這場叫「%s」。\n" % title if title else "")
         if now.strip():
             ask += "\n現在的劇本：\n%s\n\n這份是導演寫的，把它補齊，不是重寫：缺的鏡頭、走位、動作、停頓補上，動作可以寫得更具體。已經有的台詞一個字都不要改、不要加、不要刪，誰講的、先後順序都不要動。整份寫出來。\n" % now.strip()
         if cast:
-            ask += "\n演員只有這些人，用得到的才寫：%s。想法裡講到的每一個人物，都從裡面挑一個人來演，挑年紀和樣子最像的，劇本上寫他的名字，不寫角色。想法沒講到的人物不要加。人不夠的，讓那個角色只在畫面外出聲。\n" % names
+            ask += "\n演員只有這些人，用得到的才寫：%s。想法裡講到的每一個人物，都從裡面挑一個人來演，挑年紀和樣子最像的，劇本上寫他的%s，不寫角色。想法沒講到的人物不要加。人不夠的，讓那個角色只在畫面外出聲。\n" % (names, "編號（像 %s）" % next(p["name"] for p in cast if core.CODE.match(p["name"])) if any(core.CODE.match(p["name"]) for p in cast) else "名字") + tales
         best, least, more = "", 1e9, ""
         for warm in (0.7, 0.6, 0.8):
-            got = clean(self.ask(system, ask + more, warm, most=2400 + 2 * len(now)))
+            got = named(clean(self.ask(system, ask + more, warm, most=2400 + 2 * len(now))), cast)
             bad = faults(got, ask, place, cast, now, air) if got else []
             score = sum(n for n, _ in bad)
             if got and score < least:
@@ -202,6 +242,22 @@ class Writer:
             more = "\n你上一次寫的：\n%s\n\n這幾個地方不對，改掉，其他照舊，整份重寫一次：\n%s\n" % (got, "\n".join("- " + x for _, x in bad[:8])) if got and score < 100 else ""
         if not best:
             raise RuntimeError("副導沒有寫出東西")
+        return best
+
+    def ways(self, want="", story="", man=False, n=4):
+        """他寫的「想要怎樣的聲音」、背景和個性 → 幾種不一樣的講法 [[中文說明, 給機器的英文]]，編聲音的時候一個候選照一種。想不出來就是空的。"""
+        ask = "\n".join(filter(None, [want.strip() and "導演想要的聲音：" + want.strip()[:200], story.strip() and "背景和個性：" + " ".join(story.split())[:STORY]]))
+        if not ask:
+            return []
+        key = "ways:" + hashlib.sha1("\0".join((self.model, str(man), ask)).encode("utf-8")).hexdigest()
+        best = self.store.get(key) or []
+        for warm in (0.6, 0.9):
+            if best:
+                break
+            got = [ways_of(x, man) for x in self.ask(WAYS % ({"n": n, "His": "His", "He": "He", "he": "he"} if man else {"n": n, "His": "Her", "He": "She", "he": "she"}), ask, warm, most=500).splitlines()]
+            best = [x for i, x in enumerate(got) if x and x[0] not in [y[0] for y in got[:i] if y]][:n]
+            if best:
+                self.store.set(key, best)
         return best
 
     # ------------------------------------------------------------ 中文動作 → 英文
@@ -285,6 +341,16 @@ def lines(s):
     return [m.groups(default="") for m in (SAY.match(x.strip()) for x in s.splitlines()) if m and m.group(1) not in ("鏡頭", "機位", "鏡位")]
 
 
+def named(text, cast):
+    """劇本裡叫人的寫法統一：用流水號的人，冒號前面和動作裡都寫號碼。台詞一個字都不動。跟 app/core.js 的 SD.callNames 一樣。"""
+    out = []
+    for x in (text or "").splitlines():
+        m = None if re.match(r"\s*([△▲]|(鏡頭|機位|鏡位|場景|時間|地點|人物|備註|場次|日|夜|內|外)\s*[：:])", x) else re.match(r"\s*([^：:（(]{1,12}?)(\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*.*)$", x)
+        p = m and core.who_is(m.group(1).strip(), cast, True)
+        out.append((p["name"] if core.CODE.match(p["name"]) else m.group(1).strip()) + m.group(2) if p else core.called(m.group(1), cast) + m.group(2) if m else core.called(x, cast))
+    return "\n".join(out)
+
+
 def faults(got, ask, place, cast, now="", air=True):
     """挑錯：[(多嚴重, 講給它聽的話)]。只挑會害網頁排不出來、或跟導演講的對不上的，寫得好不好給導演看。"""
     out, rows = [], got.splitlines()
@@ -322,9 +388,16 @@ def faults(got, ask, place, cast, now="", air=True):
     for who in dict.fromkeys(w for w, hint, _ in lines(got) if known and "畫面外" not in hint and not any(w in n or n in w for n in known)):
         out.append((1, "「%s」不在演員名單上。從名單挑一個人來演他，寫那個人的名字；或在括號裡寫畫面外左邊、畫面外右邊，只聽到聲音。" % who))
     told = now + ask.split("\n演員只有")[0]
-    for n in known:                                  # 「短髮圓框眼鏡」「老清潔工」這種是選角用的代號，不會有人這樣叫人。兩三個字的多半是真的名字，不管
-        if len(n) > 3 and n not in told and any(n in x for _, _, x in lines(got)):
+    for n in known + [p["alias"] for p in cast if p.get("alias")]:      # 「短髮圓框眼鏡」「老清潔工」這種是選角用的代號，不會有人這樣叫人。兩三個字的多半是真的名字，不管
+        said = [x for _, _, x in lines(got) if n in x and not (core.CODE.match(n) and x in now)]
+        if said and (core.CODE.match(n) or len(n) > 3 and n not in told):
             out.append((1, "台詞裡不要叫「%s」，那是演員的代號。要叫人就叫職稱、輩分，或「欸」。" % n))
+    ages, extra = {p["name"]: p.get("age") for p in cast}, any(who not in known for who, _, _ in lines(got))
+    for who, _, x in [] if extra else lines(got):    # 對面的人才 30 歲，不會有人當面叫阿姨。有名單以外的人在出聲就不管，叫的可能是他
+        m, them = OLDER.search(x), [ages[n] for n in known if n != who and any(n in y for y in rows)]
+        if m and them and all(them) and max(them) < 45 and m.group(1) not in told:
+            out.append((1, "台詞裡叫「%s」，可是在場的人最大才 %d 歲，不會有人這樣叫。改叫職稱，或直接講事情。" % (m.group(1), max(them))))
+            break
     if not air:
         for hint in dict.fromkeys(hint for _, hint, _ in lines(got) if any(w in hint for h in R["how"] if reads(h) for w in h["words"]) and hint not in now):
             out.append((1, "「%s」是主播唸稿的語氣，這裡沒有人在播報。平常講話括號不用寫，不然就從說好的語氣挑一個。" % hint))

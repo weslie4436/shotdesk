@@ -48,6 +48,30 @@ def film(rng):
 
 @unittest.skipUnless(shutil.which("node"), "這台電腦沒有 Node，網頁那一半在雲端已經比過")
 class Same(unittest.TestCase):
+    def test_what_people_are_called(self):
+        """劇本裡叫人的寫法（F001、f1、別名），兩邊認出來的要是同一個人、換成同一個名字。"""
+        import writer
+        cast = [{"id": "ACT01", "name": "F001", "alias": "早班主播"}, {"id": "ACT02", "name": "F012", "alias": "短髮(圓框)"}, {"id": "ACT26", "name": "M004", "alias": "值班店長"}, {"id": "ACT31", "name": "M009", "alias": "院長"},
+                {"id": "ACT40", "name": "林主播", "alias": "主播"}, {"id": "ACT41", "name": "小安", "alias": ""}, {"id": "ACT42", "name": "老王"}]
+        names = ["F001", "f1", "F01", "Ｆ００１", "ｆ １", "F 12", "f012", "F000", "F0010", "M4", "m9", "M001", "主播", "早班主播", "林主播", "值班店長", "店長", "院長", "短髮(圓框)", "小安", "安", "老王", "路人", "", "ACT26", "F001 主播"]
+        texts = ["f1 從門口走進來，Ｆ１２ 跟在後面。", "電視在播 F1，F1盯著看", "F1 賽車、M1 筆電、M4的手", "值班店長走進院長室，院長抬頭，院長的位子空著", "AF001 和 F0012 和 F001", "主播看早班主播", "短髮(圓框)坐著", "小安看 f1", "", "播F1", "F001M004"]
+        rows = ["f1（小聲）：你有看 F1 嗎？", "值班店長：院長找你", "△ 院長：看 f1", "鏡頭：F，f1 偏左邊", "場景：f1 的家", "F1 遲到：m4 很生氣", "f1在滑手機，m4衝進來", "路人（畫面外）：F1！", "（停 1 秒）"]
+        js = """global.window = global; require(%r); require(%r); const [cast, names, texts, rows] = JSON.parse(require("fs").readFileSync(0, "utf8"));
+const ids = (n) => { const x = SD.parseScript(n + "：好", cast).find((r) => r.type === "line"); return x ? x.who : ""; };
+console.log(JSON.stringify([names.map(SD.codeOf), names.map((n) => (n ? ids(n) : "")), texts.map((t) => (t ? SD.parseScript("△ " + t, cast)[0].text : "")), SD.callNames(rows.join("\\n"), cast)]));""" % (os.path.join(core.ROOT, "app", "rules.js"), os.path.join(core.ROOT, "app", "core.js"))
+        out = subprocess.run(["node", "-e", js], input=json.dumps([cast, names, texts, rows]), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        codes, ids, acts, script = json.loads(out.stdout)
+        self.assertEqual(codes, [core.code_of(n) for n in names])
+        self.assertEqual(ids, [(core.who_is(n, cast) or {}).get("id", "") for n in names])
+        self.assertEqual(acts, [core.called(t, cast) for t in texts])
+        self.assertEqual(script, writer.named("\n".join(rows), cast))
+        self.assertEqual(dict(zip(names, ids)), {**dict.fromkeys(["F001", "f1", "F01", "Ｆ００１", "ｆ １", "早班主播", "F001 主播"], "ACT01"), **dict.fromkeys(["F 12", "f012", "短髮(圓框)"], "ACT02"), **dict.fromkeys(["M4", "值班店長", "店長", "ACT26"], "ACT26"), **dict.fromkeys(["m9", "院長"], "ACT31"),
+                                                 **dict.fromkeys(["主播", "林主播"], "ACT40"), **dict.fromkeys(["小安", "安"], "ACT41"), "老王": "ACT42", **dict.fromkeys(["F000", "F0010", "M001", "路人", ""], "")})
+        self.assertEqual(acts[:7], ["F001 從門口走進來，F012 跟在後面。", "電視在播 F1，F001盯著看", "F1 賽車、M1 筆電、M004的手", "M004走進院長室，M009抬頭，院長的位子空著", "AF001 和 F0012 和 F001", "主播看F001", "F012坐著"])
+        self.assertIn("F001 遲到：m4 很生氣", script, "冒號前面不只是名字的，一個字都不能掉")
+        self.assertEqual(script.split("\n")[:4], ["F001（小聲）：你有看 F1 嗎？", "M004：院長找你", "△ M009：看 F001", "鏡頭：F，F001 偏左邊"])
+
     def test_web_and_home_agree(self):
         rng = random.Random(7)
         qs = [film(rng) for _ in range(300)]
@@ -307,6 +331,14 @@ const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60
             self.assertEqual(bool(re.search(r"\b(she|her)\b", h["act"]["say"])), bool(re.search(r"\b(he|his)\b", h["act"].get("him", ""))), h["key"])       # 寫到「她」的，男生要有自己的一句
             self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
             self.assertTrue(h.get("scene") or h["read"], h["key"])
+
+    def test_how_much_of_a_story_is_read(self):
+        """選角頁說副導一次讀背景的前幾個字，主機真的讀那麼多。"""
+        import writer
+        with open(os.path.join(core.ROOT, "app", "boards", "people.js"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("length > %d &&" % writer.STORY, page)
+        self.assertIn("一次讀前 %d 個字" % writer.STORY, page)
 
     def test_cameras_by_name(self):
         """劇本寫的機位名字，副導挑錯的時候和網頁排分鏡的時候要認成同一個。位置的簡稱也要一樣，不然寫了排不出來。"""

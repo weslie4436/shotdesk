@@ -81,7 +81,7 @@ class Engine:
         shutil.copy(path, os.path.join(self.work, "input", name))
         return name
 
-    def run(self, graph, on=None):
+    def run(self, graph, on=None, stall=0):
         assert self.up, "引擎沒開就送工作單"
         for x in graph.values():                      # 工作單上寫的素材都要真的在資料夾裡
             f = x["inputs"].get("image") if x["class_type"] == "LoadImage" else x["inputs"].get("audio") if x["class_type"] == "LoadAudio" else x["inputs"].get("file") if x["class_type"] == "LoadVideo" else None
@@ -118,9 +118,9 @@ class Voices:
     def stop(self):
         self.up = False
 
-    def invent(self, person):
+    def invent(self, person, want="", way=None, like=None):
         self.up, self.last = True, person["id"]
-        self.made = getattr(self, "made", []) + [person["id"]]
+        self.made = getattr(self, "made", []) + [(person["id"], want, way) + ((like,) if like else ())]
 
     def line(self, l, person, start):
         """跟真的一樣：表演聲音兩個版本，標了注音的多一個基本聲音。"""
@@ -158,6 +158,12 @@ class Writer:
         self.asked.append(text)
         self.memo[text] = "EN(%s)" % text.replace("動作", "act")
         return self.memo[text]
+
+    def ways(self, want="", story="", man=False, n=4):
+        if self.dead:
+            raise proc.Dead("副導開不起來")
+        self.up = True
+        return [["講法%d" % k, "WAY%d(%s|%s)" % (k, want, story)] for k in range(1, 3)]
 
     def script(self, idea, people=(), title="", **more):
         self.up = True

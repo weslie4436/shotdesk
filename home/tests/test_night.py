@@ -2,6 +2,7 @@
 """跑一整個假的夜晚：假引擎、假時鐘、假的「你在不在電腦前」，其他全部是真的（排程、資料庫、剪接、備份）。"""
 import contextlib
 import datetime
+import inspect
 import io
 import os
 import shutil
@@ -673,8 +674,16 @@ class NightTest(unittest.TestCase):
         self.assertEqual(pics, [2, 2, 2])             # 他的全身照和頭。雲端那張先推成他的身材才給（下面那條）
         self.s.add_job("", "voice", "v1", person="ACT02", count=3)
         self.s.add_job("", "voice", "v2", person="ACT09", count=3)
+        self.s.add_job("", "voice", "v3", person="ACT02", count=2, text=" 低一點 ")
+        rev, lib = self.s.library()
+        lib["people"].append({"id": "ACT04", "name": "F004", "sex": "F", "height": 160, "story": " 手機成癮 "})
+        self.s.save_library(lib, rev)
+        self.s.add_job("", "voice", "v4", person="ACT04", count=2)      # 寫了背景和個性、或想要怎樣的聲音：先請副導拆成幾種講法，一個候選一種
+        self.s.add_job("", "voice", "v5", person="ACT04", count=1, text="低一點")
         self.go()
-        self.assertEqual((self.v.made, [j["id"] for j in self.s.jobs()]), (["ACT02"] * 3, ["p2"]))     # 編三個聲音給他挑；不在的人直接收掉
+        self.assertEqual([x for x in self.v.made if x[0] == "ACT04"], [("ACT04", "", 0, ["講法1", "WAY1(|手機成癮)"]), ("ACT04", "", 1, ["講法2", "WAY2(|手機成癮)"]), ("ACT04", "低一點", 0, ["講法1", "WAY1(低一點|手機成癮)"])])
+        self.v.made = [x for x in self.v.made if x[0] != "ACT04"]
+        self.assertEqual((self.v.made, [j["id"] for j in self.s.jobs()]), ([("ACT02", "", 0), ("ACT02", "", 1), ("ACT02", "", 2), ("ACT02", "低一點", 0, ["講法1", "WAY1(低一點|)"]), ("ACT02", "低一點", 1, ["講法2", "WAY2(低一點|)"])], ["p2"]))     # 編三個聲音給他挑，每個往不同方向；不在的人直接收掉
 
     def test_clothes_and_given_words(self):
         """服裝庫挑的那一套會放進引擎；給過英文的句子不去問副導；換上去的那張記得是哪一套。"""
@@ -984,6 +993,24 @@ class NightTest(unittest.TestCase):
         self.go()
         m = self.s.media("F001_X")[0]
         self.assertEqual((m["hole"], m["dur"], media.count(self.s.media_path(m["id"]))), (["SC01 C020"], 6.0, 144))
+
+
+@unittest.skipUnless(READY, "這台電腦還沒裝剪接工具")
+class StandIns(unittest.TestCase):
+    def test_they_take_what_the_real_ones_take(self):
+        """替身跟真的吃一樣多的東西。真的那邊多收一格、替身沒跟上，單項測試都過，整套排演走到一半才倒。"""
+        import engine
+        import rehearse
+        import voice
+        import writer
+        for real, kind in ((voice.Voices, "Voices"), (writer.Writer, "Writer"), (engine.Engine, "Engine")):
+            for home in (fakes, rehearse):
+                for name, f in vars(getattr(home, kind)).items():
+                    if name.startswith("_") or not callable(f) or not hasattr(real, name):
+                        continue
+                    takes = inspect.signature(f).parameters
+                    if not any(x.kind == x.VAR_KEYWORD for x in takes.values()):
+                        self.assertEqual(list(takes), list(inspect.signature(getattr(real, name)).parameters), "%s 的 %s.%s" % (home.__name__, kind, name))
 
 
 if __name__ == "__main__":

@@ -71,7 +71,7 @@ class Engine(fakes.Engine):
         super().__init__(work)
         self.folder = folder
 
-    def run(self, graph, on=None):
+    def run(self, graph, on=None, stall=0):
         x = told(self.folder)
         self.bad, self.die = x.get("bad"), self.die or (x.get("die", 0) if not self.sheets else 0)
         slow = x.get("slow", 0.6)
@@ -90,9 +90,9 @@ class Voices(fakes.Voices):
         self.real, self.heard = voice.Voices(cfg, store), os.path.join(folder, "heard.json")
         self.real.ask_acting = lambda text, say, cfg_scale, ref, seed: 0.3 * np.sin(2 * np.pi * (120 + seed % 200) * np.arange(24000 * 5) / 24000).astype(np.float32)
 
-    def invent(self, person):
+    def invent(self, person, want="", way=None, like=None):
         self.up = True
-        return self.real.invent(person)
+        return self.real.invent(person, want, way, like)
 
     def line(self, l, person, start):
         self.up = True

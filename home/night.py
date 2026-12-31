@@ -335,9 +335,11 @@ class Night:
         if j.get("person"):                                  # 選角：編幾個聲音給他挑，不屬於哪支片
             p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
             if p:
+                want, had = (j.get("text") or "").strip(), len(self.store.media(p["id"] + "_M", "voice"))
+                ways = self.ways(p, want)                     # 一個候選一種講法，他才有得挑
                 self.only("voice")
-                for _ in range(max(1, min(6, j.get("count") or 3))):
-                    self.voices.invent(p)
+                for k in range(max(1, min(6, j.get("count") or 3))):
+                    self.voices.invent(p, want, had + k, ways[(had + k) % len(ways)] if ways else None)
             return
         film, lib = self.film(j["film"])
         sc = next((s for s in film["scenes"] if s["id"] == j.get("scene")), None)
@@ -377,6 +379,18 @@ class Night:
         if out == text:
             self.raw.add(text)
         return out
+
+    def ways(self, p, want):
+        """他寫的「想要怎樣的聲音」、背景和個性，請副導拆成幾種不一樣的講法。都沒寫、或副導不在，就是空的。"""
+        story = (p.get("story") or "").strip()
+        if not (want or story) or self.no_writer:
+            return []
+        try:
+            self.only("writer")
+            return self.writer.ways(want, story, p.get("sex") == "M")
+        except (proc.Dead, OSError) as e:
+            self.no_writer = plain(e)
+            return []
 
     def quick(self, text):
         """引擎已經開著的時候用：只拿翻過的，不把副導叫起來搶顯示卡。"""
