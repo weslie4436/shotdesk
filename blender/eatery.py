@@ -795,6 +795,52 @@ def pool(name, x, y, z, r, mat, seed=1, h=0.0016, long=1.3, turn=0):
     return loft(name, rows, mat, cap=(False, True), sharp=180)
 
 
+def smear(spots, drags=(), seed=1, film=0.0, R=0.084, n=330):
+    """盤子上剩的醬油膏：薄的地方淡褐色、看得到盤子，厚的地方才是黑的，邊緣慢慢淡掉，筷子拖過有痕跡，貼著盤底的弧度。
+    整塊同一個顏色、邊切得很利、又平平一片浮在盤子上的話，看起來像剪下來的黑皮。
+    spots (x, y, 半徑, 多厚, 拉長幾倍, 轉幾度)；drags (從 x, y, 到 x, y, 寬, 多厚)；film 旁邊一層淡淡的油。厚薄存在貼圖座標裡，合併成一塊也不會掉"""
+    def cloud(k, i):
+        g, q = np.random.default_rng(seed * 100 + i).random((k + 1, k + 1)), np.linspace(0, k, n + 1)
+        j = np.minimum(q.astype(int), k - 1)
+        f = q - j
+        f = f * f * (3 - 2 * f)
+        a = g[j] * (1 - f)[:, None] + g[j + 1] * f[:, None]
+        return a[:, j] * (1 - f) + a[:, j + 1] * f
+    soft = lambda q, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((hi - q) / (hi - lo), 0, 1))      # lo 以內是 1，hi 以外是 0
+    u = np.linspace(-R, R, n + 1)
+    X, Y = np.meshgrid(u, u)
+    wob = 0.8 * (cloud(9, 1) - 0.5) + 0.22 * (cloud(21, 2) - 0.5) + 0.05 * (cloud(60, 3) - 0.5)
+    BX, BY = X + 0.022 * (cloud(4, 6) - 0.5), Y + 0.022 * (cloud(4, 7) - 0.5)                          # 拖痕是彎的
+    body, T = 0.5 + 0.5 * cloud(9, 4), np.zeros_like(X)
+    for x, y, r, k, long, turn in spots:
+        c, d = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        q = np.hypot(((X - x) * c + (Y - y) * d) / long, (Y - y) * c - (X - x) * d) / r + wob * min(1.0, r / 0.008)
+        T = np.maximum(T, k * soft(q, 0.62, 1.0) * (body if r > 0.006 else 1) + 0.3 * k * np.exp(-((q - 0.86) / 0.09) ** 2))
+        T = np.maximum(T, film * soft(q, 1.0, 2.6) * (0.3 + 0.9 * cloud(17, 5)))
+    for i, (x, y, a, b, w, k) in enumerate(drags):
+        l = math.hypot(a - x, b - y)
+        c, d = (a - x) / l, (b - y) / l
+        t, v = np.clip(((BX - x) * c + (BY - y) * d) / l, 0, 1), (BY - y) * c - (BX - x) * d
+        e = np.hypot(BX - x - t * l * c, BY - y - t * l * d) / (w * (1 - 0.35 * t)) + 0.5 * wob
+        lines = np.interp(v / w, np.linspace(-1.2, 1.2, 15), np.random.default_rng(seed * 10 + i).uniform(0.1, 1.0, 15))
+        T = np.maximum(T, k * soft(e, 0.45, 1.0) * (1 - t) ** 0.7 * lines)
+    T = np.clip(T, 0, 1)
+    Z = np.interp(np.hypot(X, Y), (0, 0.062, 0.085, 0.1035), (0.0078, 0.0085, 0.0135, 0.0226)) + 0.00015 + 0.0007 * T
+    use = T > 0.012
+    idx = np.arange((n + 1) ** 2).reshape(n + 1, n + 1)
+    j, i = np.nonzero(use[:-1, :-1] | use[1:, :-1] | use[:-1, 1:] | use[1:, 1:])
+    F = np.stack([idx[j, i], idx[j, i + 1], idx[j + 1, i + 1], idx[j + 1, i]], 1)
+    keep, F = np.unique(F, return_inverse=True)
+
+    def thick(N):
+        q = N.add("ShaderNodeSeparateXYZ")
+        N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
+        return q.outputs[0]
+    m = surface("剩下的醬", "#1b0c05", rough=(0.07, 0.16), coat=0.25, extra=lambda N, v, c: N.mix(N.ramp(thick(N), 0.1, 0.62), lin("#80501f"), c), alpha=lambda N, v: N.ramp(thick(N), 0.015, 0.5, 0.0, 0.97))
+    P = np.stack([X, Y, Z], -1).reshape(-1, 3)[keep]
+    return new("剩下的醬", P, F.reshape(-1, 4), m, True, np.stack([T.reshape(-1)[keep], 0 * T.reshape(-1)[keep]], 1), sharp=180)
+
+
 def inside(d):
     """離碗中心 d 的地方，碗裡面的底有多高"""
     return float(np.interp(d, [r for r, _ in reversed(IN)], [z for _, z in reversed(IN)]))
@@ -888,7 +934,8 @@ def platter(seed=1):
         z = 0.009
         if seed == 1:
             out += bellyrow(6, (-0.022, 0.006, z), 0.0125, 0.046, 0.041, 0.0036, 71, 74, 1) + fan(7, (0.014, -0.036, z), 0.0105, LIVER(), LIVER(), 0.046, 0.03, 0.0036, 24, -10, 2, "豬肝")
-            out += [shreds("薑絲", 0.056, 0.012, z, 0.018, 0.013, 90, GINGER(), 0.026, 0.0006, 3), pool("醬油膏", -0.052, -0.03, z, 0.0042, SOY(), 4, 0.0008, 3.4, 62)] + [pool("醬油膏", x, y, z, r, SOY(), 9 + i, 0.0008, 1.3, 40 * i) for i, (x, y, r) in enumerate(((-0.044, -0.048, 0.0032), (-0.037, -0.055, 0.002), (0.022, 0.03, 0.0026), (-0.058, -0.012, 0.0018)))]
+            out += [shreds("薑絲", 0.056, 0.012, z, 0.018, 0.013, 90, GINGER(), 0.026, 0.0006, 3),
+                    smear([(-0.052, -0.03, 0.0046, 0.9, 2.1, 62), (-0.044, -0.048, 0.0034, 0.95, 1.2, 40), (-0.037, -0.055, 0.0021, 0.9, 1.1, 0), (0.022, 0.03, 0.0028, 0.95, 1.2, 80), (-0.058, -0.012, 0.0019, 0.9, 1.0, 0)], (), 1, 0.12)]
             leaf = surface("九層塔", "#2f4a22", rough=(0.28, 0.45), coat=0.2)
             for i, (x, y, a) in enumerate(((0.05, -0.012, 40), (0.062, -0.022, 100), (0.045, -0.03, 200))):
                 w = things.Wave(20 + i)
@@ -897,7 +944,9 @@ def platter(seed=1):
         elif seed == 2:
             for i, (x, y, t) in enumerate(((0.03, 0.03, 30), (0.02, -0.008, 118))):          # 剩兩片，平躺著
                 out += kit.move([rasher(0.05, 0.036, 0.0036, 5 + i, "吃剩的肉")], (x, y, z + 0.0032), t, (-90, 0))
-            out += [shreds("薑絲", -0.03, 0.03, z, 0.026, 0.002, 22, GINGER(), 0.024, 0.0006, 5), pool("醬油膏", -0.03, -0.024, z, 0.024, SOY(), 6, 0.0006, 1.7, 30), pool("醬油膏", 0.045, 0.0, z, 0.009, SOY(), 8, 0.0006, 2.4, 70)]
+            out += [shreds("薑絲", -0.03, 0.03, z, 0.026, 0.002, 22, GINGER(), 0.024, 0.0006, 5),
+                    smear([(-0.032, -0.028, 0.0175, 0.8, 1.5, 30), (0.046, -0.002, 0.0065, 0.75, 1.7, 70), (0.004, 0.055, 0.0026, 0.9, 1.1, 0), (-0.056, 0.016, 0.002, 0.9, 1.0, 0), (0.06, 0.026, 0.0016, 0.85, 1.2, 20), (0.004, -0.056, 0.0032, 0.9, 1.3, 50)],
+                          [(-0.024, -0.036, 0.036, -0.052, 0.0125, 0.34), (-0.042, -0.02, -0.06, 0.018, 0.009, 0.3), (-0.02, -0.018, 0.012, 0.03, 0.0095, 0.26)], 2, 0.16)]
         else:
             for i in range(8):                                     # 豆干切片
                 o = box("豆干片", (0, 0, 0), (0.0052, 0.038, 0.036), TOFU(), r=0.0008)
