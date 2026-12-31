@@ -291,18 +291,24 @@ def filthy(N, c, ro):
     return N.mix(N.math("MULTIPLY", edge, 0.88), c, lin("#16150f")), ro
 
 
-def pvc():
-    """塑膠門：原本是米白色，曬黃了，把手旁邊一圈手垢，下面泡水發黑"""
+def pvc(frame=False):
+    """塑膠門：原本是米白色，曬黃了，把手旁邊一圈手垢，靠地那一截泡水發霉。
+    門框要另外一份：門板的高度從門自己的底下算，門框每一支的零點在自己中間，用同一份會整支變黑"""
     def f(N, vec, c):
+        w = N.add("ShaderNodeNewGeometry").outputs["Position"]
         p = N.add("ShaderNodeSeparateXYZ")
-        N.link(N.add("ShaderNodeTexCoord").outputs["Object"], p.inputs[0])
-        dx, dz = N.math("SUBTRACT", p.outputs[0], 0.52), N.math("SUBTRACT", p.outputs[2], 1.0)
-        d = N.math("SQRT", N.math("ADD", N.math("MULTIPLY", dx, dx), N.math("MULTIPLY", N.math("MULTIPLY", dz, dz), 0.5)))
-        n = N.noise(vec, 9.0, 5, 0.66, 0.5)
-        c = N.mix(N.math("MULTIPLY", N.math("MULTIPLY", N.ramp(d, 0.03, 0.26, 1.0, 0.0), N.ramp(n, 0.3, 0.62)), 0.62), c, lin("#4a3c26"))
-        c = N.mix(N.math("MULTIPLY", N.math("MULTIPLY", N.ramp(p.outputs[2], 0.02, 0.5, 1.0, 0.0), N.ramp(N.noise(vec, 13, 5, 0.72, 0.6), 0.36, 0.62)), 0.8), c, lin("#2e291d"))
-        return N.mix(N.math("MULTIPLY", run(N, vec, 0.02, 0.6, 0.58, 0.74), 0.28), c, lin("#5c4a2c"))
-    return surface("廁所塑膠門", "#b7ad8f", rough=(0.3, 0.5), dirt=0.3, smudge=("Fingerprints006", 0.6, 0.4), scratch=("Scratches002", 0.7, 0.35), extra=f)
+        N.link(w if frame else N.add("ShaderNodeTexCoord").outputs["Object"], p.inputs[0])
+        x, z, at = p.outputs[0], p.outputs[2], w if frame else vec
+        dx, dz = N.math("SUBTRACT", x, 1.29 if frame else 0.52), N.math("SUBTRACT", z, 1.08 if frame else 1.0)
+        d = N.math("SQRT", N.math("ADD", N.math("MULTIPLY", dx, dx), N.math("MULTIPLY", N.math("MULTIPLY", dz, dz), 0.18 if frame else 0.5)))
+        n = N.noise(at, 17.0, 5, 0.66, 0.1)
+        c = N.mix(N.math("MULTIPLY", N.math("MULTIPLY", N.ramp(d, 0.03, 0.22 if frame else 0.26, 1.0, 0.0), N.ramp(n, 0.32, 0.64)), 0.6), c, lin("#4a3c26"))
+        c = N.mix(N.math("MULTIPLY", run(N, vec, 0.02, 0.6, 0.58, 0.74), 0.28), c, lin("#5c4a2c"))
+        wet = N.math("ADD", N.ramp(z, 0.0, 0.5, 1.0, 0.0), N.math("MULTIPLY", N.math("SUBTRACT", N.noise(at, 11.0, 5, 0.7, 0.1), 0.5), 1.1))
+        c = N.mix(N.math("MULTIPLY", N.ramp(wet, 0.45, 1.05), 0.62), c, lin("#4b412b"))
+        spot = N.math("MULTIPLY", N.ramp(N.noise(at, 150, 4, 0.72, 0.1), 0.53, 0.64), N.ramp(wet, 0.2, 0.75))
+        return N.mix(N.math("MULTIPLY", spot, 0.85), c, lin("#1d1c15"))
+    return surface("廁所塑膠門框" if frame else "廁所塑膠門", "#b7ad8f", rough=(0.3, 0.5), dirt=0.3, smudge=("Fingerprints006", 0.6, 0.4), scratch=("Scratches002", 0.7, 0.35), extra=f)
 
 
 def pvcdoor(w, h, leaf):
@@ -341,7 +347,7 @@ def eatery_shell(S):
     def hole(w, h):
         n = h.get("name")
         if n == "廁所門框":
-            return dict(frame=dict(mat=pvc(), wide=0.045, deep=0.13, sill=sill))
+            return dict(frame=dict(mat=pvc(True), wide=0.045, deep=0.13, sill=sill))
         if n in ("後面的窗框", "氣窗框"):
             return dict(window=dict(frame=alu, gl=rooms.glass("油油的玻璃", 0.3), side=-1), deep=0.034)
         return dict(portal=(0.1, (0, 1, 0)))
