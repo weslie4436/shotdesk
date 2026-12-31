@@ -57,6 +57,38 @@
       late.length > 0 && h("p", { class: "sm warn" }, `${late.join("、")}穿的是之前那套。這場後來換了衣服，要重出一張。`));
   };
 
+  /* ---------- 跟本人比：圖裡每個人的臉和身體裁出來，放在核准的照片旁邊，一樣大。裁哪裡照站位圖記的（app/previz.js 的 seen）；自己傳的圖沒有記，就放整張 ---------- */
+  const pool = (s, c) => SD.mediaOf(A.ui.pool === "scene" ? SD.full(A.film.id, s.id) : owner(s, c), "still");
+  const photo = (p, ...keys) => keys.map((k) => p.img[k]).find(Boolean), someone = (c) => c.who.some((w) => { const p = SD.who(w); return p && photo(p, ...R.views.map((v) => v.key)); });
+  const FACE = 0.75, BODY = 0.5625, TURNS = { face: [["face_front", "正面"], ["face_3q", "半側"], ["face_side", "側面"]], body: [["view_front", "正面"], ["view_side", "側面"], ["view_back", "背面"]] }, angle = {};
+  /* 一格。shape 是框的寬除以高，同一排照它分寬度就會一樣高（app/style.css 的 .tile）；next 有給的可以點 */
+  const tile = (key, shape, src, say, o = {}) => h(o.next ? "button" : "figure", { key, ...(o.next ? { type: "button", onclick: o.next, title: "點一下換角度" } : {}), class: "tile", style: `--s:${shape}` }, h("span", { class: "pic " + (o.cls || "") }, src && h("img", { src, alt: say, draggable: "false", style: o.style })), h("span", { class: "sm dim row g4" }, say, o.next && SD.icon("swap", 12)));
+  /* 只露出圖上的一塊：左右以 x 為中間，從 top 往下 tall（都是佔整張圖的幾成） */
+  const part = (x, top, tall) => `position:absolute;width:auto;max-width:none;height:${100 / tall}%;left:50%;top:${(-100 * top) / tall}%;transform:translateX(${-100 * x}%)`;
+  /* 核准的照片先給照站位該有的那個角度。機器常常把側身的人轉回正面，所以點一下能換 */
+  const turned = (p, what, first) => {
+    const has = TURNS[what].filter(([k]) => p.img[k]), key = p.id + what, at = Math.max(0, has.findIndex(([k]) => k === (angle[key] || first)));
+    return has.length ? { id: p.img[has[at][0]], say: "，" + has[at][1], next: has.length > 1 && (() => { angle[key] = has[(at + 1) % has.length][0]; SD.draw(); }) } : { id: what === "face" ? photo(p, "anchor_head", "anchor_face") : "", say: "" };
+  };
+  const beside = (s, m, r) => {
+    const p = SD.who(r.who), src = SD.url(m.id, 900), look = Math.abs(r.look || 0), turn = Math.abs(r.body || 0), tall = (p.height || 165) / 100, room = tall + 0.16, suit = SD.suit((s.wear || {})[p.id]);
+    const hid = r.out ? "頭沒入鏡" : r.head < 0.25 ? "頭被擋住了" : look > 115 ? "背對鏡頭，看不到臉" : "", face = !hid && turned(p, "face", look < 28 ? "face_front" : look < 75 ? "face_3q" : "face_side");
+    const body = p.local ? turned(p, "body", turn > 130 ? "view_back" : turn > 75 ? "view_side" : "view_front") : {}, at = body.id ? SD.bodyAt(p, body.id) : { m: 1 / 2.05, top: 1 - tall / 2.05 };
+    return h("div", { key: p.id, class: "col g4" }, h("div", { class: "row" }, h("h3", null, p.name), hid && h("span", { class: "sm dim" }, hid)), h("div", { class: "versus" },
+      !hid && tile("f1", FACE, src, "這張", { style: part(r.x, r.y - 0.18 * r.m, 0.36 * r.m) }), face && face.id && tile("f2", FACE, SD.url(face.id, 600), "核准的臉" + face.say, { cls: "fill top", next: face.next }),
+      tile("b1", BODY, src, "這張", { style: part(r.x, r.out ? 0 : r.y - 0.195 * r.m, room * r.m) }), tile("b2", BODY, body.id ? SD.url(body.id, 900) : SD.mannequin(p, 900, 2.05, turn > 130 ? 0 : turn > 75 ? 270 : 180), body.id ? "核准的全身" + body.say : "你設定的體型", { style: part(0.5, at.top - 0.08 * at.m, room * at.m), next: body.next }),
+      suit && suit.img && tile("w", BODY, SD.url(suit.img, 600), "這場要穿的")));
+  };
+  const versus = (sid, cid, which, id) => SD.ask(() => {
+    const s = A.film.scenes.find((x) => x.id === sid), i = s ? s.cuts.findIndex((x) => x.id === cid) : -1, all = i < 0 ? [] : pool(s, s.cuts[i]), k = all.findIndex((m) => m.id === id), m = all[k];
+    if (!m) return [h("p", null, "這張圖不在了"), SD.btn("關掉", SD.shut)];
+    const c = s.cuts[i], other = m.face ? all.find((x) => x.id === m.face) : all.find((x) => x.face === m.id), step = (d) => { id = all[(k + d + all.length) % all.length].id; SD.draw(); }, cur = which === "last" ? c.last : SD.firstOf(s, i).id;
+    const at = (m.seen || []).filter((r) => r.m && r.size > 0 && SD.who(r.who)).sort((a, b) => a.x - b.x), said = SD.faceSay(m, all);
+    return [h("div", { class: "row" }, h("h2", { class: "grow" }, `${c.id} ${which === "last" ? "尾幀" : "首幀"}，跟本人比`), h("span", { class: "dim nw" }, `${k + 1} / ${all.length}`)), said && h("p", { class: "dim" }, said),
+      at.length ? at.map((r) => beside(s, m, r)) : h("div", { class: "versus" }, tile("all", wide() ? 1.7778 : BODY, SD.url(m.id, 900), "這張"), c.who.map(SD.who).filter(Boolean).flatMap((p) => [photo(p, "face_front", "anchor_head", "anchor_face"), p.local && photo(p, "view_front")].filter(Boolean).map((x) => tile(x, BODY, SD.url(x, 600), p.name)))),
+      h("div", { class: "acts" }, m.id === cur ? h("span", { class: "dim grow" }, "現在用的就是這張") : SD.btn("用這張", () => { setPic(s, i, which, m.id); SD.shut(); }, { pri: true }), other && SD.btn(m.face ? "看原本的" : "看修過的", () => { id = other.id; SD.draw(); }), SD.btn("上一張", () => step(-1), { off: all.length < 2 }), SD.btn("下一張", () => step(1), { off: all.length < 2 }), SD.btn("關掉", SD.shut))];
+  });
+
   /* ---------- 參考圖：臉、全身、表情、空場景 ---------- */
   const choices = (s, c, key) => {
     if (key === "plate") return [SD.placeOf(s), ...A.lib.places.filter((x) => x !== SD.placeOf(s))].flatMap((pl) => (pl.cams ? pl.cams.map((x) => ({ id: x.pic, label: pl.name + " " + x.name })) : Object.entries(pl.img || {}).sort(([a]) => (a.startsWith(c.cam + "_") ? -1 : 0)).map(([k, id]) => ({ id, label: (pl === SD.placeOf(s) ? "" : pl.name + "，") + SD.plateName(k, pl) }))));
@@ -84,14 +116,14 @@
   const view = () => {
     const s = SD.scene(), i = SD.cutAt(), c = s.cuts[i];
     if (!c) return h("div", { class: "empty" }, h("h2", null, "這場還沒有 cut"), h("p", { class: "dim" }, "先到「寫戲」把劇本寫好，按「照劇本排時間」，cut 就會切好。"), SD.btn("去寫戲", () => SD.go({ board: "write" }), { pri: true }));
-    const which = A.ui.which === "last" ? "last" : "first", all = A.ui.pool === "scene", pool = all ? SD.mediaOf(SD.full(A.film.id, s.id), "still") : SD.mediaOf(owner(s, c), "still"), cur = which === "last" ? c.last : SD.firstOf(s, i).id, linked = which === "first" && SD.firstOf(s, i).prev;
+    const which = A.ui.which === "last" ? "last" : "first", all = A.ui.pool === "scene", list = pool(s, c), can = list.length > 0 && someone(c), cur = which === "last" ? c.last : SD.firstOf(s, i).id, linked = which === "first" && SD.firstOf(s, i).prev;
     return [
       h("div", { class: "head" }, SD.small() ? h("b", null, c.id) : h("h2", { class: "nw" }, s.id + " " + c.id), SD.seg(z.k === 1 ? "all" : z.spot, [{ key: "all", label: "全圖" }, { key: "face", label: "看臉" }, { key: "hands", label: "看手" }], (v) => (v === "all" ? zoomTo(1, 0.5, 0.5) : zoomTo(v === "face" ? 4.2 : 3.4, 0.5, 0.5, v)), { label: "放大哪裡" }), !SD.slim() && h("span", { class: "dim3 sm nw" }, "點圖放大，兩張會一起動"),
         h("span", { class: "end row g4" }, SD.btn(SD.small() ? "" : "首尾對調", () => edit("首尾對調", (sc, x) => { const f = SD.firstOf(sc, i).id; x.first = x.last; x.last = f; x.link = "none"; }), { icon: "swap", title: "首幀和尾幀對調", off: !c.last && !c.first }), SD.small() && SD.btn("參考圖", () => SD.go({ sheet: true })))),
       h("div", { class: "frames" }, h("div", { class: "rail" + (wide() ? " wide" : "") }, s.cuts.map((x, k) => h("button", { type: "button", key: x.id, "aria-pressed": String(x.id === c.id), onclick: () => { SD.go({ cut: x.id }); } }, h("div", { class: "pair2" }, SD.pic(SD.frameOf(s, k, "first", 160).src), SD.pic(SD.frameOf(s, k, "last", 160).src)), h("span", { class: "row g4 sm" }, h("span", { class: "st " + SD.stateOf(s, k).key }, SD.glyph(SD.stateOf(s, k).key)), x.id)))),
         h("div", { style: "display:flex;flex-direction:column;min-height:0;min-width:0" }, h("div", { class: "duobox" }, h("div", { class: "duo" + (wide() ? " wide" : "") }, ["first", "last"].map((w) => h("div", { key: w }, big(s, i, w), under(s, i, w))))),
-          h("div", { class: "row under" }, h("h3", null, which === "first" ? "首幀候選" : "尾幀候選"), h("span", { class: "dim sm grow cut1" }, linked ? "首幀現在接著前一個 cut。點一張就改成自己選。" : pool.length ? "點一張放上去" : "還沒有候選。傳圖，或請機器出。"), SD.seg(all ? "scene" : "cut", [{ key: "cut", label: "這個 cut" }, { key: "scene", label: "整場" }], (v) => SD.go({ pool: v }))),
-          h("div", { class: "tray" + (wide() ? " wide" : "") }, pool.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: [all && m.id.split("_")[2], SD.oldPlace(s, m.id) && "舊場景", SD.oldSuit(s, m.id).length > 0 && "舊衣服", SD.faceTag(m, pool)].filter(Boolean).join(" ") }))))))
+          h("div", { class: "row under" }, h("h3", null, which === "first" ? "首幀候選" : "尾幀候選"), h("span", { class: "dim sm grow cut1" }, can && SD.small() ? "" : linked ? "首幀現在接著前一個 cut。點一張就改成自己選。" : list.length ? "點一張放上去" : "還沒有候選。傳圖，或請機器出。"), can && SD.btn("跟本人比", () => versus(s.id, c.id, which, (list.find((m) => m.id === cur) || list[0]).id), { title: "臉和身材跟核准的照片並排看" }), SD.seg(all ? "scene" : "cut", [{ key: "cut", label: "這個 cut" }, { key: "scene", label: "整場" }], (v) => SD.go({ pool: v }))),
+          h("div", { class: "tray" + (wide() ? " wide" : "") }, list.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: [all && m.id.split("_")[2], SD.oldPlace(s, m.id) && "舊場景", SD.oldSuit(s, m.id).length > 0 && "舊衣服", SD.faceTag(m, list)].filter(Boolean).join(" ") }))))))
     ];
   };
   /* 今晚要拍、可是還沒選好首尾幀的 cut 有幾個 */

@@ -514,9 +514,9 @@
     return { w, h, data: out, depth };
   };
   /* 站位圖裡每個人在畫面的哪裡。跟著圖一起交給機器，它才不用猜左邊那個灰模是誰。一個人一列，順序跟 people 一樣，整個人都拍不到的是 null：
-     x、y 頭在哪裡（0 到 1；頭沒入鏡，就是看得到的那一塊的中間），far 離鏡頭幾公尺，size 佔畫面幾成，head 頭看得到幾成（在畫面外、被東西或別人擋住都會變少），out 頭是不是在畫面外，torso 看不看得到胸口，
+     x、y 頭在哪裡（0 到 1；頭沒入鏡，就是看得到的那一塊的中間），far 離鏡頭幾公尺，m 他那裡一公尺佔畫面高的幾成（要把他從圖裡裁出來用），size 佔畫面幾成，head 頭看得到幾成（在畫面外、被東西或別人擋住都會變少），out 頭是不是在畫面外，torso 看不看得到胸口，
      body、look 身體和臉朝哪邊：0 正對鏡頭，90 正側面朝畫面右邊，-90 朝左邊，180 背對 */
-  const two = (v) => Math.round(v * 100) / 100;
+  const two = (v) => Math.round(v * 100) / 100, three = (v) => Math.round(v * 1000) / 1000;
   /* own 是每一點是誰（0 是沒有人，1 是第一個人）。head、chest 是畫面上的點，tall 是頭在畫面上多高 */
   const find = (own, W, H, i, head, chest, tall) => {
     const mine = (x, y) => x >= 0 && y >= 0 && x < W && y < H && own[Math.floor(y) * W + Math.floor(x)] === i + 1, dots = [];
@@ -525,7 +525,7 @@
     if (n < own.length * 0.001) return null;
     if (head) for (let a = -0.9; a < 1; a += 0.225) for (let b = -0.9; b < 1; b += 0.225) if (a * a + b * b <= 0.81) dots.push(mine(head.x + a * tall * 0.38, head.y + b * tall * 0.5));
     const seen = dots.length ? dots.filter(Boolean).length / dots.length : 0, on = seen >= 0.25, out = !head || head.x < 0 || head.y < 0 || head.x >= W || head.y >= H;
-    return { x: two(on ? head.x / W : (X / n + 0.5) / W), y: two(on ? head.y / H : (Y / n + 0.5) / H), size: Math.round((n / own.length) * 1000) / 1000, head: two(seen), ...(out ? { out } : {}), torso: !!chest && mine(chest.x, chest.y), on };
+    return { x: two(on ? head.x / W : (X / n + 0.5) / W), y: two(on ? head.y / H : (Y / n + 0.5) / H), size: three(n / own.length), head: two(seen), ...(out ? { out } : {}), torso: !!chest && mine(chest.x, chest.y), on };
   };
   const fit = (w, h) => { const k = 320 / Math.max(w, h); return [Math.round(w * k), Math.round(h * k)]; };
   PV.seen = (M, cam, w, h) => {
@@ -533,14 +533,14 @@
     return M.spots.map((s, i) => {
       const at = PV.project(cam, W, H, s.head), got = find(own, W, H, i, front(at), front(PV.project(cam, W, H, s.chest)), (s.big * F) / Math.max(at.z, 0.05));
       if (!got) return null;
-      const { on, ...q } = got; return { ...q, far: two(dot(sub(on ? s.head : s.chest, B.pos), B.f)), body: PV.toward(cam, s.chest, s.yaw), look: PV.toward(cam, s.head, s.look) };
+      const { on, ...q } = got, far = dot(sub(on ? s.head : s.chest, B.pos), B.f); return { ...q, far: two(far), m: three(F / far / H), body: PV.toward(cam, s.chest, s.yaw), look: PV.toward(cam, s.head, s.look) };
     });
   };
   /* 自己拍的照片：人是照你拖的位置和大小貼上去的，大的（比較近的）在前面，跟 app/data.js 的 compose 一樣。people 一人一個 { who, pose, yaw, x, y, m } */
   PV.seenOn = (people, w, h) => {
     const [W, H] = fit(w, h), own = new Uint8Array(W * H), l = people.map((p, i) => ({ p, i, s: PV.solo(p.who, p, W, H) })), px = (q) => ({ x: q.x * W, y: q.y * H }), turn = (a) => ((((a - 180) % 360) + 540) % 360) - 180;
     for (const { i, s } of [...l].sort((a, b) => a.p.m - b.p.m)) { const { data } = s.draw(1); for (let j = 0; j < own.length; j++) if (data[j * 4 + 3] > 127) own[j] = i + 1; }
-    return l.map(({ p, i, s }) => { const got = find(own, W, H, i, px(s.head), px(s.chest), s.big * p.m * H); if (!got) return null; const { on, ...q } = got; return { ...q, far: two(1 / p.m), body: turn(p.yaw), look: turn(s.look) }; });
+    return l.map(({ p, i, s }) => { const got = find(own, W, H, i, px(s.head), px(s.chest), s.big * p.m * H); if (!got) return null; const { on, ...q } = got; return { ...q, far: two(1 / p.m), m: three(p.m), body: turn(p.yaw), look: turn(s.look) }; });
   };
   /* 站在 at、朝 yaw 的人，從這個機位看是朝哪邊（說明見上面的 body、look）。home/prompt.py 的 toward 要一樣 */
   PV.toward = (cam, at, yaw) => {

@@ -65,6 +65,7 @@ step("出靜圖：機器出 4 張讓你挑，自己也能傳圖", async (p) => {
   await nav(p, "挑首尾幀"); await app(p, () => SD.go({ cut: "C010", which: "first" })); await p.locator("text=請機器出 4 張").first().click();
   await until(p, () => document.querySelectorAll(".tray button").length === 4); await shot(p, "3-靜圖出好"); await p.locator(".tray button").first().click(); await until(p, () => SD.app.film.scenes[0].cuts[0].first);
   assert(await app(p, () => [...SD.app.media.values()].some((m) => m.kind === "layout" && m.sent)), "灰模站位圖要跟著送回家");
+  assert.deepEqual(await app(p, () => { const l = [...SD.app.media.values()], g = l.find((m) => m.kind === "layout" && m.sent && /_C010_/.test(m.id)).seen; return l.filter((m) => /_C010_S\d+$/.test(m.id)).map((m) => g.some((r) => r.m > 0) && JSON.stringify(m.seen) === JSON.stringify(g)); }), [true, true, true, true], "誰站哪裡，從站位圖一路帶到機器出的靜圖");
   const [box] = await Promise.all([p.waitForEvent("filechooser"), p.locator('.duo > div >> nth=1 >> button[title="傳一張圖"]').click()]); await app(p, () => SD.go({ cut: "C020" })); await box.setFiles({ name: "last.png", mimeType: "image/png", buffer: png(480, 864, 150) });
   await until(p, () => SD.app.film.scenes[0].cuts[0].last); assert(!(await app(p, () => SD.app.film.scenes[0].cuts[1].last)), "中途換了 cut，圖還是要放回原本那個"); await app(p, () => SD.go({ cut: "C010" }));
   await app(p, () => SD.edit("其他都用同一張", (f) => { const c = f.scenes[0].cuts, a = c[0].first, b = c[0].last; for (const x of c) { x.first = a; x.last = b; x.act = x.act || "女主播看著鏡頭播報"; } }));

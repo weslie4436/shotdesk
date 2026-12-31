@@ -35,7 +35,7 @@ class Fake:
         self.cv, self.limit, self.card = cv2, {**heads.LIMIT, **(limit or {})}, {}
 
     def draw(self, path, *faces, size=(400, 500), over=None):
-        """faces：{box: (x, y, 寬, 高), mark: 甲、乙或丙, turn: 轉幾度, grin: 嘴角翹多少, eyes: 眼睛睜多大（平常是 1）, gap: 嘴巴開多大（占臉高幾成）, smile: 嘴角翹起來、嘴變寬, white: 眼白的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
+        """faces：{box: (x, y, 寬, 高), mark: 甲、乙或丙, turn: 轉幾度, grin: 嘴角翹多少, eyes: 眼睛睜多大（平常是 1）, gap: 嘴巴開多大（占臉高幾成）, smile: 嘴角翹起來、嘴變寬, white: 眼白的顏色, brow: 眉毛的顏色, shine: 右臉頰的反光, seem: 沒有黑點時看起來像誰}"""
         k, im = len(self.card) + 1, np.full((size[1], size[0], 3), (128, 122, 118), np.uint8)
         for f in faces:
             x, y, w, h = f["box"]
@@ -47,6 +47,8 @@ class Fake:
                 cv2.ellipse(im, at, (int(w * 0.09), int(h * 0.035)), 0, 0, 360, f.get("white", (40, 40, 45)), -1)
                 cv2.circle(im, at, int(h * 0.03), (40, 40, 45), -1)
             cv2.ellipse(im, (mid[0], int(y + h * 0.76)), (int(w * 0.17), int(h * 0.04)), 0, 0, 360, (110, 110, 200), -1)
+            for s in (-1, 1) if f.get("brow") else ():
+                cv2.ellipse(im, (int(mid[0] + s * w * 0.21), int(y + h * 0.34)), (int(w * 0.1), int(h * 0.02)), 0, 0, 360, f["brow"], -1)
             if f.get("shine"):
                 cv2.circle(im, (int(mid[0] + w * 0.25), int(y + h * 0.62)), int(w * 0.08), f["shine"], -1)
             for s in {"甲": (-1,), "乙": (1,), "丙": (-1, 1)}.get(f.get("mark"), ()):
@@ -153,6 +155,17 @@ class Back(unittest.TestCase):
                 self.assertLess(np.abs(at(184, 200) - skin).max(), 14, "皮膚跟著機器那張")
                 blue = at(197, 225)[0] - at(197, 225)[2]
                 self.assertTrue(low < blue < high, "藍減紅 %d" % blue)
+
+    def test_brow_is_not_hair(self):
+        """貼進比較亮的圖裡，眉毛還是咖啡色，跟皮膚差多少也一樣。以前當成頭髮，跟著那張圖的頭髮變黑、去色，臉上多一條黑的。"""
+        a = self.person("甲", face_front={"skin": (120, 150, 190), "brow": (40, 62, 88)})
+        pic = self.eye.draw(self.at("出圖.png"), {"box": (150, 120, 100, 124), "seem": (0.5, 0, 0.8), "skin": (185, 200, 225), "brow": (30, 30, 30)})
+        self.assertIn("甲", heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"])
+        got = heads.read(self.at("好.png")).astype(float)
+        for x in (179, 221):
+            brow, skin = got[161:164, x - 3:x + 4].mean((0, 1)), got[178:184, 180:190].mean((0, 1))
+            self.assertGreater(brow[2] - brow[0], 20, "還是咖啡色：%s" % brow)
+            self.assertAlmostEqual(brow.mean() / skin.mean(), 63.3 / 153.3, delta=0.1, msg="深淺跟核准的照片差不多")
 
     def test_leaves_it_alone(self):
         front = {"face_front": {}}
