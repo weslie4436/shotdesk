@@ -25,7 +25,7 @@
 
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
-| **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
+| **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`tests/photos.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
 | **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/dress.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
 | **總管** | 其他的：網頁、主機、安裝、聲音、副導、自動檢查；三組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
@@ -88,6 +88,7 @@ python tests/test_setup.py            安裝、啟動、停止的腳本
 python tests/test_studio.py           空景圖：機位跟網頁對得上、材料清單、手機照片的效果
 node tests/sets.js                    其他九個場景：站位、機位、有沒有被擋、剪起來會不會跳軸
 python tests/test_places.py           其他九個場景：尺寸表裡的東西是不是都有人教怎麼蓋
+node tests/photos.js                  空景打包、照片頁：看、標真假、整包下載（用假照片，約 10 秒）
 python home/tests/test_fix.py         修片：貼字、蓋背景、對齊顏色（約 3 分鐘）
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 ```
