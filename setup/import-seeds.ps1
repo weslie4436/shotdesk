@@ -47,10 +47,12 @@ try {
     if ($r.Code -ne 0) { throw $r.Err.Trim() }
     $packs = @(foreach ($line in @($r.Out.Trim() -split "`r?`n" | Where-Object { $_ })) {
         $which, $at = $line -split '\|', 2
-        $name = [IO.Path]::GetFileName($at)
-        if ($dirs[[int]$which] -ne $tops[[int]$which].TrimEnd('\')) { $name = [IO.Path]::GetFileName($tops[[int]$which]) }      # 從 zip 解開的，講他認得的那個檔名
-        [pscustomobject]@{ Name = $name; At = $at }
+        [pscustomobject]@{ Name = [IO.Path]::GetFileName($at); At = $at; Which = [int]$which }
     })
+    foreach ($p in $packs) {      # 從 zip 解開的，講他認得的那個檔名。一個 zip 裡面有好幾包的，講裡面資料夾的名字，不然每一行都長一樣
+        $zip = $tops[$p.Which].TrimEnd('\'); $open = $dirs[$p.Which]
+        if ($open -ne $zip -and ($p.At -eq $open -or @($packs | Where-Object { $_.Which -eq $p.Which }).Count -eq 1)) { $p.Name = [IO.Path]::GetFileName($zip) }
+    }
     # 好幾包：先把順序列給他看，問一次就做到底。一包卡住不影響別包，最後講清楚哪幾包沒有進去。
     $n = 0; $many = $packs.Count -gt 1; $left = @(); $skip = @()
     if ($many) {

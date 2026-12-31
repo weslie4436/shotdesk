@@ -366,6 +366,11 @@ class Setup(unittest.TestCase):
             self.assertEqual("1 個 zip 看起來不是角色也不是空景，沒有動：別的東西.zip" in out, way == "都是 zip 的資料夾", out)
             self.assertEqual("打不開，可能沒有下載完整，沒有動：抓一半.zip" in out, way == "都是 zip 的資料夾", out)
             self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
+        # 一個 zip 裡面有好幾包（照片頁的「全部存成一個檔」）：講裡面每一包的名字，不是同一個檔名列好幾次
+        shutil.rmtree(b.at("data"))
+        code, out = b.run("import-seeds.ps1", put("全部.zip", dict(people, **{"聲音小包/F001_小安.wav": said.getvalue()})), keys="\n")
+        self.assertIn("一共 2 包，照這個順序匯入：\n  1. 角色包\n  2. 聲音小包\n", out.replace("\r", ""))
+        self.assertEqual((code, "2 包都匯入好了" in out, [(p["name"], bool(p["voice"]["chat"])) for p in now()]), (0, True, [("F001", True)]), out)
         # 會改到他定好的身材：做到那一包停下來再問，他說不要就跳過那一包，別包照做。一包壞掉也不影響別包，最後講清楚哪幾包沒進去
         fixed = lambda waist: "編號,名字,性別,年齡,身高,身材定案,腰\r\nACT01,小安,女,30,163,照表格,%s\r\n".encode("utf-8-sig") % waist
         first, thick = put("定案.zip", dict(people, **{"角色包/people.csv": fixed(b"-0.4")})), put("改身材.zip", dict(people, **{"角色包/people.csv": fixed(b"0.5")}))
