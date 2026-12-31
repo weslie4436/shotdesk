@@ -513,7 +513,7 @@ class Night:
                 dress.level([path], os.path.join(self.engine.work, "input"), area)
             keep(mid, path, {})
             made.append((mid, path, {}))
-        extra = [] if seat == "rough" else self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed), self.own(pics[0]) if more.get("kept") else None)       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了。看構圖的不比臉也不補，要的就是快
+        extra = [] if seat == "rough" else self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed), self.own(pics[0]) if more.get("kept") else None, bool(j.get("person")))       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了。看構圖的不比臉也不補，要的就是快
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
         if made:

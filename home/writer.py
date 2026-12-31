@@ -412,13 +412,18 @@ def bare(s):
     return re.sub(r"[^\u3400-\u9fffA-Za-z0-9]", "", s)
 
 
+def aims(w):
+    """括號裡的這一小段不是語氣：方向、對誰講、動作、OS、停一下。"""
+    return bool(AIM.search(w) or MIND.search(w) or core.deed(w))
+
+
 def reads(h):
     """這個語氣是在唸稿的：播報、播報但分神。平常人講話不能用，不然聽起來像主播。"""
     return "anchor" in (h["key"], h.get("base"))
 
 
 # 括號裡寫這些等於沒寫；寫方向、動作、搶話的不是語氣
-FLAT, AIM = re.compile(r"(很|比較|有點)?(平淡|平常|正常|一般|自然|普通|平穩|平平)(地|的|語氣|講話|說話)?|變了|不變|無|沒有|"), re.compile("轉頭|低頭|抬頭|點頭|搖頭|轉身|起身|離開|進來|出去|揮手|聳肩|皺眉|[衝跑走][進出到過回向近開]|[站坐蹲跪]([起下在著到回]|了)|(拍|敲|指|遞|拿|放|擦|摀|抓|推)(著|起|下|開|住|向|給|桌|手|門|臉)|背對|(畫面|鏡頭)外|打斷|搶話|看著|對著|[嘆吸呼吐倒]了?[一口大長幾]*氣|呼吸|咳|清喉嚨|停(頓|.{0,4}秒)")
+FLAT, AIM = re.compile(r"(很|比較|有點)?(平淡|平常|正常|一般|自然|普通|平穩|平平)(地|的|語氣|講話|說話)?|變了|不變|無|沒有|"), re.compile("轉頭|低頭|抬頭|點頭|搖頭|轉身|起身|離開|進來|出去|揮手|聳肩|皺眉|[衝跑走][進出到過回向近開]|[站坐蹲跪]([起下在著到回]|了)|(拍|敲|指|遞|拿|放|擦|摀|抓|推)(著|起|下|開|住|向|給|桌|手|門|臉)|背對|(畫面|鏡頭)外|打斷|搶話|看著|對著|[嘆吸呼吐倒]了?[一口大長幾]*氣|呼吸|咳|清喉嚨|停(頓|.{0,4}秒)|^(?:轉頭|轉身)?(?:對(?!不)|向(?!來)|跟(?!平|往|以)|朝|[看望瞪盯][著向]|面[對向]|問|告訴)")
 # 語氣有輕有重：太多的時候先留重的。沒列到的（疲累、無奈、強裝鎮定……）算輕，自己形容的算中間
 BREATH = re.compile("氣|呼吸|咳|喉嚨|喘|吞口水")
 HARD, FIRM = {"sob", "angry", "shock", "afraid", "plead", "loud", "ache", "threat", "pant", "jolt"}, {"rush", "whisper", "happy", "tense", "coax", "cold", "sneer", "fed"}
@@ -450,7 +455,7 @@ def calm(s, now=""):
         heavy, rest = 0, []
         for w in [w.strip() for w in re.split("[，,、]", m.group(2) or "") if w.strip()]:
             h = next((h for h in kinds if any(y in w for y in h["words"])), None)
-            if AIM.search(w) or MIND.search(w) or h and reads(h):
+            if aims(w) or h and reads(h):
                 rest.append(w)
             else:
                 heavy = max(heavy, 1 if h and h["key"] not in HARD | FIRM else 3 if h and h["key"] in HARD else 2)
@@ -506,13 +511,54 @@ def acted(w, who, rows):
     return any(who in x and (2 * len(two(w) & two(x)) >= len(two(w)) or walk.search(w) and walk.search(x)) for x in rows)
 
 
+def halves(hint, x):
+    """一句話從括號的地方切開：[(那一段前面括號裡寫的, 講出口的字)]。「（播報）北部有雨。（小聲）那是什麼？」是兩段。句尾的括號不算一段。"""
+    out, note = [], hint
+    for p in re.split(r"([（(][^）)]*[）)])", x):
+        if p[:1] in ("（", "("):
+            note = "，".join(w for w in (note, p[1:-1]) if w)
+        elif bare(p):
+            out.append((note, bare(p)))
+            note = ""
+    return out
+
+
+def rejoin(s, now):
+    """導演一句話講到一半換語氣（「北部有雨。（小聲）那是什麼？（播報）抱歉」），副導常常照格式拆成三行。中間沒插別的事，就換回他寫的那一句；
+    插了動作（△ 她轉頭看門口）就讓它拆著，每一段的語氣照他寫的。字有少、換人講的不動，後面會挑出來。"""
+    rows = s.splitlines()
+    for who, hint, x in lines(now):
+        his, want = halves(hint, x), words(x)
+        for i in range(len(rows)) if len(his) > 1 else ():
+            own, got, k = [], "", i
+            while k < len(rows) and len(got) < len(want):
+                m = SAY.match(rows[k])
+                if m and m.group(1) != who or k == i and not m:
+                    break
+                if m:
+                    own.append((k, words(m.group(3))))
+                    got += own[-1][1]
+                k += 1
+            if got != want or len(own) < 2:
+                continue
+            between = [y for y in rows[i:k] if not SAY.match(y) and not re.fullmatch(r"[（(]?\s*停[^）)]*[）)]?", y.strip())]
+            if not between:
+                rows[i:k] = ["%s%s：%s" % (who, "（%s）" % hint if hint else "", x)]
+            elif [w for _, w in own] == [w for _, w in his]:
+                for (at, _), (note, _) in zip(own, his):
+                    m = SAY.match(rows[at])
+                    rows[at] = "%s%s：%s" % (who, "（%s）" % (note or m.group(2)) if note or m.group(2) else "", m.group(3))
+            break
+    return "\n".join(rows)
+
+
 def kept(s, now):
     """導演寫好的那幾句，他自己寫在括號裡的要留著：小聲、轉頭向左、OS、講到一半停一下。副導抄台詞常常漏掉括號，漏了「OS」，心裡的話就變成講出口。
     導演寫了語氣，副導另外給的語氣就不要；只寫方向或 OS，它給的語氣可以留。"""
-    mine, out = {}, []
+    mine, out, rows = {}, [], rejoin(s, now).splitlines()
     for who, hint, x in lines(now):
         mine.setdefault((who, words(x)), []).append((hint, x))
-    for x in s.splitlines():
+    for i, x in enumerate(rows):
         m = SAY.match(x)
         own = m and mine.get((m.group(1), words(m.group(3))))
         if own:
@@ -520,10 +566,15 @@ def kept(s, now):
             cut = lambda t: [w.strip() for w in re.split("[，,、]", t or "") if w.strip()]
             near = next((k for k in range(len(out) - 1, -1, -1) if SAY.match(out[k])), -1)      # 前一句台詞之後的那幾行
             want = [w for w in cut(hint) if not acted(w, m.group(1), [y for y in out[near + 1:] if y.startswith("△")])]
+            tail = re.search(r"\s*[（(]([^）)]*)[）)]\s*$", text)                      # 句尾的動作是講完才做的：副導在後面那行 △ 寫過了，就不要做兩次
+            if tail and bare(text[:tail.start()]):
+                then = rows[i + 1:next((k for k in range(i + 1, len(rows)) if SAY.match(rows[k]) or LENS.match(rows[k])), len(rows))]
+                left = [w for w in cut(tail.group(1)) if not acted(w, m.group(1), [y for y in then if y.startswith("△")])]
+                text = text[:tail.start()] + ("（%s）" % "，".join(left) if left else "")
             inside, had = re.findall(r"[（(]([^）)]*)[）)]", text), cut(m.group(2))
             got = [w for w in had if w not in inside or w in want]                # 把「（嘆氣）唉」的嘆氣搬到前面去了
             if set(want) - set(got):
-                got = want + [w for w in got if w not in want and (AIM.search(w) or all(AIM.search(y) or MIND.search(y) for y in want))]
+                got = want + [w for w in got if w not in want and (aims(w) and not MIND.search(w) or all(map(aims, want)))]
             if bare(text) != bare(m.group(3)) and out and re.fullmatch(r"[（(][^）)]*[）)]", out[-1]) and out[-1] not in now and BREATH.search(out[-1]) and any(map(BREATH.search, inside)):
                 out.pop()                                                         # 嘆氣拆成自己一行了：放回句子裡，不要嘆兩次
             if got != had or bare(text) != bare(m.group(3)):
@@ -673,7 +724,7 @@ def faults(got, ask, place, cast, now="", air=True):
             out.append((1, "「%s」是主播唸稿的語氣，這裡沒有人在播報。平常講話括號不用寫，不然就從說好的語氣挑一個。" % hint))
     said, at = [(w, words(x)) for w, _, x in lines(got)], 0
     for who, _, x in lines(now):                     # 導演寫好的：字不能改、不能換人講、先後不能調
-        mine = [(k, w) for k, (w, t) in enumerate(said) if words(x) and words(x) == t]
+        mine = [(k, w) for k, (w, t) in enumerate(said) if words(x) and (words(x) == t or any(said[k:n] == [(w, y) for _, y in said[k:n]] and "".join(y for _, y in said[k:n]) == words(x) for n in range(k + 2, min(k + 8, len(said)) + 1)))]
         after = [k for k, w in mine if w == who and k >= at]
         if after:
             at = after[0]

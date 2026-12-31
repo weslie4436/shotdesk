@@ -36,7 +36,7 @@ LIMIT = {"like": 0.7, "gain": 0.03, "turn": 10, "tilt": 21, "fit": 4.0, "lips": 
 KNOWN = ("anchor_face", "face_front", "face_3q", "anchor_head")                                 # 拿來比像不像的
 FROM = KNOWN + ("expr_1", "expr_2", "expr_3", "expr_4", "face_side")                            # 拿來貼的：表情、角度愈多，愈挑得到合的
 
-FLIP = "~"                                                 # 左右翻過來的那張，代號後面加這個
+FLIP, SIDE = "~", 15                                       # 左右翻過來的那張，代號後面加這個；原本那面差不到幾度，就不用翻過來的：痣、瀏海會跑到另一邊
 
 HEAD, WIDE, NEAR = 1024, 2.7, 2.4                          # 重畫的頭放大到幾點，跟出圖的大小一樣（graph.canvas），參考圖和畫布才對得準；裁多寬，是臉高的幾倍：圖上那顆、給它照著畫的核准照片
 FREE = ((0.40, 1.0), (0.52, 0.94), (0.62, 0.8))            # 可以重畫的地方：(臉的外面多幾成臉高, 放開幾成)，愈外面愈晚放開，跟 room.py 同一個道理
@@ -63,10 +63,10 @@ class Heads:
                 out.append({"id": p["id"], "img": img})
         return out
 
-    def after(self, made, who, new, draw=None, own=None):
+    def after(self, made, who, new, draw=None, own=None, calm=False):
         """剛出好的靜圖 made：[(編號, 路徑, 要記的事)]。先比臉，分數記進去；不像的貼好另外存一張。回傳多出來的那幾張，寫法跟 made 一樣。
         who() 要回答（這張圖裡看得到的人, 他們從左到右怎麼站，不知道就是 None），new() 要給下一個編號，draw(頭) 要請出圖的模型把裁好的那顆頭重畫一次、回傳畫好的圖在哪（沒給就只貼照片）。圖已經出好了，這裡出什麼問題都只記下來，不能害它變成失敗。
-        own 有給，就是這幾張從他自己的照片開始畫、臉沒有重畫：不貼也不重畫，只量。own 是那張照片在哪，分數比它少很多的記 off（那張照片幾分）；給空字串就只量不比。"""
+        own 有給，就是這幾張從他自己的照片開始畫、臉沒有重畫：不貼也不重畫，只量。own 是那張照片在哪，分數比它少很多的記 off（那張照片幾分）；給空字串就只量不比。calm 是定裝照，見 pick。"""
         more = []
         try:
             people, order = who()
@@ -82,7 +82,7 @@ class Heads:
                         note["off"] = off
                 return more
             with tempfile.TemporaryDirectory(dir=os.path.dirname(made[0][1])) as tmp:            # 放同一個硬碟，搬過去才是一瞬間
-                jobs = [{"pic": path, "to": os.path.join(tmp, "%d.png" % k)} for k, (_, path, _) in enumerate(made)]
+                jobs = [{"pic": path, "to": os.path.join(tmp, "%d.png" % k), "calm": calm} for k, (_, path, _) in enumerate(made)]
                 seen = self.ask(jobs, known, order) or []
                 if draw:
                     self.again(jobs, seen, known, order, draw, tmp)
@@ -348,27 +348,32 @@ def hatted(eye, im, p, person):
     return out
 
 
-def pick(eye, p, person, loose=False):
+def pick(eye, p, person, loose=False, calm=False):
     """核准的照片裡，哪一張的角度和表情跟這張臉最合。回傳 (哪張, 圖, 對過去的矩陣, 對過去之後的五官, 放大幾倍)；都不合就回一句為什麼。
-    表情也要合：原本抿著嘴，貼成在笑的、嚇一跳的，戲就變了。loose 是只要當底，等一下還會重畫：表情不合、放大會糊都沒關係，角度也放寬。"""
-    limit, wide, (yaw, tilt), eyes, best, why = eye.limit, float(np.ptp(p[RING, 0])), turned(p), look(p), None, {}
+    表情也要合：原本抿著嘴，貼成在笑的、嚇一跳的，戲就變了。loose 是只要當底，等一下還會重畫：表情不合、放大會糊都沒關係，角度也放寬。calm 是定裝照：不是在演戲，嘴巴開一點還是閉著都可以。"""
+    limit, wide, (yaw, tilt), eyes, best, why, near = eye.limit, float(np.ptp(p[RING, 0])), turned(p), look(p), None, {}, {}
     far = lambda a, b: 100 * float(np.sqrt(((a - b) ** 2).sum(1).mean())) / wide
     for k, im, q, (a, b), was in person.pics:
         m = eye.cv.estimateAffinePartial2D(q[FIT, :2].astype(np.float32), p[FIT, :2].astype(np.float32), method=eye.cv.LMEDS)[0]      # 只放大縮小、轉、挪，不拉歪，拉歪就不是他了
         if m is None:
             continue
         r = eye.cv.transform(q[None, :, :2].astype(np.float32), m)[0]
-        fit, lips, big = far(r[FIT], p[FIT, :2]), far(r[LIPS] - r[LIPS].mean(0), p[LIPS, :2] - p[LIPS, :2].mean(0)), float(np.hypot(m[0, 0], m[1, 0]))
         lids, gaze, gap, smile = np.abs(was - eyes)
-        more = 2 if loose else 1
-        if abs(a - yaw) > limit["turn"] * (3 if loose else 1) or abs(b - tilt) > limit["tilt"] * more or fit > limit["fit"] * more:
+        near[k] = (far(r[FIT], p[FIT, :2]), abs(a - yaw), abs(b - tilt), gaze, np.array([far(r[LIPS] - r[LIPS].mean(0), p[LIPS, :2] - p[LIPS, :2].mean(0)), lids, gap, smile]), im, m, r)
+    for k, (fit, turn, tilt, gaze, mood, im, m, r) in near.items():
+        flip, more, big = k.endswith(FLIP), 2 if loose else 1, float(np.hypot(m[0, 0], m[1, 0]))
+        other = near.get(k.removesuffix(FLIP) if flip else k + FLIP)
+        if flip and other and other[1] <= SIDE:
+            continue
+        lips, lids, gap, smile = mood if flip or not other else np.minimum(mood, other[4])                        # 同一張照片，正反兩面量出來會差一點點：正面剛好沒過、反面剛好過的，算它過
+        if turn > limit["turn"] * (3 if loose else 1) or tilt > limit["tilt"] * more or fit > limit["fit"] * more:
             why[0] = "沒有這個角度的核准照片"
-        elif not loose and (lips > limit["lips"] or gaze > limit["gaze"] or lids > limit["lids"] or gap > limit["gap"] or smile):
+        elif not loose and (lips > limit["lips"] or gaze > limit["gaze"] or lids > limit["lids"] or gap > limit["gap"] * (2 if calm else 1) or smile):
             why[1] = "角度有，但沒有這個表情的核准照片"
         elif not loose and big > limit["big"]:
             why[2] = "臉太大，核准的照片放大會糊"
         else:
-            cost = fit + 2 * lips + 10 * lids + 20 * gaze + 0.5 * gap + 3 * smile + 1000 * k.endswith(FLIP)                     # 有原本的可以用，就不用翻過來的：痣、瀏海的邊會反
+            cost = fit + 2 * lips + 10 * lids + 20 * gaze + 0.5 * gap + 3 * smile + 1000 * flip                     # 有原本的可以用，就不用翻過來的
             if best is None or cost < best[0]:
                 best = (cost, k, im, m, r, big)
     return best[1:] if best else why[max(why)] if why else "沒有核准的照片"
@@ -412,11 +417,11 @@ def grain(cv, x, y, mx, my, h):
     return x + n / n.std() * np.sqrt(max(0.0, min(want, 4.0) ** 2 - has ** 2))
 
 
-def graft(eye, im, f, person, loose=False):
-    """把核准的臉貼到 im 上 f 這張臉的位置。回傳 (貼好的圖, 用了哪張)；貼不了就回一句為什麼。loose 見 pick。"""
+def graft(eye, im, f, person, loose=False, calm=False):
+    """把核准的臉貼到 im 上 f 這張臉的位置。回傳 (貼好的圖, 用了哪張)；貼不了就回一句為什麼。loose、calm 見 pick。"""
     cv, p = eye.cv, eye.mesh(im, f)
     same = hatted(eye, im, p, person)
-    got = pick(eye, p, same, loose) if same.pics or not person.pics else CAP
+    got = pick(eye, p, same, loose, calm) if same.pics or not person.pics else CAP
     if isinstance(got, str):
         return got
     name, src, m, q, big = got
@@ -497,7 +502,7 @@ def one(eye, job, people, order=None):
         f, was = seen[person.id]
         if was >= eye.limit["like"]:
             continue
-        got = graft(eye, pic, f, person)
+        got = graft(eye, pic, f, person, calm=job.get("calm"))
         if isinstance(got, str):
             why[person.id] = got
             continue
@@ -505,9 +510,11 @@ def one(eye, job, people, order=None):
         g = beside(eye.faces(got[0]), f)
         new = eye.like(eye.code(got[0], g), rest) if g is not None else -1
         if new >= eye.like(eye.code(im, f), rest) + eye.limit["gain"]:
-            was = pose(eye.mesh(im, f))
+            was, then = pose(eye.mesh(im, f)), pose(eye.mesh(got[0], g))
+            if job.get("calm"):                            # 定裝照的嘴巴跟著核准的照片就好，不算表情變了，後面也照這個修
+                was["lips"] = then["lips"]
             pic, now[person.id], used[person.id] = got[0], round(new, 3), {"pic": got[1], **was}
-            if strayed(eye, was, pose(eye.mesh(pic, g))) > 1:
+            if strayed(eye, was, then) > 1:
                 moved.append(person.id)
         else:
             why[person.id] = "貼了也沒有比較像"
@@ -563,7 +570,7 @@ def carve(eye, job, people, order=None):
         write(at("mask"), cv.merge([free] * 3))
         write(at("soft"), cv.merge([np.minimum(on, cv.GaussianBlur(cv.erode(on, disk(cv, h * 0.05)), (0, 0), h * 0.03))] * 3))
         refs = {}
-        for name, pic, q, _, _ in sorted(person.pics, key=lambda z: abs(z[3][0] - now["turn"]) + 15 * z[0].endswith(FLIP)):              # 翻過來的痣會在另一邊，角度差很多才用
+        for name, pic, q, _, _ in sorted(person.pics, key=lambda z: abs(z[3][0] - now["turn"]) + SIDE * z[0].endswith(FLIP)):              # 翻過來的痣會在另一邊，角度差很多才用
             name = name.removesuffix(FLIP)
             if name in KNOWN and name not in refs and len(refs) < 3:
                 l, t, w = [int(round(v)) for v in frame(q, NEAR)]

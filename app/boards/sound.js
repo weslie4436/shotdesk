@@ -70,6 +70,8 @@
   const aged = (l, id) => { const m = A.media.get(id); return !m || m.text === undefined ? "" : m.text !== SD.saidText(l) ? "舊的詞" : m.how && l.kind === "say" && m.by !== "alike" && SD.tellOf(m) !== SD.tellOf(l) ? "舊的語氣" : ""; };
   const same = (l, id) => !aged(l, id);
   const tell = (l) => [l.how !== "chat" || !l.mood ? (SD.HOW[l.how] || SD.HOW.chat).label : "", l.mood].filter(Boolean).join("，");
+  /* 往哪邊講。平常兩個人互相看不用寫；劇本指定了「（對小安）」就寫出來 */
+  const toWho = (l) => (!l.to || l.to === l.who ? "" : SD.who(l.to) ? SD.nameOf(l.to) : l.to), way = (l) => (l.kind !== "say" ? "" : l.face !== "mate" ? SD.FACE[l.face].label : toWho(l) && "對" + toWho(l));
   const stale = (l) => !!l.audio && !same(l, l.audio);
   const readFor = (s, l) => SD.mediaOf(full(s, l), "voice").filter((m) => /_V\d+$/.test(m.id) && same(l, m.id));
   const putVoices = (s, list) => {
@@ -95,8 +97,8 @@
         const play = SD.btn("", (e) => { e.stopPropagation(); if (SD.sound.solo === l.id) SD.sound.stop(); else SD.guard(SD.sound.one(l)); }, { icon: "play", bare: true, title: "只聽這句" });
         const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) ? "warn" : "dim") }, aged(l, l.audio) || SRC[l.src] || "")) : h("span", { class: "dim3 sm nw" }, l.kind === "say" ? "還沒有" : "可不放");
         const pick = { class: "pickable" + (hot(l.id) ? " now" : ""), "aria-selected": String(A.ui.line === l.id), key: l.id, onclick: () => { SD.go({ line: l.id, sheet: small }); if (!SD.sound.playing) { SD.sound.seek(l.at); SD.draw(); } } };
-        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && (l.how !== "chat" || l.mood) && tell(l), l.kind === "say" && l.face !== "mate" && SD.FACE[l.face].label].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
-        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "dim" }, h("div", { class: "tell" }, l.kind === "say" ? tell(l) : "")), h("td", { class: "nw dim" }, l.face === "mate" || l.kind !== "say" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
+        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && (l.how !== "chat" || l.mood) && tell(l), way(l)].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
+        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "dim" }, h("div", { class: "tell" }, l.kind === "say" ? tell(l) : "")), h("td", { class: "nw dim" }, way(l)), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
       }))));
   };
   const view = () => {
@@ -133,7 +135,7 @@
       say && h("div", null, SD.tick(!!l.lead, (v) => edit(v ? "開口前先嘆氣" : "不嘆氣了", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v) x.lead = "嘆氣"; else delete x.lead; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); }), "開口前先嘆一口氣")),
       say && how.hint && h("p", { class: "sm dim" }, how.hint),
       l.kind === "breath" && SD.field("誰的呼吸", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: SD.tagOf(x) })), (v) => setLine(l.id, "改誰的呼吸", { who: v, name: "" }), { none: l.name || "跟旁邊那句同一個人" })),
-      say && SD.field("往哪邊講", facePad(l), "「對方」是看著跟他講話的人。左右是畫面的左右，聲音會跟著偏一邊、變悶、退後。「旁白」也用在心裡的話：人在畫面裡，嘴巴不動。"),
+      say && SD.field("往哪邊講", facePad(l), `「對方」是看著跟他講話的人${toWho(l) ? `，這句是對${toWho(l)}` : new Set(s.lines.filter((x) => x.kind === "say" && x.who).map((x) => x.who)).size > 2 ? "，要指定是誰就在劇本寫「（對小安）」" : ""}。左右是畫面的左右，聲音會跟著偏一邊、變悶、退後。「旁白」也用在心裡的話：人在畫面裡，嘴巴不動。`),
       h("div", { class: "pair" }, SD.field("從第幾秒", SD.num(l.at, (v) => setLine(l.id, "移動台詞", { at: SD.r2(v) }), { min: 0, step: 0.1 })), SD.field("幾秒", SD.num(l.dur, (v) => edit("改長度", (sc) => SD.setDur(sc, l.id, v)), { min: 0.2, step: 0.1 }), l.audio ? "" : "照語速估的")),
       h("hr"),
       h("h3", null, "聲音"),

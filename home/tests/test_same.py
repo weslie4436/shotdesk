@@ -41,7 +41,7 @@ def film(rng):
         t += d
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
-                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}]), **pick([{}, {}, {"mood": "快哭出來，越講越小聲"}])})
+                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}]), **pick([{}, {}, {"mood": "快哭出來，越講越小聲"}]), **pick([{}, {}, {"to": "ACT02"}, {"to": "助理"}])})
     f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts, **pick([{}, {}, {"wear": {}}, {"wear": {"ACT01": "W46"}}, {"wear": {"ACT01": "W46", "ACT02": "W07"}}, {"wear": {"ACT02": None, "ACT09": "W01"}}])}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
     return {"film": f, "takes": takes, "tune": pick([core.TUNE, core.TUNE, {**core.TUNE, "takes": 4, "tries": 4}, {**core.TUNE, "takes": 1, "tries": 1}, {**core.TUNE, "takes": 3, "tries": 6}])}
@@ -65,11 +65,11 @@ console.log(JSON.stringify([names.map(SD.codeOf), names.map((n) => (n ? ids(n) :
         codes, ids, acts, script = json.loads(out.stdout)
         self.assertEqual(codes, [core.code_of(n) for n in names])
         self.assertEqual(ids, [(core.who_is(n, cast) or {}).get("id", "") for n in names])
-        self.assertEqual(acts, [core.called(t, cast) for t in texts])
+        self.assertEqual(acts, [core.called(t, cast).replace(" ", "") for t in texts])          # 網頁讀動作的時候，名字前後的空格一起收掉
         self.assertEqual(script, writer.named("\n".join(rows), cast))
         self.assertEqual(dict(zip(names, ids)), {**dict.fromkeys(["F001", "f1", "F01", "Ｆ００１", "ｆ １", "早班主播", "F001 主播"], "ACT01"), **dict.fromkeys(["F 12", "f012", "F0012", "短髮(圓框)"], "ACT02"), **dict.fromkeys(["M4", "值班店長", "店長", "ACT26"], "ACT26"), **dict.fromkeys(["m9", "院長"], "ACT31"),
                                                  **dict.fromkeys(["主播", "林主播"], "ACT40"), **dict.fromkeys(["小安", "安"], "ACT41"), "老王": "ACT42", **dict.fromkeys(["F000", "F0010", "F1001", "M001", "路人", ""], "")})
-        self.assertEqual(acts[:7], ["F001 從門口走進來，F012 跟在後面。", "電視在播 F1，F001盯著看", "F1 賽車、M1 筆電、M004的手", "M004走進院長室，M009抬頭，院長的位子空著", "AF001 和 F012 和 F001", "主播看F001", "F012坐著"])
+        self.assertEqual(acts[:7], ["F001從門口走進來，F012跟在後面。", "電視在播F1，F001盯著看", "F1賽車、M1筆電、M004的手", "M004走進院長室，M009抬頭，院長的位子空著", "AF001和F012和F001", "主播看F001", "F012坐著"])
         self.assertIn("F001 遲到：m4 很生氣", script, "冒號前面不只是名字的，一個字都不能掉")
         self.assertEqual(script.split("\n")[:4], ["F001（小聲）：你有看 F1 嗎？", "M004：院長找你", "△ M009：看 F001", "鏡頭：F，F001 偏左邊"])
 
@@ -101,6 +101,28 @@ console.log(JSON.stringify([names.map(SD.codeOf), names.map((n) => (n ? ids(n) :
             self.assertEqual(core.fingerprint(f, sc, 0), was, "換的是不在這個 cut 的人")
             sc["wear"] = {"ACT01": "W46"}
             self.assertEqual(core.fingerprint(f, sc, 0) == was, route == "fl")
+
+    def test_talking_to_someone_else_is_a_new_round(self):
+        """改成對別人講，頭要轉到別邊，拍好的就算舊的。沒寫對誰的舊片，指紋不能變。"""
+        c = {"id": "C010", "in": 0, "out": 4, "act": "", "cam": "A", "move": "still", "who": ["ACT01"], "link": "none", "first": None, "last": None, "refs": {}, "route": "fl", "note": "", "block": None}
+        l = {"id": "L010", "kind": "say", "who": "ACT01", "text": "你先走。", "how": "chat", "face": "mate", "at": 0.5, "dur": 2, "audio": None}
+        sc = {"id": "SC01", "place": "SET01", "light": "L1", "lines": [l], "cuts": [c]}
+        f, got = {"id": "F001", "ratio": "9:16", "look": {}, "scenes": [sc]}, []
+        for more in ({}, {"to": ""}, {"to": "ACT02"}, {"to": "ACT03"}):
+            sc["lines"] = [{**l, **more}]
+            got.append(core.fingerprint(f, sc, 0))
+        self.assertEqual((got[0] == got[1], len(set(got))), (True, 3))
+
+    def test_what_counts_as_doing_something(self):
+        """括號裡的字，網頁當成動作的，主機也要當成動作，不然副導整理語氣的時候會把動作一起刪掉。"""
+        said = """後退 緊張地後退 點點頭 搖頭 低頭 低著頭 低下頭 走進畫面 轉身離開 站在門口 站起來 坐下 坐直 站得住腳 拍桌 拍馬屁 把門關上 把手機遞給小安 慢慢站起來 一邊滑手機 開門 開心 關心 關燈 換了個語氣 壓低聲音 聲音發抖
+            打哈欠 憋笑 冷笑 笑著說 嘆氣 看手錶 看了一眼時間 看著她 看開了 看起來很累 跟著小安 跟著唸 倒水 倒過來說 過來 過去的事 借筆 借過 放空 放下杯子 放慢語速 抓狂 抓頭 吃驚 吃便當 脫口而出 脫外套 眼神閃爍 比OK 比ya 比讚 面向窗外 面無表情 生氣 小聲 對小安說
+            掛電話 接話 接不下去 接起電話 撐著 撐傘 撐不住 端莊 端著咖啡 端架子 一動也不動 沒有動怒 不動聲色 歪頭 掉眼淚 汗如雨下 路過 經過 順口 脫稿 收斂 收拾桌子 指責 指著稿子 推眼鏡 推託""".split() + ["", "，"]
+        js = "global.window = global; for (const f of ['rules', 'core']) require(process.argv[1] + '/app/' + f + '.js'); console.log(JSON.stringify(JSON.parse(process.argv[2]).map(SD.deed)));"
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(said)], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(dict(zip(said, json.loads(out.stdout))), {x: core.deed(x) for x in said})
+        self.assertEqual([x for x in ("後退", "點點頭", "開門", "把門關上", "一動也不動") if not core.deed(x)] + [x for x in ("開心", "小聲", "冷笑", "低頭", "換了個語氣", "放空", "跟著唸") if core.deed(x)], [])
 
     def test_clothes_written_in_the_features(self):
         """特徵裡哪幾句是衣服，網頁講的和主機拿掉的要一樣。"""

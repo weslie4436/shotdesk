@@ -65,7 +65,7 @@ class Fake:
     def those(self, im):
         """這張圖上的臉。左右翻過來的圖，右上角那一點會跑到左上角。"""
         got = self.card[int(im[0, 0, 0])]
-        return [{**c, "box": (im.shape[1] - c["box"][0] - c["box"][2], *c["box"][1:]), "turn": -c.get("turn", 0)} for c in got] if im[0, 0, 1] else got
+        return [{**c, "box": (im.shape[1] - c["box"][0] - c["box"][2], *c["box"][1:]), "turn": -c.get("turn", 0), **c.get("back", {})} for c in got] if im[0, 0, 1] else got
 
     def faces(self, im):
         out = np.zeros((len(self.those(im)), 15), np.float32)
@@ -198,6 +198,26 @@ class Back(unittest.TestCase):
                 im = heads.read(pic)
                 self.assertEqual(heads.pick(self.eye, self.eye.mesh(im, self.eye.faces(im)[0]), a)[0], want)
                 self.assertGreater(heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"]["丙"], 0.99, "翻過來還是他")
+        b = self.person("甲", face_front={"turn": -5, "gap": 0.032, "back": {"gap": 0.029}})                    # 真的發生過：正面剛好沒過（3.2），翻過來剛好過（2.9），結果痣跑到另一邊
+        for turn, want in ((0, "face_front"), (8, heads.BASE[0]), (12, "face_front~")):
+            im = heads.read(self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124), "turn": turn}))
+            got = heads.pick(self.eye, self.eye.mesh(im, self.eye.faces(im)[0]), b)
+            self.assertEqual(got if isinstance(got, str) else got[0], want, "頭轉到沒有照片的那一邊才用翻過來的")
+
+    def test_calm(self):
+        """定裝照不是在演戲：嘴巴開著的，照樣換成核准那張閉著嘴的臉，也不算表情變了。平常的戲不行；在笑的還是不貼。"""
+        a, to = self.person("甲", face_front={}), self.at("好.png")
+        for gap, smile, calm, why in ((0.05, 0, True, None), (0.05, 0, False, heads.BASE[1]), (0.07, 0, True, heads.BASE[1]), (0, 0.06, True, heads.BASE[1])):
+            pic = self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124), "seem": (0.5, 0, 0.8), "gap": gap, "smile": smile})
+            got = heads.one(self.eye, {"pic": pic, "to": to, "calm": calm}, [a])
+            self.assertEqual((got["why"], os.path.exists(to)), ({"甲": why} if why else {}, not why), (gap, smile, calm))
+            if not why:
+                os.remove(to)
+        pic, same = self.eye.draw(self.at("x.png"), {"box": (150, 120, 100, 124), "seem": (0.5, 0, 0.8)}), {"turn": 0, "tilt": 0, "look": 0.5, "smile": False}
+        for calm, want in ((True, ("closed", [])), (False, ("open", ["甲"]))):
+            with mock.patch.object(heads, "pose", side_effect=[{**same, "lips": "open"}, {**same, "lips": "closed"}]):      # 貼之前、貼之後
+                got = heads.one(self.eye, {"pic": pic, "to": to, "calm": calm}, [a])
+            self.assertEqual((got["from"]["甲"]["lips"], got["moved"]), want, "嘴巴跟著照片，後面修順的時候也照這個")
 
     def test_hat(self):
         """核准的照片戴著帽子、這張沒戴（或反過來）：不貼，帽簷會一起貼到額頭上；也不照著重畫，帽子會長回來。兩張都戴、有別張沒戴的可以用，就照貼。瀏海不算帽子。"""
