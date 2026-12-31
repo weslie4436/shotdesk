@@ -636,6 +636,99 @@ class SeedTest(unittest.TestCase):
         self.assertNotIn("build", bring()[1]["wardrobe"][0], "他在網頁上改回一般身材，再匯入一次也不會變回去")
         s.db.close()
 
+    def test_add_on_packs_dragged_on_their_own(self):
+        """補充包不用跟原本那包放在一起：直接拖，疊在選角板已經有的人上面。先後怎麼排，結果都跟全部解開在同一個資料夾一樣；他在網頁上改過的都還在。"""
+        def table(at, name, *rows):
+            os.makedirs(at, exist_ok=True)
+            with open(os.path.join(at, name), "w", encoding="utf-8-sig") as f:
+                f.write("\n".join(rows) + "\n")
+
+        def photos(at, slug):
+            os.makedirs(os.path.join(at, slug))
+            for n in ("head-anchor", "view-front"):
+                png(os.path.join(at, slug, n + ".png"), 600, 700)
+
+        def clothes(at, tail, rows, more=()):
+            table(os.path.join(at, "服裝庫"), "服裝%s.csv" % tail, "圖檔,名稱,性別,說明,原本誰穿,分類", *["%s.png,%s,女,%s,," % (f, n, n) for f, n in rows], *more)
+            for f, _ in rows:
+                png(os.path.join(at, "服裝庫", f + ".png"), 40, 80)
+        base, one, two, three = [os.path.join(self.tmp.name, "packs", x) for x in ("原本那包", "補1", "補2", "補3")]
+        self.pack("a-one,甲,女,160,30,頭髮不可剪短,工作服,,0.5", "b-two,乙,男,185,41,,,高壯、骨架大,", "c-three,丙,女,165,25,,,,", head="slug,名稱,性別,身高cm,年齡,不可變動事項,衣服,身材類型,臀", at=base)
+        clothes(base, "", [("x-9", "工作服"), ("m-1", "大衣")])
+        table(one, "people_流水號.csv", "slug,名稱,別名", "a-one,F001,甲", "b-two,M001,乙", "c-three,F002,丙")
+        table(one, "people_身材.csv", "slug,身材定案,身材類型,腰", "a-one,照表格,高挑長腿,", "c-three,照表格,,1.5")
+        table(one, "英文對照_補.csv", "中文,英文", "紅背心,a red vest")
+        clothes(one, "_補.csv"[:-4], [("n-2", "紅背心"), ("n-1", "黃背心")], ["m-1,,,,,外套"])                                  # 最後那列：舊的那件只改分類，沒有附圖
+        for at, slug, row in ((two, "d-four", "ACT04,d-four,F003,丁,女,158,,長髮,紅背心,照表格,-1.2"), (three, "e-five", "ACT05,e-five,F004,戊,女,162,,短髮,黃背心,照表格,0.9")):
+            photos(at, slug)
+            table(at, "people_%s.csv" % slug, "編號,slug,名稱,別名,性別,身高cm,年齡,髮型,衣服,身材定案,腰", row)
+
+        def run(do, at, data):
+            out = io.StringIO()
+            with mock.patch.object(seeds.config, "load", return_value=mock.Mock(path=lambda *a: data)), contextlib.redirect_stdout(out):
+                return seeds.main([do, at]), out.getvalue()
+
+        def start(name):
+            """原本那包先匯入，他在網頁上動過幾樣。"""
+            data = os.path.join(self.tmp.name, "data " + name)
+            self.assertEqual(run("import", base, data)[0], 0)
+            s = Store(data)
+            rev, lib = s.library()
+            lib["people"][0].update(marks="我寫的特徵", age=33)
+            lib["people"][0]["build"]["shoulder"] = -1.5
+            lib["people"][2]["build"]["waist"] = -2.0
+            lib["wardrobe"][1]["name"] = "我的大衣"
+            s.save_library(lib, rev)
+            s.db.close()
+            return data
+
+        def look(data):
+            s = Store(data)
+            lib = s.library()[1]
+            s.db.close()
+            return {**{k: v for k, v in lib.items() if k in ("people", "wardrobe", "words")}}
+        code, text = run("check", one, os.path.join(self.tmp.name, "data 空的"))
+        self.assertEqual((code, "選角板上還沒有人。跟原本那包一起拖進來就好" in text), (1, True), text)
+        whole = os.path.join(self.tmp.name, "packs", "全部解開")
+        for at in (base, one, two, three):
+            shutil.copytree(at, whole, dirs_exist_ok=True)
+        data = start("一個資料夾")
+        self.assertEqual(run("import", whole, data)[0], 0)
+        want = look(data)
+        a, b, c, d, e = want["people"]
+        self.assertEqual([(p["id"], p["name"], p["alias"], p["dress"], p["local"]) for p in want["people"]],
+                         [("ACT01", "F001", "甲", "W01", True), ("ACT02", "M001", "乙", "", False), ("ACT03", "F002", "丙", "", True), ("ACT04", "F003", "丁", "W03", True), ("ACT05", "F004", "戊", "W04", True)])
+        self.assertEqual((a["marks"], a["age"], a["build"]["legs"], a["build"]["shoulder"], a["build"]["hip"], c["build"]["waist"]), ("我寫的特徵", 33, 1.6, 0.2, -0.6, 1.5), "表格這次改到的照表格，其他留他改的")
+        self.assertEqual([(w["id"], w["name"], w["group"]) for w in want["wardrobe"]], [("W01", "工作服", ""), ("W02", "我的大衣", "外套"), ("W03", "紅背心", ""), ("W04", "黃背心", "")])
+        for k, order in enumerate(itertools.permutations((one, two, three))):
+            data = start(str(k))
+            for at in order:
+                self.assertEqual(run("check", at, data)[0], 0)
+                code, text = run("import", at, data)
+                self.assertEqual(code, 0, text)
+            for _ in range(2):                                # 三包都進來以後，再拖一次也不會變
+                self.assertEqual(look(data), want, order)
+                for at in order:
+                    run("import", at, data)
+        # 講的話：改到幾位、幾位是新來的；早就在的人缺什麼不再講一遍
+        text = run("check", one, data)[1]
+        self.assertIn("疊在選角板已經有的 5 位上面，只動這包寫到的：新來的 0 位，改到 3 位，服裝 2 套，改字的服裝 1 套，英文對照 1 句。", text)
+        self.assertNotIn("[提醒]", text)
+        data = start("少一包")
+        table(one, "people_新.csv", "slug,名稱,性別,身高cm", "d-four,丁,女,158", "e-five,F002,女,199", "z-nobody,,,")
+        text = run("import", one, data)[1]
+        self.assertIn("這幾位是新來的，可是這一包沒有他們的照片，先跳過：丁、F002。放照片的那一包也要拖。", text)
+        self.assertIn("「people_新.csv」寫的「z-nobody」對不到選角板上的人，這一列先跳過。", text)
+        self.assertEqual([(p["name"], p["height"]) for p in look(data)["people"]], [("F001", 160.0), ("M001", 185.0), ("F002", 165.0)], "新來的人號碼跟現有的一樣，不能寫到別人身上")
+        # 只有一張表：改角色設定的照樣收；整包都認不得的要講
+        few, odd = os.path.join(self.tmp.name, "packs", "一張表"), os.path.join(self.tmp.name, "packs", "別的東西")
+        table(few, "people_特徵.csv", "名稱,招牌特徵,身高cm", "F002,尖下巴,167")
+        self.assertEqual(run("import", few, data)[0], 0)
+        self.assertEqual([(p["marks"], p["height"], p["build"]["waist"]) for p in look(data)["people"]], [("我寫的特徵", 160.0, -0.8), ("", 185.0, 0.6), ("尖下巴", 167.0, 1.5)])
+        photos(odd, "somebody")
+        code, text = run("import", odd, data)
+        self.assertEqual((code, "資料夾「somebody」對不到選角板上的人" in text, "沒有認得的東西" in text), (1, True, True), text)
+
     def test_more_than_a_hundred_clothes(self):
         """超過 100 套：號碼接著 W99 往下排，不會撞號、不會排錯；再匯入時多的兩套排在最後面，前面的不動。"""
         self.pack("a-one,甲,女,160,30,第 101 套", head="slug,名稱,性別,身高cm,年齡,衣服")
