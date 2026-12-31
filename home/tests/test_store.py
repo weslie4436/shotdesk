@@ -543,6 +543,18 @@ class SeedTest(unittest.TestCase):
             s.save_library(lib, rev)
         s.db.close()
 
+    def test_dress_said_by_file_name(self):
+        """表格的「衣服」寫圖檔名，有沒有 .jpg 都對得到。對不到的要講是誰、寫了什麼，不能默默變空。"""
+        self.pack("a-one,甲,女,160,30,suit.png", "b-two,乙,女,165,30,suit", "c-three,丙,女,165,30,沒有這套.jpg", "d-four,丁,女,165,30,", head="slug,名稱,性別,身高cm,年齡,衣服")
+        d = os.path.join(self.dir, "服裝庫")
+        os.makedirs(d)
+        png(os.path.join(d, "suit.png"), 200, 400)
+        s, lost = Store(os.path.join(self.tmp.name, "data")), []
+        seeds.bring_in(s, seeds.scan(self.dir)[0], seeds.scan_clothes(self.dir)[0], lost=lost)
+        self.assertEqual([p["dress"] for p in s.library()[1]["people"]], ["W01", "W01", "", ""])
+        self.assertEqual(lost, [("丙", "沒有這套.jpg")])
+        s.db.close()
+
     def test_later_people_table(self):
         """後來補一張 people_身材.csv：只寫代號和要改的那幾格。沒寫的照舊，他在網頁上拉過的也照舊。寫錯代號要講，不要默默跳過。"""
         self.pack("a-one,甲,女,160,30,0,0", "b-two,乙,女,165,41,0,0.5", head="slug,名稱,性別,身高cm,年齡,腰,臀")

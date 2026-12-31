@@ -305,16 +305,21 @@ def voices(packs):
             for f in sorted(os.listdir(os.path.join(r, d))) if f.lower().endswith(".wav")}
 
 
+def bare(f):
+    """圖檔名不要副檔名。表格有沒有寫 .png 都認得。"""
+    return os.path.splitext(f)[0] if f.lower().endswith(PICS) else f
+
+
 def scan_clothes(folder):
     """服裝庫：一件一張圖，只有衣服、沒有臉。旁邊的「服裝.csv」寫每張叫什麼、男裝還是女裝、長什麼樣子、哪一類（制服、女僕裝）。沒有表格就用檔名當名字。
     圖上那個人不是一般身材的，表格也要寫，欄位跟角色的一樣（身材類型，或一條一條填）：機器的身材是照圖抄的，換到別人身上之前會先推，胖的沒寫會胖兩次。"""
     d = next((os.path.join(r, x) for r in roots(folder) for x in sorted(os.listdir(r)) if x.lower() in WARD and os.path.isdir(os.path.join(r, x))), None)
     if not d:
         return [], []
-    out, problems, rows, bare = [], [], {}, lambda f: os.path.splitext(f)[0] if f.lower().endswith(PICS) else f
+    out, problems, rows = [], [], {}
     for f in sorted(os.listdir(d)):
         for r in sheet(os.path.join(d, f)) if f.lower().endswith(".csv") else []:
-            k = bare((r.get("圖檔") or "").strip())           # 表格有沒有寫 .png 都認得
+            k = bare((r.get("圖檔") or "").strip())
             rows[k] = {**rows.get(k, {}), **{c: v for c, v in r.items() if v}}       # 後來補的表，只寫要改的那幾格就好
     turn = {k: i for i, k in enumerate(rows)}                 # 照表格的順序排，表格沒寫的排最後
     for f in sorted((x for x in os.listdir(d) if x.lower().endswith(PICS)), key=lambda x: (turn.get(bare(x), len(turn)), x)):
@@ -430,10 +435,11 @@ def code_for(p, want, people, gone):
     return "%s%03d" % (p["sex"], 1 + max(int(n[1:]) for n in used | gone | {want} if core.CODE.match(n) and n[0] == p["sex"]))
 
 
-def bring_in(store, people, clothes=(), words=None):
+def bring_in(store, people, clothes=(), words=None, lost=None):
     """匯入。身材已經定案的人（local），種子圖不會蓋掉他的圖，只更新文字設定。
     名字改成流水號，女生 F001 起、男生 M001 起，照表格的順序；表上原本的名字變成別名。表上已經寫號碼的照它，你在網頁上取過名字的不動。
-    表格裡的編號如果已經給了你手動加的別人，種子換新號碼，不動你加的那位。回傳換過號碼的 [(原本, 現在, 名字)]。"""
+    表格裡的編號如果已經給了你手動加的別人，種子換新號碼，不動你加的那位。回傳換過號碼的 [(原本, 現在, 名字)]。
+    lost 有給，表格的「衣服」寫了、服裝庫卻沒有的，記在裡面 [(名字, 寫了什麼)]。"""
     rev, lib = store.library()
     have, moved, turn = {p["id"]: p for p in lib["people"]}, [], {"F": 0, "M": 0}
     came = {p["seed"]: p for p in lib["people"] if p.get("seed")}          # 上次匯入過的，照表格裡的代號或編號認
@@ -444,7 +450,10 @@ def bring_in(store, people, clothes=(), words=None):
     for p in people:
         files, numbered, done, stock, no, sound = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p.pop("stock", False), p["id"], p.pop("sound", "")
         was, seed = have.get(no), p.get("seed") or no
-        p["dress"] = ward.get(p.get("dress")) or ""
+        said = p.get("dress") or ""
+        p["dress"] = ward.get(said) or ward.get(bare(said)) or ""
+        if said and not p["dress"] and lost is not None:
+            lost.append((p["name"], said))
         turn[p["sex"]] += 1
         plain = "" if core.CODE.match(p["name"]) else p["name"]
         want = "%s%03d" % (p["sex"], turn[p["sex"]]) if plain else p["name"]
@@ -710,8 +719,11 @@ def main(argv):
     if argv[0] == "check":
         print("\n檢查完了，沒有會擋住的問題。要匯入就把 check 換成 import。")
         return 0
-    for was, new, name in bring_in(Store(config.load().path("data")), people, clothes, dictionary(argv[1])):
+    lost = []
+    for was, new, name in bring_in(Store(config.load().path("data")), people, clothes, dictionary(argv[1]), lost):
         print("  %s 已經有別人在用，%s 改成 %s。" % (was, name, new))
+    if lost:
+        print("  [提醒] 表格的「衣服」有寫，服裝庫沒有這一套，先空著，到選角板幫他挑：%s。" % "、".join("%s（%s）" % x for x in lost))
     codes = sorted(p["name"] for p in Store(config.load().path("data")).library()[1]["people"] if core.CODE.match(p["name"]))
     if codes:
         print("  名字照流水號：%s。原本的名字放在「別名」，劇本寫哪個都認得。" % "、".join("%s生 %s 到 %s" % (who, l[0], l[-1]) for who, l in (("女", [c for c in codes if c[0] == "F"]), ("男", [c for c in codes if c[0] == "M"])) if l))
