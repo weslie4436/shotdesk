@@ -119,6 +119,45 @@ def fire():
     return m
 
 
+def clear(name, tint="#eef2ec", thick=1.0, smear=0.05, gloss=0.02, film="#8f8a7c"):
+    """看得穿的玻璃杯、玻璃瓶。每過一層壁帶一點顏色，愈斜的地方玻璃愈厚、顏色愈深，瓶身兩側和杯緣自然有一圈深色。
+    不算折射，光線直直穿過去。用 surface(glass=…) 做的，光進不去、只剩反光，擺在鐵桌上像套了一個鐵杯。
+    往下反射桌面的那部分壓低：鐵桌很亮，照實反射的話瓶底那一截看起來就是鐵的。燈的反光點在肩膀，不受影響。
+    thick 側邊深多少；smear 手印和水漬多少，film 是水漬的顏色"""
+    if name in kit.MATS:
+        return kit.MATS[name]
+    import bpy
+    m = kit.MATS[name] = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    N = kit.Nodes(m.node_tree)
+    o, tr, gl, df, a, b = (N.add("ShaderNode" + x) for x in ("OutputMaterial", "BsdfTransparent", "BsdfGlossy", "BsdfDiffuse", "MixShader", "MixShader"))
+    q, dot = N.add("ShaderNodeNewGeometry"), N.add("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+    N.link(q.outputs["Normal"], dot.inputs[0])
+    N.link(q.outputs["Incoming"], dot.inputs[1])
+    slant = N.math("SUBTRACT", 1.0, N.math("ABSOLUTE", dot.outputs["Value"]), True)
+    up = []
+    for k in ("Normal", "Incoming"):
+        up.append(N.add("ShaderNodeSeparateXYZ"))
+        N.link(q.outputs[k], up[-1].inputs[0])
+    back = N.math("SUBTRACT", N.math("MULTIPLY", N.math("MULTIPLY", dot.outputs["Value"], 2.0), up[0].outputs[2]), up[1].outputs[2])      # 反射出去的方向是往上還是往下
+    way, c = N.math("ADD", 1.0, N.math("MULTIPLY", N.math("POWER", slant, 3.0), 5.0 * thick)), N.add("ShaderNodeCombineColor")
+    for i, x in enumerate(lin(tint)):
+        N.link(N.math("POWER", max(x, 1e-4), way), c.inputs[i])
+    N.link(c.outputs[0], tr.inputs[0])
+    gl.inputs["Roughness"].default_value = gloss
+    N.link(N.math("MULTIPLY", N.math("ADD", 0.035, N.math("MULTIPLY", 0.965, N.math("POWER", slant, 5.0))), N.ramp(back, -0.35, 0.05, 0.22, 1.0)), a.inputs[0])
+    N.link(tr.outputs[0], a.inputs[1])
+    N.link(gl.outputs[0], a.inputs[2])
+    v = N.add("ShaderNodeTexCoord").outputs["Object"]
+    N.link(N.math("MULTIPLY", N.math("ADD", 0.3, N.math("MULTIPLY", 1.4, N.ramp(N.noise(v, 38, 4, 0.6, 0.2), 0.42, 0.7))), smear), b.inputs[0])
+    df.inputs[0].default_value = (*lin(film), 1)
+    N.link(a.outputs[0], b.inputs[1])
+    N.link(df.outputs[0], b.inputs[2])
+    N.link(b.outputs[0], o.inputs[0])
+    return m
+
+
 def flames(R, z, n, tall, seed):
     """爐頭上一圈火：根部連成一圈，每個火孔往外往上一小束。一根一根分開畫的話，遠遠看會像一排藍色的字"""
     g, m, rows = np.random.default_rng(seed), n * 6, 9
@@ -1377,12 +1416,12 @@ def condiments(p, at, turn, k):
 
     def f():
         g, out = random.Random(s * 5), []
-        gl, chili = surface("醬料玻璃", "#c9c4ae", rough=(0.03, 0.16), glass=0.9, ior=1.3, dirt=0.25), surface("辣椒醬", "#5e1a0b", rough=(0.12, 0.3), coat=0.4, grain=0.7, bump=0.001, extra=lambda N, v, c: N.mix(N.ramp(N.noise(v, 190, 3, 0.7), 0.56, 0.64), c, lin("#b08a3a")))
+        gl, chili = clear("醬料玻璃", "#e6e6d8", 1.0, 0.16, 0.05, "#6f5b3c"), surface("辣椒醬", "#5e1a0b", rough=(0.12, 0.3), coat=0.4, grain=0.7, bump=0.001, extra=lambda N, v, c: N.mix(N.ramp(N.noise(v, 190, 3, 0.7), 0.56, 0.64), c, lin("#b08a3a")))
         h = (0.05, 0.034, 0.062)[s % 3]
         out += [lathe("辣椒罐", [(0, 0.002), (0.029, 0.0005), (0.031, 0.004), (0.031, 0.074), (0.027, 0.084), (0.0285, 0.088), (0.0285, 0.0985), (0.0265, 0.0995), (0.0262, 0.086), (0.0285, 0.073), (0.0285, 0.006), (0, 0.006)], (-0.07, 0, 0), gl, 40), lathe("辣椒醬", [(0, 0.0062), (0.0283, 0.0062), (0.0283, h), (0.02, h + 0.003), (0, h + 0.002)], (-0.07, 0, 0), chili, 36)]
         st = tin("小湯匙", 0.2, "#a5a5a1", (0.16, 0.34))
         out += [rod("小湯匙", (-0.082, 0.006, h - 0.012), (-0.046, -0.012, 0.128), 0.0021, st, 10), slab("小湯匙", (-0.0455, -0.0123, 0.131), (0.012, 0.0018, 0.022), st, 0.005, 0.0006, turn=20, tilt=(10, 24)), pool("乾掉的醬", -0.07 + 0.024, -0.018, 0.0987, 0.004, chili, s, 0.001, 1.6, 30)]
-        dark = surface("烏醋", "#150a06", rough=(0.05, 0.16), coat=0.5, dirt=0.15)
+        dark = clear("烏醋", "#241009", 1.0, 0.05, 0.05, "#5d5140")
         lab = surface("醋瓶標籤（留白）", ("#b7ab86", "#a7853f", "#b9b3a0")[s % 3], "Paper001", 0.2, detail=0.3, rough=(0.4, 0.6), dirt=0.45)
         out += [lathe("烏醋瓶", [(0, 0.002), (0.027, 0), (0.029, 0.004), (0.029, 0.112), (0.026, 0.126), (0.0135, 0.142), (0.0125, 0.158), (0.0145, 0.16), (0.0145, 0.164), (0, 0.165)], (0, 0.03, 0), dark, 40), lathe("醋瓶標籤（留白）", [(0.0293, 0.03), (0.0293, 0.09)], (0, 0.03, 0), lab, 40), lathe("醋瓶蓋", [(0, 0.1838), (0.0055, 0.183), (0.0068, 0.176), (0.0125, 0.172), (0.0142, 0.168), (0.0142, 0.157), (0.012, 0.157)], (0, 0.03, 0), plastic(("#9a3529", "#b08a35", "#4d6b4a")[s % 3]), 26)]
         out += [lathe("胡椒罐", [(0, 0.001), (0.023, 0), (0.0245, 0.003), (0.0225, 0.066), (0.0215, 0.069), (0, 0.069)], (0.07, 0, 0), surface("胡椒罐", "#a89c83", rough=(0.1, 0.25), glass=0.5, ior=1.3, dirt=0.3), 34), lathe("胡椒", [(0, 0.002), (0.0225, 0.0025), (0.0212, 0.044), (0, 0.046)], (0.07, 0, 0), surface("胡椒粉", "#9d8f74", rough=(0.8, 1.0), grain=0.8, bump=0.0004), 28), lathe("胡椒蓋", [(0.0232, 0.066), (0.024, 0.068), (0.0235, 0.082), (0.019, 0.089), (0, 0.0905)], (0.07, 0, 0), plastic(("#9a3529", "#c4bca4", "#476a86")[s % 3]), 32)]
@@ -1412,9 +1451,9 @@ def chopsticks(p, at, turn, k):
     return stamp(("筷子筒", s), f, at, 40 * s)
 
 
-def beer(level=0.0):
-    """棕色玻璃瓶，標籤留白、泡過水翹起來一角"""
-    g = surface("棕色玻璃", "#4a2a12", rough=(0.03, 0.14), glass=0.72, ior=1.35, dirt=0.18, coat=0.3)
+def beer(near=False):
+    """棕色玻璃瓶，標籤留白、泡過水翹起來一角。near 是放在桌上會拍到近的，瓶身看得穿；裝在籃子裡、冰箱裡的不用"""
+    g = clear("喝完的酒瓶", "#d3b876", 1.0, 0.05, 0.03) if near else surface("棕色玻璃", "#4a2a12", rough=(0.03, 0.14), glass=0.72, ior=1.35, dirt=0.18, coat=0.3)
     out = [lathe("玻璃瓶", [(0, 0.008), (0.022, 0.003), (0.03, 0.0), (0.033, 0.005), (0.033, 0.145), (0.0315, 0.158), (0.021, 0.182), (0.0148, 0.2), (0.0135, 0.226), (0.0152, 0.228), (0.0152, 0.234), (0.0135, 0.236), (0.0108, 0.235), (0.0105, 0.2), (0.0185, 0.178), (0.0295, 0.152), (0.0305, 0.14), (0.0305, 0.01), (0, 0.012)], (0, 0, 0), g, 44)]
     out.append(lathe("瓶子標籤（留白）", [(0.0333, 0.045), (0.0333, 0.112)], (0, 0, 0), surface("酒標（留白）", "#a9a183", "Paper001", 0.2, detail=0.3, rough=(0.4, 0.6), dirt=0.4), 44))
     out.append(lathe("瓶子標籤（留白）", [(0.0334, 0.0565), (0.0334, 0.06)], (0, 0, 0), surface("酒標線", "#6f5a35", rough=(0.4, 0.6), dirt=0.3), 44))
@@ -1426,11 +1465,11 @@ def bottle(p, at, turn, k):
     s = p.get("seed", 1)
 
     def f():
-        gl = surface("喝剩的玻璃杯", "#cfd2cc", rough=(0.02, 0.12), glass=0.95, ior=1.3, dirt=0.16)
+        gl = clear("喝剩的玻璃杯", "#edf1ec", 1.0, 0.045)
         x, y, h = 0.12, -0.03, (0.018, 0.045)[s % 2]
-        out = beer() + [lathe("小玻璃杯", [(0, 0.006), (0.0235, 0.002), (0.0245, 0), (0.0255, 0.004), (0.029, 0.0885), (0.0282, 0.09), (0.0272, 0.0885), (0.0237, 0.01), (0, 0.011)], (x, y, 0), gl, 40)]
+        out = beer(True) + [lathe("小玻璃杯", [(0, 0.006), (0.0235, 0.002), (0.0245, 0), (0.0255, 0.004), (0.029, 0.0885), (0.0282, 0.09), (0.0272, 0.0885), (0.0237, 0.01), (0, 0.011)], (x, y, 0), gl, 40)]
         r = 0.0237 + 0.0035 * (h - 0.01) / 0.0785 - 0.0003
-        out.append(lathe("杯裡剩的", [(0, 0.0112), (0.0234, 0.0104), (r, h), (0, h + 0.0002)], (x, y, 0), surface("杯裡剩的", "#9a7a2c", rough=(0.02, 0.05), glass=0.6, ior=1.33), 36))
+        out.append(lathe("杯裡剩的", [(0, 0.0112), (0.0234, 0.0104), (r, h), (0, h + 0.0002)], (x, y, 0), clear("杯裡剩的", "#e8bd62", 0.3, 0.02, 0.02, "#a8822f"), 36))
         return [group("玻璃瓶和杯子", solid(out))]
     return stamp(("玻璃瓶和杯子", s), f, at, turn)
 
