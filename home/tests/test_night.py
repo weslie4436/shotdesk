@@ -451,6 +451,14 @@ class NightTest(unittest.TestCase):
         self.s.judge("F001_SC01_C010_T01", "pass")
         self.assertEqual(self.go(), ["C010_1", "C020_1"])
 
+    def test_film_gone_meanwhile(self):
+        """拿完清單、還沒打開那支，你剛好把它刪了：跳過就好，不要停二十秒喊「主機自己出錯了」。"""
+        self.film(self.cut(1, takes=1))
+        was = self.s.films
+        self.s.films = lambda: [{"id": "F009"}] + was()
+        self.assertEqual([x["film"] for x in self.n.todo()], ["F001"])
+        self.assertEqual(self.go(), ["C010_1"])
+
     def test_shortened_cut_goes_on_from_the_kept_frame(self):
         """前半段好、後半段壞：剪短之後，後面從留下來的最後一格接，不能從壞掉的結尾接。"""
         self.film(self.cut(1, takes=1))

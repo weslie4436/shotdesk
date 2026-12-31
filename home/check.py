@@ -59,7 +59,11 @@ class Checker:
                 if not x:
                     return
             except queue.Empty:
-                x = self.stale()
+                try:
+                    x = self.stale()
+                except Exception:                      # 這條線不能斷：斷了，之後拍的都沒人檢查，夜班也收不了工
+                    traceback.print_exc()
+                    x = None
             if not x:
                 continue
             self.now = x[0]
@@ -165,11 +169,12 @@ class Checker:
         look = self.store.get("seq", 0), self.mode(), os.path.isfile(os.path.join(self.small(), fix.CUTOUT))
         if look == self.calm or look[1] == "off":
             return None
+        self.calm = look                               # 看到一半出錯的話，等有東西變了再看，不要每三秒錯一次
         lib = self.store.library()[1]
-        for f in self.store.films():
-            if f["id"] == "F000":
+        for film in self.store.each():
+            if film["id"] == "F000":
                 continue
-            film, takes = self.store.film(f["id"])[1], self.store.takes(f["id"])
+            takes = self.store.takes(film["id"])
             for sc in film.get("scenes") or []:
                 for i, c in enumerate(sc.get("cuts") or []):
                     mine = [t for t in core.takes_of(takes, sc, c) if t.get("state") == "done" and "qa" in t and t["id"] not in self.wait and t.get("verdict") != "fail"]
@@ -177,10 +182,10 @@ class Checker:
                     for t in best or mine:
                         try:
                             if self.due(film, sc, i, lib, t):
+                                self.calm = None
                                 return t["id"], None
                         except Exception:              # 這支的資料怪怪的，不要讓別支也修不成
                             traceback.print_exc()
-        self.calm = look
         return None
 
     def repair(self, tid):

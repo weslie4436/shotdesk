@@ -444,12 +444,12 @@ class Night:
 
     def trims(self):
         """你把拍好的 cut 剪短了，後面要接著拍的 cut 開頭那格就要換。先做好，網頁上才看得到。"""
-        for f in self.store.films():
-            film, takes = self.store.film(f["id"])[1], None
+        for film in self.store.each():
+            takes = None
             for sc in film.get("scenes") or []:
                 for i, c in enumerate(sc.get("cuts") or []):
                     if i and c.get("link") in ("take", "motion"):
-                        takes = self.store.takes(f["id"]) if takes is None else takes
+                        takes = self.store.takes(film["id"]) if takes is None else takes
                         p = core.source(takes, sc, c, sc["cuts"][i - 1])
                         if p:
                             self.tail(p, sc["cuts"][i - 1])
@@ -691,11 +691,9 @@ class Night:
     # ------------------------------------------------------------ 影片：什麼時候拍、拍哪支
     def todo(self):
         out, tune = [], self.settings()
-        for f in self.store.films():
-            if f["id"] == "F000":
-                continue
-            film, takes = self.store.film(f["id"])[1], self.store.takes(f["id"])
-            out += [{"film": f["id"], **x} for x in core.tonight(film, takes, tune)]
+        for film in self.store.each():
+            if film["id"] != "F000":
+                out += [{"film": film["id"], **x} for x in core.tonight(film, self.store.takes(film["id"]), tune)]
         return out
 
     def fresh(self):
