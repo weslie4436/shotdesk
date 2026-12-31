@@ -108,26 +108,79 @@ def _plain(lab):
     return back + cv2.resize(np.clip(base @ k, -20, 20).astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
 
 
-def cut(im):
-    """人在哪裡：跟背景不一樣的就是人。淺色衣服站在淺色背景前面差很少，所以分兩段：差很多的先算，差一點點的要連著它才算。"""
+def cut(im, head=True):
+    """人在哪裡：跟背景不一樣的就是人。淺色衣服站在淺色背景前面差很少，所以分兩段：差很多的先算，差一點點的要連著它才算。
+    白衣服、米色褲子跟背景幾乎一樣，一個人會斷成好幾塊（頭、手、裙子、鞋子），就照輪廓線接回來。"""
+    load()
     lab = cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2LAB), (3, 3), 0).astype(np.float32)
-    far = np.abs(lab - _plain(lab)).sum(2)
+    far, (h, w) = np.abs(lab - _plain(lab)).sum(2), im.shape[:2]
     sure, maybe = far > 30, cv2.morphologyEx((far > 11).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     n, tag, box, _ = cv2.connectedComponentsWithStats(maybe, connectivity=8)
     if n < 2:
         return sure
     size = np.bincount(tag[sure], minlength=n).astype(float)
     size[0] = 0
-    who, tall = int(np.argmax(size)), box[:, cv2.CC_STAT_HEIGHT]
-    if any(tall[k] > tall[who] * .5 and size[k] > size[who] * .2 for k in range(1, n) if k != who):        # 旁邊還有一個人，推了會把他擠扁
+    who, x0, y0, wide, tall = int(np.argmax(size)), *(box[:, k] for k in (cv2.CC_STAT_LEFT, cv2.CC_STAT_TOP, cv2.CC_STAT_WIDTH, cv2.CC_STAT_HEIGHT))
+    e = max(6, w // 40)                                                                                                     # 裁圖留在外圍的線，不是他：整塊貼在圖邊，或繞了一圈
+    frame = (x0 + wide <= e) | (x0 >= w - e) | (y0 + tall <= e) | (y0 >= h - e) | (x0 < 5) & (x0 + wide > w - 5) | (y0 < 5) & (y0 + tall > h - 5)
+    hat = (y0 > 3) & (y0 + tall < y0[who] + 4) & (wide > h * .05) & (not head)                                              # 衣服圖的帽子自己飄在上面，不算身體（dress.topper 會另外找）
+    frame |= hat
+    big = [k for k in range(1, n) if k == who or (tall[k] > tall[who] * .5 and size[k] > size[who] * .2 and not frame[k])]
+    left, right = x0[big].min(), (x0 + wide)[big].max()
+    some = [k for k in range(1, n) if k in big or (size[k] > h * w * .0003 and not frame[k])]
+    high = (y0 + tall)[some].max() - y0[some].min()
+    if len(big) > 1 and right - left > high * .55:                                                                          # 旁邊還有一個人，推了會把他擠扁
         return np.zeros(sure.shape, bool)
-    return cv2.morphologyEx((tag == who).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+    mid = x0 + wide / 2
+    mine = [k for k in some if k in big or left - high * .08 < mid[k] < right + high * .08]
+    m = cv2.morphologyEx((tag == who).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+    full = m | _whole(np.isin(tag, mine), lab, head, int((y0 + tall)[1:][hat[1:]].max(initial=0)))
+    if full.sum() <= m.sum() * 1.03:                                                                                        # 本來就是完整的，照舊
+        return m
+    n, tag, box, _ = cv2.connectedComponentsWithStats(full.astype(np.uint8), connectivity=8)
+    who, area = 1 + int(np.argmax(box[1:, cv2.CC_STAT_AREA])), box[1:, cv2.CC_STAT_AREA]
+    if area.sum() - area.max() > area.sum() * (.03 if head else .12):                                                       # 接完還是斷的，量了不準，寧可不推
+        return np.zeros(sure.shape, bool)
+    return full if head else tag == who
+
+
+def _whole(m, lab, head, roof):
+    """斷成好幾塊的人接回來：衣服跟背景顏色再像，邊邊還是一條利的線，影子的邊是糊的。把線接起來，圍在裡面的都算他。roof 是帽子的下緣，那以上不看。"""
+    y, x = m.nonzero()
+    top, foot = int(y.min()), int(y.max())
+    tall, e = foot - top, max(6, m.shape[1] // 40)
+    room, mid, one = np.zeros(m.shape, np.uint8), float(np.median(x)), tall if head else (foot - roof) / .87           # 衣服圖從脖子開始，身高的 0.87
+    more = [(r, foot - one * v) for v, r in ((.81, .15), (.45, .17))]                                                       # 整件上衣都看不見的時候，肩膀和手會在外面：人就這麼寬，先圍進來
+    if foot < len(m) * .9:                                                                                                  # 褲子、鞋子可能整段都看不見，往下找到底
+        more.append((.1, len(m)))
+    if not head and not roof:                                                                                               # 衣服圖裁在脖子，肩膀一路到圖的最上面
+        more.append((.15, 0))
+    area = np.concatenate([np.stack([x, y], 1), [[mid + s * one * r, v] for r, v in more for s in (-1, 1)]])
+    cv2.fillConvexPoly(room, cv2.convexHull(area.astype(np.int32)), 1)
+    room = cv2.dilate(room, np.ones((int(tall * .025) | 1 if roof else 3, int(tall * .03) | 1), np.uint8))
+    room[:, :e] = room[:, -e:] = room[:max(e, roof + 3)] = room[-e:] = 0                                                                   # 圖邊常有一條淺色的線，不是他
+    g = np.zeros(m.shape, np.float32)
+    g[:, 2:-2] = np.abs(lab[:, 4:] - lab[:, :-4]).sum(2)
+    g[2:-2] = np.maximum(g[2:-2], np.abs(lab[4:] - lab[:-4]).sum(2))
+    wall = g[e:-e, e:-e][room[e:-e, e:-e] == 0]                                                                             # 圍起來的外面一定沒有人，拿來估背景本身有多花
+    line = ((g > max(3., 1.75 * float(np.percentile(wall, 80)) if wall.size > 500 else 3.5)) & (room > 0)).astype(np.uint8)
+    n, tag, box, _ = cv2.connectedComponentsWithStats(line, connectivity=8)
+    line = np.isin(tag, [k for k in range(1, n) if max(box[k, cv2.CC_STAT_HEIGHT], box[k, cv2.CC_STAT_WIDTH]) > tall * .04])
+    k = lambda f: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(tall * f) | 1,) * 2)                                    # noqa: E731
+    b = int(tall * .02) + 2
+    out = cv2.copyMakeBorder((m | line).astype(np.uint8), b, b, b, b, cv2.BORDER_CONSTANT)                                  # 外面先補一圈空的，不然靠近圖邊的鞋子、頭髮會黏到邊
+    x = out[b:b + e * 2].any(0).nonzero()[0]
+    if not head and len(x):                                                                                                 # 上面是開的，先封起來
+        out[:b + e + 1, x[0]:x[-1] + 1] = 1
+    out = cv2.morphologyEx(out, cv2.MORPH_CLOSE, k(.02))
+    cv2.drawContours(out, cv2.findContours(out, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], -1, 1, -1)
+    return cv2.erode(cv2.morphologyEx(out, cv2.MORPH_OPEN, k(.012)), np.ones((5, 5), np.uint8))[b:-b, b:-b] > 0             # 線有五格粗，往外多算了兩格，收回來
 
 
 def stand(im, head=True):
     """人怎麼站：腳底在哪一列、身高幾點、每一段的身體中間。量不出來回 None。"""
     load()
-    m = cut(im)
+    m = cut(im, head)
     h, w = m.shape
     rows = np.flatnonzero(m.sum(1) > w * .02)
     if len(rows) < h * .5:
@@ -136,6 +189,9 @@ def stand(im, head=True):
     if head:
         one = float(foot - top)
         if foot > h - 3 and top < 3:                                   # 頭腳都貼到邊，多半是切到了
+            return None
+        up = [m[y].nonzero()[0] for y in range(top, top + int(one * .12)) if m[y].any()]
+        if np.median([len(x) / (np.ptp(x) + 1) for x in up]) < .9:     # 最上面中間是空的：那是兩條腿，不是一個頭
             return None
     else:                                                              # 沒有頭：找肩膀，肩膀在身高的 0.81
         wide = np.array([np.ptp(m[y].nonzero()[0]) if m[y].any() else 0 for y in range(h)], np.float32)

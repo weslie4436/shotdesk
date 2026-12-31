@@ -65,6 +65,15 @@ def side(im=None, x=260):
     return im
 
 
+def pale(im, back, parts=(BODY, LEG, SHOE)):
+    """把衣服換成跟背景只差一點點的淺色：白上衣、米色褲子、白鞋站在淺灰的牆前面。"""
+    im, near = im.copy(), np.clip(back.astype(int) + 8, 0, 255).astype(np.uint8)
+    for c in parts:
+        on = np.abs(im.astype(int) - c).sum(2) < 3
+        im[on] = near[on]
+    return im
+
+
 def span(im, t, colour):
     """身高 t 那一列，這個顏色從哪裡到哪裡。"""
     x = np.flatnonzero(np.abs(im[int(FOOT - TALL * t)].astype(int) - colour).sum(1) < 70)
@@ -191,6 +200,45 @@ class Body(unittest.TestCase):
             self.assertTrue(np.array_equal(load(at[1]), body.push(side(), full, "view_side")))
             with mock.patch.object(body.subprocess, "run", side_effect=OSError("沒有這個程式")), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(body.fit([{"pic": at[2], "who": who()}, {"pic": at[2], "who": full}]), [None, False], "叫不動也不能讓出圖停下來")
+
+    def test_light_clothes_on_a_light_wall(self):
+        """白衣服站在淺色的牆前面，頭、手、鞋子會斷成好幾塊。要接回來，不能只拿最大的那一塊當成一個人。"""
+        im, back = front(), room()
+        full = body.cut(im)
+        for parts in ((BODY,), (LEG,), (BODY, ARM), (BODY, LEG), (BODY, SHOE), (LEG, SHOE)):                                  # 有袖子的就連手臂也看不見
+            with self.subTest(parts):
+                light = pale(im, back, parts)
+                m, s = body.cut(light), body.stand(light)
+                self.assertGreater((m & full).sum() / (m | full).sum(), .93)
+                self.assertAlmostEqual(s["foot"], FOOT, delta=25 if SHOE in parts else 8)                                       # 鞋底整個看不見，差一個鞋底
+                self.assertAlmostEqual(s["one"], TALL, delta=25 if SHOE in parts else 12)
+        s = body.stand(pale(im, back))                                # 全身都看不清楚：量得到就要對，量不到就說量不到
+        self.assertTrue(s is None or abs(s["one"] - TALL) < 30)
+        for parts in ((BODY,), (BODY, ARM), (BODY, SHOE)):                         # 裁在脖子的衣服圖，上面沒有線可以接
+            top = int(FOOT - TALL * .87)
+            suit = front(head=False)[top:]
+            a, b = body.stand(suit, False), body.stand(pale(suit, back[top:], parts), False)
+            self.assertAlmostEqual(b["one"], a["one"], delta=35)
+            self.assertAlmostEqual(b["foot"], a["foot"], delta=25 if SHOE in parts else 8)
+
+        light = pale(np.vstack([back[:60], suit]), np.vstack([back[:60], back[top:]]), (BODY,))                                    # 帽子自己飄在上面：不算身體，也不能拿它去接衣服
+        cv2.ellipse(light, (260, 34), (64, 22), 0, 180, 360, (150, 60, 20), -1)
+        self.assertFalse(body.cut(light, False)[:45].any())
+        self.assertAlmostEqual(body.stand(light, False)["one"], a["one"], delta=35)
+
+    def test_only_the_person(self):
+        """影子的邊是糊的，圖邊的細線不是人：都不能算進去。"""
+        im, back = front(), room()
+        full, shade = body.cut(im), np.zeros(im.shape[:2], np.float32)
+        cv2.ellipse(shade, (380, FOOT - 20), (90, 26), 0, 0, 360, 1, -1)
+        dark = cv2.GaussianBlur(shade, (0, 0), 18)[:, :, None] * 9
+        light = np.where(full[:, :, None], pale(im, back, (BODY,)), np.clip(back - dark, 0, 255)).astype(np.uint8)                              # 腳邊一片淡淡的影子
+        self.assertLess((body.cut(light) & ~full).sum(), full.sum() * .06)
+        light[20:, :2] = light[-2:, 4:] = 245                                                                                    # 裁圖留在左邊、下面的線
+        m, s = body.cut(light), body.stand(light)
+        self.assertLess((m & ~full).sum(), full.sum() * .06)
+        self.assertFalse(m[:, :8].any())
+        self.assertAlmostEqual(s["one"], TALL, delta=12)
 
     def test_line_at_the_edge(self):
         """裁下來的照片邊邊有一條白線，推的時候不能被拉成一條寬的。"""
