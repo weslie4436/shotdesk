@@ -131,11 +131,17 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(asks(prompt.cast(a, "view_front", layout="G1", wear=suit)[1]), {"ACT01_view_front": ("ACT01", True), "W03_pic": ("ACT01", False)})
         self.assertEqual(asks(prompt.cast(b, "outfit", layout="G1", wear=suit)[1]), {"W03_pic": ("ACT02", False)})
         self.assertEqual(asks(prompt.cast(b, "view_side", layout="G1", wear=suit)[1]), {}, "側面照定案的正面那身穿")
+        new = {**b, "shots": {"ACT02_view_front": {"hip": -1}, "ACT02_S09": {"hip": 1}}, "outfits": [{"id": "ACT02_S08"}, {"id": "ACT02_S09"}]}                                             # 定案之後他又動了滑桿：照片從原本的身材推過去
+        own = prompt.cast(new, "view_side", layout="G1")[1][0]
+        self.assertEqual((own, own.base, own.view), ("ACT02_view_front", {"build": {"hip": -1}}, "view_front"))
+        got = {i: prompt.theirs(i, {**new, "img": {**new["img"], "view_side": "ACT02_x"}, "shots": {**new["shots"], "ACT02_x": {}}}) for i in ("ACT02_S08", "ACT02_S09", "ACT02_x")}
+        self.assertEqual({i: (getattr(x, "base", None), getattr(x, "view", None)) for i, x in got.items()}, {"ACT02_S08": (None, None), "ACT02_S09": ({"build": {"hip": 1}}, "view_front"), "ACT02_x": ({"build": {}}, "view_side")}, "沒記的不推")
+        self.assertEqual([getattr(x, "base", None) for x in self.cut([new]).still("first", layout="G1")[1] if x == "ACT02_view_front"], [{"build": {"hip": -1}}], "拍戲的時候也一樣")
         self.assertEqual(asks(prompt.cast(a, "face_front")[1]), {})
         self.assertEqual(asks(self.cut([a]).still("first", layout="G1", real=True, room=True)[1]), {"W03_pic": ("ACT01", False)})
         self.assertEqual(asks(self.suited([a, b], {"ACT01": "W05", "ACT02": "W03"}).still("first")[1]), {"W05_pic": ("ACT01", False), "W03_pic": ("ACT02", False)}, "誰穿就推成誰的")
         self.assertEqual(json.loads(json.dumps(prompt.cast(a, "view_front", wear=suit)[1]))[0], "ACT01_view_front", "存起來就是一般的編號")
-        self.assertEqual([x.base for x in prompt.cast(a, "view_front", wear={**suit, "sex": "F"})[1] if isinstance(x, prompt.Fit)], [{}, {"sex": "F"}])
+        self.assertEqual([x.base for x in prompt.cast(a, "view_front", wear={**suit, "sex": "F"})[1] if isinstance(x, prompt.Fit)], [{"build": {}}, {"sex": "F"}])
         fat = prompt.cast(b, "outfit", wear={**suit, "sex": "M", "build": {"waist": 2}})[1][-1]
         self.assertEqual((fat, fat.base), ("W03_pic", {"sex": "M", "build": {"waist": 2}}), "圖上的人本來就胖，就從那裡推起，才不會胖兩次")
 

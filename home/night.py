@@ -464,7 +464,7 @@ class Night:
         began = time.time()
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
         copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]                       # 模型照圖抄身材：衣服圖、雲端的全身照先推成這個人的
-        done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head} for r, x in copied])
+        done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head, "view": x.view} for r, x in copied])
         slack = list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
         more = {**more, **({"slack": slack} if slack else {})}
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
@@ -569,7 +569,8 @@ class Night:
         lib = self.store.library()[1]
         wear = next((w for w in lib.get("wardrobe") or [] if w["id"] == j["wear"]), None) if j.get("wear") else prompt.outfit_of(lib, p)
         text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=wear if view != "outfit" or j.get("wear") else None, most=self.most())
-        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else "")}
+        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else ""),
+                **({"build": {k: v for k, v in (p.get("build") or {}).items() if v}} if view == "outfit" or view.startswith("view_") else {})}      # 照哪個身材畫的：之後他動了體型，才知道從哪裡推起
         return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {**more, "wear": j["wear"]} if j.get("wear") else more
 
     def picture(self, mid, name, size=None):

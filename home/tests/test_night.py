@@ -656,7 +656,7 @@ class NightTest(unittest.TestCase):
             a = "ACT%02d" % i
             return {"id": a, "name": "演員%d" % i, "sex": "F", "age": 30, "height": 160, "wear": "動作%d" % i, "img": {"anchor_head": a + "_anchor_head", "view_front": a + "_view_front"}, **more}
         self.film(self.cut(1, first=None, last=None, takes=1, on=False))
-        self.cast(person(1), person(2), person(3, img={}))
+        self.cast(person(1, build={"waist": 1, "hip": 0}), person(2), person(3, img={}))
         self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
         for n, (who, view) in enumerate((("ACT01", "view_front"), ("ACT02", "view_front"), ("ACT03", "view_front"), ("ACT09", "view_front"), ("ACT02", "outfit"))):
             self.s.add_job("F001", "still", "p%d" % n, person=who, view=view, count=2, **({"text": "外套脫到一半"} if view == "outfit" else {}))
@@ -664,6 +664,7 @@ class NightTest(unittest.TestCase):
         self.assertEqual({j["id"]: (j["state"], j["say"]) for j in self.s.jobs()}, {"p2": ("failed", "還沒有頭部錨點，出來會是另一個人")})        # 不在的人直接收掉，沒有臉的講清楚
         self.assertEqual((self.w.asked, self.e.starts), (["動作1", "動作2", "外套脫到一半"], 1))     # 副導只開一次，引擎也只開一次
         made = {m["id"]: (m["view"], m["label"], m["w"], m["h"]) for m in self.s.media("ACT") if "_S" in m["id"]}
+        self.assertEqual([m.get("build") for m in self.s.media("ACT01_S")], [{"waist": 1}] * 2, "照哪個身材畫的要記著")
         self.assertEqual(made, {"ACT01_S01": ("view_front", "", 880, 1184), "ACT01_S02": ("view_front", "", 880, 1184), "ACT02_S01": ("view_front", "", 880, 1184), "ACT02_S02": ("view_front", "", 880, 1184),
                                 "ACT02_S03": ("outfit", "外套脫到一半", 880, 1184), "ACT02_S04": ("outfit", "外套脫到一半", 880, 1184)})
         self.assertTrue(self.s.media_path("ACT01_S01").startswith(self.s.path("library", "ACT01")))

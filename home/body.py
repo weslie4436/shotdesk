@@ -43,13 +43,13 @@ def same(p, base=None):
 
 
 def fit(jobs):
-    """把這幾張圖檔推成那個人的身材，直接寫回去（是要給模型看的那一份，不是素材本身）。jobs：[{"pic": 檔案, "who": 選角那個人, "base": 圖上那個人, "head": 有沒有頭}]。
+    """把這幾張圖檔推成那個人的身材，直接寫回去（是要給模型看的那一份，不是素材本身）。jobs：[{"pic": 檔案, "who": 選角那個人, "base": 圖上那個人, "head": 有沒有頭, "view": 正面、側面、背面}]。
     回傳每一張推了沒有：True 推好了，None 不用推，False 推不了（維持原樣，圖照出，在圖旁邊講清楚）。"""
     todo = [j for j in jobs if not same(j["who"], j.get("base"))]
     if not todo:
         return [None] * len(jobs)
     try:
-        ask = [{"pic": j["pic"], "base": j.get("base") or {}, "head": j.get("head", True), "who": {k: j["who"].get(k) for k in ("sex", "height", "build")}} for j in todo]
+        ask = [{"pic": j["pic"], "base": j.get("base") or {}, "head": j.get("head", True), "view": j.get("view") or "view_front", "who": {k: j["who"].get(k) for k in ("sex", "height", "build")}} for j in todo]
         p = subprocess.run([sys.executable.replace("pythonw", "python"), "-s", "-X", "utf8", os.path.abspath(__file__)], input=json.dumps(ask, ensure_ascii=False).encode("utf-8"),
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60 + 10 * len(todo), creationflags=proc.HIDE)
         if p.returncode:
@@ -298,7 +298,7 @@ def main(jobs):
     for j in jobs:
         try:
             im = cv2.imdecode(np.fromfile(j["pic"], np.uint8), cv2.IMREAD_COLOR)                          # imread 不認中文路徑
-            got = None if im is None else push(im, j["who"], base=j["base"], head=j["head"])
+            got = None if im is None else push(im, j["who"], j["view"], base=j["base"], head=j["head"])
             if got is not None:
                 cv2.imencode(".png", got)[1].tofile(j["pic"] + ".part")
                 os.replace(j["pic"] + ".part", j["pic"])

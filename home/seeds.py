@@ -297,13 +297,25 @@ def dictionary(folder):
 TEXT = ("name", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")
 
 
+BODIES = ("view_front", "view_side", "view_back")
+
+
+def settle(p):
+    """身材要變之前，先記下手上的照片是什麼身材（shots），出圖的時候才知道從哪裡推起（prompt.theirs）。跟 app/boards/people.js 的 settle 一樣。"""
+    had, pics = p.get("shots") or {}, [(p.get("img") or {}).get(k) for k in BODIES] + [o.get("id") for o in p.get("outfits") or []]
+    p["shots"] = {i: had.get(i, dict(p.get("build") or {})) for i in pics if i}
+
+
 def merge(old, now, base):
     """再匯入一次的時候，表格跟網頁誰說了算：表格這次改過的才照表格，沒改過的留你在網頁上調的。base 是上次匯入時表格寫的。"""
     for k in TEXT:
         if now.get(k) not in ("", None) and now[k] != (base or {}).get(k):
             old[k] = now[k]
     was = (base or {}).get("build") or {}
-    old["build"] = {**(old.get("build") or {}), **{k: v for k, v in now["build"].items() if v != was.get(k, 0)}}
+    build = {**(old.get("build") or {}), **{k: v for k, v in now["build"].items() if v != was.get(k, 0)}}
+    if old.get("local") and build != old.get("build"):
+        settle(old)
+    old["build"] = build
     if now["done"] != bool((base or {}).get("done")):
         old["local"] = now["done"]
     return old
@@ -370,6 +382,12 @@ def bring_in(store, people, clothes=(), words=None):
                 mid = copy_in(store, src, p["id"], "%s_%s" % (p["id"], v))
                 if img.get(v) in (None, "", mid):    # 你在網頁上換過的那張，不換回種子圖
                     img[v] = mid
+                if v in BODIES:                      # 種子圖的身材：定案的就是表格寫的，沒定案的是雲端那種一般身材
+                    p["shots"] = {k: x for k, x in (p.get("shots") or {}).items() if k != mid}
+                    if done and p["build"] != now["build"]:
+                        p["shots"][mid] = now["build"]
+        if not p.get("shots"):
+            p.pop("shots", None)
         if not old:
             p["local"] = done
         have[p["id"]] = p

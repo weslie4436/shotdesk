@@ -186,6 +186,9 @@ class Body(unittest.TestCase):
             self.assertGreater(wide(load(at[0]), .615, BODY), wide(im, .615, BODY) + 10)
             self.assertTrue(np.array_equal(load(at[1]), empty) and np.array_equal(load(at[2]), im))
             self.assertEqual(sorted(os.listdir(d)), ["圖%d.png" % k for k in range(4)], "暫存檔要收乾淨")
+            cv2.imencode(".png", side())[1].tofile(at[1])                                                                         # 側面照的推法不一樣，要講是側面
+            self.assertEqual(body.fit([{"pic": at[1], "who": full, "view": "view_side"}]), [True])
+            self.assertTrue(np.array_equal(load(at[1]), body.push(side(), full, "view_side")))
             with mock.patch.object(body.subprocess, "run", side_effect=OSError("沒有這個程式")), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(body.fit([{"pic": at[2], "who": who()}, {"pic": at[2], "who": full}]), [None, False], "叫不動也不能讓出圖停下來")
 

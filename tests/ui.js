@@ -320,6 +320,9 @@ step("選角：候選放大跟臉、體型並排，用這張才換上去，復�
   await p.click("dialog >> text=用這張"); const at = () => app(p, () => { const x = SD.app.lib.people[0]; return [x.img.view_front || null, !!x.local, (x.outfits || []).map((o) => o.name)]; }); assert.deepEqual(await at(), ["ACT01_S02", true, []]);
   await app(p, () => SD.undo()); assert.deepEqual(await at(), [null, false, []]); await app(p, () => SD.redo());
   await app(p, () => SD.go({ view: "outfit" })); await p.locator(".views .slot").first().click(); await p.click("dialog >> text=加進衣服狀態"); assert.deepEqual(await at(), ["ACT01_S02", true, ["外套脫一半"]]);
+  /* 定案之後又拉滑桿：照片上還是原本的身材，記下來，也講出來；拉回去就不講了 */
+  const old = "text=照片還是原本的身材", body = () => app(p, () => { const x = SD.app.lib.people[0], b = x.shots.ACT01_S02; return [Object.keys(x.shots).length, b.waist || 0, x.build.waist || 0]; }), [, was] = await body(), bar = p.locator(".slide", { hasText: "腰" }).locator("input").first();
+  assert.equal(await p.locator(old).count(), 0); await bar.fill("1.7"); await bar.fill("1.8"); await see(p, old); assert.deepEqual(await body(), [2, was, 1.8]); await bar.fill(String(was)); await waitDraw(p); assert.equal(await p.locator(old).count(), 0);
 });
 step("選角：臉修過的那張標得出來，跟原本的對得起來；修不了的講原因", async (p) => {
   await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id, more = [{ like: { [id]: 0.58 } }, { like: { [id]: 0.55 }, why: { [id]: "沒有這個角度的核准照片" } }, { like: { [id]: 0.81 } }, { like: { [id]: 0.724 }, face: id + "_S11" }, {}, { like: { [id]: 0.5 } }, { like: { [id]: 0.66 }, face: id + "_S16", drawn: [id], moved: [id] }]; for (const [k, x] of more.entries()) await SD.putMedia({ id: `${id}_S1${k + 1}`, kind: "still", w: 88, h: 118, view: "expr_2", ...x }, blob); SD.go({ board: "people", tab: "people", person: id, view: "expr_2" }); }, makePng(88, 118).toString("base64"));

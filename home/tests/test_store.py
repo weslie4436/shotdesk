@@ -361,7 +361,17 @@ class SeedTest(unittest.TestCase):
         a.update(local=True, img={"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_S02"})
         s.save_library(lib, rev)
         seeds.bring_in(s, seeds.scan(self.dir)[0])
-        self.assertEqual(s.library()[1]["people"][0]["img"], {"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_S02"})
+        rev, lib = s.library()
+        a, b = lib["people"]
+        self.assertEqual((a["img"], "shots" in a, "shots" in b), ({"anchor_head": "ACT01_anchor_head", "view_front": "ACT01_S02"}, False, False))
+        # 定案之後身材又變了：照片上還是原本的，要記著從哪裡推起。甲是表格改的，乙是他在網頁上拉的
+        was, b["build"] = dict(a["build"]), {**b["build"], "waist": 0.5}
+        s.save_library(lib, rev)
+        self.pack("a-one,甲,女,160,30,,很瘦、骨感,2", "b-two,乙,男,185,40,是,高壯、骨架大,1.5", head=head)
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        a, b = s.library()[1]["people"]
+        self.assertEqual((a["shots"], a["build"]["waist"]), ({"ACT01_S02": was}, 2.0))
+        self.assertEqual((b["shots"]["ACT02_view_front"]["waist"], b["build"]["waist"]), (1.5, 0.5), "表格寫定案的，種子圖就是表格寫的身材")
         s.db.close()
 
     def test_wardrobe(self):

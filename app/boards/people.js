@@ -66,9 +66,16 @@
     const go = () => { if (!text.trim()) return SD.say(v.key === "outfit" ? "先寫衣服現在是什麼樣子" : "先寫要什麼表情"); SD.shut(); SD.guard(order(p, v.key, text.trim()).then(told)); };
     SD.ask(() => [h("h2", null, v.key === "outfit" ? "出一種衣服狀態" : "出" + v.label), SD.field(v.key === "outfit" ? "衣服現在是什麼樣子" : "什麼表情", SD.text(text, (t) => { text = t; }, { area: 2, place: v.key === "outfit" ? "例：外套脫到一半，左手還在袖子裡" : "例：嘴角往下，眼睛看旁邊" }), v.key === "outfit" ? "照全身正面那張去改，人和其他衣服不動。" : "寫臉上看得到的，不要寫心情的形容詞。"), h("div", { class: "acts" }, SD.btn("出 4 張", go, { pri: true }), SD.btn("先不要", SD.shut))]);
   };
+  /* 照片上是什麼身材（shots：圖 → 體型）。機器的身材是照圖抄的，照片跟現在的設定不一樣，出圖前會先推過去（home/prompt.py 的 theirs），要知道從哪裡推起。
+     沒記的：定案的人當作就是現在這樣，沒定案的是雲端那種一般身材。所以動體型、改定案之前先記下來 */
+  const BODIES = ["view_front", "view_side", "view_back"], shots = (x) => [...BODIES.map((k) => (x.img || {})[k]), ...(x.outfits || []).map((o) => o.id)].filter(Boolean);
+  const settle = (x, as = x.build) => { x.shots = Object.fromEntries(shots(x).map((id) => [id, (x.shots || {})[id] || { ...as }])); };
+  const reshape = (x, build) => { if (x.local) settle(x); x.build = build; };
+  const stale = (p) => { const b = p.local && (p.shots || {})[p.img.view_front]; return !!b && SD.buildOf(p).some((k) => Math.abs((b[k.key] || 0) - (p.build[k.key] || 0)) > 0.01); };
+  const took = (x, m) => { x.shots = { ...x.shots, [m.id]: { ...(m.build || x.build) } }; };
   const use = (p, m) => {
-    if (m.view === "outfit") put("加衣服", (x) => { x.outfits = x.outfits || []; if (!x.outfits.some((o) => o.id === m.id)) x.outfits.push({ id: m.id, name: m.label || "衣服", ...(m.wear ? { wear: m.wear } : {}) }); }, "", p.id);
-    else put("換" + viewOf(m.view).label, (x) => { x.img[m.view] = m.id; if (m.view === "view_front") x.local = true; }, "", p.id);
+    if (m.view === "outfit") put("加衣服", (x) => { took(x, m); x.outfits = x.outfits || []; if (!x.outfits.some((o) => o.id === m.id)) x.outfits.push({ id: m.id, name: m.label || "衣服", ...(m.wear ? { wear: m.wear } : {}) }); }, "", p.id);
+    else put("換" + viewOf(m.view).label, (x) => { if (m.view === "view_front") { if (!x.local) settle(x, {}); x.local = true; } if (BODIES.includes(m.view)) took(x, m); x.img[m.view] = m.id; }, "", p.id);
     SD.say(m.view === "outfit" ? "加進衣服狀態了" : m.view === "view_front" ? "換好了。接著出側面和背面，身材和衣服會照這張" : viewOf(m.view).label + "換好了");
   };
   const used = (p, m) => p.img[m.view] === m.id || (p.outfits || []).some((o) => o.id === m.id);
@@ -291,12 +298,13 @@
       SD.field("名字", SD.text(p.name, (v) => put("改名字", (x) => { x.name = v; }, "name"))),
       h("div", { class: "pair" }, SD.field("身高（公分）", SD.num(p.height, (v) => put("改身高", (x) => { x.height = v; }), { min: 140, max: 210, label: "身高" })), SD.field("年齡", SD.num(p.age, (v) => put("改年齡", (x) => { x.age = v; }), { min: 18, max: 99, label: "年齡" }))),
       h("div", { class: "pair" }, SD.field("性別", SD.pickOne(p.sex, [{ key: "F", label: "女" }, { key: "M", label: "男" }], (v) => put("改性別", (x) => { x.sex = v; }))), SD.field("頭髮", SD.pickOne(p.hair, [["long", "長髮"], ["mid", "及肩"], ["bob", "鮑伯頭"], ["tail", "馬尾"], ["tails", "雙馬尾"], ["bun", "包頭"], ["short", "短髮"], ["cap", "戴帽子"], ["mask", "蒙面"], ["thin", "禿頭，剩一點"], ["bald", "光頭"]].map(([key, label]) => ({ key, label })), (v) => put("改頭髮", (x) => { x.hair = v; })))),
-      h("div", { class: "col sec" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。"), h("div", { class: "turns" }, [[180, "正面"], [270, "側面"], [0, "背面"]].map(([yaw, t]) => h("img", { key: yaw, src: figure(p, 360, 1.95, yaw), alt: t, draggable: "false" }))), SD.pickOne(kindOf(p), R.bodies.filter((t) => t.sex === (p.sex || "F")), (v) => v && put("換身材類型", (x) => { x.build = { ...(R.bodies.find((t) => t.key === v && t.sex === (x.sex || "F")) || { build: {} }).build }; }), { label: "身材類型", none: Object.values(p.build || {}).some(Boolean) ? "自己調的" : "先挑一種身材，再細調" }), SD.buildOf(p).map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { x.build[b.key] = +e.target.value; }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high)))),
+      h("div", { class: "col sec" }, h("h3", null, "體型"), h("p", { class: "sm dim" }, "把每個人拉開，不要全部同一個模子。"), h("div", { class: "turns" }, [[180, "正面"], [270, "側面"], [0, "背面"]].map(([yaw, t]) => h("img", { key: yaw, src: figure(p, 360, 1.95, yaw), alt: t, draggable: "false" }))), SD.pickOne(kindOf(p), R.bodies.filter((t) => t.sex === (p.sex || "F")), (v) => v && put("換身材類型", (x) => { reshape(x, { ...(R.bodies.find((t) => t.key === v && t.sex === (x.sex || "F")) || { build: {} }).build }); }), { label: "身材類型", none: Object.values(p.build || {}).some(Boolean) ? "自己調的" : "先挑一種身材，再細調" }), SD.buildOf(p).map((b) => h("label", { key: b.key, class: "slide" }, h("span", null, b.label), h("small", null, b.low), h("input", { type: "range", min: b.key === "stoop" ? 0 : -2, max: 2, step: 0.1, value: p.build[b.key] || 0, oninput: (e) => put("改" + b.label, (x) => { reshape(x, { ...x.build, [b.key]: +e.target.value }); }, "b" + b.key), "aria-valuetext": ["很" + b.low, "偏" + b.low, "一般", "偏" + b.high, "很" + b.high][say(p.build[b.key] || 0)] }), h("small", null, b.high))),
+        stale(p) && h("p", { class: "sm dim" }, "照片還是原本的身材。出圖之前會先把它推成現在這樣，想換一張新的就再出一次全身。")),
       SD.field("特徵", SD.text(p.marks, (v) => put("改特徵", (x) => { x.marks = v; }, "marks"), { area: 2, place: "痣、疤、眉形。一眼認得出來的地方" }), plain(p.marks, "只寫臉和身體。衣服寫在下面那一欄，不然換穿別套會打架。不要寫「成熟」「年輕」，年齡照上面的歲數。")),
       SD.field("不能變的", SD.text(p.keep || "", (v) => put("改不能變的", (x) => { x.keep = v; }, "keep"), { area: 2, place: "例：頭髮不能剪短、珍珠項鍊不能拿掉" }), plain(p.keep, "特徵和這一欄，每張圖的提示詞都會帶進去。")),
       SD.field("穿什麼", SD.text(p.wear || "", (v) => put("改穿著", (x) => { x.wear = v; }, "wear"), { area: 2, place: "例：灰色帽T、牛仔褲、白布鞋" }), suitOf(p) ? "圖照服裝庫的「" + suitOf(p).name + "」，字照這裡寫。" : "出全身的時候照這個穿。也可以從服裝庫挑一套。"),
       SD.field("備註", SD.text(p.note || "", (v) => put("改備註", (x) => { x.note = v; }, "note"), { area: 2 }), "給自己看的，不會進提示詞。"),
-      SD.tick(!!p.local, (v) => put("改身材定案", (x) => { x.local = v; }), "身材定案。之後出圖照現在的全身正面，重新匯入也不會蓋掉"));
+      SD.tick(!!p.local, (v) => put("改身材定案", (x) => { settle(x); x.local = v; }), "身材定案。之後出圖照現在的全身正面，重新匯入也不會蓋掉"));
   };
   SD.boards.push({ key: "people", label: "選角", icon: "people", view, side, count: () => 0 });
 })();

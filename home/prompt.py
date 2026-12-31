@@ -64,7 +64,7 @@ def sides(p, name, skip=None):
 
 class Fit(str):
     """一張參考圖的編號，給模型看之前要先推成 who 的身材（home/body.py）。別的地方當一般的編號用就好，比起來是一樣的。"""
-    who, base, head = None, None, True
+    who, base, head, view = None, None, True, "view_front"
 
 
 def fit(mid, p, base=None, head=True):
@@ -73,6 +73,17 @@ def fit(mid, p, base=None, head=True):
     out = Fit(mid or "")
     out.who, out.base, out.head = p, base or {}, head
     return out if mid else mid
+
+
+def theirs(mid, p):
+    """他自己的照片，給模型看之前推成現在設定的身材。照片上是什麼身材記在 shots（網頁和匯入寫的）。
+    沒記的：定案的人就是現在這樣，不推；沒定案的是雲端那種一般身材。定案之後他又動了滑桿，照片才會跟著變。"""
+    was = (p.get("shots") or {}).get(mid, None if p.get("local") else {})
+    if not mid or was is None:
+        return mid
+    out = fit(mid, p, {"build": was})
+    out.view = next((k for k in ("view_side", "view_back") if (p.get("img") or {}).get(k) == mid), "view_front")
+    return out
 
 
 def garment(suit, p):
@@ -544,6 +555,7 @@ class Script:
         for w in who:
             p, r = self.people.get(w) or {}, self.view(which).get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
             face[w], (body, own) = (refs.get("face") if w == lead else None) or face_of(p), self.dressed(w, refs.get("body") if w == lead else None)
+            body = theirs(body, p)
             if self.face_seen(which, w):
                 add(1, face[w], "@ shows the face of %s. Keep this exact face, age, skin and hair." % name[w])
                 for k, (mid, words) in enumerate(sides(p, name[w]) if w not in had else ()):      # 位子不夠就先拿掉這兩張。首幀上有的人照首幀，不再多給
@@ -738,12 +750,10 @@ def fewer(some, most):
 def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
     """在本地重新出這個人的一個角度、一個表情或一種衣服狀態。回傳 (提示詞, [要給它看的圖])。wear 是服裝庫的那一套：只抄衣服，不抄身材和人。
     身材它是照圖抄的，灰模和字都沒有用：他的全身照和衣服圖兩張都推成他的身材（fit），畫出來才跟，只給一張只跟三成。
-    雲端的全身照每個人都是一般身材，所以要推；在本地挑過的（定案）本來就對，照原樣給。"""
+    雲端的全身照每個人都是一般身材，所以要推；在本地挑過的（定案）本來就對，之後又動過體型才推（theirs）。"""
     say, img, some = say or (lambda t: t), p.get("img") or {}, []
     name, man, body, dress = "the " + person(p), p.get("sex") == "M", view.startswith("view_"), view == "outfit"
-    own, mine = img.get("view_front") if dress or body else None, p.get("local")
-    if own and not mine:
-        own = fit(own, p)
+    own, mine = theirs(img.get("view_front"), p) if dress or body else None, p.get("local")
     new = bool(wear) if dress else body and not (own and mine and view != "view_front") and bool(wear or p.get("wear"))      # 要換衣服。定案的人出側面、背面，照正面那身穿
     head, face = face_of(p), face_of(p, ("anchor_face", "anchor_head", "face_front"))
 
