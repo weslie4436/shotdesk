@@ -6,7 +6,7 @@
   聲調另外記    它聽不太準，不算錯。可是音一樣、字變成別的聲調（「民眾」聽成「名鐘」），多半真的唸歪了，記在 tone，拿來決定要不要再唸一次
   台灣腔不分的  ㄓㄗ、ㄔㄘ、ㄕㄙ、ㄣㄥ 當一樣
   破音字        任一個唸法對上就算對
-  語助詞        嗯、啊、欸多一個少一個不算
+  語助詞        嗯、啊、欸多一個少一個不算。啦、了當一樣：「啦」它有一半寫成「了」
 它自己也會聽岔一個音，所以只拿來排先後，不會把哪一段丟掉。字都對，不代表演得自然，那個只有人聽得出來。
 
 跟 qa.py 一樣另外開一個程式跑：這顆萬一當掉，主機不會跟著倒。
@@ -37,7 +37,7 @@ def flat(p):
 def sounds(text):
     """每個字可能的唸法。"""
     from pypinyin import Style, pinyin
-    return [{flat(p) for p in pinyin(c, style=Style.NORMAL, heteronym=True)[0]} | ({flat(TAIWAN[c])} if c in TAIWAN else set()) for c in plain(text)]
+    return [{flat(p) for p in pinyin(c, style=Style.NORMAL, heteronym=True)[0]} | ({flat(TAIWAN[c])} if c in TAIWAN else set()) | ({"la", "le"} if c in "啦了" else set()) for c in plain(text)]
 
 
 def tones(c):
