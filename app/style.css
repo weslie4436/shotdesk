@@ -134,7 +134,7 @@ a.btn { height: var(--row); padding: 0 10px; border: 1px solid var(--line2); bor
 .draft { flex: 0 1 auto; max-height: 60%; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: var(--bar); border-bottom: 1px solid var(--line); min-height: 0; } .draft pre { margin: 0; overflow: auto; font: inherit; line-height: 1.8; white-space: pre-wrap; }
 table { border-collapse: collapse; width: 100%; } th { font-size: var(--f1); font-weight: 400; color: var(--ink2); text-align: left; padding: 6px 8px; position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); z-index: 1; white-space: nowrap; }
 td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; } tr.pickable { cursor: default; } tr.pickable:hover td { background: var(--hover); } tr[aria-selected="true"] td { background: var(--sel); } tr.now td:first-child { box-shadow: inset 2px 0 0 var(--ink); }
-th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-child { padding-right: 14px; } td.r, th.r { text-align: right; } .lines td { vertical-align: middle; }
+th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-child { padding-right: 14px; } td.r, th.r { text-align: right; } .lines td { vertical-align: middle; } .lines .tell { width: max-content; max-width: 14em; }
 
 .tl { grid-column: 1 / -1; border-top: 1px solid var(--line); background: var(--bar); --lab: 58px; min-width: 0; }
 .tl-bar { display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-bottom: 1px solid var(--line); }

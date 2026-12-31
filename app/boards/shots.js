@@ -96,7 +96,7 @@
   const blockEditor = (s, c, i) => {
     const b = SD.block(A.film, s, i, A.ui.which === "last" ? "last" : "first"), which = A.ui.which === "last" ? "last" : "first", K = SD.kit(SD.placeOf(s));
     const put = (label, f) => edit(label, (sc, x) => { x.block = { first: SD.copy(SD.block(A.film, s, i, "first").people), last: SD.copy(SD.block(A.film, s, i, "last").people) }; f(x.block[which]); x.who = [...new Set([...x.block.first, ...x.block.last].map((p) => p.who))]; });
-    const marks = b.photo ? [] : K.marks(b.cam), poses = (p) => (b.photo ? SD.PV.ANY.map((key) => SD.PV.POSE[key]) : [...new Set([...K.poses(marks.find((m) => m.id === p.mark)), K.pose(p.pose)])].filter(Boolean)).map((x) => ({ key: x.key, label: x.label }));
+    const marks = b.photo ? [] : K.marks(b.cam), poses = (p) => (b.photo ? SD.PV.ANY.map((key) => SD.PV.POSE[key]) : [...new Set([...K.poses(marks.find((m) => m.id === p.mark)), K.pose(p.pose)])].filter(Boolean)).map((x) => ({ key: x.key, label: x.label, group: x.of ? "手上有事，頭轉向旁邊" : x.sit ? "坐著" : "站著" }));
     const stand = (p, id) => { const l = K.poses(marks.find((m) => m.id === id)); p.mark = id; if (!l.some((x) => x.key === p.pose)) p.pose = /^sit/.test(p.pose) && l.some((x) => x.sit) ? "sit" : "stand"; };
     /* 多一個人：攝影棚站桌子右邊、更衣室站衣桿旁，其他場景找這個機位還空著的示範位置 */
     const free = (used) => { const l = K.spare(b.cam); if (K.S.id === "SET01") return { mark: marks[0].room ? "rail" : "deskR", pose: "stand" }; const [mark, pose] = l.find((x) => !used.includes(x[0])) || l[0]; return { mark, pose: pose || (marks.find((m) => m.id === mark).sit ? "sit" : "stand") }; };

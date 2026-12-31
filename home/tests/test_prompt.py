@@ -501,6 +501,15 @@ class WhereTest(unittest.TestCase):
         self.assertIn("on the left, a 27-year-old Taiwanese man, whose head stays outside the frame; on the right,", s)
         self.assertIn("The man (S1) says in a natural", s, "看不到頭的人，不用寫他看著誰")
 
+    def test_his_own_words_for_a_tone(self):
+        """他自己形容的語氣，影片也要知道：聲音是哭腔，臉上不能沒事。不是語氣的字，副導會回空的，就照平常。"""
+        a, say = who(1), {core.TONE + "快哭出來": "on the edge of tears", core.TONE + "沒關係": ""}
+        shot = lambda how, mood: self.shot([a], [at(1, 0.5)], [("ACT01", "你不要走。", ("how", how), ("mood", mood))], say=lambda t: say.get(t, t)).text()
+        self.assertIn("in a natural conversational voice, on the edge of tears: <d>", shot("chat", "快哭出來"))
+        self.assertIn("in a hurried voice, on the edge of tears: <d>", shot("rush", "快哭出來"))
+        self.assertIn("in a natural conversational voice: <d>", shot("chat", "沒關係"))
+        self.assertIn("in a natural conversational voice, 壓著火: <d>", shot("chat", "壓著火"), "翻不出來就照中文給，不能不見")
+
     def test_a_breath_belongs_to_someone(self):
         """劇本單獨寫一行（吸一口氣），沒講是誰的，就是旁邊那句話的人。不能多出一個 a person。"""
         s = self.shot([who(1)], [at(1, 0.5)], [("ACT01", "各位觀眾晚安。", ("face", "cam"), ("how", "anchor"), ("at", 2))])
@@ -522,6 +531,9 @@ class WhereTest(unittest.TestCase):
         self.assertEqual((say(0, -50), say(0, -50, head=False), say(0, 15), say(20, 30)), ("facing the camera, the head turned partly to the left of the frame", "the body facing the camera", "facing the camera", "facing the camera"))
         self.assertEqual(prompt.facing({"pose": "stand"}), "", "不知道就不要講")
         self.assertEqual(prompt.stance({"pose": "stand", "body": 90, "look": 90}), "stands with arms at the sides, in profile, facing the right of the frame")
+        # 手上有事、頭轉向旁邊的：做的事一樣，臉朝哪邊照量到的寫。摀著臉、擦眼睛的，不寫眼睛看著誰
+        self.assertEqual(prompt.stance({"pose": "hold_l", "body": 0, "look": 60}), "stands holding papers in both hands in front of the chest, facing the camera, the head turned partly to the right of the frame")
+        self.assertEqual((prompt.POSE["sit_mic_r"], prompt.HEAD["sit_mic_r"], prompt.HEAD["counter_l"]), (prompt.POSE["sit_mic"], -50, 60)); self.assertLessEqual({"cover", "sit_cover", "wipe", "sit_wipe"}, prompt.BUSY)
 
     def test_who_looks_at_whom(self):
         """平常講話是看著對方，不是看鏡頭。對方不在畫面裡就看畫面外；沒在講的人閉著嘴聽；對著鏡頭播報的人，旁邊有人講話也不轉頭。"""

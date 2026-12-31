@@ -71,11 +71,11 @@ const tests = {
     assert.deepEqual([PV.fitsPlate(S, [seat, by]), PV.fitsPlate(S, [by]), PV.fitsPlate(S, [seat]), PV.fitsPlate(S, [])], [true, false, true, true]);
   },
   "衝到某個人旁邊：一步以內有空位就站那裡，沒有就站在他旁邊半步，看得到臉": () => {
-    for (const [cam, spot] of [["正面主鏡", "seat"], ["正面半身", "seat"], ["側面", "deskR"]]) {
+    for (const [cam, spot] of [["正面主鏡", "seat"], ["正面半身", "seat"], ["側面", "deskL"]]) {
       const s = run(`鏡頭：${cam}，固定。\n△ 林主播在主播位，雙手平放在桌面上。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n△ 小安從門口衝到林主播旁邊，手上抓著稿子。\n小安（急）：稿子反了！`), l = s.cuts[s.cuts.length - 1].block.last;
       assert.deepEqual(l.map((p) => `${name(p.who)}@${p.mark}:${/^sit/.test(p.pose) ? "坐" : "站"}`), ["林主播@seat:坐", `小安@${spot}:站`], cam); assert.deepEqual(s.cuts[0].block.first.map((p) => name(p.who)), ["林主播"]); assert.deepEqual(s.odd, []);
     }
-    const t = run("鏡頭：正面主鏡，固定。\n△ 林主播站在主播位，手撐著桌子。\n△ 小安在林主播旁邊翻稿子。\n林主播：等一下。").cuts[0].block.first; assert.deepEqual([t[0].pose, t.map((p) => p.mark)], ["stand_desk", ["seat", "seat"]]);
+    const t = run("鏡頭：正面主鏡，固定。\n△ 林主播站在主播位，手撐著桌子。\n△ 小安在林主播旁邊翻稿子。\n林主播：等一下。").cuts[0].block.first; assert.deepEqual([t[0].pose, t.map((p) => p.mark)], ["stand_desk_l", ["seat", "seat"]]);      // 手撐著桌子，頭轉向旁邊的小安
   },
   "寫了「在畫面外」就不擺進去；還沒進來、已經走掉的人講話，是畫面外的聲音": () => {
     const all = (s) => new Set(s.cuts.flatMap((c) => c.who)), face = (s, text) => s.lines.find((l) => l.text.includes(text)).face, open = "鏡頭：正面主鏡，固定。\n△ 林主播在主播位，低頭看稿。\n";
@@ -181,6 +181,14 @@ const tests = {
     for (const t of ["小聲", "轉頭向左", "低頭", "對鏡頭", "抱怨", "指責", "放輕", "推託", "咬牙切齒", "吃驚", "看著她", "打斷"]) assert.equal(acts(`小安（${t}）：你不要這樣。`).length, 1, `「${t}」不是動作`);
     assert.deepEqual(acts("林主播（播報）：北部地區請注意。\n林主播（翻稿子）：記得帶傘。").map((x) => x[1]), ["cam", "主", "cam"], "自己翻個稿子，還是在播報");
   },
+  "語氣自己寫：清單上沒有的原字留著；動作、方向、停頓不算語氣": () => {
+    const at = (h) => { const l = SD.parseScript(`小安（${h}）：你不要這樣。`, P).find((x) => x.type === "line" && x.kind === "say"); return [l.how, l.mood || ""]; };
+    for (const h of ["小聲", "很小聲", "壓低聲音", "急", "平常", "疲累，走進畫面", "轉頭向左，小聲", "看著她", "看著窗外", "停 1 秒，急", "打斷，急", "畫面外左邊", "對鏡頭，播報", "翻稿子", "一邊打字一邊說", "尷尬地笑"]) assert.equal(at(h)[1], "", h);
+    assert.deepEqual(["像在背書", "壓著一口火", "急，像在背書", "像在背書，走進畫面，轉頭向右", "小聲，像在背書"].map(at), [["chat", "像在背書"], ["chat", "壓著一口火"], ["rush", "像在背書"], ["chat", "像在背書"], ["whisper", "像在背書"]]);
+    const s = run("鏡頭：正面主鏡，不動。\n△ 林主播在主播位。\n林主播（像在背書）：各位觀眾晚安。\n林主播：今天北部有雨。");
+    assert.deepEqual(s.lines.map((l) => [l.mood, "mood" in l]), [["像在背書", true], [undefined, false]], "沒寫的不要多一欄，以前拍好的才不會被當成改過");
+    assert.deepEqual([SD.tellOf({ how: "rush" }), SD.tellOf({ how: "rush", mood: "像在背書" })], ["rush", "rush｜像在背書"]);
+  },
   "手機：抓著、在螢幕上滑都是在用；放下、被拿走就沒有了；搶回來換人拿": () => {
     const phone = (t, set) => { const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。\n△ 小安站在桌子右邊滑手機。\n" + t, set); return s.at(s.cuts.length - 1, "last").filter((x) => /手機/.test(x)).map((x) => x.split("@")[0]); };
     assert.deepEqual(phone("△ 小安的手指在螢幕上快速敲擊。"), ["小安"]);
@@ -190,6 +198,52 @@ const tests = {
     assert.deepEqual(phone("△ 林主播拿過小安手上的手機，看了一眼。"), ["林主播"]);
     assert.deepEqual(phone("△ 林主播拿過小安手上的手機，看了一眼。\n△ 小安把手機搶回來。"), ["小安"]);
     assert.deepEqual(phone("△ 小安放下手機。\n△ 小安的手機在桌上震動。"), [], "是手機在動，不是她在滑");
+    /* 手指停住還在看手機；抬頭、轉頭、走開，手機都還在手上，只是不看它；又低頭就看回去 */
+    const pose = (t, who = "ACT02") => { const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。\n△ 小安站在桌子左邊滑手機。\n" + t); return s.cuts[s.cuts.length - 1].block.last.find((p) => p.who === who).pose; };
+    assert.equal(pose("△ 小安點開聊天視窗，手指在螢幕上停住。"), "stand_phone"); assert.equal(pose("△ 小安抬起頭。"), "phone_up"); assert.match(pose("△ 小安轉頭看林主播。"), /^phone_up/, "身體本來就朝著她，頭不用再轉"); assert.match(pose("△ 小安轉頭向左，眼睛瞪大。"), /^phone_up_[lr]$/);
+    assert.match(pose("△ 小安走到桌子右邊。"), /^phone_up/); assert.equal(pose("△ 小安抬起頭。\n△ 小安又低頭。"), "stand_phone"); assert.equal(pose("△ 小安抬起頭，把手機收起來。"), "stand"); assert.match(pose("△ 小安走到副位坐下。"), /^sit_phone_up/);
+    assert.equal(pose("△ 林主播拿著手機，抬起頭。", "ACT01"), "sit_phone_up"); assert.match(pose("△ 林主播拿著手機，轉頭看小安。", "ACT01"), /^sit_phone_up_[lr]$/); assert.equal(pose("△ 林主播低頭看著桌上的手機。", "ACT01"), "sit_down", "手機在桌上，不是在手上");
+    /* 低頭看著手機講一句，下一句還在跟人講就抬起頭；說了頭也不抬、旁邊沒有人的，照樣低著 */
+    const talks = (how, more = "小安：真的嗎？\n") => pose(`△ 林主播${how}。\n林主播：我知道，等一下就好了。\n${more}林主播：真的，我等一下就過去找你了。`, "ACT01");
+    assert.match(talks("低頭滑手機"), /^sit_phone_up/); assert.equal(talks("頭也不抬，一直滑手機"), "sit_phone"); assert.equal(pose("△ 林主播低頭滑手機。\n林主播：我知道，等一下就好了。", "ACT01"), "sit_phone", "第一句還低著頭講");
+    assert.equal(run("鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位，低頭滑手機。\n林主播：等一下。\n△ 林主播在畫面外左邊，手在揮動。\n林主播：好了沒？").lines[1].face, "offl", "拿著手機的人跑到畫面外，不能當掉");
+    assert.equal(pose("△ 林主播低頭滑手機。\n林主播：我知道，等一下就好了。\n小安：真的嗎？\n△ 林主播又滑了幾下手機。\n林主播：真的，我等一下就過去找你了。", "ACT01"), "sit_phone", "又低頭去滑，就重算");
+    const alone = run("鏡頭：正面主鏡，不動。\n△ 林主播坐在主播位，低頭滑手機。\n林主播：怎麼還沒回，不是說好了嗎。\n林主播：我都已經傳了三則訊息過去了。").cuts; assert.equal(alone[alone.length - 1].block.last[0].pose, "sit_phone", "自言自語");
+    /* 紙和麥克風也一樣：抬頭、轉頭都還拿著；看完旁邊又轉回鏡頭，就是看鏡頭 */
+    assert.equal(pose("△ 林主播拿著稿子。\n△ 林主播抬起頭。", "ACT01"), "sit_hold"); assert.match(pose("△ 林主播拿著稿子。\n△ 林主播轉頭向左。", "ACT01"), /^sit_hold_[lr]$/); assert.equal(pose("△ 林主播拿著稿子。\n△ 林主播把稿子放回桌上。", "ACT01"), "sit_read");
+    assert.equal(pose("△ 林主播拿著麥克風。\n△ 林主播轉頭看向小安，又轉回鏡頭。", "ACT01"), "sit_mic"); assert.equal(pose("△ 林主播拿著麥克風，轉頭看著小安。\n△ 小安點點頭，沒有出聲，站在那裡等她。\n林主播（播報）：各位觀眾晚安，歡迎收看今天的晚間新聞。\n林主播（播報）：首先帶您關心今天的天氣。", "ACT01"), "sit_mic", "播報的時候看鏡頭");
+  },
+  "伸手、摀臉、擦眼淚、拿麥克風、按肚子、拿著紙、身體往前：看得懂，坐著站著各一種；沒在做的不算": () => {
+    const last = (t, who) => { const c = run("鏡頭：正面全景，固定。\n" + t).cuts, p = c[c.length - 1].block.last.find((x) => x.who === who); return p.pose.replace(/_[lr]$/, ""); };
+    const sat = (w) => last(`△ 林主播在主播位，小安在桌子左邊。\n△ 林主播${w}。`, "ACT01"), up = (w) => last(`△ 小安站在桌子左邊，林主播在主播位。\n△ 小安${w.replace(/小安/g, "林主播")}。`, "ACT02");
+    for (const [pose, words] of Object.entries({
+      reach: ["把稿子遞給小安", "把一疊紙塞給小安", "伸手接住那張紙", "接過小安手上的紙", "拍了拍小安的肩膀", "指著大螢幕", "推開小安", "伸手抓向桌上的手機", "手指著螢幕上的字"],
+      cover: ["把臉埋進手掌", "雙手摀著臉", "把手機按在臉上", "抱著頭"], wipe: ["摀住嘴巴", "擦掉眼角的眼淚", "揉了揉太陽穴", "扶著額頭", "擦了擦額頭上的汗"], mic: ["拿著麥克風", "對著麥克風唱歌"],
+      belly: ["雙手按著肚子", "抓著肚子"], hold: ["手裡抓著幾張紙", "拿著一疊文件", "捧著稿子", "看著手上的稿子"], fwd: ["身體往前傾", "整個人往前湊"], wave: ["雙手比劃", "手在半空中揮動", "揮手"], phone: ["抓起手機", "手指在螢幕上滑", "放下稿子，拿起手機"], arms: ["雙手抱胸", "手叉在胸前"] }))
+      for (const w of words) assert.deepEqual([sat(w), up(w)], ["sit_" + pose, pose === "phone" ? "stand_phone" : pose], w);
+    for (const w of ["伸了個懶腰", "擦桌子", "麥克風在桌上", "手上沒有稿子", "把手機放在桌上", "把稿子往桌上一放", "快速按幾下手機，然後把手機重重放在桌上", "拿起杯子喝了一口，放回桌上"]) assert.deepEqual([sat(w), up(w)], ["sit_read", "stand"], w);
+    assert.equal(sat("拆掉領口的麥克風"), "sit_collar"); assert.doesNotMatch(sat("撐住桌子，臉孔扭曲"), /chin/); assert.doesNotMatch(sat("身體一僵，眼睛盯著小安手上的紙"), /hold/, "紙在小安手上"); assert.deepEqual(["把手機放到耳邊", "托著下巴", "拿筆在紙上劃線", "拿著稿子，把手機放下"].map(sat), ["sit_call", "sit_chin", "sit_write", "sit_hold"], "攝影棚也有這幾種"); assert.deepEqual([up("接電話"), up("低頭道歉")], ["phone_ear", "bow"]); assert.equal(up("手撐著桌子"), "stand_desk"); assert.deepEqual([sat("手指在報表上劃過"), up("翻找桌上的文件")], ["sit_down", "stand_paper"]);
+  },
+  "手上拿著東西的人，頭一樣轉過去看對方；放下手、換地方、坐下來都跟著變": () => {
+    const s = run("鏡頭：正面主鏡，固定。\n△ 林主播在主播位，右手拿著麥克風。\n林主播（播報）：各位觀眾晚安，歡迎收看晚間新聞。\n△ 小安從門口衝到林主播旁邊，手上抓著稿子。\n小安（急）：稿子反了！\n林主播（小聲）：你怎麼不早講？\n△ 小安拍了拍林主播的肩膀。\n林主播（播報）：接下來看一則地方消息，請看記者的報導。");
+    const by = (c, who, k = "last") => (c.block[k].find((p) => p.who === who) || {}).pose || "", talk = (t) => s.cuts.find((c) => SD.linesIn(s.lines, c.in, c.out).some((l) => (l.text || "").includes(t)));
+    assert.equal(by(s.cuts[0], "ACT01"), "sit_mic"); assert.match(by(talk("稿子反了"), "ACT02"), /^hold(_[lr])?$/); assert.match(by(talk("早講"), "ACT01"), /^sit_mic_[lr]$/, "拿著麥克風，頭要轉向旁邊的人");
+    const end = s.cuts[s.cuts.length - 1]; assert.equal(by(end, "ACT01"), "sit_mic", "播報的時候看鏡頭，麥克風還拿著");
+    /* 轉的方向：頭轉過去之後，臉離對方比身體的方向近 */
+    const c = talk("早講"), cam = S.cams.find((x) => x.id === c.cam), spots = PV.scene(S, c.block.last.map((p) => ({ ...p, who: { height: 165, sex: "F" } })), cam, "L1").spots, [a, b] = ["ACT01", "ACT02"].map((id) => spots[c.block.last.findIndex((p) => p.who === id)]);
+    const gap = (yaw) => { const to = (Math.atan2(a.head[0] - b.head[0], b.head[1] - a.head[1]) * 180) / Math.PI; return Math.abs((((to - yaw + 540) % 360) + 360) % 360 - 180); }; assert(gap(a.look) + 15 < gap(a.yaw), `看著 ${a.look}，身體 ${a.yaw}`);
+    /* 走到別的地方還拿著，坐下來就換成坐著的；臉埋進手裡只撐那一個 cut */
+    const w = run("鏡頭：座位\n△ 小安坐在靠走道的座位，手裡拿著文件。\n△ 小安站起來，走到主管室門口。\n小安：這份要簽名，你有空的時候看一下。\n△ 小安走回靠走道的座位坐下。\n△ 小安把臉埋進手掌。\n小安：我今天真的好累，一點力氣都沒有了。\n小安：算了，明天再說，先把這份印出來。", "SET31"), all = w.cuts.flatMap((x) => [by(x, "ACT02", "first"), by(x, "ACT02")]);
+    assert(all.includes("sit_hold") && all.includes("hold") && all.includes("sit_cover"), all.join("、")); assert(all.lastIndexOf("hold") < all.lastIndexOf("sit_hold"), "坐下來還是站著拿：" + all.join("、")); assert.notEqual(all[all.length - 1], "sit_cover", "臉一直埋著");
+  },
+  "轉頭看誰就看著誰；先低頭、後來才看人，最後是看著人；還沒進來的人不看": () => {
+    const end = (t, who = "ACT01") => { const c = run("鏡頭：正面全景，固定。\n△ 林主播在主播位，小安在桌子左邊。\n" + t).cuts; return c[c.length - 1].block.last.find((x) => x.who === who).pose; };
+    for (const w of ["林主播轉頭看小安。", "林主播的手指停在紙上，眼睛轉向小安。", "小安走近一步。\n△ 林主播抬頭看她。"]) assert.equal(end("△ " + w), "sit_left", w);
+    assert.equal(end("△ 林主播低頭看著小安手上的紙。"), "sit_down"); assert.equal(end("△ 林主播把紙遞給小安。"), "sit_reach_r");
+    /* 自言自語：下一個開口的人還沒走進來，不要看著空的走道 */
+    const s = run("鏡頭：座位\n△ 小安坐在靠走道的座位。\n小安（小聲）：怎麼還沒回……明明剛剛還在線上。\n△ 阿德從辦公區走道走過來，走到靠走道的座位旁邊。\n阿德：怎麼了？一直盯著手機？\n小安：他都不回我訊息。", "SET31"), first = s.cuts[0].block;
+    assert(!/_[lr]$/.test(first.first[0].pose) && !/_[lr]$/.test(first.last.find((p) => p.who === "ACT02").pose), "自言自語看著空的地方：" + JSON.stringify(first)); const last = s.cuts[s.cuts.length - 1].block.last; assert.match(last.find((p) => p.who === "ACT02").pose, /_[lr]$/, "他來了就看著他");
+    assert(!/^sit/.test(last.find((p) => p.who === "ACT03").pose), "走到座位旁邊，不是坐下去");
   },
   "打字的手停住、低頭又抬起頭、轉過去又轉回鏡頭：看最後的樣子": () => {
     const end = (t, set, who = "ACT01") => { const s = run(t, set), c = s.cuts[s.cuts.length - 1]; return c.block.last.find((p) => p.who === who).pose; };
@@ -199,6 +253,10 @@ const tests = {
     assert.equal(end("鏡頭：兩個窗口，不動。\n△ 林主播在二號窗口的行員的位子，低頭打字。\n△ 林主播打字的手突然停住，頭慢慢抬起來。", "SET21"), "sit_hands");
     assert.equal(end("鏡頭：兩個窗口，不動。\n△ 林主播在二號窗口的行員的位子，低頭打字。\n△ 林主播皺了一下眉頭。", "SET21"), "sit_type", "沒說停，就還在打字");
     assert.equal(end("鏡頭：正面全景，不動。\n△ 小安站在桌子左邊，轉頭向左。", "", "ACT02"), "look_r", "站著的人也會轉頭，左是畫面的左邊");
+    /* 存摺、證件這種小東西，寫到的那個 cut 拿著就好；一路拿著的話，後面的「低頭看螢幕」就擺不出來。站直就是站起來 */
+    const clerk = "鏡頭：櫃檯正面，不動。\n△ 林主播在二號窗口的行員的位子，手上抓著阿德的證件。";
+    assert.equal(end(clerk, "SET21"), "sit_hold"); assert.equal(end(clerk + "\n（停 3 秒）\n△ 林主播低頭看著螢幕，手微微發抖。", "SET21"), "sit_down"); assert.equal(end(clerk.replace("證件", "文件") + "\n（停 3 秒）\n△ 林主播低頭看著螢幕。", "SET21"), "sit_hold", "一疊文件還是一路拿著");
+    assert.equal(end("鏡頭：櫃檯正面，不動。\n△ 林主播在二號窗口的行員的位子，低頭打字。\n△ 林主播突然站直。", "SET21"), "stand");
   },
   "從門口走到他旁邊，就不會還站在門口；坐在沒有椅子的地方，講一聲": () => {
     const s = run("鏡頭：從櫃檯裡看訪客，不動。\n△ 小安坐在櫃檯前的訪客的位子，抓著手機。\n△ 林主播從玻璃門口走進來，走到小安旁邊。\n林主播：還在等嗎？", "SET31"), k = s.cuts.length - 1;
@@ -253,6 +311,9 @@ const tests = {
     const s = run("鏡頭：正面全景，不動。\n△ 林主播坐在主播位。小安在副位。\n林主播（播報）：各位觀眾晚安。\n（吸一口氣）\n林主播：接下來看天氣。\n小安：主播，稿子反了。\n林主播：你剛剛怎麼不講？\n林主播（強裝鎮定）：先進一段廣告。\n小安（看鏡頭）：那我先走了。\n林主播（看右邊）：欸。");
     assert.deepEqual(s.lines.map((l) => l.face), ["cam", "cam", "cam", "mate", "mate", "cam", "cam", "right"]);
     assert.deepEqual(run("林主播（轉頭向左）：欸。\n林主播（看著右邊）：欸。\n林主播（站在桌子右邊，急）：欸。\n林主播（低頭）：欸。").lines.map((l) => l.face), ["left", "right", "mate", "down"]);
+    const face = (x) => run("△ 林主播坐在主播位。小安在副位。\n小安：" + x).lines[0].face;
+    for (const x of ["各位觀眾晚安。", "觀眾朋友大家好。", "謝謝大家的收看。", "歡迎回到現場。"]) assert.equal(face(x), "cam", x);
+    for (const x of ["溫馨？你播到哪裡，觀眾就看到哪裡。", "觀眾們都說今天的收視率很慘。", "你有在收看嗎？", "現場的觀眾都走光了。"]) assert.equal(face(x), "mate", x + "：講到觀眾，不是在跟觀眾講");
     const k = s.cuts.findIndex((c) => SD.linesIn(s.lines, c.in, c.out).some((l) => l.text.includes("稿子反了")));
     assert.deepEqual([s.at(k, "last"), s.at(0, "last")].map((l) => l.map((x) => x.split(":")[1])), [["轉向畫面右邊", "轉向畫面左邊"], ["坐著播報", "坐著播報"]], "講話的看對方、聽的也看他；播報的時候不轉");
   },
@@ -270,6 +331,30 @@ const tests = {
     const t = run("鏡頭：大廳全景，不動。\n△ 大廳空空的，號碼機的燈一閃一閃。", "SET21"); assert.deepEqual([t.cuts[0].who, t.cuts[0].block, t.odd], [[], { first: [], last: [] }, []]);
     const u = run("鏡頭：櫃檯正面，不動。\n△ 小安坐在二號窗口的行員的位子。\n小安：下一位。\n鏡頭：大廳全景，不動。\n小安（大聲）：下一位！", "SET21"), k = u.cuts.length - 1;
     assert.deepEqual([u.cuts[k].who, u.cuts[k].block.last, u.lines[1].face, u.odd.map((x) => [x.who, x.mark, x.none])], [[], [], "offl", [["ACT02", "teller", true]]], "她在講話、鏡頭拍不到她：變成畫面外的聲音，要講一聲");
+  },
+  "整場講話都看不到表情的人（臉太小、一直背對）：講一聲是誰、換哪個機位": () => {
+    const odd = (s) => s.odd.filter((x) => x.faint).map((x) => [x.cam, x.all && [x.all.cam, x.all.who || "", x.all.mark || ""], x.faint.map((p) => [p.who, p.mark, p.why, p.try])]);
+    const bank = (cam, more = "") => run(`鏡頭：${cam}，固定。\n△ 小安坐在二號窗口的行員的位子，低頭打字。\n△ 阿德從大門口走到二號窗口的客人的位子，拿著存摺。\n阿德：我要領錢。\n小安：好，請稍等一下。\n${more}阿德：我有點趕時間。\n小安：這邊要再簽一個名。`, "SET21");
+    assert.deepEqual(odd(bank("兩個窗口")), [["A3", null, [["ACT02", "teller", "small", ["A"]], ["ACT03", "cust", "back", ["B2"]]]]], "沒有一個機位兩個人的臉都看得到，就一人一個");
+    assert.deepEqual(odd(bank("兩個窗口", "鏡頭：從櫃檯裡看客人，固定。\n")), [], "開場用遠的，後面有換到看得清楚的，就不用講");
+    const desk = (cam, to, ...said) => run([`鏡頭：${cam}，固定。`, "△ 林主播坐在主播位，低頭看稿子。", `△ 阿德走到${to}。`, ...said].join("\n")), four = ["阿德：今天收視率很差。", "林主播：哪一段最差？", "阿德：下午那段。", "林主播：好，我知道了。"];
+    assert.deepEqual(odd(desk("正面全景", "桌子右邊", ...four)).map((x) => x.slice(0, 2)), [["A2", ["C", "ACT03", "deskL"]]], "整場換一個機位就都看得到，最多請一個站著的人換位置");
+    assert.deepEqual(odd(desk("側面", "桌子左邊", ...four)), [], "看得清楚的不用講");
+    assert.deepEqual(odd(desk("正面全景", "桌子右邊", ...four.slice(0, 2))), [], "一人只講一句：開場用全景很平常");
+    assert.deepEqual(PV.faces(S, ["seat", "deskR", "seat2", "deskL"].map((m) => ({ who: { height: 165, sex: "F", build: {} }, mark: m, pose: /^seat/.test(m) ? "sit" : "stand" })), S.cams.find((c) => c.id === "C")), ["", "back", "out", ""], "側面：副位的臉被畫面邊邊切掉一半，不算看得到");
+  },
+  "站在拍不到的地方做的動作不會畫出來：講一聲，再講哪個機位拍得到": () => {
+    const desk = (...rest) => run(["鏡頭：側面，固定。", "△ 林主播坐在主播位。", "△ 阿德從更衣室門口走到桌子右邊，手裡拿著報表。", "阿德：今天收視率很差。", "鏡頭：正面半身，固定。", "林主播：是喔。", ...rest].join("\n")), odd = (s) => s.odd.filter((x) => x.unseen).map((x) => [s.cuts.find((c) => c.id === x.cut).act, x.who, x.mark, x.cam, x.try]);
+    const s = desk("△ 阿德把報表丟在桌上，拍了一下桌子。", "阿德：下次再這樣就換人。", "△ 阿德抓了抓頭。", "林主播：好，我知道了。");
+    assert.deepEqual(odd(s), [["阿德把報表丟在桌上，拍了一下桌子。", "ACT03", "deskR", "A3", ["A2", "C"]]], "同一個人在同一個地方只講一次"); assert(s.cuts.filter((c) => c.cam === "A3").every((c) => !c.who.includes("ACT03")));
+    assert.deepEqual([odd(desk("△ 林主播低頭看稿子。")), odd(desk("△ 阿德在畫面外敲桌子。")), odd(desk("△ 阿德走出去。"))], [[], [], []], "拍得到的、劇本自己寫畫面外的、走掉的，都不用講");
+  },
+  "換到拍不到他的機位：只跟同一種位置互換，行員不會跑去客人那邊，客人不會坐到行員的椅子上": () => {
+    const all = (s) => s.cuts.flatMap((c) => c.block.first.concat(c.block.last)).map((p) => p.who + "@" + p.mark), moved = (s) => s.odd.filter((x) => x.moved).map((x) => [x.who, x.mark, x.moved]);
+    const desk = run("鏡頭：從櫃檯裡看訪客，固定。\n△ 小安坐在櫃檯人員的位子，低頭打字。\n△ 阿德從玻璃門口走到櫃檯前的訪客的位子。\n阿德：不好意思，我找陳經理。\n△ 小安沒停手，繼續打字。\n小安：他在開會。", "SET31");
+    assert(all(desk).every((x) => x.startsWith("ACT03"))); assert.deepEqual([moved(desk), desk.odd.map((x) => [x.who, x.mark, x.go, x.try]), desk.lines[1].face], [[], [["ACT02", "recep", false, ["A", "A2"]]], "offl"], "她在鏡頭這一側的櫃檯裡：只聽得到聲音，講一聲哪個機位拍得到她");
+    const wait = run("鏡頭：大廳全景，固定。\n△ 小安坐在二號窗口的行員的位子。\n△ 阿德坐在等候椅，低頭看手機。\n小安：下一位。\n△ 阿德站起來，舉手。", "SET21"); assert(!all(wait).some((x) => x.startsWith("ACT03@teller"))); assert.deepEqual(moved(wait), []);
+    const eat = run("鏡頭：座位，固定。\n△ 小安坐在靠窗的座位吃泡麵。\n小安：這碗也太燙了吧，我等一下還要開會，根本來不及吃完。\n△ 小安低頭喝湯。\n小安：算了，先不管了。", "SET31"); assert.deepEqual(moved(eat), [["ACT02", "desk3", "desk1"]], "座位換座位可以，換了要講");
   },
   "要站在那個東西前面才做得到的事，人會走過去": () => {
     const s = run("鏡頭：從座位看講台，不動。\n△ 阿德在講台上，低頭整理講義。\n△ 阿德轉身擦黑板。\n阿德：明天要考試。", "SET11");

@@ -22,14 +22,15 @@ SCRIPT = """你是台灣短片的副導。導演只講一個想法，剩下的�
 導演的品味，每一場都照做，他這次另外講的優先：
 {taste}
 
-{cast_line}只有這四種行，一行一件事，前後不要加說明：
+{cast_line}只有這幾種行，一行一件事，前後不要加說明：
 {lens_line}△ 動作和走位。
+名字：台詞
 名字（語氣，方向）：台詞
 （停 1 秒）或（吸一口氣）或（嘆一口氣）
 
 {where}
 
-語氣只有：{how}。平常講話不用寫。{air}
+平常講話就寫「名字：台詞」，大部分的句子都是這樣，每一句都演會很假。整場只挑情緒最重的兩、三句，在名字後面加括號，從這些挑：{how}。都不像的，自己用兩到六個字寫聽起來怎樣。{air}
 方向只有：轉頭向左、轉頭向右、低頭、背對、畫面外左邊、畫面外右邊。看著對方講話不用寫{straight}。
 搶話、打斷別人的那句，括號裡加「打斷」。
 
@@ -61,14 +62,15 @@ PLAIN = 'Call people "she", "he" or "they", the same way the source does. Never 
 
 ONAIR = re.compile("主播|記者|播報|新聞|連線|開播|播出|攝影棚")
 LIVE = re.compile("播報|連線|開播|播出|攝影棚|唸稿|讀稿")      # 在別的地方：主播去銀行辦事不是在播報，行員更不會用播報的語氣講話
+OFFAIR = re.compile("下播|播完|收播|收工|卸妝|(播報|連線|直播)(結束|完)")      # 新聞播完了，人在攝影棚也是平常講話。真的跑過：下播之後聊收視率，她還用播報腔問「是哪個時段跌最慘的？」
 
 
 class Place:
     """這場戲在哪裡拍：機器能架在哪、每個機位拍得到哪些位置。副導只能從這裡挑，網頁才排得出來。
     place 是選角庫裡的場景，spec 是照尺寸蓋好的那份規格（自己拍的空景沒有），sees 是網頁算好的 {機位: [位置]}，
-    half 是裡面看不到臉的那些（只拍得到身體或手）。"""
+    half 是裡面看不到臉的那些（只拍得到身體或手）；tiny 是臉太小、back 是背對鏡頭的，拍得到人，看不到表情。"""
 
-    def __init__(self, place=None, spec=None, sees=None, light="", half=None):
+    def __init__(self, place=None, spec=None, sees=None, light="", half=None, tiny=None, back=None):
         self.name = (place or {}).get("name") or (spec or {}).get("name") or ""
         self.cams = [c for c in ((spec or {}).get("cams") if spec else (place or {}).get("cams")) or [] if c.get("name")]
         self.photo, self.light, self.marks = not spec, light, {}
@@ -76,7 +78,7 @@ class Place:
         for m in (spec or {}).get("marks") or []:
             self.marks[m["id"]] = re.split("[，,]", m["name"])[0]
         self.sit = {self.marks[m["id"]] for m in (spec or {}).get("marks") or [] if m.get("sit")}
-        self.sees, self.half = ({c["id"]: list(dict.fromkeys(self.marks[m] for m in (t or {}).get(c["id"]) or [] if m in self.marks)) for c in self.cams} for t in (sees, half))
+        self.sees, self.half, self.tiny, self.back = ({c["id"]: list(dict.fromkeys(self.marks[m] for m in (t or {}).get(c["id"]) or [] if m in self.marks)) for c in self.cams} for t in (sees, half, tiny, back))
         if not any(self.sees.values()):              # 換過場景，表對不上了：不講哪裡拍得到，也不挑這個錯
             self.sees = {}
 
@@ -95,13 +97,13 @@ class Place:
             return "這場在「%s」。" % self.name if self.name else ""
         rows = ["這場在「%s」%s。機器只能架在這幾個地方，名字照寫：" % (self.name, "，現在是" + self.light if self.light else "")]
         for c in self.cams:
-            rows.append("- %s%s%s" % (c["name"], "：" + c["use"].rstrip("。") + "。" if c.get("use") else "", "拍得到的位置：%s。" % "、".join(self.there(n) + ("（看不到臉）" if n in self.half[c["id"]] else "") for n in self.sees[c["id"]]) if self.sees.get(c["id"]) else ""))
+            rows.append("- %s%s%s" % (c["name"], "：" + c["use"].rstrip("。") + "。" if c.get("use") else "", "拍得到的位置：%s。" % "、".join(self.there(n) + self.dim(c, n, "（%s）") for n in self.sees[c["id"]]) if self.sees.get(c["id"]) else ""))
         rows.append("運鏡只有：%s。" % "、".join(m["label"] for m in R["moves"]))
         if self.marks:
             rows.append("人只能待在這些位置，名字照寫，當地點用：%s。走進來、換位置的時候把位置寫出來，例：%s。要站到別人旁邊，就寫「小芬衝到阿明旁邊」。要拍到這個人，就要派到這個機位拍得到的位置；拍不到的地方只能從畫面外出聲。%s%s" % (
                 "、".join(map(self.there, dict.fromkeys(self.marks.values()))), "小芬從%s衝到%s" % tuple(map(self.there, self.way()[2:])),
                 "有椅子可以坐的只有：%s。其他地方都是站著。" % "、".join(self.there(n) for n in dict.fromkeys(self.marks.values()) if n in self.sit) if self.sit and set(self.marks.values()) - self.sit else "",
-                "寫了「看不到臉」的，在那個機位只拍得到他的身體或手，適合擋鏡頭；他要講重要的話、要有表情，就換一個看得到臉的機位。" if self.sees and any(self.half.values()) else ""))
+                "寫了「看不到臉」的，在那個機位只拍得到他的身體或手，適合擋鏡頭；他要講重要的話、要有表情，就換一個看得到臉的機位。" if self.sees and any(self.half.values()) else "") + ("寫了「臉太小」「背對」的，看不到表情，適合開場、走路；講重要的話要用看得到臉的機位。" if self.sees and any(any(t.values()) for t in (self.tiny, self.back)) else ""))
         return "\n".join(rows)
 
     @staticmethod
@@ -109,15 +111,24 @@ class Place:
         """「二號窗口的行員」是那個人待的地方。寫成一句話要加「的位子」，不然像是在講人。"""
         return name + "的位子" if re.search("(員|客人|訪客|警衛|另一位|的人)$", name) else name
 
+    def dim(self, cam, name, form="%s"):
+        """在這個機位、站在那裡講話，為什麼看不到表情。看得到就是空的。"""
+        why = next((w for t, w in ((self.half, "看不到臉"), (self.tiny, "臉太小"), (self.back, "背對")) if name in t[cam["id"]]), "")
+        return form % why if why else ""
+
+    def clear(self, cam):
+        """這個機位看得到表情的位置。"""
+        return [n for n in self.sees.get(cam["id"]) or [] if not self.dim(cam, n)]
+
     def face(self, cam):
-        """這個機位看得到臉的位置。一個都沒有（拍手的特寫）就給拍得到的那些。"""
+        """這個機位看得到表情的位置。沒有就給看得到臉的；一個都沒有（拍手的特寫）就給拍得到的那些。"""
         seen = self.sees.get(cam["id"]) or []
-        return [n for n in seen if n not in self.half[cam["id"]]] or seen
+        return self.clear(cam) or [n for n in seen if n not in self.half[cam["id"]]] or seen
 
     def way(self):
         """示範用的：哪個機位、本來在那裡的人在哪、衝進來的人從哪裡到哪裡。從拍不到的地方，到看得到臉的地方。"""
         names = list(dict.fromkeys(self.marks.values()))
-        for c in self.cams:
+        for c in sorted(self.cams, key=lambda c: len(self.clear(c)) < 2):      # 例子用哪個機位，它就愛用哪個：先挑兩個人都看得到表情的，不要挑全景
             near, far = self.face(c), [n for n in names if n not in (self.sees.get(c["id"]) or [])]
             to = [n for n in near[1:] if n not in self.sit] or near[1:]
             if to and far:
@@ -130,11 +141,11 @@ class Place:
         sit, stand = "在" + self.there(at) if at else "坐著", "從%s衝到%s" % tuple(map(self.there, way)) if at else "衝進來"
         awkward = next(h["label"] for h in R["how"] if h["key"] == "polite")
         return "\n".join(["演員：阿明演值班的人，小芬演來找他的同事。"] + (["鏡頭：%s，手持。左邊被一疊紙箱擋掉一點。" % cam["name"]] if cam else []) + [
-            "△ 阿明%s，一手拿筷子夾便當，眼睛盯著手機。" % sit, "阿明（小聲）：又漲價喔……", "△ 小芬%s，手上抓著一張單子，撞到紙箱。" % stand, "小芬（急，打斷）：你電話怎麼都不接！",
-            "（停 1 秒）", "△ 阿明嘴裡還有飯，筷子停在半空。", "阿明（%s）：哈哈，我……我手機沒電。" % awkward])
+            "△ 阿明%s，一手拿筷子夾便當，眼睛盯著手機。" % sit, "阿明：又漲價喔……", "△ 小芬%s，手上抓著一張單子，撞到紙箱。" % stand, "小芬（急，打斷）：你電話怎麼都不接！",
+            "（停 1 秒）", "△ 阿明嘴裡還有飯，筷子停在半空。", "阿明：啊？有響嗎？", "小芬：你自己看。", "阿明（%s）：哈哈，我……我手機沒電。" % awkward])
 
 
-TALES = "- 演員有寫背景和個性的，照那個演：他碰到事情怎麼反應、怎麼講話、有什麼小動作；旁邊的人平常怎麼對他，演在對方的口氣和動作裡。這場碰不到的不用寫，也不要叫他自己把背景講出來。\n"
+TALES = "- 演員有寫背景和個性的，照那個演：他碰到事情怎麼反應、怎麼講話、有什麼小動作；旁邊的人平常怎麼對他，演在對方的口氣和動作裡。這場碰不到的不用寫，也不要叫他自己把背景講出來。想法沒點到名的角色，先挑沒寫背景的人來演；寫了背景的，身分對得上才派他。\n"
 OLDER = re.compile(r"(?:^|(?<=[，。！？、…,!?\s]))(阿姨|阿嬤|阿婆|大媽|大嬸|阿伯|阿公|伯伯|大叔|叔叔)(?=[，。！？、…,!?\s]|$)")      # 當面這樣叫人
 
 
@@ -144,6 +155,14 @@ Write %(n)d lines and nothing else. Each line: a Chinese label, then |, then one
 - The English sentence starts with "%(His)s voice is" or "%(He)s" and is an instruction for the voice actor, at most 25 words: pitch, tone, pace, energy, attitude, how sentences end.
 - Every line keeps what the director asked for. Only the way of doing it changes.
 - No age, looks, family, places or things that happen. Never write that %(he)s sounds like a child."""
+
+
+TONES = """You direct voice actors in Taiwan. In the script the director wrote, in Chinese, how one line is spoken. Turn it into one short English phrase that fits after the word "speaking".
+- Say how it sounds: attitude, pace, volume, breath, what leaks out or is held back. At most 14 words, lower case, no full stop.
+- Leave out high or low pitch. It is always the same person's voice.
+- Keep it exactly as strong as the director wrote it: about to do something is not doing it yet.
+- Keep everything the director asked for. Add nothing that happens, no names, no quotes, no he or she.
+- If the words do not describe a way of speaking or a feeling at all, write only NONE."""
 
 
 STORY = 600      # 一個人的背景和個性，一次讀前面這麼多字。選角頁超過會提醒，兩邊要一樣
@@ -219,13 +238,14 @@ class Writer:
         寫完自己先挑一次錯，有錯就把錯處講給它聽再寫一次，最多三次，留毛病最少的那份。改不掉的不會藏起來，網頁上會標。"""
         cast = [p for p in people if p.get("name")]
         place, idea, now = place or Place(), named(idea.strip(), cast), named(now, cast)
-        air = place.air or bool(LIVE.search(idea + title + now))
+        air = "（播報" in now or not OFFAIR.search(idea + title) and (place.air or bool(LIVE.search(idea + title + now)))
         how = [h for h in R["how"] if h["key"] != "chat" and (air or not reads(h))]
-        names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in cast)
-        tales = stories(cast, "\n".join([idea, title, now]))
+        told = "\n".join([idea, title, now])
+        names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in sorted(cast, key=lambda p: 0 if any(n in told for n in (p["name"], p.get("alias")) if n) else 2 if (p.get("story") or "").strip() else 1))      # 它多半從最前面挑：點到名的先，再來是沒寫背景的。寫了「主播」的人不會被派去當別人的同事
+        tales = stories(cast, told)
         system = SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
                                cast_line="最前面先寫一行「演員：誰演誰」，想好了再往下寫。後面" if cast else "", tale_rule=TALES if tales else "",
-                               lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("scene")) + "，", example=place.example(),
+                               lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("group") == "情境") + "，", example=place.example(),
                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")
         ask = ("導演說：\n%s\n" % idea if idea else "") + ("這場叫「%s」。\n" % title if title else "")
         if now.strip():
@@ -234,7 +254,9 @@ class Writer:
             ask += "\n演員只有這些人，用得到的才寫：%s。想法裡講到的每一個人物，都從裡面挑一個人來演，挑年紀和樣子最像的，劇本上寫他的%s，不寫角色。想法沒講到的人物不要加。人不夠的，讓那個角色只在畫面外出聲。\n" % (names, "編號（像 %s）" % next(p["name"] for p in cast if core.CODE.match(p["name"])) if any(core.CODE.match(p["name"]) for p in cast) else "名字") + tales
         best, least, more = "", 1e9, ""
         for warm in (0.7, 0.6, 0.8):
-            got = named(clean(self.ask(system, ask + more, warm, most=2400 + 2 * len(now))), cast)
+            got = named(flat(clean(self.ask(system, ask + more, warm, most=2400 + 2 * len(now))), now), cast)
+            if not any("語氣" in x for x in (R["taste"] if taste is None else taste)):       # 「副導的規則」裡你自己寫了語氣怎麼用，就照你的，不幫你減
+                got = calm(got, now)
             bad = faults(got, ask, place, cast, now, air) if got else []
             score = sum(n for n, _ in bad)
             if got and score < least:
@@ -277,6 +299,14 @@ class Writer:
         got = self.known(text)
         if got is not None:
             return got
+        if text.startswith(core.TONE):
+            for warm in (0.2, 0.6, 0.9):
+                en = " ".join(self.ask(TONES, text[len(core.TONE):], warm, most=80).split()).strip('"“”. ')
+                if en.upper() == "NONE" or (6 < len(en) < 200 and en.isascii() and not re.search(r"\b(he|she|his|her|child|kid)\b", en, re.I)):
+                    en = "" if en.upper() == "NONE" else re.sub(r"^speaking\s+", "", en[0].lower() + en[1:])
+                    self.store.set(self.key(text), en)
+                    return en
+            return text
         tags = set(re.findall(r"PERSON\d+", text))
         for warm in (0.1, 0.5, 0.8):
             en = " ".join(self.ask(ENGLISH % (TAGGED if tags else PLAIN), text.strip(), warm).split()).strip('"“”')
@@ -342,6 +372,55 @@ def reads(h):
     return "anchor" in (h["key"], h.get("base"))
 
 
+# 括號裡寫這些等於沒寫；寫方向、動作、搶話的不是語氣
+FLAT, AIM = re.compile(r"(很|比較|有點)?(平淡|平常|正常|一般|自然|普通|平穩|平平)(地|的|語氣|講話|說話)?|變了|不變|無|沒有|"), re.compile("轉頭|低頭|抬頭|點頭|搖頭|轉身|起身|離開|進來|出去|揮手|聳肩|皺眉|[衝跑走][進出到過回向近開]|[站坐蹲跪]([起下在著到回]|了)|(拍|敲|指|遞|拿|放|擦|摀|抓|推)(著|起|下|開|住|向|給|桌|手|門|臉)|背對|(畫面|鏡頭)外|打斷|搶話|看著|對著|[嘆吸呼吐倒]了?[一口大長幾]*氣|呼吸|咳|清喉嚨|停(頓|.{0,4}秒)")
+# 語氣有輕有重：太多的時候先留重的。沒列到的（疲累、無奈、強裝鎮定……）算輕，自己形容的算中間
+HARD, FIRM = {"sob", "angry", "shock", "afraid", "plead", "loud", "ache", "threat", "pant", "jolt"}, {"rush", "whisper", "happy", "tense", "coax", "cold", "sneer", "fed"}
+
+
+def flat(s, now=""):
+    """副導愛在每一句的括號裡塞東西，「（平淡）」這種等於沒寫的拿掉。導演自己寫的不動。"""
+    out = []
+    for x in s.splitlines():
+        m = SAY.match(x)
+        if m and m.group(2) and x.strip() not in now:
+            keep = [w for w in (re.sub("^語氣(變得)?", "", w.strip()) for w in re.split("[，,、]", m.group(2))) if not FLAT.fullmatch(w)]
+            if keep != [w.strip() for w in re.split("[，,、]", m.group(2))]:
+                x = "%s%s：%s" % (m.group(1), "（%s）" % "，".join(keep) if keep else "", m.group(3))
+        out.append(x)
+    return "\n".join(out)
+
+
+def calm(s, now=""):
+    """副導每一句都標語氣（量過：六場 43 句，標了 43 句），唸出來從頭用力到尾。超過六成就只留三分之一：每個人最重的那句先留，再挑重的。
+    台詞一個字都不動，方向、搶話、一口氣也留著。叫它自己改的話，它會把一整句台詞順手刪掉。你自己寫的不動、不算；播報是在唸稿，也不算。"""
+    his, rows, n, felt = {bare(x) for _, _, x in lines(now)}, s.splitlines(), 0, []
+    kinds = sorted(R["how"], key=lambda h: not h.get("scene"))                    # 跟網頁認語氣的順序一樣：情緒、情境先，基本的在後
+    for k, x in enumerate(rows):
+        m = SAY.match(x)
+        if not m or m.group(1) in ("鏡頭", "機位", "鏡位") or bare(m.group(3)) in his:
+            continue
+        n += 1
+        heavy, rest = 0, []
+        for w in [w.strip() for w in re.split("[，,、]", m.group(2) or "") if w.strip()]:
+            h = next((h for h in kinds if any(y in w for y in h["words"])), None)
+            if AIM.search(w) or h and reads(h):
+                rest.append(w)
+            else:
+                heavy = max(heavy, 1 if h and h["key"] not in HARD | FIRM else 3 if h and h["key"] in HARD else 2)
+        if heavy:
+            felt.append((heavy + bool(re.search("打斷|搶話", m.group(2))), k, m, rest))
+    if n < 5 or len(felt) <= 0.6 * n:
+        return s
+    felt.sort(key=lambda f: f[:2], reverse=True)                                  # 一樣重的留後面那句：戲是越演越緊的
+    best = [next(f for f in felt if f[2].group(1) == who) for who in dict.fromkeys(f[2].group(1) for f in felt)]
+    keep = {f[1] for f in (best + [f for f in felt if f not in best])[:max(2, round(n / 3))]}
+    for _, k, m, rest in felt:
+        if k not in keep:
+            rows[k] = "%s%s：%s" % (m.group(1), "（%s）" % "，".join(rest) if rest else "", m.group(3))
+    return "\n".join(rows)
+
+
 def lines(s):
     """劇本裡的台詞 [(誰, 括號裡寫的, 講什麼)]"""
     return [m.groups(default="") for m in (SAY.match(x.strip()) for x in s.splitlines()) if m and m.group(1) not in ("鏡頭", "機位", "鏡位")]
@@ -355,6 +434,49 @@ def named(text, cast):
         p = m and core.who_is(m.group(1).strip(), cast, True)
         out.append((p["name"] if core.CODE.match(p["name"]) else m.group(1).strip()) + m.group(2) if p else core.called(m.group(1), cast) + m.group(2) if m else core.called(x, cast))
     return "\n".join(out)
+
+
+def faint(rows, place, known, told=""):
+    """整場講話都看不到表情的人：臉太小，或一直背對鏡頭（真的跑過：銀行那場從頭到尾用「兩個窗口」，行員的臉只有 18 點寬、客人整場背對；15 場裡有 6 場這樣）。
+    只講一句的、不知道站哪裡的不算；導演自己點名要那個機位就照他的。回傳講給副導聽的話。網頁上另外真的擺一次再算（app/stage.js 的 faint）。"""
+    if not place.sees or not known:
+        return []
+    names = "|".join(map(re.escape, sorted(set(place.marks.values()), key=len, reverse=True)))
+    go = re.compile(r"(?:到|在|回|往|向|進|坐|站|停|靠|近)[了著]?\s*(%s)" % names)
+    cam, at, looks = None, {}, {}
+    for x in rows:
+        m, say = LENS.match(x), SAY.match(x)
+        if m:
+            cam = place.cam(m.group(1)) or cam
+        elif say and cam and say.group(1) in known and "畫面外" not in (say.group(2) or ""):
+            looks.setdefault(say.group(1), []).append((cam, at.get(say.group(1))))
+        if m or x.startswith("△"):
+            for part in re.split("[，,。；;]", x) if m else [x]:      # 鏡頭那行會一次講好幾個人在哪裡
+                who, to = min((n for n in known if n in part), key=part.index, default=""), go.search(part)
+                if who and to:
+                    at[who] = to.group(1)
+    bad = {}
+    for who, l in looks.items():
+        why = [place.dim(c, n) if n in (place.sees.get(c["id"]) or []) else "" for c, n in l]
+        if len(l) > 1 and all(why) and "看不到臉" not in why and l[0][0]["name"] not in told:
+            bad[who] = (l[0][0], why[0])
+    if not bad:
+        return []
+    cam, spot = next(iter(bad.values()))[0], {who: l[0][1] for who, l in looks.items() if l[0][1]}
+    say, best = lambda c: "「鏡頭：%s，固定。」" % c["name"], None
+    for c in place.cams:                             # 整場換成一個機位，講話的人臉都看得到。最多請一個站著的人換位置
+        good = place.clear(c)
+        off = [w for w, n in spot.items() if n not in good]
+        free = [n for n in good if n not in spot.values() and n not in place.sit]
+        if not off or (len(off) == 1 and free and spot[off[0]] not in place.sit):
+            if best is None or len(off) < len(best[1]):
+                best = (c, off, free)
+    if best:
+        how = "整場改用%s%s，每個人的臉都看得到。" % (say(best[0]), "，把%s改派到「%s」" % (best[1][0], place.there(best[2][0])) if best[1] else "")
+    else:
+        can = [(w, next((c for c in place.cams if spot.get(w) in place.clear(c)), None)) for w in bad]
+        how = "留它開場就好，台詞不要多寫，在原本最重要的那幾句前面插一行換過去：%s。" % "，".join("%s講話用%s" % (w, say(c)) for w, c in can if c) if any(c for _, c in can) else "換一個看得到臉的機位。"
+    return ["「%s」拍過去，%s，整場看不到表情，不行。%s" % (cam["name"], "、".join(w + ("的臉太小" if y == "臉太小" else "背對鏡頭") for w, (_, y) in bad.items()), how)]
 
 
 def faults(got, ask, place, cast, now="", air=True):
@@ -397,10 +519,10 @@ def faults(got, ask, place, cast, now="", air=True):
                     can = [c["name"] for c in place.cams if name in (place.sees.get(c["id"]) or [])]
                     out.append((2, "「%s」拍不到「%s」。%s把人派到「%s」拍得到的：%s。" % (cam["name"], place.there(name), "換成拍得到的機位（%s），或" % "、".join(can[:4]) if can else "", cam["name"], "、".join(map(place.there, place.face(cam))))))
                 break
-    known = [p["name"] for p in cast]
+    known, told = [p["name"] for p in cast], now + ask.split("\n演員只有")[0]
+    out += [(1, x) for x in faint(rows, place, known, told)]
     for who in dict.fromkeys(w for w, hint, _ in lines(got) if known and "畫面外" not in hint and not any(w in n or n in w for n in known)):
         out.append((1, "「%s」不在演員名單上。從名單挑一個人來演他，寫那個人的名字；或在括號裡寫畫面外左邊、畫面外右邊，只聽到聲音。" % who))
-    told = now + ask.split("\n演員只有")[0]
     for n in known + [p["alias"] for p in cast if p.get("alias")]:      # 「短髮圓框眼鏡」「老清潔工」這種是選角用的代號，不會有人這樣叫人。兩三個字的多半是真的名字，不管
         said = [x for _, _, x in lines(got) if n in x and not (core.CODE.match(n) and x in now)]
         if said and (core.CODE.match(n) or len(n) > 3 and n not in told):

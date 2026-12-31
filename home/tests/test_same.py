@@ -41,7 +41,7 @@ def film(rng):
         t += d
     for i in range(rng.randint(0, 5)):
         lines.append({"id": "L%03d" % ((i + 1) * 10), "kind": pick(["say", "breath"]), "who": pick(["ACT01", ""]), "text": pick(["稿子反了。", "……等一下喔"]),
-                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}])})
+                      "how": "chat", "face": "cam", "at": round(rng.random() * t, 2), "dur": round(rng.random() * 4 + 0.5, 2), "audio": pick([None, "F001_SC01_L010_V01"]), **pick([{}, {}, {"lead": "嘆氣"}]), **pick([{}, {}, {"mood": "快哭出來，越講越小聲"}])})
     f = {"id": "F001", "ratio": "9:16", "look": pick([{}, {"note": "手機夜拍"}]), "scenes": [{"id": "SC01", "place": pick([None, "SET01", "SET02"]), "light": pick(["", "L1", "L3"]), "lines": lines, "cuts": cuts, **pick([{}, {}, {"wear": {}}, {"wear": {"ACT01": "W46"}}, {"wear": {"ACT01": "W46", "ACT02": "W07"}}, {"wear": {"ACT02": None, "ACT09": "W01"}}])}]}
     takes = [{"id": "x%d" % i, "scene": "SC01", "cut": pick(cuts)["id"], "n": i, "verdict": pick([None, "pass", "fail", "fail"]), "state": pick(["done", "done", "done", "error"]), "fp": pick(["now", "now", "old"])} for i in range(rng.randint(0, 8))]
     return {"film": f, "takes": takes, "tune": pick([core.TUNE, core.TUNE, {**core.TUNE, "takes": 4, "tries": 4}, {**core.TUNE, "takes": 1, "tries": 1}, {**core.TUNE, "takes": 3, "tries": 6}])}
@@ -228,15 +228,17 @@ console.log(JSON.stringify(out));""")
         web = self.page("""const out = []; let n = 0;
 for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) { const K = w.SD.kit({ id: S.id, studio: S.id }); for (const c of S.cams) for (const m of K.marks(c.id)) { const l = K.poses(m).map((p) => p.key).filter((k) => k !== "lean_in"), pose = l[n % l.length], tall = [158, 170, 185][n++ % 3]; if (!K.sees(c.id, m.id)) continue;
   const s = K.scene([{ who: { height: tall, sex: "F", hair: "long", build: {}, tone: 0.4 }, mark: m.id, pose }], c, "L1").spots[0], q = w.SD.PV.project(c, 480, 864, s.head);
-  out.push([S.id, c.id, m.id, pose, tall, q.x / 480, q.y / 864, q.z, w.SD.PV.toward(c, s.chest, s.yaw), w.SD.PV.toward(c, s.head, s.look)]); } }
+  out.push([S.id, c.id, m.id, pose, tall, q.x / 480, q.y / 864, q.z, w.SD.PV.toward(c, s.chest, s.yaw), w.SD.PV.toward(c, s.head, s.look), !!m.sit && !/^sit/.test(pose)]); } }
 const turn = {}; for (const l of [w.SD.PV.POSE, w.SD.ST.POSE]) for (const [k, p] of Object.entries(l)) if ((p.hy || 0) + (p.twist || 0)) turn[k] = p.hy + p.twist;
 console.log(JSON.stringify({ out, turn }));""")
         import prompt
         self.assertEqual(web["turn"], prompt.HEAD, "哪些姿勢會轉頭、轉幾度")
         near, off, gap = 0, [], lambda a, b: abs((a - b + 180) % 360 - 180)
-        for sid, cam, mark, pose, tall, x, y, far, body, look in web["out"]:
+        for sid, cam, mark, pose, tall, x, y, far, body, look, up in web["out"]:
             sc = {"id": "SC01", "place": sid, "lines": [], "cuts": [{"id": "C010", "in": 0, "out": 4, "cam": cam, "who": ["ACT01"], "block": {"first": [{"who": "ACT01", "mark": mark, "pose": pose}]}}]}
             r = prompt.Script({"id": "F001", "ratio": "9:16", "scenes": [sc]}, sc, 0, {"people": [{"id": "ACT01", "height": tall}], "places": []}, {"head": 0, "keep": 96, "length": 124, "hold": False}).view("first")["ACT01"]
+            if up and not (0 <= x <= 1 and 0 <= y <= 1) and "x" not in r:                                         # 在位子上站起來：拍坐著的人的機位，頭會跑出畫面
+                continue
             self.assertEqual("x" in r, True, (sid, cam, mark, pose))
             if far < 1.5 or not (0 <= x <= 1 and 0 <= y <= 1):                                                    # 太近的、頭在畫面外的，差一點點角度就差很多
                 continue
@@ -346,7 +348,8 @@ const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60
         for h in core.R["how"]:
             self.assertTrue(h["act"]["say"].isascii() and h["en"].isascii(), h["key"])
             self.assertEqual(bool(re.search(r"\b(she|her)\b", h["act"]["say"])), bool(re.search(r"\b(he|his)\b", h["act"].get("him", ""))), h["key"])       # 寫到「她」的，男生要有自己的一句
-            self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
+            self.assertEqual(bool(h.get("scene")), h.get("group") in ("情境", "情緒"), h["key"])
+            self.assertTrue(h.get("group") != "情境" or h["hint"], h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
             self.assertTrue(h.get("scene") or h["read"], h["key"])
 
     def test_sound_of_a_place(self):

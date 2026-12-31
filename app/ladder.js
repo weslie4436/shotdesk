@@ -39,7 +39,7 @@
   };
 
   /* 比拍法要公平：同機位、同燈光、同站位的地方一律用同一張圖；同一個人用同樣語氣講同一句話，一律用同一段聲音 */
-  const slot = (s, c, which) => [c.cam, s.light, JSON.stringify((c.block || {})[which] || [])].join("|"), words = (l) => [l.kind, l.who, l.name || "", l.how, SD.saidText(l), l.spell || ""].join("|");
+  const slot = (s, c, which) => [c.cam, s.light, JSON.stringify((c.block || {})[which] || [])].join("|"), words = (l) => [l.kind, l.who, l.name || "", SD.tellOf(l), SD.saidText(l), l.spell || ""].join("|");
   const ends = (s) => s.cuts.flatMap((c) => [["first", c], ["last", c]]).filter(([w, c]) => w === "last" || c.link === "none");
   T.samePic = (film, s, c, which) => {
     if (!film.ladder) return 0;

@@ -306,6 +306,24 @@ class Takes(unittest.TestCase):
                 self.assertEqual(s.call_count, 2 if how == "jolt" else 0, how)
         self.assertNotEqual(*[c.args[1] for c in s.call_args_list])                         # 兩個版本震得不一樣
 
+    def test_his_own_words_for_a_tone(self):
+        """他自己形容的語氣接在指令裡。選了別的語氣的，兩樣都要；寫到小聲的，音量也要小。沒翻成英文就用中文講。"""
+        told = []
+        self.v.ask_acting = lambda text, say, cfg, ref, seed: told.append((say, cfg)) or self.sound(text)
+        who, chat, rush = {"id": "ACT01", "sex": "F", "age": 30, "voice": {}}, voice.HOW["chat"]["act"], voice.HOW["rush"]["act"]
+        list(self.v.line(self.line(how="chat"), who))
+        self.assertEqual(told[-1], (chat["say"], chat["cfg"]))
+        list(self.v.line(self.line(how="chat", mood="快哭出來"), who, 0, "on the edge of tears"))
+        self.assertEqual(told[-1], ("Speaking on the edge of tears.", 2.5), "平常講話那句會把情緒拉平，不要一起給")
+        list(self.v.line(self.line(how="rush", mood="壓著火"), who, 0, "壓著火"))
+        self.assertEqual(told[-1], (rush["say"] + " 用壓著火的語氣說話。", 2.5))
+        told.clear()
+        list(self.v.line(self.line(how="chat", mood="快哭出來", lead="嘆氣"), who, 0, "on the edge of tears"))
+        self.assertTrue(told and all("on the edge of tears" in t for t, _ in told[1:] or told), told)
+        with mock.patch.object(voice, "tidy", wraps=voice.tidy) as t:
+            list(self.v.line(self.line(how="rush", mood="小聲，壓著火"), who, 0, "quietly, holding back anger"))
+        self.assertEqual({c.args[1] for c in t.call_args_list}, {voice.HOW["whisper"]["db"] + 3})
+
     def test_he_or_she(self):
         """播報分神的指令寫到「她」。男主播要換成「他」那句，不然聲音會被拉往女生。先嘆氣再講的也一樣。"""
         told = []

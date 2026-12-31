@@ -422,6 +422,8 @@ class Script:
             if core.lead(l) and not off and not gone and l["at"] >= self.t0 - 0.05:
                 out.append("%s %s, then starts speaking." % (cap(who), breath(l["lead"])["en"]))
             how = HOW.get(l.get("how") or "chat", HOW["chat"])["en"]
+            mood = self.say(core.TONE + l["mood"]).replace(core.TONE, "") if l.get("mood") else ""      # 他自己形容的語氣，臉上也要看得出來
+            how += ", " + mood if mood else ""
             words = "<d>[Chinese] %s%s</d>" % (text, "<cutoff>" if cut_b else "")
             away = not off and not gone and l.get("who") not in self.on("first") + self.on("last") and not self.passes(l.get("who"))      # 人在旁邊、鏡頭沒拍到他的臉
             if off or gone or away:
@@ -938,7 +940,7 @@ HEAD = {"sit_left": -50, "sit_right": 50, "look_l": 60, "look_r": -60, "sit_look
         "stand_talk": 6, "jacket_b": 2, "rail_look": 60, "phone_ear": -6, "sit_chin": -10, "sit_turn": 66}
 # 眼睛在忙別的：不寫看著誰
 BUSY = {"sit_down", "sit_phone", "stand_phone", "sit_makeup", "sit_shoes", "sit_collar", "sit_roll", "roll", "stand_paper", "stand_rail", "stand_down", "sit_head", "jacket_a", "jacket_b", "write_board", "wash", "press", "scan", "pour",
-        "reach_up", "bow", "sit_write", "sit_type", "sit_nap", "sit_eat", "eat", "sit_sip", "sit_drink", "drink", "db_curl", "sit_curl", "sit_press", "bar_grip", "lean_in"}
+        "cover", "sit_cover", "wipe", "sit_wipe", "reach_up", "bow", "sit_write", "sit_type", "sit_nap", "sit_eat", "eat", "sit_sip", "sit_drink", "drink", "db_curl", "sit_curl", "sit_press", "bar_grip", "lean_in"}
 
 CHEW = {"sit_eat", "eat", "sit_sip", "sit_drink", "drink", "sit_makeup"}      # 嘴巴本來就在動：在旁邊聽的時候不能寫「閉著嘴」
 # 站位板的姿勢（app/previz.js 和 app/sets.js 的 POSE）換成英文。只寫姿勢，朝哪邊不寫在這裡：那要看機位在哪，見 facing()
@@ -975,6 +977,24 @@ POSE = {
     "sit_makeup": "sits at the make-up table touching up face powder, looking into a mirror just outside the frame",
     "sit_shoes": "sits on a stool, bending down to put on a shoe",
     "stand_rail": "stands at the clothes rail with one hand on a hanger",
+    "reach": "stands with one arm held out in front",
+    "sit_reach": "sits with one arm held out in front",
+    "hold": "stands holding papers in both hands in front of the chest",
+    "sit_hold": "sits holding papers in both hands in front of the chest",
+    "phone_up": "stands holding a phone in one hand at waist height, not looking at it",
+    "sit_phone_up": "sits holding a phone in one hand in front of the lap, not looking at it",
+    "cover": "stands with the face covered by both hands",
+    "sit_cover": "sits bent forward with the face buried in both hands",
+    "wipe": "stands wiping the eyes with one hand",
+    "sit_wipe": "sits wiping the eyes with one hand",
+    "mic": "stands holding a microphone near the mouth in one hand",
+    "sit_mic": "sits holding a microphone near the mouth in one hand",
+    "belly": "stands slightly bent with both hands pressed to the stomach",
+    "sit_belly": "sits slightly bent with both hands pressed to the stomach",
+    "sit_wave": "sits gesturing with one raised hand",
+    "sit_arms": "sits with the arms crossed over the chest",
+    "fwd": "stands leaning the upper body forward",
+    "sit_fwd": "sits leaning the upper body forward",
     # 學校、銀行、辦公室、店面才有的
     "write_board": "stands writing on the blackboard with a raised arm",
     "lean_rail": "stands leaning on the railing with both hands, looking out",
@@ -1012,6 +1032,10 @@ POSE = {
     "sit_rest": "sits leaning forward and catching the breath, both hands on the knees",
     "sit_turn": "sits with the upper body turned around, talking to someone behind",
 }
+# 手上有事、頭轉向旁邊：代號後面多 _l、_r，跟網頁的 PV.both 同一份。做的事一樣，臉朝哪邊由 facing() 寫
+for _k in ("wave", "sit_wave", "stand_desk", "counter", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd"):
+    for _e, _s in (("_l", 1), ("_r", -1)):
+        POSE[_k + _e], HEAD[_k + _e] = POSE[_k], (50 if _k.startswith("sit") else 60) * _s
 # 沒有空景照片的時候，每個場景是什麼地方、三種燈光是什麼樣子（specs/ 的 lights）。"" 是整個場景，前面寫機位的是裡面另外一間
 ROOM = {
     "SET01": {"": "a small television news studio with dark backdrop panels, a wall screen and an anchor desk with a thin top on an open metal frame",

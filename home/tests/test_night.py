@@ -662,7 +662,8 @@ class NightTest(unittest.TestCase):
         got = write("SET02", "L1", idea="停電了")
         self.assertEqual((got["place"].photo, [c["name"] for c in got["place"].cams], got["place"].sees, got["place"].light), (True, ["窗邊"], {}, ""))
         self.s.save_library({k: v for k, v in self.s.library()[1].items() if k != "taste"}, self.s.library()[0])
-        got = write("SET01", "L2", idea="補妝", sees={"F": ["vanity"], "A": ["seat", "front"]}, half={"A": ["front"]})
+        got = write("SET01", "L2", idea="補妝", sees={"F": ["vanity"], "A": ["seat", "front"], "A2": ["seat", "deskR"]}, half={"A": ["front"]}, tiny={"A2": ["seat"]}, back={"A2": ["deskR"]})
+        self.assertEqual((got["place"].tiny["A2"], got["place"].back["A2"], got["place"].clear({"id": "A"})), (["主播位"], ["桌子右邊"], ["主播位"]))
         self.assertEqual((got["taste"], got["place"].name, got["place"].sees["F"], got["place"].half["A"]), (None, "小新聞棚", ["化妝台前"], ["桌子前面"]))      # 沒改過規則就用規則表那份
 
     # ------------------------------------------------------------ 白天的小工作
@@ -687,6 +688,25 @@ class NightTest(unittest.TestCase):
         self.assertEqual(sorted(m["id"] for m in self.s.media("F001_") if m["kind"] != "film" and "_U" not in m["id"]),
                          ["F001_SC01_C010_S01", "F001_SC01_C010_S02", "F001_SC01_C010_S03", "F001_SC01_C010_S04", "F001_SC01_L010_V01", "F001_SC01_L010_V02"])
         self.assertEqual(media.count(self.s.media_path("F001_X01")), 72)
+
+    def test_his_own_words_for_a_tone(self):
+        """清單上沒有的語氣他自己寫：副導先翻好，再開配音；副導不在就照中文給，不能默默丟掉。做好的那段記著是哪種語氣唸的。"""
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        def ask(**more):
+            d = self.s.film("F001")[1]
+            d["scenes"][0]["lines"] = [{"id": "L010", "kind": "say", "who": "ACT01", "text": "好", "how": "chat", "face": "cam", "at": 0.2, "dur": 1, **more}]
+            self.s.save_film(d, self.s.film("F001")[0])
+            self.s.add_job("F001", "voice", "v1", scene="SC01", line="L010")
+            self.go()
+            m = self.s.media("F001_SC01_L010_V")[-1]
+            return self.v.mood, m.get("how"), m.get("mood")
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.assertEqual(ask(), ("", "chat", None))
+        self.assertEqual(self.w.asked, [], "沒寫就不用叫副導")
+        self.assertEqual(ask(mood="快哭出來"), ("EN(快哭出來)", "chat", "快哭出來"))
+        self.assertEqual(self.w.asked, [core.TONE + "快哭出來"])
+        self.w.dead = True
+        self.assertEqual(ask(how="rush", mood="壓著火"), ("壓著火", "rush", "壓著火"))
 
     def cast(self, *people):
         """選角板：每個人的錨點圖都放好。"""

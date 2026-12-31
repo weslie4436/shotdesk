@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -309,7 +310,7 @@ class Voices:
         """請耳朵聽幾段，跟稿子對。items 是 [(聲音, 稿子)]；split 是 (整句, [一小段一小段])，順便問每一小段該唸哪些字。
 
         還沒裝、或它自己出錯，回 None：少這一關照樣能唸，只是字要他自己聽。"""
-        at, tmp, pad = self.cfg.path("models", "ear"), self.cfg.path("work", "ear"), np.zeros(SR // 10, np.float32)
+        at, tmp, pad = self.cfg.path("models", "ear"), self.cfg.path("work", "ear", str(os.getpid())), np.zeros(SR // 10, np.float32)      # 每個程式自己一格：兩個同時在聽，檔名一樣會聽到對方那段
         if self.deaf > 1 or not all(os.path.isfile(os.path.join(at, f)) for f in ear.FILES):
             return None
         os.makedirs(tmp, exist_ok=True)
@@ -332,6 +333,8 @@ class Voices:
             self.deaf += 1                            # 連續兩次就不再試，不要每句都等它；重開主機才會再試
             print("耳朵沒聽成：%s" % str(e)[:200], flush=True)
             return None
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     # ------------------------------------------------------------ 兩顆模型各自的叫法
     def ask_basic(self, text, ref, seed):
@@ -450,8 +453,9 @@ class Voices:
         return best[1:]
 
     # ------------------------------------------------------------ 唸一句
-    def line(self, l, person, start=0):
-        """一句話或一段呼吸，做幾個版本。一次給一個：(聲音, 說明)。start 是已經做過幾個，種子才不會重複。"""
+    def line(self, l, person, start=0, mood=""):
+        """一句話或一段呼吸，做幾個版本。一次給一個：(聲音, 說明)。start 是已經做過幾個，種子才不會重複。
+        mood 是他自己形容的語氣（快哭出來、壓著火），副導翻成英文的那句；沒翻就是中文。"""
         if l["kind"] == "breath":
             yield from self.breathe(l, person, start)
             return
@@ -460,14 +464,19 @@ class Voices:
         if not re.search(r"[^\W_]", plain):              # 只有「……」：引擎會亂唸一串聲音出來
             raise RuntimeError("這句沒有字可以唸。要他不說話，就寫成動作")
         say = (person or {}).get("sex") == "M" and act.get("him") or act["say"]      # 指令裡寫到「她」的，男生有自己的一句
+        cfg, db = act["cfg"], how["db"]
+        if mood:
+            own = "Speaking %s." % mood if mood.isascii() else "用%s的語氣說話。" % mood
+            say, cfg = own if how["key"] == "chat" else say + " " + own, max(cfg, 2.5)
+            db = min(db, HOW["whisper"]["db"] + 3) if any(w in l.get("mood", "") for w in HOW["whisper"]["words"]) else db      # 「小聲，生氣」：生氣，但是小聲
         ref, same = self.ref(person, how["key"], l.get("name"))
         if core.lead(l):
-            yield from self.sigh(l, plain, how, say, ref, start)
+            yield from self.sigh(l, plain, how, say, ref, start, bool(mood))
             return
-        for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same or MARK.search(l.get("spell") or "")):
+        for by, k in [("acting", 0), ("acting", 1)] + [("basic", 0)] * bool(same and not mood or MARK.search(l.get("spell") or "")):      # 基本聲音不會演，有寫語氣的就不多唸它
             seed = 7 + 13 * (start + k)
             x, off = self.sane((lambda again, off: self.ask_basic(marked, ref, seed + 1009 * again)) if by == "basic" else
-                          (lambda again, off: self.ask_acting((act["tag"] + " " + easy(plain, off)).strip(), say, act["cfg"], ref, seed + 1009 * again)), how["db"], plain, how["rate"])
+                          (lambda again, off: self.ask_acting((act["tag"] + " " + easy(plain, off)).strip(), say, cfg, ref, seed + 1009 * again)), db, plain, how["rate"])
             if x is not None and how.get("shake"):           # 坐在按摩椅上：唸完再加椅子的震動
                 x = tidy(shake(x, seed, how["shake"]), how["db"])
             if x is not None:
@@ -487,13 +496,13 @@ class Voices:
             raise RuntimeError("換出來是空的，再按一次試試")
         yield y, {"by": "alike", "nc": True, **told(off)}
 
-    def sigh(self, l, plain, how, say, ref, start):
+    def sigh(self, l, plain, how, say, ref, start, mood=False):
         """先嘆一口氣再講：整句一口氣演完，不切。做兩個版本，聽得到那口氣的才算。
 
         導演說像的那段，嘆氣很輕：開口前漏一口氣，第一個字拖長往下掉。寫成又長又大聲的嘆氣，他說不像。所以指令只寫累，不寫嘆氣多大聲。"""
         import prompt
         b, n, last, off = prompt.breath(l["lead"]), 0, None, []
-        say = b["first"] if how["key"] in ("chat", "tired", "pant") else say + " " + b["first"]
+        say = b["first"] if how["key"] in ("chat", "tired", "pant") and not mood else say + " " + b["first"]
         for k in range(6):
             x = tidy(self.ask_acting(b["tag"][0] + " " + easy(plain, off), say, 2.5, ref, 7 + 13 * k + 1009 * start), how["db"])
             if x is None:

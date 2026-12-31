@@ -194,9 +194,10 @@ class ServerTest(unittest.TestCase):
         """請副導寫的單子：場景表（每個機位拍得到哪些位置）和要補齊的劇本要送得到夜班；太長的、形狀不對的不收。"""
         def ask(key, **more):
             return self.ask("POST", "/api/op", {"key": key, "op": "job", "job": {"id": "j" + key, "kind": "write", "film": "F001", "scene": "SC01", "idea": "稿子反了", **more}})[0]
-        self.assertEqual([ask("w1", sees={"A": ["seat", "front"], "F": []}, half={"A": ["front"]}, text="女主播：今天北部下大雨。"), ask("w2")], [200, 200])
+        self.assertEqual([ask("w1", sees={"A": ["seat", "front"], "F": []}, half={"A": ["front"]}, tiny={"A2": ["seat"]}, back={"C": ["deskR"]}, text="女主播：今天北部下大雨。"), ask("w2")], [200, 200])
         self.assertEqual([(j.get("idea"), j.get("sees"), j.get("half"), j.get("text")) for j in self.s.jobs()], [("稿子反了", {"A": ["seat", "front"], "F": []}, {"A": ["front"]}, "女主播：今天北部下大雨。"), ("稿子反了", None, None, None)])
-        for k, more in enumerate(({"text": "字" * 4001}, {"idea": "字" * 2001}, {"sees": ["A"]}, {"sees": {"A": "seat"}}, {"sees": {"A": ["../x"]}}, {"half": {"A": ["../x"]}}, {"half": ["front"]}, {"sees": {"C%d" % n: [] for n in range(61)}})):
+        self.assertEqual([(j.get("tiny"), j.get("back")) for j in self.s.jobs()], [({"A2": ["seat"]}, {"C": ["deskR"]}), (None, None)])
+        for k, more in enumerate(({"tiny": {"A": ["../x"]}}, {"back": ["seat"]}, {"text": "字" * 4001}, {"idea": "字" * 2001}, {"sees": ["A"]}, {"sees": {"A": "seat"}}, {"sees": {"A": ["../x"]}}, {"half": {"A": ["../x"]}}, {"half": ["front"]}, {"sees": {"C%d" % n: [] for n in range(61)}})):
             self.assertEqual(ask("w%d" % (k + 3), **more), 400, more)
 
     def test_judge(self):

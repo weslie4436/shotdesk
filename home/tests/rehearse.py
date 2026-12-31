@@ -94,14 +94,14 @@ class Voices(fakes.Voices):
         self.up = True
         return self.real.invent(person, want, way, like)
 
-    def line(self, l, person, start):
+    def line(self, l, person, start, mood=""):
         self.up = True
         if (person or {}).get("voice"):
             r, same = self.real.ref(person, l.get("how") or "chat", l.get("name"))
             with wave.open(io.BytesIO(r["wav"])) as f:
                 x = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
             with open(self.heard, "w", encoding="utf-8") as f:
-                json.dump({"key": r["key"], "text": r["text"], "same": same, "sec": round(r["sec"], 2), "peak": round(float(np.abs(x).max()), 3)}, f, ensure_ascii=False)
+                json.dump({"key": r["key"], "text": r["text"], "same": same, "sec": round(r["sec"], 2), "peak": round(float(np.abs(x).max()), 3), "mood": mood}, f, ensure_ascii=False)
         n = int(24000 * (0.5 + 0.21 * len(l.get("text") or "")))
         for k, by in enumerate(("acting", "acting")):          # 跟真的一樣：表演聲音兩個版本
             t = np.arange(int(n * (1 + 0.1 * k))) / 24000

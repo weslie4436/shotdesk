@@ -26,8 +26,24 @@
   }));
   const oddly = (s, odd) => {
     const at = (id) => { const n = spot(kit(s).S.marks.find((m) => m.id === id)); return /(員|客人|的人|另一位)$/.test(n) ? n + "的位置" : n; };      /* 「二號窗口的客人」是位置的名字，不加這幾個字會看成要走到別人那裡 */
-    const say = (x) => x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.chair ? `${at(x.mark)}沒有椅子，${SD.nameOf(x.who)}先擺成站著。要坐的話，換一個有椅子的位置。` : x.none ? `${SD.nameOf(x.who)}在${at(x.mark)}講話，「${camName(s, x.cam)}」拍不到那裡，也沒有別人，畫面會是空的。` : x.moved ? `${SD.nameOf(x.who)}本來在${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，先移到${at(x.moved)}。要在別的地方，就在動作裡寫位置。`
-      : x.half ? `${SD.nameOf(x.who)}講話的時候看不到臉，「${camName(s, x.cam)}」拍${at(x.mark)}只拍得到身體。` : `${SD.nameOf(x.who)}要走到${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，畫面裡看不到人。`;
+    /* 「兩個窗口」拍過去，F019 的臉太小、F001 背對鏡頭，整場講話看不到表情。想看清楚：F019 講話用「櫃檯正面」，F001 講話用「從櫃檯裡看客人」。 */
+    const dim = (x) => {
+      const cam = (id) => `「${camName(s, id)}」`, can = x.faint.filter((p) => p.try.length).map((p) => `${SD.nameOf(p.who)}講話用${cam(p.try[0])}`).join("，"), how = x.all ? `整場用${cam(x.all.cam)}${x.all.who ? `，${SD.nameOf(x.all.who)}改站${at(x.all.mark)}` : ""}` : can;
+      return `${cam(x.cam)}拍過去，${x.faint.map((p) => SD.nameOf(p.who) + (p.why === "small" ? "的臉太小" : "背對鏡頭")).join("、")}，整場講話看不到表情。${how ? `想看清楚：${how}。` : ""}`;
+    };
+    /* 還有別的機位拍得到他，就講是哪幾個 */
+    const tip = (x) => (x.try && x.try.length ? `要拍到的話，在這之前換成${x.try.slice(0, 2).map((id) => `「${camName(s, id)}」`).join("或")}。` : "");
+    const say = (x) => {
+      if (x.faint) return dim(x);
+      if (x.bad) return `這個場景沒有「${x.bad}」這個機位，先空著。`;
+      const who = SD.nameOf(x.who), cam = `「${camName(s, x.cam)}」`, spot = at(x.mark);
+      if (x.chair) return `${spot}沒有椅子，${who}先擺成站著。要坐的話，換一個有椅子的位置。`;
+      if (x.unseen) return `${who}在${spot}，${cam}拍不到，這個動作不會出現在畫面裡。${tip(x)}`;
+      if (x.none) return `${who}在${spot}講話，${cam}拍不到那裡，也沒有別人，畫面會是空的。${tip(x)}`;
+      if (x.moved) return `${who}本來在${spot}，${cam}拍不到那裡，先移到${at(x.moved)}。要在別的地方，就在動作裡寫位置。`;
+      if (x.half) return `${who}講話的時候看不到臉，${cam}拍${spot}只拍得到身體。`;
+      return `${who}${x.go ? "要走到" : "在"}${spot}，${cam}拍不到那裡，畫面裡看不到人。${tip(x)}`;
+    };
     return odd.length > 0 && h("ul", { class: "odd sm" }, odd.map((x, i) => h("li", { key: i, class: "warn" }, `${x.cut}：` + say(x))));
   };
   /* 劇本寫到制服、女僕裝，或在有專用制服的地方拍，可是還沒有人穿那一類：講一聲，直接從這裡挑 */
@@ -38,7 +54,7 @@
   };
   const seen = (s) => {
     const j = draft(s), ready = j && j.state === "done", now = stage(s), real = !ready && (now === "same" || (now === "none" && s.cuts.length > 0)), text = ready ? j.result : s.script;
-    if (!text.trim() && !real) return h("div", { class: "seen", key: "seen" }, h("div", { class: "empty" }, h("h2", null, "這裡會先看到拍成怎樣"), h("p", { class: "dim" }, "左邊一有劇本，這裡就照語速估每句多長，切成 3 到 5 秒一個 cut，照劇本寫的機位和位置把人擺好。還沒按「照劇本排時間」之前都只是先看看。")));
+    if (!text.trim() && !real) return h("div", { class: "seen", key: "seen" }, h("div", { class: "empty" }, h("h2", null, "這裡會先看到拍成怎樣"), h("p", { class: "dim" }, "一有劇本，這裡就照語速估每句多長，切成 3 到 5 秒一個 cut，照劇本寫的機位和位置把人擺好。還沒按「照劇本排時間」之前都只是先看看。")));
     const t = real ? { out: s, odd: [] } : tryOut(s, text), sc = t.out, len = SD.sceneEnd(sc);
     return h("div", { class: "seen", key: "seen" }, h("div", { class: "row wrap" }, h("h3", null, ready ? "副導這份會拍成" : real ? "排好了" : "會拍成"), h("span", { class: "dim" }, `${sc.cuts.length} 個 cut，${real ? "" : "約 "}${len.toFixed(1)} 秒`)), oddly(s, t.odd), wearHint(s, sc, text), plan(sc, real && ((c) => SD.go({ board: "sound", cut: c.id, line: "" }))));
   };
@@ -51,7 +67,7 @@
     SD.ask(() => [h("h2", null, "照劇本重新排時間？"), h("p", null, `這場的台詞、cut 和站位會整個重來。${[own && `${own} 句已經有聲音`, set && `${set} 個 cut 已經選好首尾幀`, used && `已經拍了 ${used} 支 take`].filter(Boolean).join("、")}，重排之後會對不起來。`), h("p", { class: "dim" }, "只想改一兩句的話，到「聽聲音」直接在台詞上改就好，不用重排。重排後可以按復原。"), h("div", { class: "acts" }, SD.btn("不要", SD.shut), SD.btn("重排", go, { pri: true }))]);
   };
   const foot = (s) => {
-    const now = stage(s), ready = (draft(s) || {}).state === "done", hint = { new: "看過右邊沒問題再按。", changed: "劇本改過，時間還是照舊的。", same: "", none: "" }[now];
+    const now = stage(s), ready = (draft(s) || {}).state === "done", hint = { new: "看過排法沒問題再按。", changed: "劇本改過，時間還是照舊的。", same: "", none: "" }[now];
     return h("div", { class: "foot row wrap", key: "foot" }, now === "same" && SD.btn("去聽聲音", () => SD.go({ board: "sound" }), { pri: !ready }), SD.btn(now === "new" || now === "none" ? "照劇本排時間" : "照劇本重排", () => rebuild(s), { pri: now !== "same" && !ready, off: now === "none" }), hint && h("span", { class: (now === "changed" ? "warn" : "dim3") + " sm" }, hint));
   };
 

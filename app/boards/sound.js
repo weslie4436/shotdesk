@@ -66,7 +66,10 @@
 
   /* ---------- 機器唸的聲音：唸好了問一聲再放，改過詞的不算數 ---------- */
   const VOICED = ["say", "breath"], going = (j) => j.state === "queued" || j.state === "running";
-  const same = (l, id) => { const m = A.media.get(id); return !m || m.text === undefined || m.text === SD.saidText(l); };
+  /* 詞改過、語氣改過，機器唸的那段就是舊的。你自己錄的、照你演的換聲音，語氣是你演的，不算 */
+  const aged = (l, id) => { const m = A.media.get(id); return !m || m.text === undefined ? "" : m.text !== SD.saidText(l) ? "舊的詞" : m.how && l.kind === "say" && m.by !== "alike" && SD.tellOf(m) !== SD.tellOf(l) ? "舊的語氣" : ""; };
+  const same = (l, id) => !aged(l, id);
+  const tell = (l) => [l.how !== "chat" || !l.mood ? (SD.HOW[l.how] || SD.HOW.chat).label : "", l.mood].filter(Boolean).join("，");
   const stale = (l) => !!l.audio && !same(l, l.audio);
   const readFor = (s, l) => SD.mediaOf(full(s, l), "voice").filter((m) => /_V\d+$/.test(m.id) && same(l, m.id));
   const putVoices = (s, list) => {
@@ -90,10 +93,10 @@
       h("tbody", null, [...s.lines].sort((a, b) => a.at - b.at).map((l) => {
         const who = l.name || (l.who ? SD.nameOf(l.who) : ""), kind = l.kind === "say" ? null : KIND[l.kind];
         const play = SD.btn("", (e) => { e.stopPropagation(); if (SD.sound.solo === l.id) SD.sound.stop(); else SD.guard(SD.sound.one(l)); }, { icon: "play", bare: true, title: "只聽這句" });
-        const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) ? "warn" : "dim") }, stale(l) ? "舊的詞" : SRC[l.src] || "")) : h("span", { class: "dim3 sm" }, l.kind === "say" ? "還沒有" : "可不放");
+        const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) ? "warn" : "dim") }, aged(l, l.audio) || SRC[l.src] || "")) : h("span", { class: "dim3 sm nw" }, l.kind === "say" ? "還沒有" : "可不放");
         const pick = { class: "pickable" + (hot(l.id) ? " now" : ""), "aria-selected": String(A.ui.line === l.id), key: l.id, onclick: () => { SD.go({ line: l.id, sheet: small }); if (!SD.sound.playing) { SD.sound.seek(l.at); SD.draw(); } } };
-        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && l.how !== "chat" && SD.HOW[l.how].label, l.kind === "say" && l.face !== "mate" && SD.FACE[l.face].label].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
-        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "nw dim" }, l.kind === "say" ? SD.HOW[l.how].label : ""), h("td", { class: "nw dim" }, l.face === "mate" || l.kind !== "say" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
+        if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && (l.how !== "chat" || l.mood) && tell(l), l.kind === "say" && l.face !== "mate" && SD.FACE[l.face].label].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
+        return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "dim" }, h("div", { class: "tell" }, l.kind === "say" ? tell(l) : "")), h("td", { class: "nw dim" }, l.face === "mate" || l.kind !== "say" ? "" : SD.FACE[l.face].label), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
       }))));
   };
   const view = () => {
@@ -126,6 +129,7 @@
       SD.seg(l.kind, R.kinds, (v) => setLine(l.id, "改種類", { kind: v })),
       SD.field(say ? "台詞" : "說明", SD.text(l.text, (v) => edit("改台詞", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.text = v; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); }, "text" + l.id), { area: 3 })),
       say && h("div", { class: "pair" }, SD.field("誰講的", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: SD.tagOf(x) })), (v) => setLine(l.id, "改誰講的", { who: v, name: "" }), { none: l.name || "路人" })), SD.field("怎麼講", SD.pickOne(l.how, R.how, (v) => edit("改語氣", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.how = v; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); })))),
+      say && SD.field("語氣再補一句", SD.text(l.mood || "", (v) => edit("補語氣", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v.trim()) x.mood = v; else delete x.mood; }, "mood" + l.id), { place: "例：快哭出來、壓著火", more: { maxlength: 40, onchange: (e) => { const v = e.target.value.trim(); if (v !== (l.mood || "")) edit("補語氣", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v) x.mood = v; else delete x.mood; }, "mood" + l.id); } } }), "上面選不到的，用白話寫。配音和臉上的表情都照這個演。"),
       say && h("div", null, SD.tick(!!l.lead, (v) => edit(v ? "開口前先嘆氣" : "不嘆氣了", (sc) => { const x = sc.lines.find((y) => y.id === l.id); if (v) x.lead = "嘆氣"; else delete x.lead; if (!x.audio) SD.setDur(sc, l.id, SD.lineSec(x)); }), "開口前先嘆一口氣")),
       say && how.hint && h("p", { class: "sm dim" }, how.hint),
       l.kind === "breath" && SD.field("誰的呼吸", SD.pickOne(l.who, A.lib.people.map((x) => ({ key: x.id, label: SD.tagOf(x) })), (v) => setLine(l.id, "改誰的呼吸", { who: v, name: "" }), { none: l.name || "跟旁邊那句同一個人" })),
@@ -133,13 +137,13 @@
       h("div", { class: "pair" }, SD.field("從第幾秒", SD.num(l.at, (v) => setLine(l.id, "移動台詞", { at: SD.r2(v) }), { min: 0, step: 0.1 })), SD.field("幾秒", SD.num(l.dur, (v) => edit("改長度", (sc) => SD.setDur(sc, l.id, v)), { min: 0.2, step: 0.1 }), l.audio ? "" : "照語速估的")),
       h("hr"),
       h("h3", null, "聲音"),
-      vers.length > 0 && h("ul", { class: "col g4" }, vers.map((m, i) => h("li", { key: m.id, class: "row" }, h("label", { class: "tick grow" }, h("input", { type: "radio", name: "ver", checked: l.audio === m.id, onchange: () => useSound(s, l, m.id, m.dur, /_R/.test(m.id) ? "rec" : "tts") }), h("span", null, m.name || `${/_R/.test(m.id) ? "你錄的" : m.by === "alike" ? "照你演的" : m.by === "acting" ? "表演聲音" : m.by === "basic" ? "基本聲音" : "機器唸的"} ${i + 1}`, h("span", { class: "dim3" }, " " + m.dur.toFixed(1) + " 秒"), m.off && h("span", { class: "warn sm" }, ` 「${[...m.off].join("、")}」可能唸錯`), !same(l, m.id) && h("span", { class: "warn sm" }, " 舊的詞"))), SD.btn("", () => SD.guard(SD.sound.one({ ...l, audio: m.id, id: m.id })), { icon: "play", bare: true, title: "聽" })))),
+      vers.length > 0 && h("ul", { class: "col g4" }, vers.map((m, i) => h("li", { key: m.id, class: "row" }, h("label", { class: "tick grow" }, h("input", { type: "radio", name: "ver", checked: l.audio === m.id, onchange: () => useSound(s, l, m.id, m.dur, /_R/.test(m.id) ? "rec" : "tts") }), h("span", null, m.name || `${/_R/.test(m.id) ? "你錄的" : m.by === "alike" ? "照你演的" : m.by === "acting" ? "表演聲音" : m.by === "basic" ? "基本聲音" : "機器唸的"} ${i + 1}`, h("span", { class: "dim3" }, " " + m.dur.toFixed(1) + " 秒"), m.off && h("span", { class: "warn sm" }, ` 「${[...m.off].join("、")}」可能唸錯`), !same(l, m.id) && h("span", { class: "warn sm" }, " " + aged(l, m.id)))), SD.btn("", () => SD.guard(SD.sound.one({ ...l, audio: m.id, id: m.id })), { icon: "play", bare: true, title: "聽" })))),
       h("div", { class: "tri" }, SD.btn(rec ? `停止 ${SD.sound.recSec().toFixed(1)}` : "自己演一次", () => SD.guard(record(s, l)), { icon: rec ? "stop" : "mic", pri: rec }), SD.btn("傳檔案", () => SD.file("audio/*", false, ([f]) => SD.guard(SD.addSound(full(s, l), f, { name: f.name }).then((r) => useSound(s, l, r.id, r.dur, "up")))), { icon: "upload" }), (say || l.kind === "breath") && SD.btn("請機器唸", () => { SD.addJob("voice", { scene: s.id, line: l.id }); SD.say(SD.home && SD.home.on() ? "排進去了，唸好會放在上面讓你選" : "記下來了，電腦接上後會唸"); }, { off: !(l.text || "").trim() || busy })),
       say && like && SD.btn(`把你演的換成「${whose}」的聲音`, () => { SD.addJob("voice", { scene: s.id, line: l.id, like: like.id }); SD.say(SD.home && SD.home.on() ? "排進去了，換好會放在上面讓你選" : "記下來了，電腦接上後會換"); }, { off: busy }),
       say && h("p", { class: "sm dim" }, like ? "停頓、快慢、大小聲照你演的，聲音換成角色的。語調是機器重新長的，有時候會變平。它會換好幾次，挑字最準的拼給你；不滿意就再按一次。" : `先請機器多唸幾個版本來挑。都不像，再自己演一次，換成「${whose}」的聲音。`),
       vers.some((m) => m.off != null) && h("p", { class: "sm dim3" }, "機器先聽過一遍，可能唸錯的字會標出來，不一定準。演得自不自然它聽不出來，要你聽。"),
       vers.some((m) => m.nc) && h("p", { class: "sm dim3" }, "「表演聲音」只准非商用，要拿來賺錢的片子不要用它的版本。"),
-      (say || l.kind === "breath") && h("p", { class: "sm dim" }, !say ? (/嘆/.test(l.text) ? "單獨一聲嘆氣，機器做的你聽過說不像。後面有話要講的話，刪掉這條，改在那句台詞勾「開口前先嘆一口氣」，它會連著演；不然就自己演一次。" : "機器會把呼吸跟旁邊那句話一起唸，再切出呼吸那段，聽起來才像同一個人。") : ref ? `聲音照${/_M\d+$/.test(ref) ? `你幫「${p.name}」挑的那個` : `「${p.name}」的錄音`}，語氣照上面選的「怎麼講」。` : p ? `「${p.name}」還沒挑聲音，機器會照性別和年齡編一個，之後每句都用它。想先聽再決定，到選角板請它編幾個來挑，或自己錄一段。` : "路人的聲音是機器編的，同一個路人每句都一樣。"),
+      (say || l.kind === "breath") && h("p", { class: "sm dim" }, !say ? (/嘆/.test(l.text) ? "單獨一聲嘆氣，機器做的你聽過說不像。後面有話要講的話，刪掉這條，改在那句台詞勾「開口前先嘆一口氣」，它會連著演；不然就自己演一次。" : "機器會把呼吸跟旁邊那句話一起唸，再切出呼吸那段，聽起來才像同一個人。") : ref ? `聲音照${/_M\d+$/.test(ref) ? `你幫「${p.name}」挑的那個` : `「${p.name}」的錄音`}，語氣照上面寫的。` : p ? `「${p.name}」還沒挑聲音，機器會照性別和年齡編一個，之後每句都用它。想先聽再決定，到選角板請它編幾個來挑，或自己錄一段。` : "路人的聲音是機器編的，同一個路人每句都一樣。"),
       say && SD.field("破音字怎麼唸", SD.text(l.spell || "", (v) => setLine(l.id, "改唸法", { spell: v }, "spell"), { place: "例：長[:ㄓㄤ3]官好" }), "只給機器看。在字後面加 [:注音聲調]，字幕不受影響。標了會多唸一個「基本聲音」的版本，只有它看得懂注音。"),
       l.audio && SD.btn("拿掉聲音，改回估計", () => edit("拿掉聲音", (sc) => { const x = sc.lines.find((y) => y.id === l.id); x.audio = null; x.src = "est"; }), { txt: true }));
   };

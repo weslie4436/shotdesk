@@ -279,13 +279,19 @@
   SD.placeOf = (scene) => A.lib.places.find((p) => p.id === (scene || {}).place) || A.lib.places[0] || {};
   SD.camsOf = (scene) => SD.placeOf(scene).cams || SD.kit(SD.placeOf(scene)).S.cams;
   /* 照劇本排分鏡的時候用：這個場景有哪些機位，還有照劇本把人擺好的方法 */
-  SD.hallOf = (scene) => { const pl = SD.placeOf(scene); return { cams: SD.camsOf(scene), stage: (sc, acts, alias) => SD.stage(sc, acts, A.lib.people, pl.cams ? null : SD.kit(pl), alias) }; };
+  SD.hallOf = (scene) => { const pl = SD.placeOf(scene); return { cams: SD.camsOf(scene), stage: (sc, acts, alias) => SD.stage(sc, acts, A.lib.people, pl.cams ? null : SD.kit(pl), alias, A.film && A.film.ratio) }; };
   /* 每個機位拍得到哪些位置 { 機位: [位置的代號] }。副導要看這張表，才不會把人派到拍不到的地方。
-     half 是裡面看不到臉的：只拍得到身體或手，頭在畫面外 */
+     half 是裡面看不到臉的：只拍得到身體或手，頭在畫面外。tiny 是臉太小、back 是背對鏡頭的：拍得到人，看不到表情 */
+  const looks = new Map();                                    /* 人要一個一個擺進去量，一個場景量一次就記著：手機上按下去才不會頓 */
   SD.seesOf = (scene) => {
-    const pl = SD.placeOf(scene), K = !pl.cams && SD.kit(pl); if (!K) return { sees: {} };
-    const list = (ok) => K.S.cams.map((c) => [c.id, K.marks(c.id).filter((m) => K.sees(c.id, m.id) && ok(c, m)).map((m) => m.id)]);
-    return { sees: Object.fromEntries(list(() => true)), half: Object.fromEntries(list((c, m) => !K.head(c.id, m.id)).filter(([, l]) => l.length)) };
+    const pl = SD.placeOf(scene), K = !pl.cams && SD.kit(pl), ratio = (A.film || {}).ratio; if (!K) return { sees: {} };
+    const key = K.S.id + "|" + K.S.ver + "|" + ratio;
+    if (!looks.has(key)) looks.set(key, K.S.cams.map((c) => {
+      const l = K.marks(c.id).filter((m) => K.sees(c.id, m.id)), f = SD.PV.faces(K.S, l.map((m) => ({ who: { height: 165, sex: "F", build: {} }, mark: m.id, pose: m.sit ? "sit" : "stand" })), c, ratio);
+      return [c.id, l.map((m, i) => [m.id, K.head(c.id, m.id) ? f[i] : "out"])];
+    }));
+    const list = (ok) => looks.get(key).map(([id, l]) => [id, l.filter((x) => ok(x[1])).map((x) => x[0])]), some = (why) => Object.fromEntries(list((x) => x === why).filter(([, l]) => l.length));
+    return { sees: Object.fromEntries(list(() => true)), half: some("out"), tiny: some("small"), back: some("back") };
   };
   /* 換到另一間、另一個場景的機位，原本的人跟著換位置，不會兩個人站同一個地方。cam 是機位編號 */
   SD.fitPeople = (cam, people, pl) => {
@@ -315,7 +321,7 @@
   const lost = new Map();                                    /* 這台現在拿不到的空景圖：先看灰模，過一陣子再試 */
   const yawOf = (p) => (R.turns.find((t) => t.key === p.turn) || R.turns[0]).yaw;
   /* 還沒擺過的先給個位置，一個人也不放正中間 */
-  const onPhoto = (p, k, n) => ({ who: p.who, pose: SD.PV.ANY.includes(p.pose) ? p.pose : "stand", turn: p.turn || "front", x: p.x === undefined ? (SD.SPREAD[n - 1] || [])[k] || 0.5 : p.x, y: p.y === undefined ? 0.94 : p.y, m: p.m || 0.4 });
+  const onPhoto = (p, k, n) => ({ who: p.who, pose: [p.pose, (SD.ST.poseOf(p.pose) || {}).of].find((k) => SD.PV.ANY.includes(k)) || "stand", turn: p.turn || "front", x: p.x === undefined ? (SD.SPREAD[n - 1] || [])[k] || 0.5 : p.x, y: p.y === undefined ? 0.94 : p.y, m: p.m || 0.4 });
   /* 照片縮小留最後三張，手機才不會吃光記憶體 */
   const plates = new Map(), plate = (id) => {
     const p = plates.get(id) || (async () => {

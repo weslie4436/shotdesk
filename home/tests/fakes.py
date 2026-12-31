@@ -122,9 +122,9 @@ class Voices:
         self.up, self.last = True, person["id"]
         self.made = getattr(self, "made", []) + [(person["id"], want, way) + ((like,) if like else ())]
 
-    def line(self, l, person, start):
+    def line(self, l, person, start, mood=""):
         """跟真的一樣：表演聲音兩個版本，標了注音的多一個基本聲音。"""
-        self.up, self.last = True, (l, person)
+        self.up, self.last, self.mood = True, (l, person), mood
         for by in ["acting", "acting"] + ["basic"] * ("[:" in (l.get("spell") or "")):
             yield np.zeros(24000, np.float32) + 0.1, {"by": by, "nc": by == "acting"}
 

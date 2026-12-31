@@ -330,7 +330,7 @@ class Night:
         pl = next((p for p in lib.get("places") or [] if p.get("id") == (sc.get("place") or "SET01")), None) or {}
         spec = None if pl.get("cams") is not None else core.set_of(pl.get("id") or "SET01")
         light = next((x for x in (spec or {}).get("states") or (spec or {}).get("lights") or [] if x.get("id") == (sc.get("light") or "L1")), {})
-        where = writer.Place(pl, spec, j.get("sees"), "，".join(filter(None, [light.get("name"), (light.get("desc") or "").rstrip("。")])), j.get("half"))
+        where = writer.Place(pl, spec, j.get("sees"), "，".join(filter(None, [light.get("name"), (light.get("desc") or "").rstrip("。")])), j.get("half"), j.get("tiny"), j.get("back"))
         return self.writer.script(j.get("idea") or "", lib.get("people") or [], sc.get("title") or "", place=where, taste=lib.get("taste").splitlines() if isinstance(lib.get("taste"), str) else None, now=j.get("text") or "")
 
     def do_voice(self, j):
@@ -352,19 +352,20 @@ class Night:
             near = core.beside(sc, l)
             l = {**l, "beside": near, "who": l.get("who") or (near or {}).get("who"), "name": l.get("name") or (near or {}).get("name")}
         p = next((x for x in lib.get("people", []) if x["id"] == l.get("who")), None)
+        mine = str(j.get("like") or "")                      # 照他自己演的那段換聲音
+        mood = "" if mine or not l.get("mood") else self.words(core.TONE + l["mood"])      # 先請副導翻好，再開配音
         self.only("voice")
         own, n = core.full(film, sc, l), 0
-        mine = str(j.get("like") or "")                      # 照他自己演的那段換聲音
         if mine and not (mine.startswith(own + "_") and self.store.media_path(mine)):
             raise NotReady("你錄的那段還沒從手機傳回來", mine)
         start = self.store.get("last:%s_V" % own, 0)
         again = sum(m.get("of") == mine for m in self.store.media(own + "_V", "voice")) if mine else 0
-        for x, more in self.voices.alike(l, p, self.store.media_path(mine), again) if mine else self.voices.line(l, p, start):
+        for x, more in self.voices.alike(l, p, self.store.media_path(mine), again) if mine else self.voices.line(l, p, start, mood.replace(core.TONE, "")):
             mid = self.store.next_media(own, "V")
             path = os.path.join(self.store.scene_dir(film["id"], sc["id"], "sound"), mid + ".wav")
             media.save(path, x, 24000)
             n += 1
-            self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / 24000, 2), text=core.said_text(l), how=l.get("how") or "", **more, **({"of": mine} if mine else {}))
+            self.store.add_media(mid, "voice", path, type="audio/wav", size=os.path.getsize(path), dur=round(len(x) / 24000, 2), text=core.said_text(l), how=l.get("how") or "", **({"mood": l["mood"]} if l.get("mood") else {}), **more, **({"of": mine} if mine else {}))
         if not n:
             raise RuntimeError("唸出來是空的，換個寫法再試")
 

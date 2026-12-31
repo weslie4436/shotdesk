@@ -150,6 +150,28 @@ class Check(unittest.TestCase):
         self.assertNotIn("人只能待在", photo.say())
         self.assertEqual(writer.Place().say(), "")
 
+    def test_somebody_has_to_see_the_faces(self):
+        """真的稿子：銀行那場從頭到尾用「兩個窗口」，行員的臉只有 18 點寬、客人整場背對。退回去，講清楚換哪個機位；開場用遠的、導演自己點名要的不管。"""
+        bank = writer.Place({"id": "SET21", "name": "小型銀行"}, core.set_of("SET21"), {"A": ["teller", "cust"], "A3": ["teller", "cust"], "B2": ["cust"]}, "", {"A": ["cust"]}, {"A3": ["teller"]}, {"A3": ["cust"]})
+        self.assertIn("二號窗口的行員的位子（臉太小）、二號窗口的客人的位子（背對）", bank.say())
+        self.assertIn("寫了「臉太小」「背對」的，看不到表情", bank.say())
+        self.assertEqual([bank.face(c) for c in bank.cams if c["id"] in ("A", "A3", "B2")], [["二號窗口的行員"], ["二號窗口的行員", "二號窗口的客人"], ["二號窗口的客人"]])
+        cast = [{"name": "F001"}, {"name": "F019"}, {"name": "M010"}]
+        rows = ["鏡頭：兩個窗口，固定。F019在二號窗口的行員的位子，F001在二號窗口的客人的位子。", "F001：我想來辦個……", "F019：你是那個新聞台的？", "F001：對，我是。", "F019：真的是你！"]
+
+        def wrong(rows, place, idea="", now=""):
+            return [x for _, x in writer.faults("\n".join(rows), idea, place, cast, now)]
+        self.assertEqual(wrong(rows, bank), ["「兩個窗口」拍過去，F001背對鏡頭、F019的臉太小，整場看不到表情，不行。留它開場就好，台詞不要多寫，在原本最重要的那幾句前面插一行換過去：F001講話用「鏡頭：從櫃檯裡看客人，固定。」，F019講話用「鏡頭：櫃檯正面，固定。」。"])
+        self.assertEqual(wrong(rows[:3] + ["鏡頭：從櫃檯裡看客人，固定。", rows[3], "鏡頭：櫃檯正面，固定。", rows[4]], bank), [], "開場用遠的沒有錯")
+        self.assertEqual(wrong(rows[:3], bank), [], "一人只講一句，不算整場")
+        self.assertEqual(wrong(rows, bank, "用兩個窗口那個機位，從頭拍到尾"), [], "導演自己點名要的")
+        self.assertEqual(wrong([rows[0].split("。")[0] + "。"] + rows[1:], bank), [], "不知道人在哪裡，不亂講")
+        room = writer.Place({"id": "SET01", "name": "小新聞棚"}, SPEC, {"A2": ["seat", "deskL", "deskR"], "C": ["seat", "deskL", "deskR"]}, "", {}, {"A2": ["seat", "deskL", "deskR"]}, {"C": ["deskR"]})
+        talk = ["鏡頭：正面全景，不動。", "△ F001坐在主播位，低頭看著桌上的手機。", "△ M010從畫面外走進，走到桌子右邊。", "M010：今天的收視率很差。", "F001：哪一段最慘？", "M010：下午那段。", "F001：我知道。"]
+        self.assertEqual(wrong(talk, room), ["「正面全景」拍過去，M010的臉太小、F001的臉太小，整場看不到表情，不行。整場改用「鏡頭：側面，固定。」，把M010改派到「桌子左邊」，每個人的臉都看得到。"])
+        self.assertEqual(wrong([x.replace("正面全景", "側面").replace("桌子右邊", "桌子左邊") for x in talk], room), [])
+        self.assertIn("鏡頭：側面，手持。", room.example(), "例子用哪個機位它就愛用哪個，不要拿全景當例子")
+
     def test_office_people_do_not_talk_like_anchors(self):
         """「播報」「播報但分神」是唸稿的語氣，辦公室的人用了會像主播。那裡沒人在播報就不給它選；想法真的講到播報、連線才給。「行員認出她是主播」不算。"""
         office = writer.Place({"id": "SET31", "name": "小型辦公室"}, core.set_of("SET31"), {"A": ["recep", "visitor"]})
@@ -171,6 +193,63 @@ class Check(unittest.TestCase):
         w = self.go(RUSH)
         w.script("稿子反了", CAST, place=self.place())
         self.assertIn("「播報」只有主播對著鏡頭唸稿才用。", w.system)
+        w = self.go(RUSH, RUSH.replace("（播報）", ""))
+        w.script("下播之後，導演過來講收視率", CAST, place=self.place())
+        self.assertNotIn("播報但分神", w.system, "播完了，在攝影棚也是平常講話")
+        self.assertIn("「播報」是主播唸稿的語氣，這裡沒有人在播報", w.user)
+        w = self.go(RUSH, RUSH, RUSH)
+        w.script("下播之後補錄一段", CAST, place=self.place(), now="小安（播報）：各位觀眾晚安。")
+        self.assertIn("播報但分神", w.system, "他自己寫了播報，就還是有")
+
+    def test_most_lines_are_just_talking(self):
+        """範例三句全有括號的時候，真的小模型每一句都寫語氣（六場 43 句，全部都有），演起來會一直很用力。範例裡平常講話的要比有語氣的多。"""
+        for p in (self.place(), writer.Place()):
+            said = [hint for _, hint, _ in writer.lines(p.example())]
+            self.assertGreater(said.count(""), len(said) / 2, said)
+            self.assertEqual(len([x for x in said if x]), 2)
+        w = self.go(RUSH)
+        w.script("稿子反了", CAST, place=self.place())
+        self.assertIn("\n名字：台詞\n名字（語氣，方向）：台詞\n", w.system)
+        # 「（平淡）」等於沒寫，拿掉；導演自己寫的不動
+        self.assertEqual(writer.flat("女主播（平淡）：還在等嗎？\n女主播（語氣變了，焦慮）：嗯。\n小安（語氣冷淡）：喔。\n小安（自然，轉頭向右）：欸。\n小安（平淡）：好。", "小安（平淡）：好。"),
+                         "女主播：還在等嗎？\n女主播（焦慮）：嗯。\n小安（冷淡）：喔。\n小安（轉頭向右）：欸。\n小安（平淡）：好。")
+
+    def test_too_much_acting_is_thinned_out(self):
+        """真的稿子：行員認出主播那場，八句有七句標了語氣。以前退回去叫它改，它把「我剛才在直播……」整句刪掉。現在程式自己挑，字一個都不動。"""
+        raw = ("△ F001從大門口走進來，拿著一張存摺。\nF001（尷尬客套）：那個，我想來辦個……\nF019（驚訝）：欸？你是那個……那個新聞台的？\nF001（低頭）：對，我是……\nF019（興奮）：我的天，你真的是那個「小女神」？\n"
+               "F001（強裝鎮定）：那個，我只是來辦點公事……\nF019（大聲）：真的！我剛才在直播，你真的來了！\nF001（慌張，轉頭向左）：那個，我今天請假是為了……\n（停 1 秒）\nF001（急）：我真的只是要領錢。")
+        out = writer.calm(raw)
+        self.assertEqual(out, "△ F001從大門口走進來，拿著一張存摺。\nF001：那個，我想來辦個……\nF019（驚訝）：欸？你是那個……那個新聞台的？\nF001（低頭）：對，我是……\nF019：我的天，你真的是那個「小女神」？\n"
+                         "F001：那個，我只是來辦點公事……\nF019（大聲）：真的！我剛才在直播，你真的來了！\nF001（轉頭向左）：那個，我今天請假是為了……\n（停 1 秒）\nF001（急）：我真的只是要領錢。")
+        self.assertEqual(writer.calm(out), out, "減過的再減一次不變")
+        self.assertEqual(writer.calm(raw, raw), raw, "導演自己寫的，幾句都可以")
+        # 播報是在唸稿，不算、不拿掉（拿掉就不看鏡頭了）；只寫方向、搶話、嘆氣的也不算；四句以下不管
+        news = "女主播（播報）：第一則。\n女主播（播報）：第二則。\n女主播（播報但分神）：第三則。\n小安（急，打斷）：稿子反了！\n女主播（尷尬客套）：不好意思。"
+        self.assertEqual(writer.calm(news), news)
+        side = "小安（轉頭向左）：第一句。\n小安（打斷）：第二句。\n小安（嘆一口氣）：……\n小安（急）：第四句。\n小安（停 1 秒，生氣）：第五句。"
+        self.assertEqual(writer.calm(side), side)
+        # 括號裡的動作也不是語氣：語氣拿掉，動作留著
+        acts = "小安（走進畫面，急）：一。\n小安（拍桌，生氣）：二。\n小安（站起來，氣音）：三。\n小安（把手機放下，疲累）：四。\n小安（指著門，哭腔）：五。\n小安（放鬆）：六。"
+        self.assertEqual(writer.calm(acts), "小安（走進畫面）：一。\n小安（拍桌，生氣）：二。\n小安（站起來）：三。\n小安（把手機放下）：四。\n小安（指著門，哭腔）：五。\n小安：六。")
+        few = "小安（急）：一。\n小安（生氣）：二。\n小安（哭腔）：三。\n小安（氣音）：四。"
+        self.assertEqual(writer.calm(few), few)
+        # 整條路走一次：不用重寫，直接交出減過的；「副導的規則」裡他自己寫了語氣怎麼用，就不減
+        cast = [{"name": "F001", "sex": "F"}, {"name": "F019", "sex": "F"}]
+        w = self.go(raw)
+        self.assertEqual((w.script("辦事被認出來", cast), w.asked), (out, 1))
+        w = self.go(raw)
+        self.assertEqual(w.script("辦事被認出來", cast, taste=["每一句都要標語氣。"]), raw)
+
+    def test_his_own_words_for_a_tone(self):
+        """「快哭出來」是語氣，不是動作：翻成講話聽起來怎樣。寫到他、她、小孩的重翻；根本不是語氣的，就當沒寫。翻過的記著。"""
+        w = self.go("She is crying.", '"Speaking on the edge of tears, voice shaking."')
+        self.assertEqual((w.english(core.TONE + "快哭出來"), w.asked, w.user), ("on the edge of tears, voice shaking", 2, "快哭出來"))
+        self.assertIn("how one line is spoken", w.system)
+        self.assertEqual((w.english(core.TONE + "快哭出來"), w.asked), ("on the edge of tears, voice shaking", 2))
+        w = self.go("none")
+        self.assertEqual((w.english(core.TONE + "沒關係"), w.known(core.TONE + "沒關係"), w.asked), ("", "", 1))
+        w = self.go("他很難過", "她很難過", "...")
+        self.assertEqual(w.english(core.TONE + "難過"), core.TONE + "難過", "翻不出來就照中文")
 
     def test_only_chairs_can_be_sat_on(self):
         """空景裡沒有椅子的位置，寫「坐在那裡」機器會憑空畫一張椅子出來：先跟副導講哪裡有椅子，寫錯了請它改。"""
@@ -218,6 +297,14 @@ class Check(unittest.TestCase):
         w = self.go(RUSH)
         w.script("稿子反了", CAST, place=self.place())
         self.assertTrue("背景和個性" not in w.system + w.user and "劇本上寫他的名字" in w.user)
+
+    def test_who_it_picks_first(self):
+        """它多半從名單最前面挑人。真的跑過：想法只講到 F019 在經紀公司等通告，它把寫了「當主播」的 F001 派去當公司的人。"""
+        cast = [{"name": "F001", "sex": "F", "story": "新聞台的主播。"}, {"name": "F002", "sex": "F", "story": " "}, {"name": "F003", "sex": "F", "story": "歌手，很黏人。"}, {"name": "M001", "sex": "M"}]
+        w = self.go("△ F003 坐著。\nF003：怎麼還沒回。")
+        w.script("F003 在等通告", cast)
+        self.assertIn("用得到的才寫：F003（女）、F002（女）、M001（男）、F001（女）。", w.user)
+        self.assertIn("先挑沒寫背景的人來演", w.system)
 
     def test_nobody_calls_a_thirty_year_old_auntie(self):
         """真的發生過：代號裡有「阿姨」，助理就對 30 歲的主播喊阿姨。在場的人都不到 45 歲就叫它改；真的有年紀的、講到不在場的阿姨、名單外的人在出聲、導演自己這樣寫的，都不管。"""

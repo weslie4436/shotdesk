@@ -145,11 +145,43 @@
     stand_phone: { label: "站著滑手機", lean: 3, hp: 28, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.18, 0.66] },
     sit_makeup: { label: "對著鏡子補妝", at: ["vanity"], sit: 1, lean: 9, hp: -3, lh: [0.12, 0.38, 0], rh: [0.05, 0.115, 0.64], desk: 0.5 },
     sit_shoes: { label: "彎腰穿鞋", sit: 1, lean: 62, hp: 14, lh: [0.02, 0.27, 0.09], rh: [0.07, 0.24, 0.1], lift: 0.075 },
-    stand_rail: { label: "從衣桿拿衣服", at: ["rail"], lean: 5, hp: 2, lh: [0.09, 0.25, 0.86], rh: [0.07, 0.27, 0.9] }
+    stand_rail: { label: "從衣桿拿衣服", at: ["rail"], lean: 5, hp: 2, lh: [0.09, 0.25, 0.86], rh: [0.07, 0.27, 0.9] },
+    /* 哪裡都做得出來的，站著、坐著各一種 */
+    reach: { label: "伸手（遞、接、拍肩、指）", lean: 7, hp: 3, rh: [0.07, 0.31, 0.71] },
+    sit_reach: { label: "坐著伸手（遞、接、拍、指）", sit: 1, lean: 12, hp: 2, lh: [0.1, 0.19, 0.335], rh: [0.07, 0.34, 0.5] },
+    hold: { label: "兩手拿著紙或資料", lean: 2, hp: 5, lh: [0.07, 0.19, 0.61], rh: [0.06, 0.2, 0.63] },
+    sit_hold: { label: "坐著，兩手拿著紙或資料", sit: 1, lean: 6, hp: 8, lh: [0.07, 0.23, 0.46], rh: [0.06, 0.24, 0.47] },
+    phone_up: { label: "手機拿在手上，頭抬起來", lean: 2, rh: [0.05, 0.145, 0.575] },
+    sit_phone_up: { label: "坐著，手機拿在手上，頭抬起來", sit: 1, lean: 5, hp: 2, lh: [0.1, 0.2, 0.35], rh: [0.05, 0.22, 0.44] },
+    cover: { label: "兩手摀著臉", lean: 9, hp: 22, lh: [0.04, 0.125, 0.815], rh: [0.03, 0.13, 0.815] },
+    sit_cover: { label: "坐著，臉埋在兩手裡", sit: 1, lean: 24, hp: 28, lh: [0.045, 0.2, 0.605], rh: [0.03, 0.205, 0.605] },
+    wipe: { label: "一手擦眼睛、扶額頭", lean: 4, hp: 13, rh: [0.03, 0.115, 0.87] },
+    sit_wipe: { label: "坐著，一手擦眼睛、扶額頭", sit: 1, lean: 9, hp: 14, lh: [0.1, 0.2, 0.34], rh: [0.03, 0.13, 0.63] },
+    mic: { label: "拿著麥克風", lean: 2, rh: [0.03, 0.135, 0.8] },
+    sit_mic: { label: "坐著拿麥克風", sit: 1, lean: 5, lh: [0.1, 0.2, 0.34], rh: [0.03, 0.145, 0.585] },
+    belly: { label: "兩手按著肚子", lean: 15, hp: 10, lh: [0.0, 0.105, 0.58], rh: [0.03, 0.11, 0.56] },
+    sit_belly: { label: "坐著，兩手按著肚子", sit: 1, lean: 17, hp: 10, lh: [0.0, 0.115, 0.385], rh: [0.03, 0.12, 0.365] },
+    sit_wave: { label: "坐著，一手比劃、招手", sit: 1, lean: 5, lh: [0.1, 0.2, 0.34], rh: [0.2, 0.25, 0.5] },
+    arms: { label: "雙手抱胸", lean: -1, lh: [-0.075, 0.125, 0.675], rh: [-0.075, 0.15, 0.7], el: [1, 0.5] },
+    phone_ear: { label: "講電話", lean: 1, hp: 4, hy: -6, rh: [0.102, -0.005, 0.868] },
+    drink: { label: "站著喝東西", lean: -1, hp: -6, rh: [0.04, 0.11, 0.86] },
+    eat: { label: "站著吃東西", lean: 3, hp: 8, lh: [0.07, 0.2, 0.64], rh: [0.03, 0.15, 0.83] },
+    sit_drink: { label: "坐著喝東西", sit: 1, lean: 2, hp: -8, lh: [0.1, 0.2, 0.35], rh: [0.03, 0.13, 0.72] },
+    sit_write: { label: "低頭寫字", sit: 1, lean: 14, hp: 30, lh: [0.12, 0.35, 0], rh: [0.07, 0.38, 0], desk: 1, at: ["seat", "seat2", "vanity"] },
+    sit_chin: { label: "托著下巴", sit: 1, lean: 12, hp: 4, hy: -10, lh: [0.1, 0.36, 0], rh: [0.03, 0.17, 0.6], desk: 0.5, at: ["seat", "seat2", "vanity"] },
+    sit_call: { label: "坐著講電話", sit: 1, lean: 5, hp: 4, lh: [0.12, 0.36, 0], rh: [0.102, 0.0, 0.625], desk: 0.5, at: ["seat", "seat2", "vanity"] },
+    bow: { label: "低頭道歉", lean: 26, hp: 24, lh: [0.09, 0.14, 0.44], rh: [0.09, 0.14, 0.44] },
+    hands_up: { label: "雙手舉高", lean: 0, lh: [0.19, 0.04, 1.02], rh: [0.19, 0.04, 1.02] },
+    sit_arms: { label: "坐著，雙手抱胸", sit: 1, lean: -2, lh: [-0.075, 0.13, 0.395], rh: [-0.075, 0.155, 0.42], el: [1, 0.5] },
+    fwd: { label: "身體往前傾", lean: 17, hp: -5, lh: [0.12, 0.12, 0.46], rh: [0.12, 0.12, 0.46] },
+    sit_fwd: { label: "坐著，身體往前傾", sit: 1, lean: 22, hp: -8, lh: [0.09, 0.24, 0.33], rh: [0.09, 0.24, 0.33] }
   });
   /* 哪裡都做得出來的姿勢，給自己拍的場景用。其他的要有主播台 */
-  PV.ANY = ["stand", "stand_talk", "stand_phone", "walk", "wave", "carry", "sit", "sit_phone", "sit_eat", "jacket_a", "jacket_b", "roll"];
+  PV.ANY = ["stand", "stand_talk", "stand_phone", "phone_up", "walk", "wave", "carry", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd", "sit", "sit_phone", "sit_phone_up", "sit_eat", "sit_reach", "sit_hold", "sit_cover", "sit_wipe", "sit_mic", "sit_belly", "sit_fwd", "sit_wave", "sit_drink", "sit_arms", "arms", "phone_ear", "drink", "eat", "bow", "hands_up", "jacket_a", "jacket_b", "roll"];
   for (const k in POSE) POSE[k] = { ...P0, ...POSE[k], key: k };
+  /* 手上有事、又要看旁邊的人：同一個姿勢，頭多轉過去。代號後面加 _l（自己的左邊）或 _r（自己的右邊），of 是原本那個 */
+  PV.both = (list, keys) => { for (const k of keys) for (const [e, s, w] of [["_l", 1, "左"], ["_r", -1, "右"]]) list[k + e] = { ...list[k], key: k + e, of: k, label: list[k].label + "，頭轉向自己的" + w + "邊", hy: (list[k].sit ? 42 : 50) * s, twist: (list[k].sit ? 8 : 10) * s }; };
+  PV.both(POSE, ["wave", "sit_wave", "stand_desk", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd"]);
   /* 這個位置做得出來的姿勢：要有椅子才能坐，要有桌子手才有地方放 */
   PV.posesAt = (m) => Object.values(POSE).filter((p) => (m.sit || !p.sit) && (!p.at || p.at.includes(m.id)));
   /* 同一間的位置。在更衣室拍的機位，人只能在更衣室 */
@@ -285,7 +317,7 @@
         const S = add(add(chest, dirOf(hi), 0.054 * H), rs, s * (b.sho - b.arm * 0.95));
         const z = t[2] < 0.05 ? deskZ : (sit > 0.5 ? pel[2] + (t[2] - 0.28) * H : t[2] * H);
         const T = W(s * t[0] * (t[2] < 0.05 ? 1.6 : H), t[1] * (t[2] < 0.05 ? 1 : H), Math.max(z, 0.02));
-        const [E, hand] = bend(S, T, 0.168 * H, 0.152 * H, add(add([0, 0, -1], rt, s * mix(0.22, 0.6, Math.max(sit, pose.desk))), fw, -0.6));
+        const [E, hand] = bend(S, T, 0.168 * H, 0.152 * H, add(add([0, 0, -1], rt, s * (pose.el ? pose.el[0] : mix(0.22, 0.6, Math.max(sit, pose.desk)))), fw, pose.el ? pose.el[1] : -0.6));      // el：手肘往旁邊、往前面彎多少，抱胸才用得到
         mesh.limb(S, b.arm * 1.16, E, b.arm * 0.96, body);
         mesh.limb(E, b.arm * 0.94, hand, b.arm * 0.68, who.top === "rolled" ? skin : body);
         const dv = unit(sub(hand, E));
@@ -555,6 +587,20 @@
   PV.toward = (cam, at, yaw) => {
     const vx = at[0] - cam.pos[0], vy = at[1] - cam.pos[1], fx = -Math.sin(yaw * D), fy = Math.cos(yaw * D);
     return Math.round(Math.atan2(fx * vy - fy * vx, -(fx * vx + fy * vy)) / D);
+  };
+  /* 這些人在這個機位裡，臉看不看得清楚。cast 是 [{ who, mark, pose }]，回傳一人一個：out 頭在畫面外、或被畫面邊邊切掉一塊，back 背對，small 臉太小，"" 看得清楚。
+     small 是臉寬不到 32 點（480 寬的片子）：自動檢查要 43 點才看得出嘴型，26 點以下連是誰都認不出來。別人擋到的不算。
+     只算人，不搭房間，一次兩三毫秒；算過的記著，寫劇本的時候每打一個字都會問。攝影棚和照尺寸蓋的場景都能用 */
+  const told = new Map();
+  PV.faces = (set, cast, cam, ratio) => {
+    const key = [set.id, set.ver, cam.id, ratio === "16:9", JSON.stringify(cast)].join("|"); if (told.has(key)) return told.get(key);
+    const [w, h] = ratio === "16:9" ? [864, 480] : [480, 864];
+    const out = (set.rooms ? SD.ST.scene(set, cast, cam, "L1", true) : PV.scene({ ...set, rooms: [], walls: [], parts: [] }, cast, cam, "L1")).spots.map((s) => {
+      const p = PV.project(cam, w, h, s.head), f = p.z > 0.2 ? (0.654 * s.big * PV.scale(cam, w, h)) / p.z : 0;
+      return !f || p.x < f * 0.35 || p.x > w - f * 0.35 || p.y < f * 0.6 || p.y > h - f * 0.6 ? "out" : Math.abs(PV.toward(cam, s.head, s.look)) > 95 ? "back" : f < 32 ? "small" : "";
+    });
+    if (told.size > 3000) told.clear();
+    told.set(key, out); return out;
   };
   /* 深度圖：近白遠黑 */
   PV.depthImage = (img, a = 0.6, b = 6) => {

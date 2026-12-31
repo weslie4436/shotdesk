@@ -125,6 +125,14 @@ def said_text(l):
     return ("（%s）" % l["lead"] if lead(l) else "") + (l.get("text") or "")
 
 
+TONE = "語氣："                                        # 他自己形容的語氣，請副導翻的時候前面加這個，翻法跟動作不一樣
+
+
+def tell_of(l):
+    """這句要怎麼講：清單上的語氣，加上他自己形容的（mood）。語氣改了，聲音和片子都算舊的。跟網頁的 SD.tellOf 一樣。"""
+    return (l.get("how") or "") + ("｜" + l["mood"] if l.get("mood") else "")
+
+
 CODE = re.compile(r"^[FM]\d{3}$")                     # 演員的流水號：女生 F001 起、男生 M001 起
 CALL = re.compile(r"(?<![A-Za-z0-9０-９播])(?<!播 )[FMＦＭ]\s?[0-9０-９]{1,5}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))", re.I)
 
@@ -286,7 +294,7 @@ def fingerprint(film, scene, i):
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
     bag += [fr(c["out"] - c["in"]), _where(scene) + _suits(scene, c), _block_text(c)]
     for l in lines_in(scene.get("lines"), c["in"], c["out"]):
-        bag += [l["kind"], l.get("who") or "", said_text(l), l.get("how") or "", l.get("face") or "",
+        bag += [l["kind"], l.get("who") or "", said_text(l), tell_of(l), l.get("face") or "",
                 l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]
     return hash16("\x01".join(bag))
 

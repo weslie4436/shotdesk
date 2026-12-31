@@ -19,42 +19,33 @@
     wash: { label: "洗手", lean: 20, hp: 22, lh: [0.05, 0.27, 0.53], rh: [0.04, 0.28, 0.54] },
     press: { label: "按機器", lean: 5, hp: 16, lh: [0.13, 0.05, 0.46], rh: [0.05, 0.27, 0.64] },
     counter: { label: "手放在櫃檯上", lean: 6, hp: 3, lh: [0.12, 0.23, 0.655], rh: [0.1, 0.24, 0.655] },
-    phone_ear: { label: "講電話", lean: 1, hp: 4, hy: -6, rh: [0.102, -0.005, 0.868] },
     hold_box: { label: "搬箱子", lean: -3, lh: [0.12, 0.22, 0.57], rh: [0.12, 0.22, 0.57] },
     reach_up: { label: "拿高處的東西", lean: 0, hp: -22, lh: [0.09, 0.2, 1.06], rh: [0.1, 0.22, 1.08] },
-    arms: { label: "雙手抱胸", lean: -1, lh: [-0.03, 0.14, 0.68], rh: [-0.03, 0.16, 0.7] },
-    bow: { label: "低頭道歉", lean: 26, hp: 24, lh: [0.09, 0.14, 0.44], rh: [0.09, 0.14, 0.44] },
-    hands_up: { label: "雙手舉高", lean: 0, lh: [0.19, 0.04, 1.02], rh: [0.19, 0.04, 1.02] },
     scan: { label: "刷條碼", lean: 7, hp: 18, lh: [0.1, 0.21, 0.61], rh: [0.07, 0.2, 0.7] },
     pour: { label: "倒牛奶、拉花", lean: 8, hp: 24, lh: [0.05, 0.2, 0.63], rh: [0.07, 0.19, 0.7] },
-    drink: { label: "站著喝東西", lean: -1, hp: -6, rh: [0.04, 0.11, 0.86] },
-    eat: { label: "站著吃東西", lean: 3, hp: 8, lh: [0.07, 0.2, 0.64], rh: [0.03, 0.15, 0.83] },
     db_hang: { label: "兩手提著啞鈴", lh: [0.17, 0.03, 0.44], rh: [0.17, 0.03, 0.44] },
     db_curl: { label: "舉啞鈴（彎手臂）", lean: 1, lh: [0.16, 0.03, 0.45], rh: [0.15, 0.15, 0.72] },
     bar_back: { label: "把槓鈴扛在肩上", lean: 5, lh: [0.26, -0.03, 0.83], rh: [0.26, -0.03, 0.83] },
     bar_grip: { label: "兩手握著架上的槓", lean: 9, hp: 12, lh: [0.21, 0.24, 0.79], rh: [0.21, 0.24, 0.79] },
-    sit_write: { label: "低頭寫字", sit: 1, lean: 14, hp: 30, lh: [0.12, 0.35, 0], rh: [0.07, 0.38, 0], desk: 1 },
     sit_type: { label: "用電腦", sit: 1, lean: 4, hp: 6, lh: [0.08, 0.38, 0], rh: [0.08, 0.38, 0], desk: 1 },
     sit_hands: { label: "坐著，手放桌上", sit: 1, lean: 6, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
     sit_desk_l: { label: "坐著，手放桌上，頭轉向自己的左邊", sit: 1, lean: 6, hy: 42, twist: 8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
     sit_desk_r: { label: "坐著，手放桌上，頭轉向自己的右邊", sit: 1, lean: 6, hy: -42, twist: -8, lh: [0.13, 0.36, 0], rh: [0.11, 0.37, 0], desk: 1 },
-    sit_chin: { label: "托著下巴", sit: 1, lean: 12, hp: 4, hy: -10, lh: [0.1, 0.36, 0], rh: [0.03, 0.17, 0.6], desk: 0.5 },
     sit_nap: { label: "趴在桌上", sit: 1, lean: 46, hp: 30, lh: [0.1, 0.42, 0], rh: [0.1, 0.42, 0], desk: 1 },
-    sit_call: { label: "坐著講電話", sit: 1, lean: 5, hp: 4, lh: [0.12, 0.36, 0], rh: [0.102, 0.0, 0.625], desk: 0.5 },
     sit_cup: { label: "兩手捧著杯子", sit: 1, lean: 7, lh: [0.04, 0.3, 0.05], rh: [0.045, 0.3, 0.05], desk: 1 },
     sit_press: { label: "坐著往上推啞鈴", sit: 1, lean: -3, lh: [0.21, 0.03, 0.8], rh: [0.21, 0.03, 0.8] },
     sit_curl: { label: "坐著舉啞鈴（彎手臂）", sit: 1, lean: 8, hp: 8, lh: [0.16, 0.06, 0.24], rh: [0.13, 0.17, 0.5] },
     sit_rest: { label: "坐著喘氣，手撐膝蓋", sit: 1, lean: 24, hp: 8, lh: [0.11, 0.21, 0.29], rh: [0.11, 0.21, 0.29] },
     sit_head: { label: "坐著低頭", sit: 1, lean: 14, hp: 32, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] },
-    sit_drink: { label: "坐著喝東西", sit: 1, lean: 2, hp: -8, lh: [0.1, 0.2, 0.35], rh: [0.03, 0.13, 0.72] },
     sit_turn: { label: "坐著轉頭往後講話", sit: 1, lean: 4, twist: 26, hy: 40, lh: [0.1, 0.2, 0.35], rh: [0.1, 0.2, 0.35] }
   };
   for (const k in ST.POSE) ST.POSE[k] = { ...P0, ...ST.POSE[k], key: k };
+  PV.both(ST.POSE, ["counter"]);
   ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
   /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
-  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry", "stand_paper", "stand_down", "eat"];
-  const SIT = ["sit", "sit_phone", "sit_back", "sit_turn", "sit_rest", "sit_look_l", "sit_look_r", "sit_head", "sit_eat", "sit_drink"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap", "sit_desk_l", "sit_desk_r", "sit_down", "sit_sip"];
-  ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...(m.sit ? ["stand", "lean_in"] : FREE)].filter((k, i, l) => l.indexOf(k) === i).map(ST.poseOf);
+  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "phone_up", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry", "stand_paper", "stand_down", "eat", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd"];
+  const SIT = ["sit", "sit_phone", "sit_phone_up", "sit_back", "sit_turn", "sit_rest", "sit_look_l", "sit_look_r", "sit_head", "sit_eat", "sit_drink", "sit_reach", "sit_hold", "sit_cover", "sit_wipe", "sit_mic", "sit_belly", "sit_fwd", "sit_wave", "sit_arms"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap", "sit_desk_l", "sit_desk_r", "sit_down", "sit_sip"];
+  ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...FREE].flatMap((k, i, l) => (l.indexOf(k) === i ? [k] : [])).flatMap((k, i, l) => (i < l.length - 1 ? [k] : [k, ...l.flatMap((x) => [x + "_l", x + "_r"]).filter((x) => (ST.POSE[x] || PV.POSE[x] || {}).of)])).map(ST.poseOf);
 
   /* ---------- 把表展開 ---------- */
   /* 擺得歪一點：照號碼算，不是真的亂數，網頁和 Blender 才會歪得一樣 */
@@ -122,10 +113,11 @@
 
   /* ---------- 疊成可以畫的三角形 ---------- */
   const lift = (M, from, z) => { if (z) for (const v of new Set(M.v.slice(from))) v[2] += z; };
-  ST.scene = (set, people = [], cam = null, light = "L1") => {
+  /* bare：只要人站在哪、頭在哪，不用畫房間。家具和牆照樣算進去，同一個位置站兩個人會閃到一樣的地方 */
+  ST.scene = (set, people = [], cam = null, light = "L1", bare = false) => {
     const M = new PV.Mesh(), v = (x, y, z, n) => [x, y, z, 0, 0, n];
     M.spots = [];
-    for (const r of set.rooms) {
+    for (const r of bare ? [] : set.rooms) {
       if (r.hide && cam && r.hide.includes(cam.id)) continue;
       const [x0, x1] = r.x, [y0, y1] = r.y, z = r.z || 0;
       M.quad(v(x0, y0, z, 1), v(x1, y0, z, 1), v(x1, y1, z, 1), v(x0, y1, z, 1), r.floor === undefined ? 0.42 : r.floor);
@@ -134,7 +126,7 @@
       if (r.tile) lines(r.tile, z + 0.001, false, (r.floor === undefined ? 0.42 : r.floor) * 0.72);
       if (r.grid) lines(r.grid, r.h - 0.003, true, 0.86);
     }
-    for (const b of ST.open(set)) {
+    for (const b of bare ? [] : ST.open(set)) {
       if (!ST.shown(b, cam, light)) continue;
       const own = b.glow !== undefined, tone = both(own ? b.glow : b.tone, light);
       if (b.ball) M.ball(b.at, [b.size[0] / 2, 0, 0], [0, b.size[1] / 2, 0], [0, 0, b.size[2] / 2], tone, 12);
@@ -214,12 +206,12 @@
     return near.get(key);
   };
   /* 給網頁其他地方用的樣子，跟 data.js 的攝影棚同一套，別的地方不用管是哪一種場景 */
-  const kits = new Map();
+  const kits = new Map(), heads = new Map();                    /* heads：頭拍不拍得到，算過的記著 */
   ST.kit = (id) => {
     const set = window.SD_SETS && ST.find(id); if (!set) return null;
     if (!kits.has(id)) kits.set(id, {
       S: set, states: set.lights, pose: ST.poseOf, poses: ST.posesAt, marks: (cam) => ST.marksOf(set, cam), fits: () => true,
-      sees: (cam, id) => ST.marksOf(set, cam).some((m) => m.id === id && !m.out), head: (cam, id, tall) => { const c = set.cams.find((x) => x.id === cam), m = set.marks.find((x) => x.id === id); return !!c && !!m && ST.look(set, c, "L1", { who: tall ? { ...MID, height: tall } : MID, mark: id, pose: m.sit && !tall ? "sit" : "stand" }).in; }, side: (cam, id) => PV.side(set, cam, id),
+      sees: (cam, id) => ST.marksOf(set, cam).some((m) => m.id === id && !m.out), head: (cam, id, tall) => { const key = [set.id, cam, id, tall || 0].join("|"); if (heads.has(key)) return heads.get(key); const c = set.cams.find((x) => x.id === cam), m = set.marks.find((x) => x.id === id), ok = !!c && !!m && ST.look(set, c, "L1", { who: tall ? { ...MID, height: tall } : MID, mark: id, pose: m.sit && !tall ? "sit" : "stand" }).in; heads.set(key, ok); return ok; }, side: (cam, id) => PV.side(set, cam, id),
       spare: (cam) => { const c = set.cams.find((x) => x.id === cam) || set.cams[0], show = c.show || []; return [...show.map((q) => [q[1], q[2]]), ...ST.marksOf(set, cam).filter((m) => !show.some((q) => q[1] === m.id)).map((m) => [m.id])]; },
       scene: (cast, cam, light) => ST.scene(set, cast, cam, light),
       render: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss }),
