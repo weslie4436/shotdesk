@@ -116,7 +116,7 @@
       n < t.frames - 1 && h("p", { class: "sm dim" }, `片子裡只用這支的前 ${(n / FPS).toFixed(1)} 秒`),
       t.fast && h("p", { class: "sm dim" }, "這支是快速預覽版拍的，畫質差一點，講話的嘴型也可能對不上。先看構圖和動作，後面幾輪是正常版。"),
       patched(t, c),
-      h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
+      h("div", { class: "col sec" }, h("h3", null, "不行，因為"), h("div", { class: "why" }, R.fails.map((f, i) => h("label", { key: f.key, class: "tick" }, h("input", { type: "checkbox", checked: t.verdict === "fail" && t.why.includes(f.key), onchange: (e) => { if (!e.target.matches(":focus-visible")) e.target.blur(); mark(t, f.key); } }), h("span", null, f.label), !SD.slim() && i < 10 && h("kbd", { title: "鍵盤按這個數字也可以" }, (i + 1) % 10))))),
       tip.length > 0 && h("div", { class: "col g4" }, tip.map((f) => h("p", { key: f.key, class: "sm" }, h("b", null, f.label + "："), f.fix))),
       SD.field("備註", SD.text(t.note, (v) => SD.noteTake(t.id, v), { area: 2, place: "例：第 40 格開始右手糊掉" })),
       h("hr"), h("h3", null, "自動檢查"), checks(t), h("p", { class: "sm dim3" }, "檢查只是提醒，好不好看還是你說了算。頭髮變長、鈕扣、年齡感這些它看不出來。"));

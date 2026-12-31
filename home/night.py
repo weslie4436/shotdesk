@@ -18,6 +18,7 @@ from PIL import Image
 
 import body
 import core
+import dress
 import engine as eng
 import fix
 import graph
@@ -476,14 +477,20 @@ class Night:
         self.only("engine")
         self.engine.start()
         began = time.time()
-        refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
-        copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]                       # 模型照圖抄身材：衣服圖、雲端的全身照先推成這個人的
-        done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head, "view": x.view} for r, x in copied])
-        slack = list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
+        refs, slack = self.copies(pics)
+        area = self.room(j, size, use)
+        if more.get("kept"):                          # 選角換衣服：從他自己的照片開始畫，只放開下巴以下
+            area, lost = self.change(pics, refs, size, use)
+            slack += [x for x in lost if x not in slack]
+            if area and area.get("ref"):              # 舊帽子拿掉了的那張，給模型看的也換成它
+                refs[0] = area["ref"]
+            if not area:                              # 照片上認不出他站在哪裡：整張從頭畫
+                text, pics, size, owner, folder, more = self.casting({**j, "whole": True})
+                refs, slack = self.copies(pics)
         more = {**more, **({"slack": slack} if slack else {})}
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
-        order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still", "room": self.room(j, size, use)})
+        order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still", "room": area})
 
         def keep(mid, path, note):
             self.store.add_media(mid, "still", path, type="image/png", size=os.path.getsize(path), w=size[0], h=size[1], seed=seed, model=use["still"]["model"], **more, **note)
@@ -492,13 +499,35 @@ class Night:
             mid = self.store.next_media(owner, "S")
             path = os.path.join(folder, mid + ".png")
             shutil.move(f, path)
+            if more.get("kept"):
+                dress.level([path], os.path.join(self.engine.work, "input"), area)
             keep(mid, path, {})
             made.append((mid, path, {}))
-        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed))       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了
+        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed), self.own(pics[0]) if more.get("kept") else None)       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
         if made:
             self.store.still_pace(self.cfg.fresh().get("still") or "", (time.time() - began) / 60 / len(made))      # 佇列那頁算「今晚幾點拍完」用
+
+    def copies(self, pics, name="s"):
+        """要給模型看的圖放進引擎。模型照圖抄身材，所以衣服圖和他的全身照先推成這個人的身材。回傳 (檔名, 誰的沒推成)。"""
+        refs = [self.picture(x, "%s%d.png" % (name, k)) for k, x in enumerate(pics)]
+        copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]
+        done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head, "view": x.view} for r, x in copied])
+        return refs, list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
+
+    def change(self, pics, refs, size, use):
+        """換衣服要用的四張圖（dress.py）。第一張是他自己的照片，第二張是衣服；出側面、背面的時候第一張是穿著新衣服的正面，從哪張開始寫在 start。
+        回傳 (四張圖的檔名, 誰的沒推成)。"""
+        at, x, lost = lambda r: os.path.join(self.engine.work, "input", r), pics[0], []                # noqa: E731
+        own, suit = refs[0], refs[1] if len(refs) > 1 else None
+        if x.start:
+            suit, ((own,), lost) = own, self.copies([x.start], "own")
+        return dress.area(at(own), graph.canvas(size, graph.STILL[use["still"]["like"]]["step"]), at(""), suit and at(suit), self.cfg.path("models", "check"), x.keep, not x.start, x.strip), lost
+
+    def own(self, first):
+        """換衣服是從他自己的哪張照片開始畫的，分數拿那張來比（heads.after）。first 是給模型看的第一張圖。要戴上帽子的不比：額頭蓋住，分數本來就會掉。"""
+        return "" if first.keep == "face" and first.strip != "all" else self.store.media_path(first.start or first)
 
     def redraw(self, h, use, seed):
         """一顆頭（heads.carve 裁好放大的），請同一顆模型照核准的照片重畫，或只輕輕修一遍（light）。回傳畫好的圖在哪。
@@ -570,8 +599,14 @@ class Night:
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {})}
 
+    def worn(self, mid, p):
+        """那張照片上穿的是服裝庫的哪一套。機器出的圖記在圖上，匯入的就是表格裡原本那套。不是服裝庫的就是 None。"""
+        m = next((x for x in self.store.media(mid) if x["id"] == mid), {}) if mid else {}
+        return m["worn"] if m.get("worn") else (p.get("table") or p).get("dress")
+
     def casting(self, j):
-        """選角：照他的臉（頭部錨點、正面、半側）和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。"""
+        """選角：照他的臉（頭部錨點、正面、半側）和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。
+        他有這個角度的全身照，就從那張開始畫、只換下巴以下（more 的 kept，哪裡沒有動）；單子寫了 whole 就不要這樣，整張從頭畫。"""
         p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
         if not p:
             return None
@@ -582,9 +617,14 @@ class Night:
             raise Broken("還沒有頭部錨點，出來會是另一個人")
         lib = self.store.library()[1]
         wear = next((w for w in lib.get("wardrobe") or [] if w["id"] == j["wear"]), None) if j.get("wear") else prompt.outfit_of(lib, p)
-        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=wear if view != "outfit" or j.get("wear") else None, most=self.most())
-        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else ""),
-                **({"build": {k: v for k, v in (p.get("build") or {}).items() if v}} if view == "outfit" or view.startswith("view_") else {})}      # 照哪個身材畫的：之後他動了體型，才知道從哪裡推起
+        put, start = wear if view != "outfit" or j.get("wear") else None, prompt.start_of(p, view)
+        start = None if j.get("whole") or not self.store.media_path(start) else start
+        same = view == "outfit" and not put or p.get("local") and view in ("view_side", "view_back")     # 只寫一句的、定案的人出側面背面：穿的就是正面那張那身
+        was, now = self.worn(start, p), self.worn(img.get("view_front"), p) if same else (put or {}).get("id")
+        tell = lambda k: next((w.get("text") or w["name"] for w in lib.get("wardrobe") or [] if w["id"] == k), p.get("wear") or "")      # noqa: E731
+        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=put, most=self.most(), start=start, had=tell(was), gets=tell(now))
+        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else ""), **({"kept": pics[0].keep} if start else {}),
+                **({"build": {k: v for k, v in (p.get("build") or {}).items() if v}, **({"worn": now} if now else {})} if view == "outfit" or view.startswith("view_") else {})}      # 照哪個身材畫的、穿哪一套：之後他動了體型、換了衣服，才知道從哪裡改起
         return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {**more, "wear": j["wear"]} if j.get("wear") else more
 
     def picture(self, mid, name, size=None):

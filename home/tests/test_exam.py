@@ -41,7 +41,7 @@ class ExamTest(unittest.TestCase):
         for p in ("ComfyUI/main.py", "python_embeded/python", "python_embeded/python.exe"):
             fakes.touch(self.cfg.path("engine", *p.split("/")))
         self.top, self.engines, self.die, self.no, self.asked, self.used = self.cfg.path("data", "..", "exam"), [], 0, "", [], []
-        self.like = {"ACT01": 0.5}
+        self.like, self.fall = {"ACT01": 0.5}, 0
         self.pack = self.questions()
 
     def tearDown(self):
@@ -80,7 +80,7 @@ class ExamTest(unittest.TestCase):
         self.asked.append(who)
         self.used += [j["used"] for j in jobs if "used" in j]
         if "to" not in jobs[0]:
-            return [{"ACT01": {"like": 0.55, "round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k in range(len(jobs))]
+            return [{"ACT01": {"like": round(0.55 - self.fall * ("view_front" not in j["pic"]), 2), "round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k, j in enumerate(jobs)]
         out = []
         for k, j in enumerate(jobs):
             if k:
@@ -122,6 +122,66 @@ class ExamTest(unittest.TestCase):
         for word in ("FLUX.2 klein 4B", "Qwen-Image 2.1 Turbo", "題目/圖/W01_pic.png", "臉換回本人 <b class=\"good\">72 分</b>", "機器畫的 <b class=\"bad\">50 分</b>", "給它看了 4 張圖", "題目是編的", "A-2b-face1.jpg", "自己核准的全身照：甲 55 分"):
             self.assertIn(word, page)
         self.assertIn("臉 65 分，換回本人之後 76 分", out)
+
+    def test_fixed_pair(self):
+        """固定的那一組：可以只考它，全部考的時候它先考，成績頁最上面一張小表只比它。"""
+        self.say["asks"][2]["fixed"] = "認不認得人"
+        self.say["asks"].append({"key": "H", "title": "拿掉帽子", "keep": "臉", "fixed": "會不會把影子畫成東西", "own": True, "job": {"person": "ACT01", "view": "outfit", "wear": "W01"},
+                                 "answer": [{"file": "圖/ACT01_face_3q.png", "say": "影子變成黑框", "row": "bad"}]})
+        self.write(self.pack)
+        ways, real = [], exam.night.Night.do_still
+        with mock.patch.object(exam.night.Night, "do_still", lambda me, j: (ways.append((j["id"], j["whole"])), real(me, j))[1]):
+            code, out = self.go(self.pack, only_fixed=True, say="換個餵法")
+        self.assertEqual((code, ways), (0, [("exam-C", True), ("exam-H", False)]), "只考固定的；平常那種換法（own）不能整張從頭畫\n" + out)
+        self.assertIn("固定對照組，FLUX.2 klein 4B，換個餵法", out)
+        self.assertIn("C 題 65 → 76 分，H 題 65 → 76 分", out)
+        self.assertNotIn("臉 — 分", out, "沒有全部考，就不要印空的總分")
+        page = self.page()
+        for word in ("固定對照組", "看認不認得人", "看會不會把影子畫成東西", "以前畫錯的樣子", "題目/圖/ACT01_face_3q.png", "FLUX.2 klein 4B，換個餵法", "65 → 76</b>", "C-2b-face1.jpg"):
+            self.assertIn(word, page)
+        self.assertLess(page.index("固定對照組"), page.index("全部的題目"))
+        self.assertEqual(self.go()[0], 0)
+        self.assertEqual([r["key"] for r in exam.runs(self.top)[1]["rows"]], ["C", "H", "A", "B"], "固定的先考，考到一半停掉也比得到")
+        old = exam.runs(self.top)[0]
+        old["rows"] = [x for x in old["rows"] if x["key"] == "C"]
+        exam.save(self.top, old)
+        self.assertIn("C 題 65 → 76 分，H 題 沒考", self.go(only_fixed=True)[1].replace("沒考 分", "多一個分"))
+
+    def test_own_face_is_not_pasted(self):
+        """換衣服那題，臉是他自己照片上的：不貼，比那張照片少很多就寫頭畫壞了。以前貼過的，重量的時候也拿掉：貼了分數會變高，圖卻更糟。"""
+        self.say["asks"] = [{"key": "H", "title": "拿掉帽子", "keep": "臉", "fixed": "會不會把影子畫成東西", "own": True, "job": {"person": "ACT01", "view": "outfit", "wear": "W01"}}]
+        self.write(self.pack)
+        dress = exam.night.dress
+
+        def area(own, size, folder, *more):
+            for k in ("base", "room", "mask", "soft"):
+                Image.new("RGB", (8, 8)).save(os.path.join(folder, k + ".png"))
+            return {k: k + ".png" for k in ("base", "room", "mask", "soft")}
+        with mock.patch.object(dress, "area", area), mock.patch.object(dress, "level", lambda *a: None):
+            self.assertEqual(self.go(self.pack)[0], 0)
+            shots = exam.runs(self.top)[0]["rows"][0]["shots"]
+            self.assertEqual([(s["like"], s.get("off"), "back" in s) for s in shots], [({"ACT01": 0.55}, None, False)] * 2)
+            self.assertIn("臉就是他自己照片上的，不用換", self.page())
+            self.assertIn("<b class=\"good\">55</b>", self.page(), "跟他自己那張照片一樣，就是過關")
+            run = exam.runs(self.top)[0]
+            run["rows"][0]["shots"][0]["back"] = {"pic": "H-1b.png", "like": {"ACT01": 0.76}, "smooth": ["ACT01"]}
+            exam.save(self.top, run)
+            self.fall = 0.3
+            with mock.patch.object(exam, "ruler", lambda: "new"):
+                code, out = self.go()
+        self.assertEqual(code, 0, out)
+        for r in exam.runs(self.top):
+            self.assertEqual([(s["like"], s.get("off"), "back" in s) for s in r["rows"][0]["shots"]], [({"ACT01": 0.25}, {"ACT01": 0.55}, False)] * 2)
+        self.assertIn("比他原本那張照片少 30 分，頭那邊畫壞了", self.page())
+        self.assertIn("<b class=\"bad\">25</b>", self.page())
+        self.assertIn("H 題 25 分", out)
+
+    def test_no_fixed_pair(self):
+        code, out = self.go(self.pack, only_fixed=True)
+        self.assertEqual(code, 2)
+        self.assertIn("沒有固定的那一組", out)
+        self.go()
+        self.assertNotIn("固定對照組", self.page())
 
     def test_numbers(self):
         shots = [{"like": {"ACT01": 0.6, "ACT02": 0.4}, "round": {"ACT01": 4.0, "ACT02": 2.0}, "back": {"like": {"ACT01": 0.8, "ACT02": 0.6}}}, {"like": {"ACT01": 0.9}, "round": {"ACT01": 0.0}}, {"like": {}}]
@@ -167,6 +227,19 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(code, 0, "舊的量不成，不能擋著這次要考的")
         self.assertIn("先留著舊的分數", out)
         self.assertEqual([r["ruler"] for r in exam.runs(self.top)], ["new", "new", "new", "newer"])
+
+    def test_window_closed_half_way(self):
+        """上次考到一半視窗被關掉，暫存會留著。下次重量那一輪，不能因為它停下來。"""
+        self.go(self.pack)
+        left = os.path.join(self.top, exam.runs(self.top)[0]["at"], "tmp")
+        s = exam.Store(left)
+        s.save_library({"people": []}, 0)
+        s.db.close()
+        with mock.patch.object(exam, "ruler", lambda: "new"):
+            code, out = self.go()
+        self.assertEqual(code, 0, out)
+        self.assertIn("以前考的照新的重量好了", out)
+        self.assertFalse(os.path.exists(left))
 
     def test_new_ruler_keeps_redrawn_heads(self):
         """頭放大重畫過的那張也是機器畫的：重量的時候圖不能動，也不能換成貼照片的，只重新打分數。"""
@@ -227,8 +300,9 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(self.go()[0], 0, "壞的沒有蓋掉原本那包")
 
     def test_what_comes_after_exam(self):
-        with mock.patch.object(exam, "main", lambda cfg, make, *a: a):
-            for more, want in (([], ("", 4, [])), (["2"], ("", 2, [])), (["4", "--only", "klein4,qwen21", "C:\\題目 包.zip"], ("C:\\題目 包.zip", 4, ["klein4", "qwen21"])), (["C:\\包"], ("C:\\包", 4, []))):
+        with mock.patch.object(exam, "main", lambda cfg, make, *a, only_fixed, say: (*a, only_fixed, say)):
+            for more, want in (([], ("", 4, [], False, "")), (["2"], ("", 2, [], False, "")), (["4", "--only", "klein4,qwen21", "C:\\題目 包.zip"], ("C:\\題目 包.zip", 4, ["klein4", "qwen21"], False, "")),
+                               (["C:\\包"], ("C:\\包", 4, [], False, "")), (["1", "--fixed", "--say", "全身照先推身材"], ("", 1, [], True, "全身照先推身材")), (["--say", "3", "--fixed", "1"], ("", 1, [], True, "3"))):
                 self.assertEqual(exam.start(None, None, more), want)
 
     def test_says_what_is_wrong(self):

@@ -50,6 +50,18 @@ step("選角：身高線畫在真的高度上", async (p) => {
   const r = await app(p, () => { const im = [...document.querySelectorAll(".lineup button img")].map((x) => x.getBoundingClientRect()), base = im[0].bottom, h = im[0].height; return [...document.querySelectorAll(".lineup .cm")].map((x, k) => [150 + k * 10, ((base - x.getBoundingClientRect().top) / h) * 200]); });
   for (const [cm, at] of r) assert(Math.abs(cm - at) < 1.2, `${cm} 公分的線畫在 ${at.toFixed(1)}`);
 });
+step("選角：名字是流水號的，別名用小字跟在旁邊；沒寫別名的跟以前一樣", async (p) => {
+  await app(p, () => { SD.editLib("流水號", (l) => l.people.slice(0, 3).forEach((x, k) => Object.assign(x, { name: "F00" + (k + 1), alias: ["綠色圍巾的圖書館員", "", "甲乙"][k] }))); SD.go({ board: "people", tab: "people", person: SD.app.lib.people[0].id }); }); await waitDraw(p);
+  const r = await app(p, () => [...document.querySelectorAll(".lineup button")].filter((b) => b.title.startsWith("F00")).sort((a, b) => (a.title < b.title ? -1 : 1)).map((b) => { const low = document.querySelector(".lineup").getBoundingClientRect().bottom, id = b.querySelector(".id"); return [id.innerText.split("\n").filter((x) => x && !/^\d+$/.test(x)).join("|"), b.title.replace(/ [\d.]+ 公分$/, ""), id.getBoundingClientRect().bottom <= low + 1]; }));
+  assert.deepEqual(r, [["F001|綠色圍巾的圖書館員", "F001 綠色圍巾的圖書館員", true], ["F002", "F002", true], ["F003|甲乙", "F003 甲乙", true]]); assert.match(await p.innerText(".body"), /F001\s*綠色圍巾的圖書館員/);
+  await app(p, () => SD.undo()); await waitDraw(p); assert.equal(await app(p, () => SD.app.lib.people.some((x) => x.alias)), false);
+});
+step("選角：每個人的身高、哪一種體型、胸圍第幾級都寫在名字下面，跟著滑桿變", async (p) => {
+  const line = async (body, more = {}) => { await app(p, ([body, more]) => { const SD = window.SD, t = SD.R.bodies.find((x) => x.key === body && x.sex === (more.sex || "F")); SD.editLib("試身材", (l) => Object.assign(l.people[0], { sex: "F", age: null, height: 165, local: false }, more, { build: { ...(t ? t.build : {}), ...more.build } })); SD.go({ board: "people", tab: "people", person: SD.app.lib.people[0].id }); }, [body, more]); await waitDraw(p); return p.innerText(".body h2 + p"); };
+  assert.equal(await line("slim", { local: true }), "女，165 公分，很瘦、骨感，胸圍等級 1（小），身材定案"); assert.equal(await line("hour"), "女，165 公分，上下寬、腰細，胸圍等級 4（偏大）");
+  assert.equal(await line("hour", { build: { bust: 1.5 } }), "女，165 公分，體型單獨調過，胸圍等級 5（大）"); assert.equal(await line(""), "女，165 公分，胸圍等級 3（中等）"); assert.equal(await line("old", { sex: "M" }), "男，165 公分，瘦小、駝背，胸圍等級 1（小）");
+  for (let i = 0; i < 5; i++) await app(p, () => SD.undo()); await waitDraw(p);
+});
 step("佇列：一格一支，拿掉一支格子就少一個；開跑後看得到進度", async (p) => {
   await nav(p, "佇列"); await waitDraw(p);
   const n = () => app(p, () => document.querySelectorAll(".cells i:not(.free)").length), want = await app(p, () => SD.tonight(SD.app.film, SD.app.takes, SD.app.jobs).length);
@@ -325,12 +337,15 @@ step("選角：候選放大跟臉、體型並排，用這張才換上去，復�
   assert.equal(await p.locator(old).count(), 0); await bar.fill("1.7"); await bar.fill("1.8"); await see(p, old); assert.deepEqual(await body(), [2, was, 1.8]); await bar.fill(String(was)); await waitDraw(p); assert.equal(await p.locator(old).count(), 0);
 });
 step("選角：臉修過的那張標得出來，跟原本的對得起來；修不了的講原因", async (p) => {
-  await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id, more = [{ like: { [id]: 0.58 } }, { like: { [id]: 0.55 }, why: { [id]: "沒有這個角度的核准照片" } }, { like: { [id]: 0.81 } }, { like: { [id]: 0.724 }, face: id + "_S11" }, {}, { like: { [id]: 0.5 } }, { like: { [id]: 0.66 }, face: id + "_S16", drawn: [id], moved: [id] }]; for (const [k, x] of more.entries()) await SD.putMedia({ id: `${id}_S1${k + 1}`, kind: "still", w: 88, h: 118, view: "expr_2", ...x }, blob); SD.go({ board: "people", tab: "people", person: id, view: "expr_2" }); }, makePng(88, 118).toString("base64"));
-  await waitDraw(p); assert.deepEqual(await app(p, () => [...document.querySelectorAll(".views .slot .pic")].map((x) => x.innerText)), ["臉不像", "臉不像", "", "臉換回本人", "", "臉不像", "頭重畫過"]);
+  await app(p, async (b) => { const blob = new Blob([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], { type: "image/png" }), id = SD.app.lib.people[0].id, more = [{ like: { [id]: 0.58 } }, { like: { [id]: 0.55 }, why: { [id]: "沒有這個角度的核准照片" } }, { like: { [id]: 0.81 } }, { like: { [id]: 0.724 }, face: id + "_S11" }, {}, { like: { [id]: 0.5 } }, { like: { [id]: 0.66 }, face: id + "_S16", drawn: [id], moved: [id] }, { like: { [id]: 0.62 }, kept: "face", off: { [id]: 0.83 } }, { like: { [id]: 0.6 }, kept: "head" }]; for (const [k, x] of more.entries()) await SD.putMedia({ id: `${id}_S1${k + 1}`, kind: "still", w: 88, h: 118, view: "expr_2", ...x }, blob); SD.go({ board: "people", tab: "people", person: id, view: "expr_2" }); }, makePng(88, 118).toString("base64"));
+  await waitDraw(p); assert.deepEqual(await app(p, () => [...document.querySelectorAll(".views .slot .pic")].map((x) => x.innerText)), ["臉不像", "臉不像", "", "臉換回本人", "", "臉不像", "頭重畫過", "頭畫壞了", ""]);
   const open = async (k) => { await p.locator(".views .slot").nth(k).click(); await p.waitForSelector("dialog .beside img"); return p.innerText("dialog"); }, shut = async () => { await p.click("dialog >> text=關掉"); await waitDraw(p); };
-  assert.match(await open(0), /跟核准的臉比，58 分。/); await p.click("dialog >> text=看修過的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。跟核准的臉比，72 分（原本 58 分）。/); await p.click("dialog >> text=看原本的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /1 \/ 7/); await shut();
+  assert.match(await open(0), /跟核准的臉比，58 分。/); await p.click("dialog >> text=看修過的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。跟核准的臉比，72 分（原本 58 分）。/); await p.click("dialog >> text=看原本的"); await waitDraw(p); assert.match(await p.innerText("dialog"), /1 \/ 9/); await shut();
   assert.match(await open(1), /的臉不像，修不了：沒有這個角度的核准照片。跟核准的臉比，55 分。/); assert.equal(await p.locator("dialog >> text=/看(原本|修過)/").count(), 0); await shut();
   assert.match(await open(6), /頭是照核准的照片放大重畫的，身體和衣服沒有動。眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。跟核准的臉比，66 分（原本 50 分）。/); await shut();
+  /* 從他自己的照片開始畫的，不修臉；分數比那張照片少很多要講 */
+  assert.match(await open(7), /頭髮、頭上戴的和衣服是畫的。可是分數比那張照片少 21 分，額頭、頭髮那邊可能畫壞了，放大看一下。跟核准的臉比，62 分（那張照片 83 分）。/); await shut();
+  assert.match(await open(8), /只有衣服是畫的。跟核准的臉比，60 分。/); await shut();
   assert.doesNotMatch(await open(4), /核准的臉比/, "沒比過的不要寫"); await shut(); await app(p, () => SD.go({ view: "view_front" }));
 });
 step("選角：女角多胸部大小和形狀，男角沒有；身材類型一次帶好再細調；建議的身材按了才套用", async (p) => {

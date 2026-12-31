@@ -63,8 +63,9 @@ def sides(p, name, skip=None):
 
 
 class Fit(str):
-    """一張參考圖的編號，給模型看之前要先推成 who 的身材（home/body.py）。別的地方當一般的編號用就好，比起來是一樣的。"""
-    who, base, head, view = None, None, True, "view_front"
+    """一張參考圖的編號，給模型看之前要先推成 who 的身材（home/body.py）。別的地方當一般的編號用就好，比起來是一樣的。
+    keep、strip、start 只有換衣服的第一張圖才有，看 cast。"""
+    who, base, head, view, keep, strip, start = None, None, True, "view_front", None, "", None
 
 
 def fit(mid, p, base=None, head=True):
@@ -133,7 +134,7 @@ def traits(p, say, clad=False, back=False):
     return " ".join(out)
 
 
-GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. Copy nothing else from that picture: not the body shape, not the height, not the hair, not anything held in the hands, not the person."
+GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. The body in that picture already has the right height and build, so keep its proportions. Copy nothing else from it: not the hair, not anything held in the hands, not the person."      # 衣服圖給它看之前推成這個人的身材了（garment），所以身材也照它
 
 
 class Script:
@@ -575,8 +576,9 @@ class Script:
             mark = "" if headless(self.view(which).get(w) or {}) else traits(p, self.en, w in had or body in pics or own or self.wears(w), not self.face_seen(which, w))
             if mark:
                 about.append("%s: %s" % (cap(self.short(w)), mark))
+            if w not in had and shape(p):                # 全身照、衣服圖都是他的身材了，身高和體型還是要一起寫（他 2026-12-31 講的：全身參考加數字一起餵，不要只餵臉）
+                about.append("%s: %s." % (cap(self.short(w)), shape(p)))
             if w not in had and (own or not body or body not in pics):
-                about += ["%s: %s." % (cap(self.short(w)), shape(p))] if shape(p) and not (body and body in pics) else []
                 wear = self.wears(w) or ("" if any(x == (own or {}).get("img") and x.who is p for x in pics if isinstance(x, Fit)) else (own or {}).get("text"))
                 about += ["%s wears %s." % (cap(self.short(w)), low(self.en(wear)).rstrip("。."))] if wear else []
         gaze = self.gazes(which, who)
@@ -747,32 +749,59 @@ def fewer(some, most):
     return [m for _, m, _ in left], [words.replace("@", "Image %d" % (k + 1)) for k, (_, _, words) in enumerate(left)]
 
 
-def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
+def start_of(p, view):
+    """換衣服是從他自己的哪張照片開始畫、只放開下巴以下（dress.py）：同一個角度的全身照。沒有那個角度的、還沒挑好正面就要側面背面的，回 None，整張從頭畫。"""
+    if view not in ("outfit", "view_front") and not (p.get("local") and view in ("view_side", "view_back")):
+        return None
+    return (p.get("img") or {}).get("view_front" if view == "outfit" else view)
+
+
+HAT = re.compile("(?<!連)帽|頭飾|髮箍|頭巾|髮帶|頭帶|頭紗|髮飾|耳機|耳麥")                     # 戴在頭上、跟衣服一套的。連帽外套不算
+DOFF = re.compile("(摘|脫|拿|取)[下掉]|沒戴|拿在手|抱在|夾在")                      # 寫了帽子，可是不在頭上
+
+
+def keeps(view, had, new):
+    """從他自己的照片開始換衣服，哪裡不能動（dress.area 的 keep）。had 是照片上那身的說明，new 是要換上的：有一邊戴著帽子、頭飾，頭髮就要一起重畫，只留臉。背面沒有臉可以留。"""
+    return "head" if not HAT.search(had or "") and not HAT.search(new or "") else "pose" if view == "view_back" else "face"
+
+
+def cast(p, view, text="", layout=None, say=None, wear=None, most=6, start=None, had="", gets=""):
     """在本地重新出這個人的一個角度、一個表情或一種衣服狀態。回傳 (提示詞, [要給它看的圖])。wear 是服裝庫的那一套：只抄衣服，不抄身材和人。
     身材它是照圖抄的，灰模和字都沒有用：他的全身照和衣服圖兩張都推成他的身材（fit），畫出來才跟，只給一張只跟三成。
-    雲端的全身照每個人都是一般身材，所以要推；在本地挑過的（定案）本來就對，之後又動過體型才推（theirs）。"""
+    雲端的全身照每個人都是一般身材，所以要推；在本地挑過的（定案）本來就對，之後又動過體型才推（theirs）。
+    start 是從那張照片開始畫、只放開下巴以下（start_of）：臉和站法就是照片上的，灰模和臉都不用給它看，給了反而會被畫進去。had 是那張照片上穿的，gets 是畫完會穿的（中文說明）。
+    回傳的第一張圖會寫著 keep（哪裡不能動）、strip（舊的要先塗掉什麼：suit 衣服、all 連帽子頭飾）、start（從哪張開始畫，沒寫就是這一張），night.change 照著做。
+    側面、背面從他自己的側面、背面照開始，可是那張不給模型看：上面是舊衣服，看得到它就照抄，塗成灰的它就畫一套灰的。只給它看正面穿著新衣服那張。"""
     say, img, some = say or (lambda t: t), p.get("img") or {}, []
-    name, man, body, dress = "the " + person(p), p.get("sex") == "M", view.startswith("view_"), view == "outfit"
+    hats = [x.strip() for x in re.split("[、，,；;。]", text if HAT.search(text) else gets) if HAT.search(x)] if start else []      # 畫完頭上戴著的
+    hats = [] if HAT.search(text) and DOFF.search(text) else hats
+    name, man, body, dress = "the " + person(p, not hats), p.get("sex") == "M", view.startswith("view_"), view == "outfit"      # 戴了帽子就不講頭髮：講了它會把帽子畫成頭髮
     own, mine = theirs(img.get("view_front"), p) if dress or body else None, p.get("local")
     new = bool(wear) if dress else body and not (own and mine and view != "view_front") and bool(wear or p.get("wear"))      # 要換衣服。定案的人出側面、背面，照正面那身穿
     head, face = face_of(p), face_of(p, ("anchor_face", "anchor_head", "face_front"))
 
     def add(rank, mid, words):
         some.append((rank, mid, words))
-    if own:
+    if start:
+        layout, as_front, first, off = None, not new and view in ("view_side", "view_back") and own, theirs(start, p), HAT.search(had) and not HAT.search(gets)
+        first, side = [Fit(x) if type(x) is str else x for x in ((own, first) if as_front else (first, None))]
+        first.keep, first.strip, first.start = keeps(view, had, gets + text), "all" if off and new else "suit" if new or as_front else "", side
+        add(0, first, "@ shows %s from the front. Draw the same person seen from %s: the same body, height and build, the same clothes with the same colours, fabric, length and shoes, the same background and light." % (name, "the side" if view == "view_side" else "behind") if as_front else
+            "@ is the photo of %s to edit. Keep the same person, head, hair, hands, body, height, build, pose, direction, background and light%s." % (name, ", but take off these clothes%s and dress the person as described below%s" % (" and what is worn on the head" if off else "", ", with its hat or headpiece on the head" if wear and HAT.search(gets) else "") if new else ". Keep the same clothes" + (" except for the change described below" if dress else "")))
+    elif own:
         add(0, own, "@ shows %s from head to shoes. Keep the same body%s." % (name, ", height and build, but take off these clothes and dress the person as described below" if new else " and the same clothes" + (" except for the change described below" if dress else "")))
-    if body or new:
+    if (body or new) and not start:
         add(0, layout, "@ is a grey mannequin with the exact body of this person. Copy its head-to-body ratio, shoulder width, chest, waist, hips, leg length, posture, direction and size in the frame. "
                     "Ignore the clothes of the mannequin. Do not make the body slimmer, taller or more model-like than it is.")
-    for k, mid in enumerate([head, img.get("face_side") if view == "view_side" else None] if body or dress else [face, head]):
+    for k, mid in enumerate([] if start else [head, img.get("face_side") if view == "view_side" else None] if body or dress else [face, head]):
         add(3 if k else 1, mid, "@ shows the head of %s. Keep this exact face, age, skin and hair." % name)
-    for k, (mid, words) in enumerate(sides(p, name, view) if view != "view_back" else ()):
+    for k, (mid, words) in enumerate(sides(p, name, view) if view != "view_back" and not start else ()):
         add(5 + k, mid, words)
     if wear and new:
         add(2, garment(wear, p), GARMENT % "")
     pics, out = fewer(some, most)
 
-    end = ["In the picture: %s. %s" % (name, "The same framing and pose as Image 1." if dress and layout not in pics else VIEW.get("view_front" if dress else view, "Head and shoulders, facing the camera."))]
+    end = ["In the picture: %s. %s" % (name, STAND + ("in profile, facing the same way as the head." if view == "view_side" else "seen from behind.") if start and as_front else "The same framing and pose as Image 1." if start or dress and layout not in pics else VIEW.get("view_front" if dress else view, "Head and shoulders, facing the camera."))]
     if view == "anchor_head":                    # 手上那張太小才會請機器出：講明要清楚，不然會連糊的一起抄
         end.append("Image 1 is small and soft. The new picture is sharp, with natural skin texture, and it is unmistakably the same person.")
     if (body or dress) and shape(p):
@@ -789,6 +818,8 @@ def cast(p, view, text="", layout=None, say=None, wear=None, most=6):
         end.append("Distinctive marks: %s" % mark)
     if p.get("age"):
         end.append("%s looks exactly %d years old, not older and not younger." % ("He" if man else "She", p["age"]))
+    if hats:                                    # 夾在一長串衣服裡它常常漏掉，最後單獨再講一次
+        end.append("%s is wearing this on %s head: %s." % (*(("He", "his") if man else ("She", "her")), say("、".join(hats)).rstrip("。.")))
     return " ".join([CAST] + out + end + ["Nobody else is in the picture. No text."]), pics
 
 

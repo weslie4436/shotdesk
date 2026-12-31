@@ -6,11 +6,13 @@
   1. 拿這個人核准的照片，挑角度和表情最合的一張，把臉貼回去。只貼臉和蓋在臉上的頭髮；髮型外緣、脖子、身體、衣服、光都是機器那張的。
      貼完請出圖的模型輕輕重畫最後一步，接縫和光線才會順。
   2. 沒有合的照片：把那顆頭裁出來放大，請出圖的模型照核准的照片重畫一次，再縮回去。全景裡的臉只有八、九十點高，那麼小本來就畫不出一張認得的臉。
+兩種不修，只講出來：核准的照片戴著帽子、這張沒戴（或反過來），貼了帽簷會一起貼到額頭上，圖更糟、分數反而變高；選角換衣服是從他自己的照片開始畫的（dress.py），臉本來就是他的，只量分數。
 
 比臉和貼臉要用 cv2 和三個小模型，跟自動檢查一樣另外開一個程式跑，只用處理器，一張大約一兩秒。這個檔有兩頭：
   主機這頭   Heads：出完靜圖叫它一次
   另一頭     python heads.py，JSON 從標準輸入進、從標準輸出出
 """
+import copy
 import itertools
 import json
 import os
@@ -29,7 +31,8 @@ import proc
 # like：跟核准的臉比，平均到幾分才算像；不到就貼。拿 28 位角色自己的圖量的：同一個人的全身照中間是 0.73，不同人最像的一對 0.51（knowledge/casting.md）
 # gain：貼完至少要多像多少才留；turn：頭的角度最多差幾度，再多貼上去是歪的；fit、lips：五官的位置、嘴型最多差臉寬的百分之幾；gaze：眼珠最多差眼睛寬的幾成
 # tiny：臉不到幾點高就看不準；big：核准的照片最多放大幾倍，再多會糊；hide：臉被手或東西擋住多少就不貼
-LIMIT = {"like": 0.7, "gain": 0.03, "turn": 10, "tilt": 21, "fit": 4.0, "lips": 3.2, "gaze": 0.13, "lids": 0.1, "gap": 3, "tiny": 36, "big": 1.4, "hide": 0.12, "see": 0.6}
+# cap：額頭不到臉頰的幾成亮，就是帽子壓著（見 bare）；drop：從他自己的照片開始畫的，分數比那張少多少，就是頭那邊畫壞了（正常的少 0～7 分，壞的少 14 分以上，量了 42 張）
+LIMIT = {"like": 0.7, "gain": 0.03, "turn": 10, "tilt": 21, "fit": 4.0, "lips": 3.2, "gaze": 0.13, "lids": 0.1, "gap": 3, "tiny": 36, "big": 1.4, "hide": 0.12, "cap": 0.3, "drop": 0.12, "see": 0.6}
 KNOWN = ("anchor_face", "face_front", "face_3q", "anchor_head")                                 # 拿來比像不像的
 FROM = KNOWN + ("expr_1", "expr_2", "expr_3", "expr_4", "face_side")                            # 拿來貼的：表情、角度愈多，愈挑得到合的
 
@@ -39,6 +42,7 @@ HEAD, WIDE, NEAR = 1024, 2.7, 2.4                          # 重畫的頭放大�
 FREE = ((0.40, 1.0), (0.52, 0.94), (0.62, 0.8))            # 可以重畫的地方：(臉的外面多幾成臉高, 放開幾成)，愈外面愈晚放開，跟 room.py 同一個道理
 BASE = ("沒有這個角度的核准照片", "角度有，但沒有這個表情的核准照片", "臉太大，核准的照片放大會糊")          # 貼了不能直接用，拿來當底再重畫剛好：模型照著底下的臉畫，底下不是本人，畫出來就不像
 AGAIN, HAND = BASE + ("貼了也沒有比較像",), "臉前面有東西擋住"            # 會重畫的；前面有手的不重畫，手會被畫掉
+CAP = "核准的照片跟這張，一張戴著帽子、一張沒戴，額頭接不起來"            # 也不重畫：照著戴帽子的照片畫，帽子會長回來
 
 # ---------------------------------------------------------------- 主機這頭
 class Heads:
@@ -59,14 +63,23 @@ class Heads:
                 out.append({"id": p["id"], "img": img})
         return out
 
-    def after(self, made, who, new, draw=None):
+    def after(self, made, who, new, draw=None, own=None):
         """剛出好的靜圖 made：[(編號, 路徑, 要記的事)]。先比臉，分數記進去；不像的貼好另外存一張。回傳多出來的那幾張，寫法跟 made 一樣。
-        who() 要回答（這張圖裡看得到的人, 他們從左到右怎麼站，不知道就是 None），new() 要給下一個編號，draw(頭) 要請出圖的模型把裁好的那顆頭重畫一次、回傳畫好的圖在哪（沒給就只貼照片）。圖已經出好了，這裡出什麼問題都只記下來，不能害它變成失敗。"""
+        who() 要回答（這張圖裡看得到的人, 他們從左到右怎麼站，不知道就是 None），new() 要給下一個編號，draw(頭) 要請出圖的模型把裁好的那顆頭重畫一次、回傳畫好的圖在哪（沒給就只貼照片）。圖已經出好了，這裡出什麼問題都只記下來，不能害它變成失敗。
+        own 有給，就是這幾張從他自己的照片開始畫、臉沒有重畫：不貼也不重畫，只量。own 是那張照片在哪，分數比它少很多的記 off（那張照片幾分）；給空字串就只量不比。"""
         more = []
         try:
             people, order = who()
             known = self.known(people)
             if not made or not known or self.lost():
+                return more
+            if own is not None:
+                was, *seen = self.measure([own or made[0][1]] + [path for _, path, _ in made], people, order) or [{}]
+                for (_, _, note), got in zip(made, seen):
+                    note["like"] = {n: x["like"] for n, x in got.items()}
+                    off = {n: x["like"] for n, x in was.items() if own and x["like"] - note["like"].get(n, 0) > (self.cfg.get("check") or {}).get("drop", LIMIT["drop"])}
+                    if off:
+                        note["off"] = off
                 return more
             with tempfile.TemporaryDirectory(dir=os.path.dirname(made[0][1])) as tmp:            # 放同一個硬碟，搬過去才是一瞬間
                 jobs = [{"pic": path, "to": os.path.join(tmp, "%d.png" % k)} for k, (_, path, _) in enumerate(made)]
@@ -259,7 +272,7 @@ class Person:
     """一個人核准的照片：認臉用的數字，還有每一張的五官位置。"""
 
     def __init__(self, eye, w):
-        self.id, self.codes, self.pics, self.round = w["id"], {}, [], []
+        self.id, self.codes, self.pics, self.round, self.brow = w["id"], {}, [], [], {}
         for k, path in w["img"].items():
             im = read(path)
             for flip in (False, True):                     # 核准的半側臉只有朝一邊的，左右翻過來就有另一邊
@@ -273,6 +286,7 @@ class Person:
                     self.round.append((turned(p)[0], chubby(p)))
                 if (p[RING, :2] > 1).all() and (p[RING, :2] < (x.shape[1] - 2, x.shape[0] - 2)).all():        # 下巴或額頭被裁掉的，不能拿來貼
                     self.pics.append((k + FLIP * flip, x, p, turned(p), look(p)))
+                    self.brow[k + FLIP * flip] = bare(eye.cv, x, p)
 
     def rest(self, used=None):
         """認臉用的數字。拿 used 那張貼的，那張就不算，不然是自己跟自己比。"""
@@ -315,6 +329,23 @@ def area(cv, shape, pts):
     m = np.zeros(shape[:2], np.uint8)
     cv.fillConvexPoly(m, cv.convexHull(pts.astype(np.float32)).round().astype(np.int32), 255)
     return m
+
+
+def bare(cv, im, p):
+    """額頭露出來多少：眉毛以上那塊有臉頰的幾成亮。整片皮膚差不多是 1，最厚的瀏海 0.38，帽簷壓著的 0.2（拿 31 位的核准照片量的）。轉到側面、太小的看不準，回 None。"""
+    brow, mid, wide = float(p[BROW, 1].mean()), float(p[RING, 0].mean()), float(np.ptp(p[RING, 0]))
+    up, g = area(cv, im.shape, np.concatenate([p[[k for k in RING if p[k, 1] < brow], :2], p[BROW, :2]])), cv.cvtColor(im, cv.COLOR_BGR2GRAY)
+    up[:, np.abs(np.arange(im.shape[1]) - mid) > wide * 0.38] = 0          # 兩邊的鬢角不算
+    skin = area(cv, im.shape, p[SKIN, :2]) > 0
+    return float(np.median(g[up > 0]) / max(1.0, np.percentile(g[skin], 60))) if (up > 0).sum() > 20 and skin.any() and abs(turned(p)[0]) < 45 else None
+
+
+def hatted(eye, im, p, person):
+    """同一個人，核准的照片只留頭上跟這張一樣的：都戴著帽子，或都沒戴。"""
+    now, out = bare(eye.cv, im, p), copy.copy(person)
+    odd = lambda was: None not in (now, was) and min(now, was) < eye.limit["cap"] and abs(now - was) > eye.limit["cap"] / 2        # 差一點點的不算，光暗一點就差那麼多
+    out.pics = [x for x in person.pics if not odd(person.brow[x[0]])]
+    return out
 
 
 def pick(eye, p, person, loose=False):
@@ -384,7 +415,8 @@ def grain(cv, x, y, mx, my, h):
 def graft(eye, im, f, person, loose=False):
     """把核准的臉貼到 im 上 f 這張臉的位置。回傳 (貼好的圖, 用了哪張)；貼不了就回一句為什麼。loose 見 pick。"""
     cv, p = eye.cv, eye.mesh(im, f)
-    got = pick(eye, p, person, loose)
+    same = hatted(eye, im, p, person)
+    got = pick(eye, p, same, loose) if same.pics or not person.pics else CAP
     if isinstance(got, str):
         return got
     name, src, m, q, big = got
@@ -504,6 +536,9 @@ def carve(eye, job, people, order=None):
             continue
         at = lambda what: os.path.join(job["cut"], "%s_%s.png" % (n, what))
         p = eye.mesh(im, f)
+        person = hatted(eye, im, p, person)
+        if not person.pics:
+            continue
         now, (x, y, s), src = pose(p), frame(p, WIDE), im
         light, used = bool(told) and strayed(eye, told, now) <= 1, told and told["pic"]
         got = graft(eye, im, f, person, True) if job["ids"].get(n) in BASE else ""

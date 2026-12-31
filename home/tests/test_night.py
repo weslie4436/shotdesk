@@ -24,6 +24,7 @@ except Exception:                                     # 沒裝剪接工具的電
 import config  # noqa: E402
 import core  # noqa: E402
 import models  # noqa: E402
+import prompt  # noqa: E402
 from store import Store  # noqa: E402
 
 if READY:
@@ -722,20 +723,56 @@ class NightTest(unittest.TestCase):
         rev, lib = self.s.library()
         self.s.save_library({**lib, "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍色西裝", "sex": "F", "img": "W01_pic"}]}, rev)
         self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        owns, real = [], self.n.heads.after                                      # 臉是他自己照片上的那幾張，比臉要拿那張照片當底，不能再貼
+        self.n.heads.after = lambda made, who, new, draw=None, own=None: (owns.append(own and os.path.basename(own)), real(made, who, new, draw, own))[1]
         wide = lambda path, t=.5, top=0: test_body.wide(cv2.copyMakeBorder(cv2.imread(path), top, 0, 0, 0, cv2.BORDER_CONSTANT), t, test_body.BODY)      # noqa: E731
         for n, moved in ((1, True), (2, False)):
             self.s.add_job("", "still", "p%d" % n, person="ACT0%d" % n, view="outfit", wear="W01", count=1)
             self.go()
-            own, suit = [os.path.join(self.e.work, "input", "s%d.png" % k) for k in (0, 2)]
+            own, suit = [os.path.join(self.e.work, "input", "s%d.png" % k) for k in (0, 1)]
             self.assertEqual(wide(own) > wide(self.s.media_path("ACT0%d_view_front" % n)) + 15, moved)
             self.assertGreater(wide(suit, top=cut), wide(self.s.media_path("W01_pic"), top=cut) + 15)
             self.assertNotIn("slack", self.s.media("ACT0%d_S" % n)[0])
+            # 從他自己那張照片開始畫，只放開下巴以下：臉不用給它看，出來的圖要記著臉沒有重畫
+            g = self.e.sheets[-1].values()
+            self.assertEqual((self.s.media("ACT0%d_S" % n)[0].get("kept"), sum(x["class_type"] == "ReferenceLatent" for x in g), sum(x["class_type"] == "ImageCompositeMasked" for x in g)), ("head", 4, 1))
+            self.assertTrue({"dress_base.png", "dress_mask.png", "dress_soft.png"} <= {x["inputs"]["image"] for x in g if x["class_type"].startswith("LoadImage")})
         for mid, im in old.items():
             self.assertTrue((cv2.imread(self.s.media_path(mid)) == im).all(), "素材不能被改到")
+        # 出側面：從他自己的側面開始，可是那張穿的是舊衣服，不能給模型看，只給它看正面
+        aside = self.s.path("library", "ACT02", "ACT02_view_side.png")
+        cv2.imencode(".png", test_body.side())[1].tofile(aside)
+        self.s.add_media("ACT02_view_side", "still", aside, type="image/png")
+        rev, lib = self.s.library()
+        lib["people"][1]["img"]["view_side"] = "ACT02_view_side"
+        self.s.save_library(lib, rev)
+        self.s.add_job("", "still", "p6", person="ACT02", view="view_side", count=1)
+        self.go()
+        g, m = self.e.sheets[-1].values(), self.s.media("ACT02_S")[-1]
+        self.assertEqual((m["view"], m.get("kept"), sum(x["class_type"] == "ReferenceLatent" for x in g)), ("view_side", "head", 2))
+        self.assertTrue((cv2.imread(os.path.join(self.e.work, "input", "s0.png")) == old["ACT02_view_front"]).all())
+        self.assertTrue((cv2.imread(os.path.join(self.e.work, "input", "own0.png")) == test_body.side()).all())
         cv2.imencode(".png", test_body.room())[1].tofile(self.s.media_path("W01_pic"))                        # 認不出人站在哪裡：圖照出，但是要講
         self.s.add_job("", "still", "p3", person="ACT02", view="outfit", wear="W01", count=1)
         self.go()
-        self.assertEqual([m.get("slack") for m in self.s.media("ACT02_S")], [None, ["ACT02"]])
+        self.assertEqual([(m.get("slack"), m.get("kept")) for m in self.s.media("ACT02_S")], [(None, "head"), (None, "head"), (["ACT02"], "head")])
+        # 有帽子、頭飾的衣服只能留臉。畫的人沒有五官，認不出臉：不能這樣畫，照原來的方法整張畫
+        self.assertEqual([m.get("worn") for m in self.s.media("ACT02_S")], ["W01", None, "W01"])
+        cv2.imencode(".png", old["W01_pic"])[1].tofile(self.s.media_path("W01_pic"))
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "wardrobe": [*lib["wardrobe"], {"id": "W02", "name": "女僕", "text": "黑色洋裝、白蕾絲頭飾", "sex": "F", "img": "W01_pic"}]}, rev)
+        self.s.add_job("", "still", "p5", person="ACT02", view="outfit", wear="W02", count=1)
+        self.go()
+        self.assertEqual((self.s.media("ACT02_S")[-1].get("kept"), self.s.media("ACT02_S")[-1]["worn"]), (None, "W02"))
+        cv2.imencode(".png", test_body.room())[1].tofile(self.s.media_path("ACT02_view_front"))               # 他自己那張認不出人站在哪裡：不能從那張開始，照原來的方法整張畫，臉要給它看
+        self.s.add_job("", "still", "p4", person="ACT02", view="outfit", wear="W01", count=1)
+        self.go()
+        self.assertEqual((self.s.media("ACT02_S")[-1].get("kept"), sum(x["class_type"] == "ReferenceLatent" for x in self.e.sheets[-1].values()), any(x["class_type"] == "ImageCompositeMasked" for x in self.e.sheets[-1].values())), (None, 6, False))
+        self.assertEqual(owns, ["ACT01_view_front.png", "ACT02_view_front.png", "ACT02_view_side.png", "ACT02_view_front.png", None, None], "整張重畫的，臉照樣要修")
+        hat = prompt.Fit("ACT01_view_front")
+        for keep, strip, want in (("face", "suit", ""), ("face", "", ""), ("face", "all", "ACT01_view_front.png")):
+            hat.keep, hat.strip = keep, strip
+            self.assertEqual(os.path.basename(self.n.own(hat)), want, "要戴上帽子的不比，額頭蓋住分數本來就會掉；拿掉帽子的要比")
 
     def test_face_put_back(self):
         """臉不像的多放一張換回本人的，原本那張留著，哪個 cut、穿哪一套都一樣記。背面沒有臉，不比。"""

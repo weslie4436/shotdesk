@@ -44,7 +44,8 @@ window.SD_RULES = {
     { "key": "text", "label": "文字亂碼", "fix": "不用重跑。把那塊螢幕或紙張留白，後製貼上正確的字。" },
     { "key": "lips", "label": "嘴型不同步", "fix": "先確認聲音有鎖住。還是不行就換「參考圖」拍法，或拍側面、背面、聽的人的反應。" },
     { "key": "motion", "label": "動作不連續", "fix": "檢查前一個 cut 的尾幀和這個 cut 的首幀是不是同一張；動作太大就縮短。" },
-    { "key": "clean", "label": "太漂亮太乾淨", "fix": "回頭換首幀：加雜物、不置中、手機夜拍的噪點和過曝。提示詞拿掉所有美化的形容詞。" }
+    { "key": "clean", "label": "太漂亮太乾淨", "fix": "回頭換首幀：加雜物、不置中、手機夜拍的噪點和過曝。提示詞拿掉所有美化的形容詞。" },
+    { "key": "shade", "label": "影子被畫成物體", "fix": "換一顆大一點的模型再出這張首幀。同一顆模型換姿勢還會再犯，逐張修沒有用。急著用就換一張沒有硬影子的參考圖。" }
   ],
 
   "kinds": [
@@ -144,14 +145,14 @@ window.SD_RULES = {
     { "key": "sheet", "label": "整張設定圖", "group": "總覽", "words": ["設定圖", "character_sheet"], "look": true }
   ],
   "build": [
-    { "key": "shoulder", "label": "肩寬", "low": "窄", "high": "寬", "en": ["@narrow shoulders", "@broad shoulders"] },
+    { "key": "shoulder", "label": "肩寬", "short": "肩", "low": "窄", "high": "寬", "en": ["@narrow shoulders", "@broad shoulders"] },
     { "key": "frame", "label": "骨架", "low": "細", "high": "粗", "en": ["a @small, fine-boned frame", "a @large, heavy-boned frame"] },
     { "key": "bust", "sex": "F", "label": "胸部大小", "short": "胸部", "low": "小", "high": "大", "en": ["a @small bust", "a @full bust"] },
     { "key": "bust_shape", "sex": "F", "label": "胸部形狀", "short": "胸形", "low": "自然垂", "high": "圓挺", "en": ["a @low, soft, natural bust line", "a @high, round bust line"] },
     { "key": "waist", "label": "腰", "low": "細", "high": "粗", "en": ["a @slim waist", "a @thick waist and belly"] },
     { "key": "hip", "label": "臀", "low": "窄", "high": "寬", "en": ["@narrow hips", "@wide hips"] },
-    { "key": "legs", "label": "腿長", "low": "短", "high": "長", "en": ["@short legs for the height", "@long legs for the height"] },
-    { "key": "stoop", "label": "駝背", "low": "直", "high": "駝", "en": ["", "a @stooped, rounded upper back"] }
+    { "key": "legs", "label": "腿長", "short": "腿", "low": "短", "high": "長", "en": ["@short legs for the height", "@long legs for the height"] },
+    { "key": "stoop", "label": "駝背", "short": "背", "low": "直", "high": "駝", "en": ["", "a @stooped, rounded upper back"] }
   ],
   "bodies": [
     { "key": "slim", "sex": "F", "label": "很瘦、骨感", "words": "骨感|很瘦|非常瘦|瘦小", "build": { "shoulder": -0.4, "frame": -1.8, "bust": -1.5, "bust_shape": 0, "waist": -1.6, "hip": -1.4, "legs": 0.3 } },

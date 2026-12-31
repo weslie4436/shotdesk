@@ -42,6 +42,7 @@ HAIR = {"短髮": "short", "長髮": "long", "鮑伯頭": "bob", "及肩": "mid"
 LOOKS = [("mask", "頭套|蒙面|面罩"), ("thin", "禿"), ("bald", "光頭"), ("tails", "雙(?:低|高)?(?:短|長)?馬尾|雙辮"), ("tail", "馬尾"), ("bun", "包頭|盤髮|髮髻"),
          ("bob", "鮑伯|鮑勃"), ("mid", "及肩|肩長|齊肩"), ("long", "長(?:直|黑|捲|粉紅|粉|棕|金)*髮|髮[^，；]{0,3}長|長[^，；、]{0,4}髮"), ("short", "短髮|平頭|寸頭"), ("cap", "帽")]
 TENS = "一二三四五六七八九"
+PLAIN = "照表格"                                             # 「身材定案」那一欄這樣寫：數字定死了，可是全身照還是雲端那種一般身材。出圖之前會先把照片推成表格寫的
 
 
 def picture_size(path):
@@ -152,7 +153,7 @@ def person(row):
             "hair": HAIR.get(row.get("hair", "")) or looks(hints(row, who["name"]))[0] or ("short" if man else "long"),
             "build": figure(row, who),
             "marks": row.get("marks", ""), "keep": row.get("keep", ""), "wear": row.get("wear", ""), "dress": row.get("dress", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False,
-            "done": row.get("done", "") in ("是", "定案", "y", "Y", "yes", "1", "v", "V")}
+            "done": row.get("done", "") in ("是", "定案", "y", "Y", "yes", "1", "v", "V", PLAIN), "stock": row.get("done") == PLAIN}
 
 
 def which_view(name):
@@ -188,8 +189,9 @@ def scan(folder):
     seen, used = set(), set()
     for i, row in enumerate(rows):
         row["numbered"], row["id"] = bool(row.get("id")), (row.get("id") or "ACT%02d" % (i + 1)).upper()
-    for f in sorted(f for f in os.listdir(packs[0]) if re.match(r"people_.+\.csv$", f, re.I)) if rows else []:          # 後來補的表：只寫代號或編號，和要改的那幾格；有帶圖的新代號是新來的人
-        for more in read_table(os.path.join(packs[0], f)):
+    later = [(f, read_table(os.path.join(packs[0], f))) for f in sorted(os.listdir(packs[0])) if rows and re.match(r"people_.+\.csv$", f, re.I)]
+    for f, extra in sorted(later, key=lambda x: not any(r.get("sex") for r in x[1])):          # 後來補的表：只寫代號或編號，和要改的那幾格；有帶圖的新代號是新來的人。寫了性別的是新人的表，先讀，不然檔名排在前面的「備註」對不到他
+        for more in extra:
             row = next((r for r in rows for k in ("slug", "id", "name") if more.get(k) and more[k].lower() == (r.get(k) or "").lower()), None)
             if row:
                 row.update({k: v for k, v in more.items() if v and k not in ("id", "slug")})
@@ -419,7 +421,7 @@ def bring_in(store, people, clothes=(), words=None):
     if words:
         lib["words"] = {**(lib.get("words") or {}), **words}
     for p in people:
-        files, numbered, done, no, sound = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p["id"], p.pop("sound", "")
+        files, numbered, done, stock, no, sound = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p.pop("stock", False), p["id"], p.pop("sound", "")
         was, seed = have.get(no), p.get("seed") or no
         p["dress"] = ward.get(p.get("dress")) or ""
         turn[p["sex"]] += 1
@@ -454,8 +456,8 @@ def bring_in(store, people, clothes=(), words=None):
                     img[v] = mid
                 if v in BODIES:                      # 種子圖的身材：定案的就是表格寫的，沒定案的是雲端那種一般身材
                     p["shots"] = {k: x for k, x in (p.get("shots") or {}).items() if k != mid}
-                    if done and p["build"] != now["build"]:
-                        p["shots"][mid] = now["build"]
+                    if stock or done and p["build"] != now["build"]:
+                        p["shots"][mid] = {} if stock else now["build"]
         if not p.get("shots"):
             p.pop("shots", None)
         if sound:                                    # 你在網頁上換過的聲音，不換回來

@@ -12,6 +12,9 @@
   const alike = (a, b) => { if (Math.abs((a.height || 0) - (b.height || 0)) > 3) return false; let d = 0; for (const x of R.build) d += Math.pow((a.build[x.key] || 0) - (b.build[x.key] || 0), 2); return Math.sqrt(d) < 1.05; };
   const kindOf = (p) => (R.bodies.find((t) => t.sex === (p.sex || "F") && SD.buildOf(p).every((b) => Math.abs((p.build[b.key] || 0) - (t.build[b.key] || 0)) < 0.01)) || {}).key;
   const twins = (p) => A.lib.people.filter((q) => q !== p && q.sex === p.sex && alike(p, q));
+  /* 身材定死的三樣：身高、哪一種體型、胸圍等級。等級 1 小到 5 大，切法跟寫給模型的句子一樣（home/prompt.py 的 shape）。男生沒有胸部那一條，照骨架粗細算 */
+  const CHEST = ["小", "偏小", "中等", "偏大", "大"], chest = (p) => { const v = p.build[p.sex === "M" ? "frame" : "bust"] || 0; return v <= -0.9 ? 1 : v < -0.4 ? 2 : v <= 0.4 ? 3 : v < 1.5 ? 4 : 5; };
+  const bodyLine = (p) => { const t = R.bodies.find((x) => x.key === kindOf(p) && x.sex === (p.sex || "F")); return [p.height && p.height + " 公分", t ? t.label : SD.buildOf(p).some((b) => p.build[b.key]) ? "體型單獨調過" : "", `胸圍等級 ${chest(p)}（${CHEST[chest(p) - 1]}）`]; };
 
   /* 灰模。新的還沒畫好就先留著上一張，拉滑桿才不會閃；一次只排一張，拉得快也不會越積越多 */
   const shown = new Map(), figure = (p, h, tall, yaw) => {
@@ -42,16 +45,17 @@
   const viewOf = (k) => R.views.find((v) => v.key === k) || { key: k, label: "衣服狀態" };
   const waiting = (p, view) => A.jobs.some((j) => j.kind === "still" && j.person === p.id && j.view === view && (j.state === "queued" || j.state === "running"));
   const cands = (p, view) => SD.mediaOf(p.id, "still").filter((m) => /_S\d+$/.test(m.id) && (!view || m.view === view));
-  /* 出好圖主機會比一次臉（home/heads.py），不像的多放一張修過的：貼核准的照片，貼不了就把頭放大重畫。m.like 是各人幾分，m.face 是修之前那張，m.why 是為什麼修不了，m.drawn 是頭重畫過的人，m.moved 是眼神、嘴巴或頭的方向變了的人。挑首尾幀那頁也用這兩個 */
+  /* 出好圖主機會比一次臉（home/heads.py），不像的多放一張修過的：貼核准的照片，貼不了就把頭放大重畫。m.like 是各人幾分，m.face 是修之前那張，m.why 是為什麼修不了，m.drawn 是頭重畫過的人，m.moved 是眼神、嘴巴或頭的方向變了的人，m.kept 是從他自己的照片開始畫，哪裡沒有動（home/prompt.py 的 keeps），這種不修臉；m.off 是分數比他自己那張照片少很多的人，那張照片幾分。挑首尾幀那頁也用這兩個 */
   const twin = (m, all) => m.face ? all.find((x) => x.id === m.face) : all.find((x) => x.face === m.id);
-  SD.faceTag = (m, all) => (m.face ? (m.drawn ? "頭重畫過" : "臉換回本人") : m.why || twin(m, all) ? "臉不像" : "");
+  SD.faceTag = (m, all) => (m.face ? (m.drawn ? "頭重畫過" : "臉換回本人") : m.off ? "頭畫壞了" : m.kept ? "" : m.why || twin(m, all) ? "臉不像" : "");
   SD.faceSay = (m, all) => {
     const name = (id) => (A.lib.people.find((x) => x.id === id) || { name: id }).name, ids = Object.keys(m.like || {}), was = m.face && (twin(m, all) || {}).like, mark = (v) => Math.round(v * 100) + " 分";
     const drew = m.drawn || [], stuck = m.face ? ids.filter((id) => !drew.includes(id) && !(was && was[id] === m.like[id])) : [], whose = (id) => (ids.length > 1 ? name(id) + "的" : "");
-    return [...(m.slack || []).map((id) => `${name(id)}的身材沒推成：參考圖上認不出人站在哪裡，這張的身材不準。`), ...stuck.map((id) => `${whose(id)}臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。`), ...drew.map((id) => `${whose(id)}頭是照核准的照片放大重畫的，身體和衣服沒有動。`), ...(m.moved || []).map((id) => `${whose(id)}眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。`), ...Object.entries(m.why || {}).map(([id, t]) => `${name(id)}的臉不像，修不了：${t}。`),
-      ids.length > 0 && "跟核准的臉比，" + ids.map((id) => `${ids.length > 1 ? name(id) + " " : ""}${mark(m.like[id])}${was && was[id] !== undefined && was[id] !== m.like[id] ? `（原本 ${mark(was[id])}）` : ""}`).join("，") + "。"].filter(Boolean).join("");
+    return [...(m.slack || []).map((id) => `${name(id)}的身材沒推成：參考圖上認不出人站在哪裡，這張的身材不準。`), ...(m.kept && !m.face ? [{ head: "臉、頭髮、站法和背景就是他自己的那張照片，只有衣服是畫的。", face: "臉、站法和背景就是他自己的那張照片，頭髮、頭上戴的和衣服是畫的。", pose: "站法和背景就是他自己的那張照片，頭和衣服是畫的。" }[m.kept]] : []), ...Object.keys(m.off || {}).map((id) => `可是分數比那張照片少 ${Math.round((m.off[id] - ((m.like || {})[id] || 0)) * 100)} 分，額頭、頭髮那邊可能畫壞了，放大看一下。`), ...stuck.map((id) => `${whose(id)}臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。`), ...drew.map((id) => `${whose(id)}頭是照核准的照片放大重畫的，身體和衣服沒有動。`), ...(m.moved || []).map((id) => `${whose(id)}眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。`), ...Object.entries(m.why || {}).map(([id, t]) => `${name(id)}的臉不像，修不了：${t}。`),
+      ids.length > 0 && "跟核准的臉比，" + ids.map((id) => `${ids.length > 1 ? name(id) + " " : ""}${mark(m.like[id])}${was && was[id] !== undefined && was[id] !== m.like[id] ? `（原本 ${mark(was[id])}）` : (m.off || {})[id] ? `（那張照片 ${mark(m.off[id])}）` : ""}`).join("，") + "。"].filter(Boolean).join("");
   };
-  /* 出全身、換一整套衣服都附灰模：站法和大小照它。只寫一句的衣服狀態不能附，會把灰模一起畫進去（考過） */
+  /* 他有這個角度的全身照，主機就從那張開始畫、只換下巴以下（home/dress.py），用不到灰模。附著是備用的：照片上認不出人站在哪裡，才整張從頭畫，站法和大小照灰模。
+     只寫一句的衣服狀態不能附，會把灰模一起畫進去（考過） */
   const order = async (p, view, text = "", wear = "") => {
     const layout = view.startsWith("view_") ? view : wear && "view_front";
     SD.addJob("still", { person: p.id, view, count: 4, ...(text ? { text } : {}), ...(wear ? { wear } : {}), ...(layout ? { layout: await SD.bodyPicture(p, layout) } : {}) }); A.ui.view = view;
@@ -64,7 +68,7 @@
     if (v.group !== "表情" && v.key !== "outfit") return SD.guard(order(p, v.key).then(told));
     let text = v.say || "";
     const go = () => { if (!text.trim()) return SD.say(v.key === "outfit" ? "先寫衣服現在是什麼樣子" : "先寫要什麼表情"); SD.shut(); SD.guard(order(p, v.key, text.trim()).then(told)); };
-    SD.ask(() => [h("h2", null, v.key === "outfit" ? "出一種衣服狀態" : "出" + v.label), SD.field(v.key === "outfit" ? "衣服現在是什麼樣子" : "什麼表情", SD.text(text, (t) => { text = t; }, { area: 2, place: v.key === "outfit" ? "例：外套脫到一半，左手還在袖子裡" : "例：嘴角往下，眼睛看旁邊" }), v.key === "outfit" ? "照全身正面那張去改，人和其他衣服不動。" : "寫臉上看得到的，不要寫心情的形容詞。"), h("div", { class: "acts" }, SD.btn("出 4 張", go, { pri: true }), SD.btn("先不要", SD.shut))]);
+    SD.ask(() => [h("h2", null, v.key === "outfit" ? "出一種衣服狀態" : "出" + v.label), SD.field(v.key === "outfit" ? "衣服現在是什麼樣子" : "什麼表情", SD.text(text, (t) => { text = t; }, { area: 2, place: v.key === "outfit" ? "例：外套從兩邊肩膀滑下來，卡在手肘，肩膀和上手臂露出裡面的長袖白襯衫" : "例：嘴角往下，眼睛看旁邊" }), v.key === "outfit" ? "照全身正面那張去改，臉和站法不動。要寫看得到的樣子：衣服現在在哪裡、哪裡露出什麼。只寫「脫到一半」，它會畫成捲袖子。" : "寫臉上看得到的，不要寫心情的形容詞。"), h("div", { class: "acts" }, SD.btn("出 4 張", go, { pri: true }), SD.btn("先不要", SD.shut))]);
   };
   /* 照片上是什麼身材（shots：圖 → 體型）。機器的身材是照圖抄的，照片跟現在的設定不一樣，出圖前會先推過去（home/prompt.py 的 theirs），要知道從哪裡推起。
      沒記的：定案的人當作就是現在這樣，沒定案的是雲端那種一般身材。所以動體型、改定案之前先記下來 */
@@ -100,7 +104,7 @@
   const offer = () => {
     const plan = SD.spread(A.lib.people), list = sorted().filter((p) => plan[p.id]), off = new Set();
     SD.ask(() => [h("h2", null, "建議的身材"), h("p", { class: "dim" }, "身高差不多的人，盡量配不一樣的身材。不要的點掉。套用之後每一條滑桿都還能改，也可以復原。"),
-      h("div", { class: "views types" }, list.map((p) => h("button", { type: "button", key: p.id, class: "slot", "aria-pressed": String(!off.has(p.id)), onclick: () => { if (!off.delete(p.id)) off.add(p.id); SD.draw(); } }, h("div", { class: "pic" }, h("img", { src: SD.mannequin({ ...p, build: plan[p.id].build }, 440, 1.9), alt: "" })), h("span", null, p.name), h("span", { class: "dim sm" }, (p.height ? p.height + "，" : "") + plan[p.id].label)))),
+      h("div", { class: "views types" }, list.map((p) => h("button", { type: "button", key: p.id, class: "slot", "aria-pressed": String(!off.has(p.id)), onclick: () => { if (!off.delete(p.id)) off.add(p.id); SD.draw(); } }, h("div", { class: "pic" }, h("img", { src: SD.mannequin({ ...p, build: plan[p.id].build }, 440, 1.9), alt: "" })), h("span", null, SD.tagOf(p)), h("span", { class: "dim sm" }, (p.height ? p.height + "，" : "") + plan[p.id].label)))),
       h("div", { class: "acts" }, SD.btn(`套用這 ${list.length - off.size} 位`, () => { SD.editLib("套用建議的身材", (lib) => { for (const p of lib.people) if (plan[p.id] && !off.has(p.id)) p.build = { ...plan[p.id].build }; }); SD.shut(); SD.say("套用了，還是可以一個一個改", { label: "復原", run: SD.undo }); }, { pri: true, off: off.size === list.length }), SD.btn("先不要", SD.shut))]);
   };
   const same = () => { const n = A.lib.people.filter(SD.plain).length; return n > 2 && h("div", { class: "row wrap pad note" }, h("p", { class: "grow" }, `${n} 位的體型一條都還沒調，出來會像同一個模子。`), SD.btn("看建議的身材", offer)); };
@@ -127,7 +131,7 @@
   /* 挑一套：選角挑他平常穿的，分鏡挑這一場穿的。at 是先開哪一類 */
   const pickSuit = (who, say, at, now, pick) => { let all = false; SD.ask(() => {
     const p = SD.who(who), list = ward().filter((w) => all || !w.sex || !p || w.sex === p.sex), g = list.some((w) => inside(w, at)) ? at : "";
-    return p && [h("h2", null, "挑一套給" + p.name), h("p", { class: "dim" }, say), kinds(list, g, (v) => { at = A.ui.wkind = v; SD.draw(); }),
+    return p && [h("h2", null, "挑一套給" + SD.tagOf(p)), h("p", { class: "dim" }, say), kinds(list, g, (v) => { at = A.ui.wkind = v; SD.draw(); }),
       list.length ? rack(list.filter((w) => inside(w, g)), now, (w) => { SD.shut(); pick(w); }) : h("p", null, ward().length ? "服裝庫裡沒有這個人能穿的。勾「男裝女裝都看」就看得到全部。" : "服裝庫裡還沒有衣服。到「服裝庫」加幾張，或等電腦接上後跟角色一起匯入。"),
       h("div", { class: "acts" }, SD.tick(all, (v) => { all = v; SD.draw(); }, "男裝女裝都看"), SD.btn("關掉", SD.shut))];
   }); };
@@ -157,13 +161,13 @@
     return ward().length > 0 && who.length > 0 && h("div", { class: "field wears", key: "wears" }, h("span", null, "衣服（整場）"), who.map((p) => {
       const w = SD.suit((s.wear || {})[p.id]), own = suitOf(p);
       return h("div", { key: p.id, class: "col g4" }, h("div", { class: "row" }, w && w.img && h("button", { type: "button", class: "bare thumb", title: "放大看", onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 200), { alt: w.name })),
-        h("div", { class: "grow" }, h("div", null, p.name), h("div", { class: "sm " + (w ? "" : "dim") }, w ? w.name : "照選角那邊的" + (own ? "：" + own.name : ""))),
+        h("div", { class: "grow" }, h("div", null, SD.tagOf(p)), h("div", { class: "sm " + (w ? "" : "dim") }, w ? w.name : "照選角那邊的" + (own ? "：" + own.name : ""))),
         SD.btn("換", () => SD.dressIn(p), { title: "從服裝庫挑一套，只有這一場穿" }), w && SD.btn("", () => wearIn(p, ""), { icon: "x", bare: true, title: "這場照選角那邊的穿" })), w && fitted(p, w));
     }), none && h("small", null, `這個場景有「${g}」${ward().filter((w) => w.group === g).length} 套，按「換」會先開那一類。`),
       late.length > 0 && h("small", { class: "warn" }, `${late.join("、")} 選好的首尾幀還穿著之前那套，要重出。`, SD.btn("去重出", () => SD.go({ board: "frames", cut: late[0], sheet: false }), { txt: true })));
   };
-  const wearing = (p) => { const w = suitOf(p); return h("div", { class: "col" }, h("h3", null, p.local ? "換一套衣服" : "穿什麼"), h("div", { class: "row top", style: "gap:12px" }, !p.local && w && w.img && h("div", { class: "views tall", style: "width:92px;flex:none" }, h("div", { onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 400), { alt: w.name }))),
-    h("div", { class: "col grow" }, !p.local && h("p", null, w ? w.name : p.wear || "還沒挑"), h("p", { class: "dim sm" }, p.local ? "身材定案了。從服裝庫挑一套，機器照這個身材換上去，出 4 張給你選，選好的放進下面的衣服狀態。" : "出全身的時候穿這套。只抄衣服，不抄圖上那個人的身材。"),
+  const wearing = (p) => { const w = suitOf(p); return h("div", { class: "col" }, h("h3", null, "穿什麼"), h("div", { class: "row top", style: "gap:12px" }, w && w.img && h("div", { class: "views tall", style: "width:92px;flex:none" }, h("div", { onclick: () => SD.look(w.img, w.name) }, SD.pic(SD.url(w.img, 400), { alt: w.name }))),
+    h("div", { class: "col grow" }, h("p", null, w ? w.name : p.wear || "還沒挑"), h("p", { class: "dim sm" }, p.local ? "身材定案了。換一套的話，機器照這個身材換上去，出 4 張給你選，選好的放進下面的衣服狀態。" : "出全身的時候穿這套。只抄衣服，不抄圖上那個人的身材。"),
       h("div", { class: "row wrap" }, SD.btn("從服裝庫挑", () => dressing(p)), !p.local && w && SD.btn("不穿這套", () => put("不穿這套", (x) => { x.dress = ""; x.wear = ""; }, "", p.id), { txt: true }))))); };
   const piece = () => ward().find((w) => w.id === A.ui.wear) || ward()[0];
   const putWear = (label, f, key, id) => SD.editLib(label, (lib) => { const x = (lib.wardrobe || []).find((q) => q.id === id); if (x) f(x); }, key ? key + id : "");
@@ -229,7 +233,7 @@
   const detail = (p) => {
     const need = R.views.filter((v) => !v.look), have = need.filter((v) => p.img[v.key]).length;
     return h("div", { class: "pad col", style: "gap:20px", key: p.id }, h("div", { class: "row top wrap", style: "gap:16px" }, p.img.anchor_head ? SD.pic(SD.url(p.img.anchor_head, 400), { alt: "頭部錨點", style: "width:150px;height:200px" }) : h("div", { class: "row", style: "gap:0" }, [180, 215, 270].map((y) => h("img", { key: y, src: SD.mannequin(p, 440, 1.95, y), alt: "灰模", style: "height:220px;aspect-ratio:0.42;margin:0 -6px" }))),
-      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", null, p.name), h("p", { class: "dim" }, [p.alias, p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", p.height && p.height + " 公分"].filter(Boolean).join("，")), h("p", null, SD.buildOf(p).filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => (b.short || b.label) + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || (p.local ? "體型都是一般" : "體型都是一般，跟別人容易撞")), p.marks && h("p", null, "特徵：" + p.marks), p.keep && h("p", null, "不能變：" + p.keep), p.story && h("p", { style: "white-space:pre-wrap" }, "背景和個性：" + p.story), p.note && h("p", null, "備註：" + p.note), tiny(p) && h("p", { class: "warn tiny" }, `認臉的那張只有 ${tiny(p).w}×${tiny(p).h}，放大會糊。有大張的就換上；沒有的話，下面的「頭部錨點」可以請機器照這張出大的，你挑像的。`), !p.local && twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${need.length} 張，`, p.local ? "身材定案了" : "身高、身材、衣服都還能改"), !p.local && headOf(p) && h("div", { class: "row wrap" }, SD.btn(waiting(p, "view_front") ? "全身正面出圖中" : "照現在的設定出全身", () => ask(p, viewOf("view_front")), { off: waiting(p, "view_front") }), h("span", { class: "dim sm" }, "頭部錨點配你設定的體型和衣服，出 4 張。挑好一張，身材就定案")))),
+      h("div", { class: "col grow", style: "min-width:220px" }, h("h2", null, p.name), h("p", { class: "dim" }, [p.alias, p.sex === "M" ? "男" : "女", p.age && p.age + " 歲", ...bodyLine(p), p.local && "身材定案"].filter(Boolean).join("，")), h("p", null, SD.buildOf(p).filter((b) => Math.abs(p.build[b.key] || 0) > 0.4).map((b) => (b.short || b.label) + (p.build[b.key] > 0 ? b.high : b.low)).join("、") || (p.local ? "體型都是一般" : "體型都是一般，跟別人容易撞")), p.marks && h("p", null, "特徵：" + p.marks), p.keep && h("p", null, "不能變：" + p.keep), p.story && h("p", { style: "white-space:pre-wrap" }, "背景和個性：" + p.story), p.note && h("p", null, "備註：" + p.note), tiny(p) && h("p", { class: "warn tiny" }, `認臉的那張只有 ${tiny(p).w}×${tiny(p).h}，放大會糊。有大張的就換上；沒有的話，下面的「頭部錨點」可以請機器照這張出大的，你挑像的。`), !p.local && twins(p).length > 0 && h("p", { class: "warn" }, "體型跟 " + twins(p).map((q) => q.name).join("、") + " 太像，同框會分不出來"), h("p", { class: "dim" }, `種子圖 ${have} / ${need.length} 張，`, p.local ? "身材定案了" : "身高、身材、衣服都還能改"), !p.local && headOf(p) && h("div", { class: "row wrap" }, SD.btn(waiting(p, "view_front") ? "全身正面出圖中" : "照現在的設定出全身", () => ask(p, viewOf("view_front")), { off: waiting(p, "view_front") }), h("span", { class: "dim sm" }, "頭部錨點配你設定的體型和衣服，出 4 張。挑好一張，身材就定案")))),
       tray(p), wearing(p), pictures(p), outfits(p), voices(p));
   };
 

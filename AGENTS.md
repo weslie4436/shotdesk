@@ -16,6 +16,8 @@
 - **他每天只碰四頁：寫戲、聽聲音、挑首尾幀、挑片。** 其他頁排在後面，手機上收在「更多」。要加新的開關，放「進階設定」，先配好一組預設、平常鎖著，不要放到那四頁。
 - 工具不替他做決定：缺檔、超過次數、機器判壞了，都講出來等他選，不要自己換成別的。
 - 他講一句想法，副導要自己補齊畫面、鏡頭、走位、台詞節奏，補完給他看、他改。他的口味寫在 `taste`，不要每場叫他重講。補的東西全部寫在他看得到的中文劇本裡，翻成英文那一步不能偷偷再加。
+- **klein 只拿來快速看構圖，正式的首尾幀等大一點的編輯模型。**（他 2026-12-31 定的）不要再調 klein 的句子去追臉像不像。每換一顆靜圖模型、每改一次餵圖的方式，先考固定的兩題比數字：`python home/main.py --exam 1 --fixed --say "這輪改了什麼"`。
+- **畫壞的不要逐張修。** 同一種錯記成一類（`app/rules.js` 的 `fails`），留一張原圖、一張出錯圖當考題，換模型的時候看它還犯不犯。第一個是「影子被畫成物體」，寫在 `knowledge/casting.md` 的「失敗分類」。
 - 查外部網站一次一個、慢慢來，不要用他的登入去繞封鎖。
 
 ## 誰管哪裡（同時有三組在改這個 repo）
@@ -24,7 +26,7 @@
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
 | **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
-| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
+| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/dress.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
 | **總管** | 其他的：網頁、主機、安裝、聲音、副導、自動檢查；三組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
 - 大家都會碰的（`index.html` 的版本號、`app/data.js`、`home/prompt.py`、這一份）：改之前先 `git pull --rebase`，測過馬上推，不要放著。版本號撞到了，後推的人再往前一號。
@@ -65,7 +67,7 @@
 | 資料夾 | 內容 |
 |---|---|
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表（進階設定的預設值叫 `tune`，副導的規則叫 `taste`），`core.js` 是算法，`stage.js` 照劇本的走位擺人 |
-| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，把參考圖推成這個人的身材 `body.py`（推多少要跟 `app/previz.js` 的 `PV.body` 一致），自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
+| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，把參考圖推成這個人的身材 `body.py`（推多少要跟 `app/previz.js` 的 `PV.body` 一致），換衣服只重畫下巴以下 `dress.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格（`studio.js`）、攝影棚以外八個場景的規格（`sets.js`）、驗證階梯的標準 |
 | `blender/` | 照規格蓋攝影棚和其他場景、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |
@@ -95,7 +97,7 @@ python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
 1. 把 repo `git clone` 到 `F:\shotdesk`，不要下載 ZIP，不然主機沒辦法自己更新網址。確認 Git 已經登入、有名字和信箱。
 2. 跑 `tests/test_setup.py` 和 `home/tests`。這些到現在只在 Linux 上跑過。
 3. 請他照 `docs/setup.html` 點完五個檔案。把 `試跑` 量到的時間講給他聽，要不要換模型由他決定。
-4. 匯入角色之後，先在選角板把主播和 185 公分那位在本地出一次全身，他挑好再往下。女角的身高、身材、衣服他還沒定案，臉已經定案；沒定案的人，雲端的全身照不拿來拍（程式會擋），衣服從服裝庫挑。
+4. 匯入角色之後，先在選角板幫主播和 185 公分那位各換一套衣服，出一次定裝照，他挑好再往下。每一位的臉、身高、體型、胸圍等級都定死了（他 2026-12-31 交代的），不要自己改；衣服還沒定，從服裝庫挑。
 5. 照驗證階梯從第一層開始。一層沒過，不要往上疊。
 6. 第一晚的片子回來後，拿他的判定校準 `home/qa.py` 的 `LIMIT`。現在的數字是拿灰模和別人的樣片調的。
 7. 修片（`home/fix.py`）只拿自己弄壞的片子測過。第一次遇到真的 H3 壞片，先看 `knowledge/repair.md`，再拿那支調。

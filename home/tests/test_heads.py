@@ -51,6 +51,8 @@ class Fake:
                 cv2.ellipse(im, (int(mid[0] + s * w * 0.21), int(y + h * 0.34)), (int(w * 0.1), int(h * 0.02)), 0, 0, 360, f["brow"], -1)
             if f.get("shine"):
                 cv2.circle(im, (int(mid[0] + w * 0.25), int(y + h * 0.62)), int(w * 0.08), f["shine"], -1)
+            if f.get("hat"):                                   # 壓到眉毛上面的帽子，或瀏海：看顏色多深
+                cv2.rectangle(im, (int(x - w * 0.1), int(y - h * 0.3)), (int(x + w * 1.1), int(y + h * 0.31)), f["hat"], -1)
             for s in {"甲": (-1,), "乙": (1,), "丙": (-1, 1)}.get(f.get("mark"), ()):
                 cv2.circle(im, (int(mid[0] + s * w * 0.25), int(y + h * 0.62)), int(w * 0.07), (30, 30, 34), -1)
         if over:
@@ -196,6 +198,24 @@ class Back(unittest.TestCase):
                 im = heads.read(pic)
                 self.assertEqual(heads.pick(self.eye, self.eye.mesh(im, self.eye.faces(im)[0]), a)[0], want)
                 self.assertGreater(heads.one(self.eye, {"pic": pic, "to": self.at("好.png")}, [a])["now"]["丙"], 0.99, "翻過來還是他")
+
+    def test_hat(self):
+        """核准的照片戴著帽子、這張沒戴（或反過來）：不貼，帽簷會一起貼到額頭上；也不照著重畫，帽子會長回來。兩張都戴、有別張沒戴的可以用，就照貼。瀏海不算帽子。"""
+        cap, fringe, box = (70, 45, 36), (92, 84, 80), {"box": (150, 120, 100, 124), "seem": (0.5, 0, 0.8)}
+        for photos, now, used in (({"face_front": cap}, None, ""), ({"face_front": None}, cap, ""), ({"face_front": cap}, cap, "face_front"), ({"face_front": cap, "anchor_face": None}, None, "anchor_face"),
+                                  ({"face_front": fringe}, None, "face_front"), ({"face_front": None}, fringe, "face_front")):
+            a, to = self.person("甲", **{k: {"hat": v} for k, v in photos.items()}), self.at("好.png")
+            pic = self.eye.draw(self.at("x.png"), {**box, "hat": now})
+            got = heads.one(self.eye, {"pic": pic, "to": to}, [a])
+            self.assertEqual((got["why"], [x["pic"] for x in got["from"].values()], os.path.exists(to)), ({}, [used], True) if used else ({"甲": heads.CAP}, [], False), (photos, now))
+            cut = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {"甲": heads.BASE[0]}, "from": {}}, [a])
+            self.assertEqual(len(cut), 1 if used else 0, "戴著帽子的照片，也不能拿去給模型照著畫")
+            if used:
+                os.remove(to)
+        self.assertEqual(len(cut[0]["refs"]), 1)
+        self.assertNotIn(heads.CAP, heads.AGAIN)
+        side = heads.bare(cv2, heads.read(pic), self.eye.mesh(heads.read(pic), self.eye.faces(heads.read(pic))[0]) * (1, 1, 0) + np.outer(np.arange(478) == 33, (0, 0, 90)))
+        self.assertIsNone(side, "轉到側面，看不準就不判斷")
 
     def test_head_out_and_back(self):
         """沒有合的照片：頭裁出來放大，畫好再縮回去。比原本像才留，頭以外的地方不能動。"""
@@ -530,6 +550,26 @@ class Host(unittest.TestCase):
         self.assertEqual(self.heads.measure(["a.png", "b.png"], self.people, None, [None, {"ACT01": "face_front"}])[0], [{"pic": "a.png"}, {"pic": "b.png", "used": {"ACT01": "face_front"}}])
         self.assertIsNone(self.heads.measure([], self.people))
         self.assertIsNone(self.heads.measure(["a.png"], self.people[1:]), "沒有核准的臉可以比")
+
+    def test_own_photo_is_only_measured(self):
+        """換衣服是從他自己的照片開始畫的，臉沒有重畫：不貼、不重畫，也不會多一張。比那張照片少很多分的記下來；要戴上帽子的只量不比。"""
+        self.stock()
+        told, like = [], (0.83, 0.8, 0.62, 0)
+
+        def ask(jobs, who, order):
+            told.append(jobs)
+            return [{"ACT01": {"like": v, "round": 0, "turn": 0, "box": [0, 0, 9, 9]}} if v else {} for v in like[:len(jobs)]]
+
+        def run(own, n=3):
+            made = self.made(n)
+            self.assertEqual(self.heads.after(made, lambda: (self.people, None), lambda: self.fail("不能多一張"), lambda h: self.fail("不能重畫"), own), [])
+            return [x for _, _, x in made]
+        self.heads.ask = ask
+        self.assertEqual(run("own.png"), [{"like": {"ACT01": 0.8}}, {"like": {"ACT01": 0.62}, "off": {"ACT01": 0.83}}, {"like": {}, "off": {"ACT01": 0.83}}])
+        self.assertEqual(told[0], [{"pic": x} for x in ["own.png"] + [self.media_path("s%d" % k) for k in range(3)]])
+        self.assertEqual(run(""), [{"like": {"ACT01": 0.8}}, {"like": {"ACT01": 0.62}}, {"like": {}}])
+        self.heads.ask = lambda *a: None
+        self.assertEqual(run("own.png", 1), [{}], "量不成就什麼都不寫，圖照樣給他挑")
 
     def test_never_loses_a_picture(self):
         made = self.made()

@@ -423,6 +423,22 @@ class SeedTest(unittest.TestCase):
         self.assertEqual((b["shots"]["ACT02_view_front"]["waist"], b["build"]["waist"]), (1.5, 0.5), "表格寫定案的，種子圖就是表格寫的身材")
         s.db.close()
 
+    def test_body_fixed_by_the_table(self):
+        """身材定案寫「照表格」：數字定死了，可是照片還是雲端那種一般身材。要記著從一般身材推起，不能當作照片已經是他的身材。"""
+        import prompt
+        head, s = "slug,名稱,性別,身高cm,年齡,身材定案,身材類型", Store(os.path.join(self.tmp.name, "data"))
+        plain = lambda n: {"ACT0%d_%s" % (n, v): {} for v in seeds.BODIES}                # noqa: E731  正面、側面、背面三張都是
+        self.pack("a-one,甲,女,160,30,,", "b-two,乙,女,165,40,照表格,高挑長腿", head=head)
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        self.assertEqual([(p["local"], p.get("shots")) for p in s.library()[1]["people"]], [(False, None), (True, plain(2))])
+        self.pack("a-one,甲,女,160,30,照表格,很瘦、骨感", "b-two,乙,女,165,40,照表格,高挑長腿", head=head)      # 之前沒定案的，後來補一張表
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        a, b = s.library()[1]["people"]
+        self.assertEqual((a["local"], a["build"]["waist"], a["shots"], b["shots"]), (True, -1.6, plain(1), plain(2)))
+        first = prompt.cast(a, "outfit", wear={"id": "W1", "name": "藍套裝", "img": "W1_pic"})[1][0]
+        self.assertEqual((first, first.who["id"], first.base), ("ACT01_view_front", "ACT01", {"build": {}}), "出圖之前，全身照要先從一般身材推成她的")
+        s.db.close()
+
     def test_wardrobe(self):
         """服裝庫：一件一張，照表格的順序，表格沒寫的排最後。表格的「衣服」對得到檔名或名稱。改過的名字留著，拿掉的號碼不再發。"""
         self.pack("a-one,甲,女,160,30,藍套裝", "b-two,乙,女,165,30,", head="slug,名稱,性別,身高cm,年齡,衣服")
@@ -483,8 +499,11 @@ class SeedTest(unittest.TestCase):
             png(os.path.join(self.dir, slug, "head-anchor.png"), 600, 700)
         with open(os.path.join(self.dir, "people_新角色.csv"), "w", encoding="utf-8-sig") as f:
             f.write("編號,slug,名稱,性別,身高cm,髮型,身材定案\nACT07,d-four,丁,女,160,長髮,\n,e-five,戊,男,170,短髮,是\n")
+        with open(os.path.join(self.dir, "people_備註.csv"), "w", encoding="utf-8-sig") as f:              # 檔名排在新角色前面，一樣對得到新來的人
+            f.write("slug,備註\nd-four,跟乙很像\n")
         for _ in range(2):
             _, lib, told = bring()
+            self.assertEqual(lib["people"][3]["note"], "跟乙很像")
             self.assertEqual([(p["id"], p["name"], p["alias"], p["height"], p["age"], p["local"], sorted(p["img"])) for p in lib["people"]][2:],
                              [("ACT04", "M001", "戊", 170.0, None, True, ["anchor_head"]), ("ACT07", "F003", "丁", 160.0, None, False, ["anchor_head"])])
             self.assertEqual((lib["people"][1]["build"]["waist"], len(told)), (-1.2, 1))

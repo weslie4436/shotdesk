@@ -4,10 +4,12 @@
 題目是一包凍住的資料：人、衣服、站位圖、要出哪幾張。裡面有角色的照片，不進 GitHub，放在 shotdesk-home/exam/題目。之後選角、服裝庫怎麼改，題目都不變，分數才能比。
 考的就是平常出靜圖那一套（night.do_still：寫提示詞、挑參考圖、出圖、比臉、把臉貼回去），所以程式改了餵法，分數也會跟著動。同一題每次用同一組亂數。
 電腦裡抓齊的靜圖模型每一顆都考一輪。進階設定選的那一顆不會被動到，要不要換你自己按。
+題目裡有一組是固定的（fixed）：每換一顆模型、每改一次餵圖的方式都考它，排最前面先考，成績頁最上面一張小表只比它。只考這一組：main.py --exam 1 --fixed --say 這輪改了什麼
 比臉、貼臉的程式（heads.py）改過的話，以前考的會先照新的重比、重貼一次，不重畫，新的舊的才能放在一起比。
 
   題目/題目.json   name 這包叫什麼、note 看成績的人要知道的事、library 人和衣服（跟選角的資料同一個寫法）、films 要用到的戲、asks 每一題：
-                   key 代號、title 考什麼、keep 要守住什麼、job 平常送去出靜圖的那張單子、most 最多給幾張圖看（不寫就看那顆模型）、answer 標準答案 [{file, say, row}]，row：all 跟全身那排放、face 跟臉放、more 再下一排
+                   key 代號、title 考什麼、keep 要守住什麼、job 平常送去出靜圖的那張單子、most 最多給幾張圖看（不寫就看那顆模型）、fixed 固定的那一組才寫，寫這題在看什麼、
+                   own 照平常換衣服那樣從他自己的照片開始畫（不寫就整張從頭畫）、answer 標準答案 [{file, say, row}]，row：all 跟全身那排放、bad 以前畫錯的樣子（失敗分類用的，也跟全身那排放）、face 跟臉放、more 再下一排
   題目/圖/         檔名就是圖的編號
   日期-時間-模型/   那一輪出的圖和 成績.json
   成績.html        全部放在一起比
@@ -60,6 +62,7 @@ def pack(folder):
     lost = [m for m in want if m not in d["pics"]] + [a["file"] for q in d["asks"] for a in q.get("answer") or [] if not os.path.isfile(os.path.join(folder, a["file"]))]
     if lost:
         raise ValueError("題目包少了 %d 張圖：%s" % (len(lost), "、".join(lost[:5])))
+    d["asks"].sort(key=lambda q: not q.get("fixed"))          # 固定那組先考，考到一半停掉也比得到
     return d
 
 
@@ -112,13 +115,14 @@ class Sitting:
     def __init__(self, cfg, value, d, folder, make):
         self.cfg, self.d, self.folder = copy.deepcopy(cfg), d, folder
         self.cfg.file, self.cfg["models"]["still"] = "", value    # 只有這一輪用它，設定檔不動
+        shutil.rmtree(os.path.join(folder, "tmp"), ignore_errors=True)      # 上次考到一半視窗被關掉，會留在這裡
         self.store = Store(os.path.join(folder, "tmp"))
         lay(self.store, d)
         self.crew = Crew(self.cfg, self.store, *(m(self.cfg, self.store) for m in make), None)
 
     def ask(self, q, count):
         """出一題，回傳這題的成績。"""
-        job = {"id": "exam-" + q["key"], "count": count, **q["job"]}
+        job = {"id": "exam-" + q["key"], "count": count, **q["job"], "whole": not q.get("own")}      # 平常換衣服是從他自己的照片開始、臉不重畫（dress.py），考不出模型認不認得人，所以大多整張從頭畫
         self.crew.cap = q.get("most") or 0
         text, pics = self.crew.sheet(job)[:2]
         had, t = {m["id"] for m in self.store.media()}, time.time()
@@ -152,18 +156,20 @@ class Sitting:
         """一張成品搬到這一輪的資料夾，記下分數。"""
         to = name + os.path.splitext(m["path"])[1]
         shutil.copyfile(self.store.media_path(m["id"]), os.path.join(self.folder, to))
-        return {"pic": to, "like": m.get("like") or {}, **{k: m[k] for k in ("why", "drawn", "moved", "smooth", "used") if m.get(k)}, **({"back": self.shot(name + "b", back)} if back else {})}
+        return {"pic": to, "like": m.get("like") or {}, **{k: m[k] for k in ("why", "off", "drawn", "moved", "smooth", "used") if m.get(k)}, **({"back": self.shot(name + "b", back)} if back else {})}
 
     def redo(self, q, row):
         """以前考的，用現在的 heads.py 重比、重貼。機器畫的不動，出圖的模型修過的那張（頭重畫過、貼完修順）也是，只重新量。本來有分數、現在卻比不成，就丟 RuntimeError。"""
         job, n = {"id": "exam-" + q["key"], **q["job"]}, itertools.count()
         made = [(os.path.splitext(s["pic"])[0], os.path.join(self.folder, s["pic"]), {}) for s in row["shots"]]
-        back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)))}
+        own = self.crew.own(self.crew.sheet(job)[1][0]) if q.get("own") else None
+        back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)), own=own)}
         if any(s["like"] and not m.get("like") for s, (_, _, m) in zip(row["shots"], made)):
             raise RuntimeError("臉比不成")
         for s, (name, _, m) in zip(row["shots"], made):
             s.pop("why", None)
-            had = s.pop("back", None)
+            s.pop("off", None)
+            had = s.pop("back", None) if own is None else s.pop("back", None) and None      # 臉是他自己照片的，以前貼過的不算
             s.update(m)
             if had and (had.get("drawn") or had.get("smooth")):
                 s["back"] = had
@@ -269,6 +275,18 @@ def total(run, asks):
             "per": mean(r["per"] for r in run["rows"] if r.get("shots")), "each": {q["key"]: x.get("face") for q, x in zip(asks, got)}}
 
 
+def pair(run, asks):
+    """固定那一組在這一輪的分數：[(題目, 那一題的成績)]。一題都沒考過就是空的。"""
+    rows = {r["key"]: r for r in run["rows"]}
+    return [(q, rows.get(q["key"]) or {}) for q in asks if q.get("fixed")] if any(q.get("fixed") and q["key"] in rows for q in asks) else []
+
+
+def pair_say(row):
+    """一題的分數寫成「機器畫的 → 換回本人之後」。"""
+    t = tally(row)
+    return row["bad"] if row.get("bad") else "沒考" if not row.get("shots") else "%s → %s" % (num(t["face"]), num(t["back"])) if t["fixed"] else num(t["face"])
+
+
 def runs(top):
     """考過的每一輪，舊的在前。"""
     out = []
@@ -293,6 +311,7 @@ h1 { font-size: 22px; margin: 0 0 8px; } h2 { font-size: 17px; margin: 44px 0 4p
 .strip { display: grid; grid-template-rows: repeat(5, auto); gap: 8px; justify-content: start; overflow-x: auto; padding-bottom: 12px; } .strip > * { grid-row: var(--r); grid-column: var(--c); } .strip h3 { margin-top: 0; margin-bottom: 0; } .std { position: sticky; left: 0; z-index: 1; background: var(--bg); padding-right: 16px; border-right: 1px solid var(--line2); margin-bottom: -8px; padding-bottom: 8px; display: flex; gap: 8px; } .gap { margin-left: 20px; }
 figure { margin: 0; } .row { display: flex; gap: 8px; } figcaption { font-size: 13px; line-height: 1.45; width: 160px; color: var(--ink2); padding-top: 2px; } figcaption b { color: var(--ink); font-size: 14px; }
 img { display: block; width: 160px; background: var(--well); border-radius: 3px; } .good { color: var(--good); } .bad { color: var(--bad); } details { max-width: 560px; } summary { cursor: pointer; color: var(--ink2); font-size: 13px; padding: 6px 0; } details p { font-size: 13px; line-height: 1.5; }
+.fix td { white-space: normal; text-align: left; padding-right: 20px; } .fix th { text-align: left; white-space: normal; } .fix td:first-child { width: 190px; min-width: 128px; } .fix img, .fix figcaption { width: 104px; } .fix .row { margin-top: 6px; flex-wrap: wrap; }
 @media (max-width: 719px) {      /* 手機：標準答案收成一欄寬，機器畫的才看得到 */
   body { padding: 20px 16px 48px; } td:first-child { white-space: normal; min-width: 128px; }
   .std { width: 169px; padding-right: 8px; flex-wrap: wrap; align-content: start; } .std figure { width: calc(50% - 4px); } .std figure:only-child { width: 100%; } .std img, .std figcaption { width: 100%; } .gap { margin-left: 4px; }
@@ -310,6 +329,7 @@ def page(top, d):
     day = lambda r: time.strftime("%m/%d %H:%M", time.localtime(r["made"] / 1000))
     out = ["<!DOCTYPE html><html lang=\"zh-Hant\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>對照組成績</title><style>%s</style>" % CSS,
            "<h1>對照組成績</h1><p>每一輪都是同一組題目、同一組亂數，只有模型或餵圖的方式不一樣。點圖可以看原尺寸。</p>",
+           None,
            "<p class=\"dim\">臉的分數是拿這個人自己核准的照片比。本人也不會滿分，自己核准的全身照幾分，寫在每一題的標題下面；不輸那個分數，或 70 分以上，是綠字。不同的人，最像的一對 51 分。臉圓是跟本人差不多角度的照片比，正的是變圓；一張會晃 3% 左右，看平均就好。衣服、頭髮、身材、場景沒有分數，要你自己看。</p>",
            "<div class=\"wide\"><table><tr><th>模型</th><th>臉，機器畫的</th>%s<th>換回本人之後</th><th>不像幾張 → 換得回來</th><th>臉圓</th><th>一張幾秒</th></tr>" % "".join("<th title=\"%s\">%s</th>" % (e(q["title"]), e(q["key"])) for q in asks)]
     for r in all_:
@@ -329,8 +349,12 @@ def page(top, d):
         one = lambda n, v: "%s<b class=\"%s\">%s 分</b>%s" % (e(names.get(n, n)) + " " if len(s["like"]) > 1 else "", "good" if v >= min(heads.LIMIT["like"], self_.get(n, 1)) else "bad", num(v), "，表情變了" if n in (s.get("moved") or []) else "")
         pics = "".join("<div>%s</div>" % pic(at((s.get("faces") or {})[n]), (say if not k else "") + " " + one(n, v), at(s["pic"])) for k, (n, v) in enumerate(s["like"].items()) if n in (s.get("faces") or {}))
         return "<div class=\"row\">%s</div>" % pics if pics else "<figcaption>%s %s</figcaption>" % (say, "、".join(one(n, v) for n, v in s["like"].items()) or "找不到臉")
+    # 沒有修的那一格寫什麼
+    left = lambda q, s: "比他原本那張照片少 %s 分，頭那邊畫壞了" % num(max(v - s["like"].get(n, 0) for n, v in s["off"].items())) if s.get("off") else "、".join(dict.fromkeys((s.get("why") or {}).values())) or ("臉就是他自己照片上的，不用換" if q.get("own") else "夠像，不用換" if s["like"] else "")
+    ans_ = lambda q, *ks: "".join("<figure>%s</figure>" % pic("%s/%s" % (PACK, a["file"]), e(a["say"])) for k in ks for a in q.get("answer") or [] if a.get("row", "all") == k)
+    out[out.index(None)] = fixed(all_, asks, day, ans_, faces, self_)
     for q in asks:
-        ans = {k: "".join("<figure>%s</figure>" % pic("%s/%s" % (PACK, a["file"]), e(a["say"])) for a in q.get("answer") or [] if a.get("row", "all") == k) for k in ("all", "face", "more")}
+        ans = {"all": ans_(q, "all", "bad"), "face": ans_(q, "face"), "more": ans_(q, "more")}
         who = [n for n in self_ if any(n in s["like"] for r in all_ for x in r["rows"] if x["key"] == q["key"] for s in x.get("shots") or [])]
         cell = lambda tag, r, c, inside, cls="": out.append("<%s%s style=\"--r: %d; --c: %s\">%s</%s>" % (tag, " class=\"%s\"" % cls if cls else "", r, c, inside, tag))
         me = "<br>自己核准的全身照：" + "、".join("%s %s 分" % (e(names.get(n, n)), num(self_[n])) for n in who) if who else ""
@@ -350,13 +374,38 @@ def page(top, d):
                 b, side = s.get("back"), "" if k else "gap"
                 cell("figure", 2, col + k, pic(at(s["pic"]), ""), side)
                 cell("figure", 3, col + k, faces(s, at, "機器畫的"), side)
-                cell("figure", 4, col + k, faces(b, at, "頭重畫過" if b.get("drawn") else "臉換回本人") if b else "<figcaption>%s</figcaption>" % e("、".join(dict.fromkeys((s.get("why") or {}).values())) or ("夠像，不用換" if s["like"] else "")), side)
+                cell("figure", 4, col + k, faces(b, at, "頭重畫過" if b.get("drawn") else "臉換回本人") if b else "<figcaption>%s</figcaption>" % e(left(q, s)), side)
             if shots:
                 cell("details", 5, span_, "<summary>給它看了 %d 張圖，寫了什麼</summary><p>%s</p><p lang=\"en\">%s</p>" % (len(row["pics"]), e("、".join(row["pics"])), e(row["text"])), "gap")
             col += max(1, len(shots))
         out.append("</div>")
     with open(os.path.join(top, PAGE), "w", encoding="utf-8") as f:
         f.write("\n".join(out))
+
+
+def fixed(all_, asks, day, answers, faces, own):
+    """最上面那張小表：固定的那一組，一輪一列，數字和臉放在一起。"""
+    e, cols = html.escape, [q for q in asks if q.get("fixed")]
+    if not cols:
+        return ""
+    row = lambda head, cells: "<tr><td>%s</td>%s</tr>" % (head, "".join("<td>%s</td>" % c for c in cells))
+    pics = lambda *k: ["<div class=\"row\">%s</div>" % answers(q, *k) for q in cols]
+    out = ["<h2>固定對照組</h2><p class=\"dim\">每換一顆模型、每改一次餵圖的方式，都先比這一組。前面的數字是機器自己畫的，箭頭後面是把臉換回本人之後。</p><div class=\"wide\"><table class=\"fix\"><tr><th></th>%s</tr>"
+           % "".join("<th><b>%s　%s</b><br>看%s</th>" % (e(q["key"]), e(q["title"]), e(q["fixed"])) for q in cols), row("本人", pics("face"))]
+    if any(a.get("row") == "bad" for q in cols for a in q.get("answer") or []):
+        out.append(row("以前畫錯的樣子", pics("bad")))
+    for r in all_:
+        cells = []
+        for q, x in pair(r, asks):
+            at, t = lambda n: "%s/%s" % (r["at"], n), tally(x)                  # noqa: E731
+            mine = [own[n] for s in x.get("shots") or [] for n in s["like"] if n in own]
+            pass_ = min(mine) - heads.LIMIT["drop"] if q.get("own") and mine else min([heads.LIMIT["like"], *mine])      # 從他自己的照片開始畫的，要跟那張照片差不多才算
+            good = t["face"] is not None and t["face"] >= pass_
+            cells.append("<b class=\"%s\">%s</b>%s" % ("good" if good else "bad" if x else "dim", e(pair_say(x)), "".join(
+                "<div class=\"row\">%s%s</div>" % (faces(s, at, "機器畫的"), faces(s["back"], at, "修完") if s.get("back") else "") for s in x.get("shots") or [])))
+        if cells:
+            out.append(row("%s<br><small>%s</small>" % (e(r["name"]), day(r)), cells))
+    return "".join(out) + "</table></div><h2>全部的題目</h2>"
 
 
 # ------------------------------------------------------------ 從頭跑一次
@@ -367,11 +416,16 @@ def able(cfg):
 
 
 def start(cfg, make, more):
-    """main.py --exam 後面那串：一個數字是每題出幾張，--only 後面接只考哪幾顆（逗號隔開），剩下的是題目包。"""
-    only = more[more.index("--only") + 1:][:1] if "--only" in more else []
-    rest = [x for x in more if x != "--only" and x not in only]
+    """main.py --exam 後面那串：一個數字是每題出幾張，--only 後面接只考哪幾顆（逗號隔開），--fixed 只考固定的那一組，--say 後面接這輪改了什麼（寫在名字後面），剩下的是題目包。"""
+    more, said = list(more), {}
+    for k in ("--only", "--say"):
+        if k in more:
+            at = more.index(k)
+            said[k] = "".join(more[at + 1:at + 2])
+            del more[at:at + 2]
+    rest = [x for x in more if x != "--fixed"]
     n = next((int(x) for x in rest if x.isdigit()), 4)
-    return main(cfg, make, next((x for x in rest if not x.isdigit()), ""), n, [x for t in only for x in t.split(",") if x])
+    return main(cfg, make, next((x for x in rest if not x.isdigit()), ""), n, [x for x in said.get("--only", "").split(",") if x], only_fixed="--fixed" in more, say=said.get("--say", ""))
 
 
 def unused(path):
@@ -379,7 +433,7 @@ def unused(path):
     return next(p for p in (path + ("-%d" % n if n > 1 else "") for n in range(1, 1000)) if not os.path.exists(p))
 
 
-def main(cfg, make, folder="", count=4, only=(), where=""):
+def main(cfg, make, folder="", count=4, only=(), where="", only_fixed=False, say=""):
     """make 是 (影片引擎, 聲音, 副導) 三個怎麼開。folder 是題目包，放過一次之後就不用再給。回傳 0 都考完、1 有考不成的、2 還不能考。"""
     top, stamp = cfg.path("data", "..", "exam"), datetime.datetime.now().strftime("%m%d-%H%M%S")
     log = cfg.path("logs", "exam-%s.log" % stamp)
@@ -398,6 +452,9 @@ def main(cfg, make, folder="", count=4, only=(), where=""):
         d = pack(os.path.join(top, PACK))
     except (OSError, ValueError, KeyError, TypeError) as e:
         return stop("題目讀不了：%s" % night.plain(e))
+    asks = [q for q in d["asks"] if q.get("fixed") or not only_fixed]
+    if not asks:
+        return stop("這包題目沒有固定的那一組")
     lack = [n for n, ok, p in kit.tools(cfg) if not ok and p.startswith(cfg.path("engine"))] + ["認臉的小工具"] * (not find_spec("cv2"))
     if lack:
         return stop("工具還沒裝齊（%s）。先點「2 安裝工具」" % "、".join(lack))
@@ -406,18 +463,18 @@ def main(cfg, make, folder="", count=4, only=(), where=""):
     can = [(v, n) for v, n in able(cfg) if not only or v in only]
     if not can:
         return stop("沒有抓齊的靜圖模型可以考。先點「3 下載模型」")
-    s.say("對照組：%d 題，每題 %d 張。這次考 %s。" % (len(d["asks"]), count, "、".join(n for _, n in can)))
+    s.say("對照組：%d 題，每題 %d 張。這次考 %s。" % (len(asks), count, "、".join(n for _, n in can)))
     again(cfg, d, top, make, s)
     for value, name in can:
         s.say()
         s.say(name)
         safe = "".join(c if c.isascii() and (c.isalnum() or c in "._-") else "-" for c in os.path.splitext(value.split("/")[-1])[0])
         at = unused(os.path.join(top, "%s-%s" % (datetime.datetime.now().strftime("%Y%m%d-%H%M%S"), safe[:40])))
-        run = {"at": os.path.basename(at), "made": now(), "model": value, "name": name, "pack": d.get("name") or "", "count": count, "where": where, "code": version(), "ruler": ruler(), "rows": []}
+        run = {"at": os.path.basename(at), "made": now(), "model": value, "name": name + ("，" + say if say else ""), "pack": d.get("name") or "", "count": count, "where": where, "code": version(), "ruler": ruler(), "rows": []}
         sit = Sitting(cfg, value, d, at, make)
         try:
             run["own"] = sit.own()
-            for q in d["asks"]:
+            for q in asks:
                 row = one(sit, q, count, s)
                 bad += "bad" in row
                 run["rows"].append(row)
@@ -430,7 +487,12 @@ def main(cfg, make, folder="", count=4, only=(), where=""):
             sit.close()
     s.say()
     for r in runs(top):
+        two = pair(r, d["asks"])
+        if two:
+            s.say("固定對照組，%s（%s）：%s" % (r["name"], time.strftime("%m/%d %H:%M", time.localtime(r["made"] / 1000)), "，".join("%s 題 %s%s" % (q["key"], pair_say(x), " 分" * bool(x.get("shots"))) for q, x in two)))
         t = total(r, d["asks"])
+        if t["face"] is None:                                # 有題目沒考，沒有總分可以比
+            continue
         s.say("%s（%s）：臉 %s 分，換回本人之後 %s 分，臉圓 %s，一張 %s" % (r["name"], time.strftime("%m/%d %H:%M", time.localtime(r["made"] / 1000)), num(t["face"]), num(t["back"]), num(t["round"], True), span(t["per"]) if t["per"] else "—"))
     s.say("全部放在一起比：" + os.path.join(top, PAGE))
     s.f.close()
