@@ -1065,8 +1065,8 @@ class Night:
                     hole.append("%s %s" % (sc["id"], c["id"]))
                     p = self.store.media_path(self.first_id(film, sc, i)[0]) or self.store.media_path(c.get("last")) or self.grey(size)
                 parts.append((p, max(1, n)))
-            # 沒鎖聲音的 cut 用影片自己的聲音，那段時間裡我們的台詞就不要再疊上去
-            lines = [l for l in said if not any(c["in"] - 0.05 <= l["at"] and l["at"] + l["dur"] <= c["out"] + 0.05 for c, _ in own)]
+            # 沒鎖聲音的 cut 用影片自己的聲音，那段時間裡我們的台詞就不要再疊上去。旁白、心裡的話影片裡不會有，照疊
+            lines = [l for l in said if l.get("face") == "offm" or not any(c["in"] - 0.05 <= l["at"] and l["at"] + l["dur"] <= c["out"] + 0.05 for c, _ in own)]
             x = media.mix(lines, t0, t1, self.store.media_path)
             for c, p in own:
                 y, at = media.load(p, ch=2), round((c["in"] - t0) * media.SR)

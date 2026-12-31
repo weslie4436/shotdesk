@@ -110,7 +110,8 @@ window.SD_RULES = {
     { "key": "down", "label": "低著頭", "en": "looks down", "pan": 0, "cut": 7000, "wet": 0.08, "gain": 0.85 },
     { "key": "away", "label": "背對鏡頭", "en": "faces away from the camera", "pan": 0, "cut": 2600, "wet": 0.24, "gain": 0.62 },
     { "key": "offl", "label": "畫面外左邊", "en": "from off-screen on the left", "pan": -0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 },
-    { "key": "offr", "label": "畫面外右邊", "en": "from off-screen on the right", "pan": 0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 }
+    { "key": "offr", "label": "畫面外右邊", "en": "from off-screen on the right", "pan": 0.75, "cut": 3800, "wet": 0.3, "gain": 0.6 },
+    { "key": "offm", "label": "旁白、心裡的話", "en": "in a voice-over", "pan": 0, "cut": 16000, "wet": 0, "gain": 1 }
   ],
 
   "moves": [

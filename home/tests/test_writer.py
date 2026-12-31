@@ -131,6 +131,63 @@ class Check(unittest.TestCase):
         one, two = full.replace("下大雨", "下雨"), full.replace("下大雨", "下雨").replace("反了啦", "錯了")
         self.assertEqual(self.go(two, one, two).script("", CAST, place=self.place(), now=mine), one)
 
+    def test_a_script_from_somewhere_else(self):
+        """別的地方寫好、貼進來的：旁白、音效、心裡的話、不在名單上的人，都照抄，不能挑成錯。備註只給它參考。"""
+        mine = "備註：類型：職場\n場景：第一場：攝影棚／夜\n鏡頭：近景，手持。\n旁白：那天晚上，棚裡只剩她一個人。\n音效：手機震動聲\n小美：姐，還沒走喔？\n女主播（OS）：他怎麼還不回我。\n「明天會更好的。」\n備註：字幕：每個人都有自己的戰場"
+        full = "鏡頭：正面半身，手持。桌邊的杯子擋到一角。\n旁白：那天晚上，棚裡只剩她一個人。\n△ 女主播在主播位，低頭看手機。\n音效：手機震動聲\n小美：姐，還沒走喔？\n女主播（OS）：他怎麼還不回我。\n（停 1 秒）\n女主播：明天會更好的。"
+        w = self.go(full, "不該問到這裡")
+        self.assertEqual((w.script("", CAST, place=self.place(), now=mine), w.asked), (full, 1))
+        script, notes = w.user.split("導演另外記的")[0], w.user.split("導演另外記的")[1]
+        for word in ("旁白：那天晚上", "音效：手機震動聲", "女主播（OS）：他怎麼還不回我。", "「明天會更好的。」", "小美不在演員名單上，名字照寫", "嘴巴不動的聲音，整行照抄", "「音效：」是聽得到的聲音", "補上名字，字不要改"):
+            self.assertIn(word, script)
+        for word in ("類型：職場", "字幕：每個人都有自己的戰場", "場景：第一場：攝影棚／夜"):
+            self.assertNotIn(word, script)
+            self.assertIn(word, notes.split("演員只有")[0])
+        w = self.go(GOOD)                              # 沒有這些的，就不多講
+        w.script("稿子拿反", CAST, now="女主播：各位觀眾晚安。")
+        for word in ("照抄，", "不在演員名單上", "導演另外記的", "OS"):
+            self.assertNotIn(word, w.user)
+        for wrong, why in ((full.replace("音效：手機震動聲\n", ""), "要照抄：「手機震動聲」"), (full.replace("小美：", "小安："), None), (full.replace("女主播：明天會更好的。", "△ 女主播把手機放下。"), "「明天會更好的。」這句沒寫是誰講的"), (full + "\n備註：字幕：每個人都有自己的戰場", None)):
+            w = self.go(wrong, full)
+            self.assertEqual((w.script("", CAST, place=self.place(), now=mine), w.asked), (full, 2 if why else 1), why)
+            self.assertIn(why or "", w.user)
+
+    def test_voices_it_makes_up_itself(self):
+        """想法沒講要旁白，它自己寫就請它改；想法講了就教它寫法。它自己寫的「音效：」改成動作，不然沒有人知道是什麼在響。"""
+        for extra, why in (("旁白：沒有人知道她在想什麼。", "「旁白」不在演員名單上"), ("音效：手機震動聲", "寫成動作，例：")):
+            w = self.go(RUSH + "\n" + extra, RUSH)
+            self.assertEqual((w.script("稿子反了", CAST, place=self.place()), w.asked), (RUSH, 2), extra)
+            self.assertIn(why, w.user)
+        told = RUSH + "\n旁白：沒有人知道她在想什麼。\n女主播（OS）：完了。"
+        w = self.go(told, "不該問到這裡")
+        self.assertEqual((w.script("稿子反了，最後用旁白收尾", CAST, place=self.place()), w.asked), (told, 1))
+        self.assertIn("旁白寫成「旁白：……」", w.user)
+        w = self.go(RUSH)
+        w.script("稿子反了，她心裡很慌", CAST, place=self.place())      # 講的是心情，不是要聽到心裡的話
+        self.assertNotIn("旁白寫成", w.user)
+
+    def test_what_he_put_in_brackets_stays(self):
+        """導演自己寫在括號裡的（OS、小聲、轉頭向左、講到一半停一下），副導抄漏了就放回去。漏了 OS，心裡的話會變成講出口。"""
+        k = writer.kept
+        for wrote, mine, want in (("甲：他怎麼還不回我。", "甲（OS）：他怎麼還不回我。", "甲（OS）：他怎麼還不回我。"),
+                                  ("甲（難過）：他怎麼還不回我。", "甲（OS）：他怎麼還不回我。", "甲（OS，難過）：他怎麼還不回我。"),
+                                  ("甲（生氣，轉頭向左）：便當到了沒？", "甲（小聲）：便當到了沒？", "甲（小聲，轉頭向左）：便當到了沒？"),
+                                  ("甲（小聲，急）：便當到了沒？", "甲（小聲）：便當到了沒？", "甲（小聲，急）：便當到了沒？"),
+                                  ("甲：各位觀眾大家晚安。", "甲：各位觀眾（停 1 秒）大家晚安。", "甲：各位觀眾（停 1 秒）大家晚安。"),
+                                  ("（嘆一口氣）\n甲：零點三。", "甲：（嘆氣）零點三。", "甲：（嘆氣）零點三。"),
+                                  ("甲（嘆氣）：零點三。", "甲：（嘆氣）零點三。", "甲：（嘆氣）零點三。"),
+                                  ("△ 甲坐下。\n甲（播報）：各位觀眾晚安。", "甲：各位觀眾晚安。", "△ 甲坐下。\n甲（播報）：各位觀眾晚安。"),
+                                  ("甲：喂？\n甲：喂？", "甲（小聲）：喂？\n甲（生氣）：喂？", "甲（小聲）：喂？\n甲（生氣）：喂？"),
+                                  ("乙：好。", "甲（小聲）：好。", "乙：好。"),
+                                  ("△ 甲從右邊走進畫面，拿著平板。\n甲：收視率出來了。", "甲（拿著平板走過來）：收視率出來了。", "△ 甲從右邊走進畫面，拿著平板。\n甲：收視率出來了。"),      # 動作已經寫成一行，不要做兩次
+                                  ("△ 乙走進畫面。\n甲：收視率出來了。", "甲（拿著平板走過來）：收視率出來了。", "△ 乙走進畫面。\n甲（拿著平板走過來）：收視率出來了。"),
+                                  ("△ 甲轉頭向左，看著乙。\n甲：便當到了沒？", "甲（轉頭向左，小聲）：便當到了沒？", "△ 甲轉頭向左，看著乙。\n甲（轉頭向左，小聲）：便當到了沒？"),      # 方向是這一句怎麼講
+                                  ("甲：他怎麼還不回我。", "甲：（OS）他怎麼還不回我。", "甲：（OS）他怎麼還不回我。")):
+            self.assertEqual(k(wrote, mine), want)
+            self.assertEqual(k(want, mine), want, "再跑一次不會變")
+        w = self.go("鏡頭：正面主鏡，不動。\n△ 女主播在主播位，看著手機。\n女主播（難過）：他怎麼還不回我。", "不該問到這裡")
+        self.assertIn("女主播（OS，難過）：他怎麼還不回我。", w.script("", CAST, place=self.place(), now="女主播（OS）：他怎麼還不回我。"))
+
     def test_place_that_reads_like_a_person(self):
         """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""
         bank = core.set_of("SET21")
@@ -239,6 +296,43 @@ class Check(unittest.TestCase):
         self.assertEqual((w.script("辦事被認出來", cast), w.asked), (out, 1))
         w = self.go(raw)
         self.assertEqual(w.script("辦事被認出來", cast, taste=["每一句都要標語氣。"]), raw)
+
+    def test_who_plays_the_others_is_up_to_him(self):
+        """劇本裡的助理不在選角板上：副導自己派了一個人去演，名字換回來，誰來演由導演在網頁上挑。整句包在引號裡的，引號拿掉。"""
+        cast = [{"name": "F001", "sex": "F", "age": 30}, {"name": "F021", "sex": "F", "age": 27}, {"name": "M010", "sex": "M", "age": 55}]
+        mine = "F001：怎麼樣？\n助理：導演，外面有人找你。\nM010（小聲）：等我一下。\n「明天會更好的。」"
+        wrote = "演員：F021演助理。\n鏡頭：正面主鏡，不動。\n△ F001在主播位，低頭看稿。\nF001：怎麼樣？\n△ F021從畫面外左邊走進來。\n%s：導演，外面有人找你。\nM010：等我一下。\nF001：「明天會更好的。」"
+        want = "鏡頭：正面主鏡，不動。\n△ F001在主播位，低頭看稿。\nF001：怎麼樣？\n△ 助理從畫面外左邊走進來。\n助理：導演，外面有人找你。\nM010（小聲）：等我一下。\nF001：明天會更好的。"
+        for who in ("F021", "助理（F021）"):
+            w = self.go(wrote % who, "不該問到這裡")
+            self.assertEqual(w.script("", cast, place=self.place(), now=mine), want)
+        t = writer.theirs
+        self.assertIn("F021：導演", t(wrote % "F021", mine, mine + "助理找 F021 演", cast), "導演自己點名的，照他的")
+        two = "助理：導演。\n櫃檯：您好。"
+        self.assertEqual(t("△ F021走過來。\nF021：導演。\nF021：您好。", two, two, cast), "△ F021走過來。\nF021：導演。\nF021：您好。", "一個人演兩個角色：不猜，退回去改")
+        self.assertEqual(t("F0210：導演。\nF021：導演。", "助理：導演。", "", cast), "F0210：導演。\n助理：導演。")
+
+    def test_the_role_it_wrote_in_the_cast_line(self):
+        """真的副導寫過：開頭「F001演櫃檯小姐」，台詞照寫櫃檯小姐，動作卻寫 F001。照這樣排，畫面裡是一個不講話的 F001，櫃檯小姐只有聲音。"""
+        now = "女主播：我等人。\n櫃檯小姐：請問有預約嗎？"
+        self.assertEqual(writer.parts("**演員：**女主播演女主播，小安演櫃檯小姐。\n△ 女主播演得很累。"), ["女主播演女主播", "小安演櫃檯小姐"])
+        for head in ("女主播演女主播，小安演櫃檯小姐", "女主播、櫃檯小姐（小安）", "櫃檯小姐由小安飾演"):
+            got = writer.theirs("△ 小安在桌子右邊打字。\n女主播：我等人。\n櫃檯小姐：請問有預約嗎？\n△ 女主播看著小安。", now, now, CAST, writer.parts("演員：" + head))
+            self.assertEqual(got.splitlines()[0], "△ 櫃檯小姐在桌子右邊打字。", head)
+            self.assertEqual(got.splitlines()[-1], "△ 女主播看著櫃檯小姐。", head)
+        same = "△ 小安在桌子右邊打字。\n女主播：我等人。\n櫃檯小姐：請問有預約嗎？"
+        self.assertEqual(writer.theirs(same, now + "\n小安：嗯。", now + "\n小安：嗯。", CAST, ["小安演櫃檯小姐"]), same)      # 導演自己也寫了小安：她是另一個人
+        self.assertEqual(writer.theirs(same, now, now, CAST, ["小安演路人"]), same)
+        w = self.go("演員：女主播演女主播，小安演櫃檯小姐。\n鏡頭：側面。\n△ 小安在桌子右邊打字。\n女主播：我等人。\n櫃檯小姐：請問有預約嗎？")
+        got = w.script("", CAST, place=self.place(), now=now)
+        self.assertIn("△ 櫃檯小姐在桌子右邊打字。", got); self.assertNotIn("小安", got)
+
+    def test_thoughts_are_not_a_tone(self):
+        """語氣太多會減掉一些。OS、旁白不是語氣，拿掉的話，心裡的話會變成講出口。"""
+        rows = ["甲（OS，難過）：他怎麼還不回我。", "甲（無奈）：好啊。", "乙（生氣）：你又遲到。", "甲（疲累）：對不起。", "乙（冷淡）：算了。", "甲（心裡的話）：完了。"]
+        got = writer.calm("\n".join(rows)).splitlines()
+        self.assertTrue(got[0].startswith("甲（OS") and got[5] == rows[5], got)
+        self.assertLess(sum("（" in x and "OS" not in x and "心裡" not in x for x in got), 4)
 
     def test_his_own_words_for_a_tone(self):
         """「快哭出來」是語氣，不是動作：翻成講話聽起來怎樣。寫到他、她、小孩的重翻；根本不是語氣的，就當沒寫。翻過的記著。"""

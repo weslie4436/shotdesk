@@ -109,7 +109,7 @@
       h("p", { class: "sm dim3" }, b.photo ? "拖灰模到人要站的地方，遠近一樣的話，身高差就是真的。出首尾幀的時候會照這個擺。" : SD.realOf(b) ? "背景是這個場景的空景圖，人先用灰模站著，照真實身高算的。出首尾幀的時候會照這個擺。" : SD.plateOf(SD.placeOf(s), b.cam, b.light, b.people) && !wide() && !K.fits(b.people) ? "主播站起來，椅子會往後滑，空景圖裡的椅子不會動，所以這張用灰模看。" : "灰模照真實身高和桌高算的，用來看構圖和身高差，不是成品。"));
   };
   /* ---------- 進階：平常收著，在進階設定解鎖才看得到。收著的時候，這個 cut 有另外設過的才寫一行 ---------- */
-  const chained = (c, i) => i > 0 && ["take", "motion"].includes(c.link), outside = (s, c) => c.lock !== false && says(s, c).some((l) => l.kind === "say" && l.face.startsWith("off"));
+  const chained = (c, i) => i > 0 && ["take", "motion"].includes(c.link), outside = (s, c) => c.lock !== false && says(s, c).some((l) => l.kind === "say" && /^off[lr]/.test(l.face));
   SD.special = (s, c, i) => [c.route !== "fl" && `用${SD.ROUTE[c.route].label}拍`, c.takes && `一晚 ${c.takes} 支`, c.lock === false && "聲音讓模型自己生", outside(s, c) && c.hear && "畫面外的人講話也給它聽", chained(c, i) && c.auto && "不等你挑就接著拍"].filter(Boolean);
   SD.routePick = (c) => SD.field("拍法", SD.pickOne(c.route, R.routes, (v) => setCut("換拍法", { route: v })), SD.ROUTE[c.route].hint);
   /* 收著的時候那一行，分鏡和首尾幀共用 */

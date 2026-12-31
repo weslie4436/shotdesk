@@ -125,7 +125,8 @@
     const ROLE = /(行員|店員|人員|專員|客人|訪客|教練|警衛)$/, kind = (id) => { const n = short(mark(id)); return (ROLE.exec(n) || /座位$/.exec(n) || [n.replace(/的?(左邊|右邊|前面?|後面|旁邊.*|另一.*|對面)$/, "")])[0]; }, kin = (a, b) => kind(a) === kind(b) || (far(a, b) <= 1.2 && !ROLE.test(kind(a) + "｜" + kind(b)) && !ROLE.test(kind(a)));
     /* 這個人在這個 cut 裡最後一句在鏡頭前講的話 */
     const says = (c, id) => SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.kind === "say" && l.who === id && !l.face.startsWith("off")).pop();
-    const inCut = (c) => SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.kind === "say"), order = [...scene.lines].filter((l) => l.kind === "say" && (l.who || l.name)).sort((a, b) => a.at - b.at);
+    /* 旁白和心裡的話（offm）別人聽不到：不算在對話裡，沒有人會轉頭去聽。整個 cut 只有這種話，就照上一句：兩個人本來看著對方，還是看著對方 */
+    const inCut = (c) => { const l = SD.linesIn(scene.lines, c.in, c.out).filter((x) => x.kind === "say"), said = l.filter((x) => x.face !== "offm"), was = !said.length && l.length > 0 && order.filter((x) => x.at < c.in).pop(), from = was && scene.cuts.find((x) => was.at >= x.in && was.at < x.out); return from && from.cam === c.cam ? [was] : said; }, order = [...scene.lines].filter((l) => l.kind === "say" && l.face !== "offm" && (l.who || l.name)).sort((a, b) => a.at - b.at);
     /* 這句是對誰講的：台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個；都不知道，旁邊只有一個人就是他。
        here(編號) 問那個人現在在哪裡：在畫面裡、在畫面外但知道站哪，都算；人不在就換下一個猜。回傳 here 給的，或 { side }：只知道聲音從畫面哪一邊來 */
     const partner = (line, seen, here) => {
@@ -209,9 +210,9 @@
     let last = null;
     /* 先把每個 cut 裡誰動了、誰講話讀出來，再照順序走 */
     const beats = scene.cuts.map((c) => {
-      const talk = SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.who && l.kind !== "room" && !l.face.startsWith("off")).map((l) => l.who);
+      const said = SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.who && l.kind !== "room"), talk = said.filter((l) => !l.face.startsWith("off")).map((l) => l.who), mind = said.filter((l) => l.face === "offm").map((l) => l.who);      /* mind：在心裡講話的人，人在畫面裡，嘴巴不動 */
       const moves = acts.filter((x) => { const m = x.at + x.dur / 2; return m >= c.in && m < c.out; }).flatMap((x) => { const r = read(x.text, names, spots, sexOf, last); last = r.last; return r.moves.map((m) => ({ ...m, at: x.at + x.dur / 2, side: m.side || (m.go && !m.from && ((order.filter((l) => l.who === m.who && l.at < x.at).pop() || {}).face || "").match(/^off[lr]$/) || [""])[0].slice(3) })); });      /* 剛剛在畫面外左邊出聲的人，走進來就是從左邊進來 */
-      return { talk, moves, seen: [...new Set([...moves.map((m) => m.who), ...talk])] };
+      return { talk, moves, seen: [...new Set([...moves.map((m) => m.who), ...talk, ...mind])] };
     });
     /* 從門口、電梯出來的，還有衝進來的，一開始不在畫面裡。從桌子右邊走過來的，是本來就站在那裡 */
     const comes = (m) => !!m && (m.from ? /門|電梯/.test(short(mark(m.from))) : m.go && !m.rise);

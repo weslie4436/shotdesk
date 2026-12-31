@@ -1258,6 +1258,31 @@ class NightTest(unittest.TestCase):
         a, _, b, _ = out(hall, bank, say=False)                 # 沒人講話的片：底聲一樣聽得到，不是轟一聲
         self.assertTrue(-50 < a < -34, a)
 
+    def test_thoughts_never_reach_the_lips(self):
+        """旁白、心裡的話：給影片模型聽的那一軌一定沒有，不然畫面裡的人會跟著動嘴；整支片裡聽得到、在正中間。聲音讓模型自己生的 cut，也是後製才疊上去。"""
+        p = os.path.join(self.tmp.name, "say.wav")
+        media.save(p, np.random.default_rng(1).normal(0, 0.08, media.SR).astype(np.float32))
+        line = {"id": "L010", "kind": "say", "who": "ACT01", "text": "又是颱風", "how": "chat", "face": "offm", "at": 0.5, "dur": 1, "audio": "x"}
+        loud = lambda x: float(np.abs(x).max())
+        for more in ({}, {"hear": True}):
+            self.assertEqual(loud(media.mix([line], 0, 3, lambda i: p, dry=True, **more)), 0, more)
+            self.assertGreater(loud(media.mix([{**line, "face": "offl"}], 0, 3, lambda i: p, dry=True, hear=True)), 0.1)
+        x = media.mix([line], 0, 3, lambda i: p)
+        self.assertGreater(loud(x), 0.1)
+        self.assertTrue(np.allclose(x[:, 0], x[:, 1]), "左右一樣大聲")
+        self.assertEqual(loud(x[int(1.6 * media.SR):]), 0, "沒有房間的回音")
+        self.film({**self.cut(1, takes=1, lock=False), "in": 0, "out": 4})
+        film = self.s.film("F001")[1]
+        self.s.add_media("F001_SC01_L010_R0abc", "voice", shutil.copy(p, os.path.join(self.s.scene_dir("F001", "SC01", "sound"), "F001_SC01_L010_R0abc.wav")))
+        film["scenes"][0]["lines"] = [{**line, "audio": "F001_SC01_L010_R0abc"}]
+        self.s.save_film(film, self.s.film("F001")[0])
+        self.go()
+        self.s.judge("F001_SC01_C010_T01", "pass")
+        with mock.patch.object(media, "mix", wraps=media.mix) as mix:
+            self.s.add_job("F001", "join", "j1")
+            self.go()
+        self.assertEqual([l["id"] for l in mix.call_args_list[-1][0][0]], ["L010"])
+
     def test_join_uses_pictures_for_missing_cuts(self):
         self.film(self.cut(1, takes=1), self.cut(2, first=None, last=None))
         self.go()
