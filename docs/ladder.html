@@ -17,14 +17,14 @@
 <ul>
 <li><b>選主播。</b>從你的角色裡挑一位，她要撐完五層。185 公分那位也準備好，第三層要跟她同框驗身高。</li>
 <li><b>角色的圖不用再準備。</b>每一位都整理成一包了，電腦回來把它拖到「匯入角色」上就好。臉、身高、身材都定死了，衣服還沒定，所以第一件事是在選角板幫主播換一套，出一次定裝照，你挑。</li>
-<li><b>錄 10 秒聲音，當主播聲音的底子。</b>你自己或同意的人都可以，用平常講話的方式唸一段，手機錄就行。不要用真實主播或名人的聲音。不錄也行，在選角板請機器編 3 個，你聽了挑一個。</li>
+<li><b>聲音不用錄。</b>你挑好的那些，會跟角色的圖一起匯入；還沒挑的，之後挑好再補。想改用真人的聲音當底子，再錄 10 秒：你自己或同意的人，用平常講話的方式唸一段，手機錄就行。不要用真實主播或名人的聲音。</li>
 <li><b>看攝影棚的空景圖像不像真的。</b>棚已經建好，五層都在裡面拍。你覺得哪一張假，跟我說，先修好再拍人。</li>
 <li><b>想多留一條後路的話，用手機演一遍第一層那兩句。</b>直拍、鏡頭固定、坐著看鏡頭，一句一段。嘴型真的跟不上時，可以試著讓模型把你換成主播。這個做法作者自己寫還在實驗，臉、表情、時間點都可能飄，所以不急，等第一層垮了再錄也行。影片只留在你電腦裡。</li>
 </ul>
 
 <h2 id="pass">怎樣算過</h2>
 <p>標準只有一個：<b>這支你會不會剪進片子。</b>機器只負責把明顯壞的先挑掉，過不過由你判。</p>
-<p>同一種拍法跑好幾支，看能用的佔多少，<b>一半以上就算過</b>。為什麼是一半，拿 1 分鐘的片子換算就看得出來：<span id="cuts"></span> 個 cut，第一晚各拍 2 支，沒過的第二晚再補 1 支。</p>
+<p>同一種拍法跑好幾支，看能用的佔多少，<b>一半以上就算過</b>。為什麼是一半，拿 1 分鐘的片子換算就看得出來：<span id="cuts"></span> 個 cut，第一晚各拍 <span id="per"></span> 支，沒過的第二晚再補 <span id="more"></span> 支。</p>
 <table class="tight" id="yield">
 <thead><tr><th>能用的</th><th>算不算過</th><th>第一晚後能用</th><th>第二晚後能用</th><th>還要改的</th></tr></thead>
 <tbody></tbody>
@@ -148,8 +148,8 @@
   const scout = (l) => (l.scout || 0) * l.shots.length;
 
   /* 比例 → 產量 */
-  const N = L.rule.cuts_per_minute, T = R.limits.max_tries, per = R.limits.takes, G = L.rule.good, O = L.rule.ok;
-  $("#cuts").textContent = N; $("#max").textContent = T;
+  const N = L.rule.cuts_per_minute, T = R.tune.tries, per = R.tune.takes, G = L.rule.good, O = L.rule.ok;
+  $("#cuts").textContent = N; $("#max").textContent = T; $("#per").textContent = per; $("#more").textContent = T - per;
   $("#yield tbody").innerHTML = [[0.75, "四分之三"], [0.5, "一半"], [0.25, "四分之一"], [0.125, "八分之一"]].map(([p, t]) => {
     const got = (k) => Math.round(N * (1 - (1 - p) ** k)), b = got(T);
     return row([[t, "", "nw"], [p >= G ? "過，往上疊" : p >= O ? "勉強，先修一輪" : "不過，換拍法", "算不算過", p >= G ? "good" : p >= O ? "warn" : "bad"], [got(per) + " 個"], [b + " 個"], [N - b ? N - b + " 個" : "沒有"]]);

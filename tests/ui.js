@@ -630,6 +630,18 @@ step("手機：下面只有四件事，其他收在「更多」；在裡面的�
   });
 });
 
+step("說明頁：現算的數字都算得出來，該填字的格子都有字", async (p) => {
+  const q = await p.context().newPage(), bad = []; q.on("pageerror", (e) => bad.push(e.message));
+  try {
+    for (const n of fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".html"))) {
+      await q.goto(new URL("docs/" + n, p.url()).href); await q.waitForFunction(() => document.readyState === "complete" && document.querySelector(".toc")); await waitDraw(q);
+      const [odd, bare] = await app(q, () => [document.body.innerText.match(/.{0,20}(NaN|undefined|Infinity|\[object).{0,10}/g) || [], [...document.querySelectorAll("main span[id], .doc span[id], p span[id], li span[id], table[id] tbody")].filter((e) => !e.textContent.trim() && e.getAttribute("role") !== "status").map((e) => e.id || e.parentElement.id)]);
+      assert.deepEqual([n, odd, bare], [n, [], []]);
+    }
+    assert.deepEqual(bad, []);
+  } finally { await q.close(); }
+});
+
 (async () => {
   await new Promise((ok) => srv.listen(0, ok));
   const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] }), c = await b.newContext({ viewport: { width: 1440, height: 860 }, locale: "zh-TW" }), p = await c.newPage(), bad = [];
