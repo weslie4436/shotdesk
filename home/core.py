@@ -63,6 +63,14 @@ def set_of(place):
     return sets().get(place) or studio()
 
 
+def bed_of(place):
+    """這個場景平常的聲音（底聲），跟 app/core.js 的 SD.bedOf 一樣：他選的（bed）；沒選過就照場景配，都沒有就是冷氣。none 是不要，own 是他自己錄的那段（tape）。"""
+    p = place or {}
+    k = p.get("bed") or R["bed_at"].get(p.get("id")) or "ac"
+    return {"key": "" if k in ("none", "own") else k if any(b["key"] == k for b in R["beds"]) else "ac",
+            "id": p.get("tape") or "" if k == "own" else "", "db": R["bed_db"] + (p.get("loud") or 0)}
+
+
 def plate_of(place, cam, light, people=()):
     """這個機位、這種燈光的空景圖是哪一張，跟 app/data.js 的 SD.plateOf 一樣。更衣室的播出中和開播前是同一張；有人脫了外套，用外套還掛著的那張（_x）。"""
     img = (place or {}).get("img") or {}

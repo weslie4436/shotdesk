@@ -7,7 +7,7 @@
   const MORE = { key: "more", label: "更多", icon: "more", count: () => 0,
     view: () => [h("div", { class: "head" }, h("h2", null, "更多")), h("div", { class: "body" }, h("ul", { class: "menu" }, REST.map((b) => h("li", { key: b.key }, h("button", { type: "button", onclick: () => open(b.key) }, SD.icon(b.icon, 20), h("span", { class: "grow" }, h("b", null, b.label), h("small", null, b.about)), b.count() > 0 && h("span", { class: "n" }, b.count()))))))] };
   const now = () => [...DAILY, ...REST, ...(SD.small() ? [MORE] : [])].find((b) => b.key === A.ui.board) || DAILY[0];
-  const open = (key) => { const b = now(); if (b.key === key) { SD.go({ sheet: false }); return; } if (b.leave) b.leave(); if (SD.sound.playing) SD.sound.stop(); SD.go({ board: key, sheet: false, take: "" }); };
+  const open = (key) => { const b = now(); if (b.key === key) { SD.go({ sheet: false }); return; } if (b.leave) b.leave(); SD.sound.stop(); SD.go({ board: key, sheet: false, take: "" }); };
 
   /* 兩台同時改，沒選到的那份收在這裡 */
   const kept = () => SD.ask(() => [h("h2", null, "收起來的版本"), h("p", { class: "dim" }, "兩台裝置同時改，沒選到的那一份會收在這台裝置。換回來的話，現在這份會改收在這裡，兩邊都不會丟。"),

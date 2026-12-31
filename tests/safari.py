@@ -113,6 +113,11 @@ def _(w):
 @step("試聽整場，播放頭有在走")
 def _(w): w.js("SD.go({ scene: 'SC01', cut: 'C010' })"); nav(w, "聽聲音"); w.click('button[title^="播放"]'); w.until("SD.sound.playing && SD.sound.at > .5"); w.js("SD.sound.stop()")
 
+@step("場景平常的聲音：按「聽」會響，放完自己停")
+def _(w):
+    nav(w, "選角"); w.js("SD.go({ tab: 'places', place: 'SET51' })"); w.until("[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === '聽')"); w.click("//button[normalize-space(.)='聽']"); w.until("SD.sound.solo === 'bed'"); time.sleep(1.5); w.shot("場景平常的聲音")
+    w.until("SD.sound.solo === ''"); assert w.js("return SD.sound.wave('fridge', 1 << 15, 48000).map((x) => Math.max(...x) > .01 && x.every(Number.isFinite))") == [True, True]
+
 @step("說明頁打得開")
 def _(w):
     for n in ("setup", "skeleton", "ladder", "studio"): w.go(f"{w.home}docs/{n}.html"); w.until("document.querySelector('.toc') && document.body.innerText.length > 800"); w.js("window.oops = []"); w.shot("說明-" + n)

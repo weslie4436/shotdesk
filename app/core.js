@@ -9,6 +9,8 @@
   Object.assign(SD, { HOW, FACE, LINK, ROUTE, STATE, FAIL });
   const r2 = (n) => Math.round(n * 100) / 100;
   SD.r2 = r2;
+  /* 這個場景平常的聲音（底聲）：他選的（bed）；沒選過就照場景配，都沒有就是冷氣。none 是不要，own 是他自己錄的那段（tape）。回傳 { key, id, db } */
+  SD.bedOf = (pl) => { const p = pl || {}, k = p.bed || R.bed_at[p.id] || "ac", odd = k === "none" || k === "own"; return { key: odd ? "" : R.beds.some((b) => b.key === k) ? k : "ac", id: k === "own" ? p.tape || "" : "", db: R.bed_db + (p.loud || 0) }; };
   /* 這個人有哪幾條體型。有的欄位只有女生有 */
   SD.buildOf = (p) => R.build.filter((b) => !b.sex || b.sex === ((p || {}).sex || "F"));
   /* 這段特徵裡寫到衣服的那幾句。出圖的時候不帶進去，不然換穿別套會兩件打架。頭套、項鍊、蝴蝶結是認人用的，算特徵，不算衣服 */

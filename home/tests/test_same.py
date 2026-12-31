@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -331,6 +332,35 @@ const how = (h) => SD.parseScript("\u5c0f\u7f8e\uff08" + h + "\uff09\uff1a\u4f60
             self.assertEqual(bool(re.search(r"\b(she|her)\b", h["act"]["say"])), bool(re.search(r"\b(he|his)\b", h["act"].get("him", ""))), h["key"])       # 寫到「她」的，男生要有自己的一句
             self.assertEqual(bool(h.get("scene")), "hint" in h, h["key"])           # 情境要教人怎麼寫台詞；一般語氣要有錄音時照著唸的句子
             self.assertTrue(h.get("scene") or h["read"], h["key"])
+
+    def test_sound_of_a_place(self):
+        """場景平常的聲音：網頁說會鋪哪一種、多大聲，主機就鋪那一種；網頁試聽的跟主機做的，聽起來一樣大、每個音高的比例也一樣。"""
+        try:
+            import numpy as np
+            import bed
+            import media
+        except ImportError:
+            self.skipTest("這台電腦還沒裝剪接工具")
+        places = [None, {}] + [{"id": s, **more} for s in ("SET01", "SET02", "SET12", "SET51", "SET61") for more in ({}, {"bed": "rain"}, {"bed": "none", "loud": 6}, {"bed": "own"}, {"bed": "own", "tape": s + "_Rab12", "loud": -6}, {"bed": "以後才有的", "loud": None})]
+        with tempfile.TemporaryDirectory() as d:
+            js = """global.window = global; for (const f of ["rules", "core", "sound"]) require(process.argv[1] + "/app/" + f + ".js"); const fs = require("fs");
+for (const b of SD.R.beds) { const x = SD.sound.wave(b.key, 1 << 18, 48000); fs.writeFileSync(process.argv[2] + "/" + b.key, Buffer.concat(x.map((c) => Buffer.from(c.buffer)))); }
+console.log(JSON.stringify(JSON.parse(process.argv[3]).map(SD.bedOf)));"""
+            out = subprocess.run(["node", "-e", js, core.ROOT, d, json.dumps(places)], capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(json.loads(out.stdout), [core.bed_of(p) for p in places])
+            for b in core.R["beds"]:
+                self.assertEqual(len(b["curve"]), 26, b["key"])
+                x = np.fromfile(os.path.join(d, b["key"]), "<f4").reshape(2, -1).T
+                self.assertAlmostEqual(bed.heard(x), 0, delta=2, msg=b["key"])
+                f, look = np.fft.rfftfreq(len(x), 1 / media.SR), []
+                for y in (x, bed.make(b["key"], len(x), 0)):
+                    p = np.abs(np.fft.rfft(y[:, 0])) ** 2
+                    look.append(np.array([10 * np.log10(p[(f > c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))].mean()) for c in 100 * 2 ** (np.arange(22) / 3)]))
+                off = look[0] - look[1]
+                self.assertLess(np.abs(off - np.median(off)).max(), 2.5, b["key"])
+        self.assertLessEqual(set(core.R["bed_at"].values()), {b["key"] for b in core.R["beds"]})
+        self.assertLessEqual(set(core.R["bed_at"]), set(core.sets()))
 
     def test_how_much_of_a_story_is_read(self):
         """選角頁說副導一次讀背景的前幾個字，主機真的讀那麼多。"""

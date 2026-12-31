@@ -582,6 +582,29 @@ step("場景：加自己拍的空景；還在用的不能拿掉；拿掉的號�
   await app(p, () => { SD.edit("一個 cut", (f) => { f.scenes[0].place = "SET02"; f.scenes[0].cuts = [SD.newCut("C010", 0, 4, { act: "站著", who: ["ACT01", "ACT02"] })]; }); }); await p.click('button[title="拿掉這個場景"]'); await p.waitForFunction(() => /還在用這個場景/.test((SD.app.toast || {}).text)); assert(await pl());
   await app(p, () => SD.edit("換回來", (f) => { f.scenes[0].place = "SET01"; })); await p.click('button[title="拿掉這個場景"]'); await waitDraw(p); assert.equal(await pl(), undefined); await app(p, () => SD.undo()); assert(await pl());
 });
+step("場景：平常的聲音每個地方先配好，換得掉、聽得到，自己錄的也可以；匯出帶著走，匯入不蓋掉這裡選好的", async (p) => {
+  if (await app(p, () => SD.app.film.id === "F000")) await app(p, async () => { await SD.newFilm("平常的聲音"); SD.editLib("加一個自己拍的", (l) => l.places.some((x) => x.id === "SET02") || l.places.push({ id: "SET02", name: "我的房間", cams: [{ id: "P1", name: "門口" }] })); });      /* 示範片用的是另外一份名單，匯進來不會合在一起 */
+  const row = p.locator(".body div.row", { has: p.locator('label:has-text("平常的聲音")') }).last(), pl = (id) => app(p, (id) => { const x = SD.app.lib.places.find((y) => y.id === id); return [x.bed, x.loud, x.tape]; }, id), at = (id) => app(p, (id) => SD.go({ board: "people", tab: "places", place: id }), id);
+  for (const [id, want] of [["SET01", "ac"], ["SET12", "vent"], ["SET51", "fridge"], ["SET02", "ac"]]) { await at(id); await waitDraw(p); assert.equal(await row.locator("select").inputValue(), want, id); }
+  assert.deepEqual(await pl("SET12"), [undefined, undefined, undefined], "只是看過，不會自己寫進去");
+  await at("SET12"); await waitDraw(p); await row.locator("select").selectOption("rain"); await row.locator('button:text-is("大聲")').click(); await waitDraw(p); assert.deepEqual(await pl("SET12"), ["rain", 6, undefined]);
+  await row.locator('button:text-is("聽")').click(); await p.waitForFunction(() => SD.sound.solo === "bed"); await row.locator('button:text-is("停")').click(); await p.waitForFunction(() => SD.sound.solo === "");
+  assert.deepEqual(await app(p, async () => {      /* 還在準備就按停、馬上換一個地方聽：停掉的那個不能過一會兒自己響起來，也不能兩個疊在一起 */
+    const P = AudioBufferSourceNode.prototype, old = P.start; let n = 0; P.start = function (...a) { n++; return old.apply(this, a); };
+    try { const a = SD.sound.place(SD.bedOf({ id: "SET51" }), null); SD.sound.stop(); await a; const none = n; await Promise.all(["SET61", "SET12"].map((id) => SD.sound.place(SD.bedOf({ id }), null))); const now = SD.sound.solo; SD.sound.stop(); return [none, n, now, SD.sound.solo]; } finally { P.start = old; }
+  }), [0, 1, "bed", ""]);
+  await row.locator('button:text-is("聽")').click(); await p.waitForFunction(() => SD.sound.solo === "bed"); await p.locator('.body select[aria-label="場景"]').selectOption({ label: "我的房間" }); await waitDraw(p); assert.equal(await app(p, () => SD.sound.solo), "", "換去看別的場景，前一個就不要再響"); assert.equal(await row.locator('button:text-is("聽")').count(), 1); await at("SET12"); await waitDraw(p);
+  await row.locator("select").selectOption("none"); await waitDraw(p); assert.equal(await row.locator('button:text-is("聽")').count(), 0, "不要就沒有東西可以聽"); await app(p, () => SD.undo()); await waitDraw(p); assert.deepEqual(await pl("SET12"), ["rain", 6, undefined]);
+  const [f] = await Promise.all([p.waitForEvent("filechooser"), row.locator('button:text-is("放自己錄的")').click()]); await f.setFiles({ name: "廁所.wav", mimeType: "audio/wav", buffer: makeWav(3) }); await p.waitForFunction(() => SD.app.lib.places.find((x) => x.id === "SET12").bed === "own");
+  const [bed, loud, tape] = await pl("SET12"); assert(/^SET12_R/.test(tape) && loud === 6 && bed === "own", tape); assert.equal(await row.locator("select option:checked").innerText(), "自己錄的"); assert.deepEqual(await app(p, () => SD.bedOf(SD.app.lib.places.find((x) => x.id === "SET12"))), { key: "", id: tape, db: -46 });
+  await row.locator('button:text-is("聽")').click(); await p.waitForFunction(() => SD.sound.solo === "bed"); await p.waitForFunction(() => SD.sound.solo === "", null, { timeout: 12000 });      /* 放完自己停 */
+  const back = await app(p, async () => {
+    const { file } = await SD.exportFilm(), j = JSON.parse(await file.text()), was = SD.app.film.id, get = (id) => { const x = SD.app.lib.places.find((y) => y.id === id); return [x.bed, x.loud, x.tape]; };
+    SD.editLib("這裡另外選", (l) => { const a = l.places.find((x) => x.id === "SET12"), b = l.places.find((x) => x.id === "SET51"); delete a.bed; delete a.loud; delete a.tape; b.bed = "fan"; }); j.library.places.find((x) => x.id === "SET51").bed = "road";
+    await SD.importFilm(new File([JSON.stringify(j)], "x.shotdesk")); const got = [get("SET12"), get("SET51")]; await SD.open(was); return [j.media.some((m) => m.id === get("SET12")[2] && m.data), got];
+  });
+  assert.deepEqual(back, [true, [["own", 6, tape], ["fan", undefined, undefined]]]);
+});
 step("站位：換到自己拍的場景，灰模貼在照片上；拖、拉遠近、換方向都記得住，兩個人不會疊在一起", async (p) => {
   await nav(p, "分鏡"); await waitDraw(p); await p.locator(".field", { hasText: "場景（整場）" }).locator("select").selectOption({ label: "我的房間" }); await p.waitForFunction(() => document.querySelectorAll(".stage .who").length === 2);
   const man = () => app(p, () => SD.block(SD.app.film, SD.scene(), 0, "first").people), c = await app(p, () => { const x = SD.scene().cuts[0]; return [x.cam, x.refs.plate]; }); assert.equal(c[0], "P2"); assert.match(c[1], /^SET02_U/); let a = await man(); assert(a[1].x - a[0].x > 0.3);

@@ -617,7 +617,7 @@
       if (kind === "people" && !same && SD.codeOf(p.name) === p.name && out.people.some((x) => x.name === p.name)) { const was = p.name; p.name = SD.nextCode({ people: [...out.people, ...more.people], gone: out.gone }, p.sex); coded[was] = p.name; }
       if (!h && !used) { out[kind].push(p); continue; }
       if (same && SD.codeOf(p.name) && h.name !== p.name) coded[p.name] = h.name;      /* 同一個人，兩邊編的號碼不一樣：照這裡的 */
-      if (same) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; continue; }
+      if (same) { for (const k of ["img", "voice", "said"]) if (p[k]) h[k] = { ...p[k], ...(h[k] || {}) }; if (p.bed && !h.bed) for (const k of ["bed", "tape", "loud"]) if (p[k]) h[k] = p[k]; continue; }
       const to = SD.nextId([...out[kind], ...more[kind], ...(out.gone || [])], p.id.slice(0, 3));
       await moved(p.id, to); out[kind].push(swapId(p, p.id, to));
     }

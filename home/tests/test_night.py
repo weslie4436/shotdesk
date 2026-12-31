@@ -28,6 +28,7 @@ import prompt  # noqa: E402
 from store import Store  # noqa: E402
 
 if READY:
+    import bed
     import fakes
     import night
     from fakes import Check, Engine, Sense, Voices, Writer
@@ -1066,6 +1067,89 @@ class NightTest(unittest.TestCase):
             media.join([(p("0.png"), 96)], p("s.wav"), p("film.mp4"), (96, 160))
             top = float(np.abs(media.load(p("film.mp4"))).max())
             self.assertTrue(low < top < high, (size, top))
+
+    def test_whispers_stay_quiet(self):
+        """整支片一起調大聲：悄悄話還是比平常講話小聲，停頓裡的底聲也不會被推大。最後講話剛好 -16 LUFS，不會破音。"""
+        p = lambda x: os.path.join(self.tmp.name, x)
+        Image.new("RGB", (96, 160), (90, 90, 90)).save(p("0.png"))
+        level = lambda x: 20 * np.log10(np.sqrt((x ** 2).mean()))
+        r, x = np.random.default_rng(5), np.zeros((media.SR * 12, 2), np.float32)
+        parts = {"平常": (0, 3, 0.08), "停頓": (3, 5, 0), "悄悄話": (5, 8, 0.028), "停頓二": (8, 9, 0), "再平常": (9, 12, 0.08)}
+        for a, b, size in parts.values():
+            x[a * media.SR:b * media.SR] = (media._low(r.normal(0, 1, (b - a) * media.SR), 1500) * size * 4)[:, None]      # 高音少一點，跟人聲比較像
+        up = media.lift(x)
+        x += bed.make("ac", len(x), -52)
+        media.save(p("s.wav"), x)
+        media.join([(p("0.png"), 288)], p("s.wav"), p("film.mp4"), (96, 160), up)
+        y = media.load(p("film.mp4"), ch=2)
+        self.assertAlmostEqual(media.lufs(y), -16, delta=0.7)
+        self.assertLess(float(np.abs(y).max()), 0.9)
+        for name, (a, b, _) in parts.items():
+            i, k = int((a + 0.1) * media.SR), int((b - 0.1) * media.SR)
+            self.assertAlmostEqual(level(y[i:k]) - level(x[i:k]), up, delta=0.8, msg=name)
+
+    def test_every_bed(self):
+        """底聲：要多長有多長，聽起來就是設定的大小，每個音高多大聲照表，左右不一樣，中間沒有斷掉或重複的地方。"""
+        n = media.SR * 20
+        for key, b in bed.KIND.items():
+            x = bed.make(key, n, -52)
+            self.assertEqual((x.shape, x.dtype), ((n, 2), np.float32), key)
+            self.assertAlmostEqual(bed.heard(x), -52, delta=2, msg=key)
+            f, p = np.fft.rfftfreq(n, 1 / media.SR), np.abs(np.fft.rfft(x[:, 0])) ** 2
+            for hz, _ in b["hum"]:
+                p[np.abs(f - hz) < 3] = np.median(p[np.abs(f - hz) < 12])
+            got = np.array([10 * np.log10(p[(f > c / 2 ** (1 / 6)) & (f < c * 2 ** (1 / 6))].mean()) for c in 50 * 2 ** (np.arange(26) / 3)]) - b["curve"]
+            self.assertLess(np.abs(got[1:] - np.median(got)).max(), 2, key)
+            self.assertLess(np.corrcoef(x.T)[0, 1], 0.7, key)
+            r = 10 * np.log10((x.reshape(-1, media.SR // 5, 2) ** 2).mean((1, 2)))
+            self.assertLess(np.abs(r - np.median(r)).max(), 9, key)
+        a = bed.make("rain", media.SR * 130, 0)[:, 0]           # 超過一分鐘的是一塊一塊接的：後面不是前面再放一次，接的地方不會忽大忽小
+        self.assertLess(abs(np.corrcoef(a[:media.SR * 5], a[media.SR * 60:media.SR * 65])[0, 1]), 0.1)
+        r = 10 * np.log10((a[:media.SR * 130].reshape(-1, media.SR) ** 2).mean(1))
+        self.assertLess(np.abs(r - np.median(r)).max(), 4)
+
+    def test_own_bed(self):
+        """他自己錄的底聲：太短就頭尾疊起來一直接下去，聽不到斷掉；大小聲照設定，不管他手機錄多大聲。"""
+        r = np.random.default_rng(2)
+        for size, sec in ((0.2, 4), (0.002, 4), (0.05, 40)):
+            own = (r.normal(0, 1, (media.SR * sec, 2)) * size).astype(np.float32)
+            own[:2000] = 0.9                                    # 按下錄音那一聲
+            x = bed.make("", media.SR * 15, -46, own)
+            self.assertEqual(len(x), media.SR * 15)
+            self.assertAlmostEqual(bed.heard(x), -46, delta=0.7)
+            q = 10 * np.log10((x.reshape(-1, media.SR // 10, 2) ** 2).mean((1, 2)))
+            self.assertLess(np.abs(q - np.median(q)).max(), 1.5, (size, sec))
+
+    def test_film_has_the_sound_of_the_place(self):
+        """接整支片：台詞停下來的地方聽得到這個場景平常的聲音。說不要就真的沒有；自己錄的還沒傳回來要講；前後兩場同一個地方不會斷一下。"""
+        def out(*places, say=True):
+            self.s.save_library({"v": 1, "people": [], "places": list(places)}, self.s.library()[0])
+            p = os.path.join(self.tmp.name, "say.wav")
+            media.save(p, (np.random.default_rng(1).normal(0, 0.08, media.SR)).astype(np.float32))
+            self.s.add_media("F001_SC01_L010_R0abc", "voice", self.s.media_path("F001_SC01_L010_R0abc") or shutil.copy(p, os.path.join(self.s.scene_dir("F001", "SC01", "sound"), "F001_SC01_L010_R0abc.wav")))
+            line = {"id": "L010", "kind": "say", "who": "", "text": "好", "how": "chat", "face": "cam", "at": 0.5, "dur": 1, "audio": "F001_SC01_L010_R0abc"}
+            cut = lambda k: {**self.cut(k), "in": 0, "out": 4}
+            self.s.save_film({"id": "F001", "title": "測試", "ratio": "9:16", "look": {}, "scenes": [{"id": "SC0%d" % k, "place": x.get("id"), "lines": [line] if say and k == 1 else [], "cuts": [cut(1)]} for k, x in enumerate(places[:2], 1)]}, self.s.film("F001")[0])
+            self.s.add_job("F001", "join", "j%d" % len(self.s.media("F001_X")))
+            while self.n.step():
+                pass
+            m = self.s.media("F001_X")[-1]
+            x = media.load(self.s.media_path(m["id"]), ch=2)
+            return [round(20 * np.log10(np.sqrt((x[int(a * media.SR):int(b * media.SR)] ** 2).mean()) + 1e-9)) for a, b in ((2, 3.8), (3.95, 4.05), (4.2, 7.8))] + [m.get("bare")]
+        hall, bank = {"id": "SET01", "name": "小新聞棚"}, {"id": "SET21", "name": "小型銀行"}
+        a, seam, b, bare = out(hall, bank)
+        self.assertTrue(-46 < a < -34 and -46 < b < -34 and bare is None, (a, b, bare))
+        self.assertGreater(seam, a - 2, "兩個地方都是冷氣，中間不要斷")
+        a, seam, b, _ = out(hall, {"id": "SET12", "name": "廁所"})
+        self.assertLess(seam, min(a, b) - 2, "換成另一種聲音，淡出淡入")
+        a, seam, b, _ = out(hall, {**bank, "bed": "none"})
+        self.assertTrue(a > -46 and b < -80, (a, b))
+        a, _, b, _ = out({**hall, "loud": 6}, {**bank, "loud": -6})
+        self.assertAlmostEqual(a - b, 12, delta=2)
+        a, _, b, bare = out(hall, {**bank, "bed": "own", "tape": "SET21_Rab12"})
+        self.assertEqual((b < -80, bare), (True, ["SC02"]))
+        a, _, b, _ = out(hall, bank, say=False)                 # 沒人講話的片：底聲一樣聽得到，不是轟一聲
+        self.assertTrue(-50 < a < -34, a)
 
     def test_join_uses_pictures_for_missing_cuts(self):
         self.film(self.cut(1, takes=1), self.cut(2, first=None, last=None))

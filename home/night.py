@@ -16,6 +16,7 @@ import traceback
 
 from PIL import Image
 
+import bed
 import body
 import core
 import dress
@@ -1028,7 +1029,7 @@ class Night:
         film, _ = self.film(j["film"])
         scenes = [s for s in film["scenes"] if s.get("cuts") and (not j.get("scene") or s["id"] == j["scene"])]
         size = tuple(core.R["sizes"][film.get("ratio") or "9:16"])
-        parts, sounds, hole, soft = [], [], [], set()
+        parts, sounds, hole, soft, beds, bare, places = [], [], [], set(), [], [], self.store.library()[1].get("places") or []
         for sc in scenes:
             takes, t0, t1 = self.store.takes(film["id"], sc["id"]), sc["cuts"][0]["in"], sc["cuts"][-1]["out"]
             own, said = [], sc.get("lines") or []
@@ -1050,6 +1051,13 @@ class Night:
                 y, at = media.load(p, ch=2), round((c["in"] - t0) * media.SR)
                 x[at:at + len(y)] += y[:max(0, len(x) - at)]
             sounds.append(x)
+            b = core.bed_of(next((p for p in places if p.get("id") == sc.get("place")), places[0] if places else {"id": "SET01"}))
+            if b["id"] and not self.store.media_path(b["id"]):
+                bare.append(sc["id"])                        # 他自己錄的還在手機上，沒傳回來：先不鋪，講出來
+            if beds and beds[-1][0] == b:                    # 前後兩場在同一個地方，底聲不要斷
+                beds[-1][1] += len(x)
+            else:
+                beds.append([b, len(x)])
             soft |= {l["audio"] for l in sc.get("lines") or [] if l.get("audio")}
         if not parts:
             raise RuntimeError("還沒有 cut 可以接")
@@ -1057,11 +1065,26 @@ class Night:
         folder = self.store.path("films", film["id"], "out")
         os.makedirs(folder, exist_ok=True)
         wav, out = self.store.path("tmp", mid + ".wav"), os.path.join(folder, mid + ".mp4")
-        media.save(wav, media.np.concatenate(sounds))
-        media.join(parts, wav, out, size)
+        x = media.np.concatenate(sounds)
+        up = media.lift(x)                                   # 照講話的大小調，要在鋪底聲之前量
+        media.save(wav, x + self.beds(beds, 0 if up else 7))
+        media.join(parts, wav, out, size, up)
         proc.wipe(wav)
         held = {m["id"] for m in self.store.media(film["id"] + "_", "voice") if m.get("nc")}
-        self.store.add_media(mid, "film", out, type="video/mp4", size=os.path.getsize(out), w=size[0], h=size[1], dur=round(sum(n for _, n in parts) / core.FPS, 1), hole=hole, nc=len(held & soft))
+        self.store.add_media(mid, "film", out, type="video/mp4", size=os.path.getsize(out), w=size[0], h=size[1], dur=round(sum(n for _, n in parts) / core.FPS, 1), hole=hole, nc=len(held & soft), **({"bare": bare} if bare else {}))
+
+    def beds(self, rows, more):
+        """整支片的底聲。rows：[[哪一種（core.bed_of）, 幾格]]，換地方的時候淡出淡入 0.05 秒，才不會「啪」一聲。more：整支沒人講話的片不會調大聲，底聲自己補那幾 dB。"""
+        out = []
+        for k, (b, n) in enumerate(rows):
+            path = self.store.media_path(b["id"]) if b["id"] else None
+            x = bed.make(b["key"], n, b["db"] + more, media.load(path, ch=2) if path else None, seed=7 + k) if b["key"] or path else media.np.zeros((n, 2), "float32")
+            s = min(n // 2, media.SR // 20)
+            up = media.np.linspace(0, 1, s, dtype="float32")[:, None]
+            x[:s] *= up
+            x[n - s:] *= up[::-1]
+            out.append(x)
+        return media.np.concatenate(out)
 
     def grey(self, size):
         from PIL import Image

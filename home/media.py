@@ -119,6 +119,27 @@ def loud(x):
     return 20 * np.log10(on.mean()) if len(on) else -99.0
 
 
+K = (((1.53512485958697, -2.69169618940638, 1.19839281085285), (1, -1.69065929318241, 0.73248077421585)), ((1, -2, 1), (1, -1.99004745483398, 0.99007225036621)))
+
+
+def lufs(x):
+    """整支片聽起來多大聲，跟影音平台用的同一種算法（BS.1770）。停頓、特別小聲的地方不算進去。整段沒聲音回 -99。"""
+    n = (len(x) // SR + 2) * SR            # 補成整秒，算得快很多
+    z = np.exp(-2j * np.pi * np.fft.rfftfreq(n))
+    h = np.prod([np.abs((b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)) for b, a in K], 0)
+    c = np.cumsum(np.concatenate([[0], sum(np.fft.irfft(np.fft.rfft(ch, n) * h, n)[:len(x)] ** 2 for ch in x.T)]))
+    at = np.arange(0, max(1, len(x) - SR * 4 // 10 + 1), SR // 10)
+    p = (c[np.minimum(at + SR * 4 // 10, len(x))] - c[at]) / (SR * 0.4)
+    p = p[p > 10 ** ((-70 + 0.691) / 10)]
+    p = p[p > p.mean() * 0.1] if len(p) else p
+    return 10 * np.log10(p.mean()) - 0.691 if len(p) else -99.0
+
+
+def lift(x):
+    """整支片一起調大幾 dB，講話才剛好（-16 LUFS，手機上聽得清楚）。沒人講話、只有很小的底噪，就不要拉，不然會變成很大聲的沙沙聲。"""
+    return float(np.clip(-16 - lufs(x), -12, 24)) if loud(x) > -45 else 0.0
+
+
 # ---------------------------------------------------------------- 圖
 def fit(src, dst, size):
     """裁成剛好的大小。引擎對首幀是直接拉伸，不先裁好人會變形。"""
@@ -209,10 +230,12 @@ def count(video):
     return int(p.stdout.decode().strip().strip(",") or 0)
 
 
-def join(parts, sound, out, size):
-    """parts：[(影片或圖的路徑, 幾格)]，照順序接起來，聲音整段鋪上去，切點不會有聲音斷掉。"""
+def join(parts, sound, out, size, up=None):
+    """parts：[(影片或圖的路徑, 幾格)]，照順序接起來，聲音整段鋪上去，切點不會有聲音斷掉。
+    up：整支片一起調大幾 dB（沒給就自己算），太尖的地方壓住。不用 ffmpeg 的 loudnorm：它邊走邊調，悄悄話和停頓裡的底聲會被推大聲，等於白演。"""
     args, chain, note = [], [], out + ".txt"
-    even = ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"] if loud(load(sound, ch=2)) > -45 else []            # 整支沒人講話、只有很小的底噪，就不要拉，不然會變成很大聲的沙沙聲；全靜音的拉了還會存不起來
+    up = lift(load(sound, ch=2)) if up is None else up
+    even = ["-af", "volume=%.2fdB,alimiter=level=0:limit=0.84:attack=5:release=80:latency=1" % up] if up else []
     for k, (p, n) in enumerate(parts):
         still = p.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
         args += (["-loop", "1", "-framerate", core.FPS] if still else ["-threads", 1]) + ["-i", p]       # 每支只用一條線解，幾百支一起開才不會吃光記憶體

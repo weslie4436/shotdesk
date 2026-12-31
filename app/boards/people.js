@@ -246,11 +246,24 @@
   const addShots = (pl) => SD.file("image/*", true, async (fs) => { for (const f of fs) await SD.guard(SD.addPicture(pl.id, f, { view: "plate" }).then((m) => putPlace("加空景照片", (x) => { x.last = (x.last || 0) + 1; x.cams.push({ id: "P" + x.last, name: "機位 " + x.last, pic: m }); }, "", pl.id))); });
   const inUse = (pl) => A.film.scenes.filter((s) => s.place === pl.id).map((s) => s.id);
   const dropPlace = (pl) => { const u = inUse(pl); if (u.length) return SD.say(`${u.join("、")} 還在用這個場景，先到分鏡板換掉`); SD.editLib("拿掉場景", (lib) => { lib.places = lib.places.filter((x) => x.id !== pl.id); lib.gone = [...new Set([...(lib.gone || []), pl.id])]; }); SD.go({ place: "" }); SD.say("拿掉了 " + pl.name, { label: "復原", run: SD.undo }); };
-  const chooser = () => h("div", { class: "row wrap" }, A.lib.places.length > 1 && h("div", { class: "pick" }, SD.pickOne(where().id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), (v) => SD.go({ place: v }), { label: "場景" })), SD.btn("加場景", addPlace, { icon: "plus" }));
+  /* 這裡平常的聲音。接整支片的時候才鋪在最底下，每天在用的四頁不用管它 */
+  const hum = (pl) => {
+    const b = SD.bedOf(pl), k = b.key || pl.bed, on = SD.sound.solo === "bed", rooms = A.film.scenes.filter((s) => s.place === pl.id || (!s.place && pl === A.lib.places[0]));
+    const line = [SD.scene(), ...rooms].filter((s) => s && rooms.includes(s)).flatMap((s) => s.lines).find((l) => l.kind === "say" && l.audio);
+    const set = (label, f) => { SD.sound.stop(); putPlace(label, f, "", pl.id); };
+    return h("div", { class: "col g4" }, h("div", { class: "row wrap" },
+      h("label", { class: "tick" }, h("span", null, "平常的聲音"), SD.pickOne(k, [...R.beds, { key: "none", label: "不要" }, ...(pl.tape ? [{ key: "own", label: "自己錄的" }] : [])], (v) => set("改平常的聲音", (x) => { x.bed = v; }))),
+      k !== "none" && SD.btn(on ? "停" : "聽", () => (on ? SD.sound.stop() : SD.guard(SD.sound.place(b, line))), { icon: on ? "stop" : "play" }),
+      k !== "none" && SD.seg(pl.loud || 0, [{ key: -6, label: "小聲" }, { key: 0, label: "中等" }, { key: 6, label: "大聲" }], (v) => set("改平常的聲音多大", (x) => { x.loud = v; }), { label: "平常的聲音多大" }),
+      SD.btn(pl.tape ? "換一段自己錄的" : "放自己錄的", () => SD.file("audio/*", false, ([f]) => SD.guard(SD.addSound(pl.id, f, { name: f.name }).then((r) => set("放自己錄的聲音", (x) => { x.tape = r.id; x.bed = "own"; })))))),
+    h("p", { class: "dim sm" }, "輸出的時候才鋪在最底下，台詞停下來就不會突然完全沒聲音；挑片的時候聽不到。自己錄的話，在現場錄半分鐘，旁邊不要有人講話。"));
+  };
+  const chooser = () => h("div", { class: "row wrap" }, A.lib.places.length > 1 && h("div", { class: "pick" }, SD.pickOne(where().id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), (v) => { SD.sound.stop(); SD.go({ place: v }); }, { label: "場景" })), SD.btn("加場景", addPlace, { icon: "plus" }));
   const photos = (pl) => h("div", { class: "body", key: pl.id }, h("div", { class: "pad col", style: "gap:16px" }, chooser(),
     h("div", { class: "row" }, h("input", { type: "text", value: pl.name === "還沒取名" ? "" : pl.name, placeholder: "這個場景叫什麼，例：我的房間", "aria-label": "場景名稱", class: "grow", oninput: (e) => putPlace("改場景名字", (x) => { x.name = e.target.value || "還沒取名"; }, "place", pl.id) }), SD.btn("", () => dropPlace(pl), { icon: "trash", bare: true, title: "拿掉這個場景" })),
     h("p", { class: "dim" }, `沒有人的時候，站在你要拍的位置拍一張，一張照片就是一個機位。這支片是${A.film.ratio === "16:9" ? "橫" : "直"}的，照片也${A.film.ratio === "16:9" ? "橫" : "直"}著拍。之後在分鏡板把灰模拖到照片上，擺誰站哪裡、多大。`),
     h("p", { class: "warn" }, "放上來之前先看一眼：不要有家人、路人，也不要有看得清楚的門牌、信件、車牌。"),
+    hum(pl),
     h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, pl.cams.map((c, k) => h("figure", { key: c.id, class: "col g4" }, h("div", { onclick: () => SD.look(c.pic, c.name) }, SD.pic(SD.url(c.pic, 500), { alt: c.name, style: `width:100%;aspect-ratio:${A.film.ratio.replace(":", "/")}` })), h("figcaption", { class: "row g4" }, h("input", { type: "text", value: c.name, "aria-label": "機位名稱", class: "grow", style: "border-color:transparent;padding:0;background:none", oninput: (e) => putPlace("改機位名字", (x) => { x.cams[k].name = e.target.value; }, "cam" + c.id, pl.id) }), SD.btn("", () => putPlace("拿掉空景照片", (x) => x.cams.splice(k, 1), "", pl.id), { icon: "x", bare: true, title: "拿掉這張" })))),
       h("figure", { key: "add" }, h("button", { type: "button", class: "pic none", style: `width:100%;height:auto;aspect-ratio:${A.film.ratio.replace(":", "/")}`, onclick: () => addShots(pl) }, "加空景照片")))));
   /* 整包空景一次放：檔名認得出是哪個機位、哪種燈光；前面有場景編號的（SET21_A_L1.jpg）自己放到那個場景，好幾個場景一起選也可以。認不出來的說一聲，不要亂放 */
@@ -274,6 +287,7 @@
     const shots = S.cams.flatMap((c) => { const k = c.id + "_" + (c.room && light === "L1" && !(pl.img || {})[c.id + "_L1"] ? "L2" : light); return c.room && (pl.img || {})[k + "_x"] ? [[c, k], [c, k + "_x"]] : [[c, k]]; });
     return h("div", { class: "body", key: pl.id }, h("div", { class: "pad col", style: "gap:16px" }, chooser(), h("div", { class: "row wrap" }, h("h2", { class: "grow" }, pl.name), SD.seg(light, states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.go({ light: v }))), h("p", { class: "dim" }, states.find((x) => x.id === light).desc),
       h("div", { class: "row wrap" }, SD.btn("一次放進整包空景", () => pack(pl), { icon: "upload" }), h("span", { class: "dim sm" }, have ? `空景圖 ${have} / ${want.length} 張` : "場景建好了，空景圖還沒放進來。先看照尺寸算的灰模。")),
+      hum(pl),
       h("div", { style: "display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px" }, shots.map(([c, key]) => {
         const id = (pl.img || {})[key], src = id ? SD.url(id, 500) : SD.gray({ place: pl.id, cam: c.id, light, ratio: A.film.ratio, people: [] }, 480);
         return h("figure", { key, class: "col g4" }, h("div", { onclick: id ? () => SD.look(id, SD.plateName(key, pl)) : null }, SD.pic(src, { alt: SD.plateName(key, pl), tag: id ? "" : "灰模", style: `width:100%;aspect-ratio:${id ? "9/16" : A.film.ratio.replace(":", "/")}` })), h("figcaption", null, h("b", null, c.id + " " + c.name), h("span", { class: "dim" }, ` ${c.mm}mm`), h("div", { class: "sm dim" }, key.endsWith("_x") ? "上鏡外套還掛在衣桿上，人沒穿外套的時候用這張。" : c.use), SD.btn(id ? "換一張" : "放空景圖", () => SD.file("image/*", false, ([f]) => SD.guard(SD.addPicture(pl.id, f, { view: key }).then((m) => putPlace("放空景圖", (x) => { x.img = { ...(x.img || {}), [key]: m }; }, "", pl.id)))), { txt: true, cls: "sm" })));
@@ -284,7 +298,7 @@
     const tab = ["places", "wear"].includes(A.ui.tab) ? A.ui.tab : "people", list = sorted(), p = me(), many = (l) => (l.length && !SD.small() ? " " + l.length : "");
     const add = () => { SD.editLib("加角色", (lib) => { const id = SD.nextId([...lib.people, ...(lib.gone || [])], "ACT"); lib.people.push({ id, name: SD.nextCode(lib, "F"), alias: "", story: "", born: SD.mark(), sex: "F", age: 30, height: 163, hair: "long", build: {}, marks: "", keep: "", wear: "", dress: "", note: "", img: {}, outfits: [], voice: {}, local: false }); A.ui.person = id; A.ui.sheet = SD.small(); }); };
     return [
-      h("div", { class: "head" }, SD.seg(tab, [{ key: "people", label: "角色" + many(list) }, { key: "wear", label: "服裝庫" + many(ward()) }, { key: "places", label: "場景" }], (v) => SD.go({ tab: v })), tab === "people" && h("span", { class: "end row" }, h("label", { class: "tick" }, !SD.small() && h("span", { class: "dim" }, "排序"), SD.pickOne(A.ui.sort || "height", SORT, (v) => SD.go({ sort: v }), { label: "排序" })), SD.btn(SD.small() ? "" : "加角色", add, { icon: "plus", title: "加角色" }), SD.small() && p && SD.btn("", () => SD.go({ sheet: true }), { icon: "edit", title: "改這個人的設定" }))),
+      h("div", { class: "head" }, SD.seg(tab, [{ key: "people", label: "角色" + many(list) }, { key: "wear", label: "服裝庫" + many(ward()) }, { key: "places", label: "場景" }], (v) => { SD.sound.stop(); SD.go({ tab: v }); }), tab === "people" && h("span", { class: "end row" }, h("label", { class: "tick" }, !SD.small() && h("span", { class: "dim" }, "排序"), SD.pickOne(A.ui.sort || "height", SORT, (v) => SD.go({ sort: v }), { label: "排序" })), SD.btn(SD.small() ? "" : "加角色", add, { icon: "plus", title: "加角色" }), SD.small() && p && SD.btn("", () => SD.go({ sheet: true }), { icon: "edit", title: "改這個人的設定" }))),
       tab === "people" && same(), tab === "people" && bulk(),
       tab === "places" ? places() : tab === "wear" ? closet() : list.length ? [lineup(list), h("div", { class: "body", key: "detail" }, p && detail(p))] : h("div", { class: "empty" }, h("h2", null, "還沒有角色"), h("p", { class: "dim" }, "你的種子角色放在你電腦裡，等主機接上後一次匯入。現在也可以先手動加幾位，把身高和體型填好。"), SD.btn("加角色", add, { pri: true }))
     ];
