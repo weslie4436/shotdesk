@@ -56,9 +56,9 @@ LOOK = {
         "L3": dict(ev=9.0, auto=0.5, awb=0.72, noise=0.013, lift=0.30, tint=4900, green=0.03, cams={"B": dict(ev=9.8)}),
     },
     "SET51": {
-        "L1": dict(ev=2.4, auto=0.45, awb=0.80, noise=0.009, lift=0.22, tint=4300, green=0.0, hdr=0.55, cams={"B2": dict(ev=3.0), "G": dict(ev=3.0, tint=5200), "G2": dict(ev=2.8, tint=4800)}),
-        "L2": dict(ev=4.6, auto=0.45, awb=0.74, noise=0.011, lift=0.27, tint=3800, green=0.005, hdr=0.5, cams={"C": dict(ev=5.0), "C2": dict(ev=5.0), "G": dict(ev=3.0, tint=5900), "G2": dict(ev=3.4, tint=5200)}),
-        "L3": dict(ev=10.5, auto=0.5, awb=0.66, noise=0.013, lift=0.29, tint=4000, green=0.015, hdr=0.25, cams={"G": dict(ev=8.0, tint=5200), "G2": dict(ev=8.6, tint=4700)}),
+        "L1": dict(ev=2.4, auto=0.45, awb=0.80, noise=0.009, lift=0.22, tint=4300, green=0.0, hdr=0.55, cams={"B2": dict(ev=3.0), "G": dict(ev=3.0, tint=4900), "G2": dict(ev=2.8, tint=4900), "G3": dict(ev=2.9, tint=4900)}),
+        "L2": dict(ev=4.6, auto=0.45, awb=0.74, noise=0.011, lift=0.27, tint=3800, green=0.005, hdr=0.5, cams={"C": dict(ev=5.0), "C2": dict(ev=5.0), "G": dict(ev=3.0, tint=5200), "G2": dict(ev=3.4, tint=5200), "G3": dict(ev=3.2, tint=5200)}),
+        "L3": dict(ev=10.5, auto=0.5, awb=0.66, noise=0.013, lift=0.29, tint=4000, green=0.015, hdr=0.25, cams={"G": dict(ev=8.0, tint=4900), "G2": dict(ev=8.6, tint=4900), "G3": dict(ev=8.3, tint=4900)}),
     },
     "SET61": {
         "L1": dict(ev=2.8, auto=0.45, awb=0.88, noise=0.009, lift=0.24, tint=5000, green=0.01, hdr=0.5),
@@ -99,8 +99,9 @@ def wash(S, raw, out, want=None, small=False):
             phone.LOOK[(S["id"] + c, l)] = {k: {**q, **d}[k] for k in base}
 
     def tint(_, room, light):
-        g = look[light].get("green", 0)
-        return phone.kelvin(look[light]["tint"]) * np.array([1 - g * 0.6, 1 + g, 1 - g * 0.7])
+        q = {**look[light], **look[light].get("cams", {}).get(room[len(S["id"]):], {})}      # 裡面那間是日光燈，跟店裡的黃光不一樣
+        g = q.get("green", 0)
+        return phone.kelvin(q["tint"]) * np.array([1 - g * 0.6, 1 + g, 1 - g * 0.7])
     phone.tint = tint
     card = os.path.join(out, "cams.json")
     data = {"set": S["id"], "ver": S["ver"], "cams": {}}

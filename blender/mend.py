@@ -8,7 +8,7 @@
 改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。補完用 stale.py 整張對一次，漏掉的邊邊它會寫成 "rect"（照片上的左、右、上、下）。
 --keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
 補壞了就把那一份蓋回去。補到一半停掉（記憶體不夠被砍、停電），用同一個資料夾加 --resume 接著補。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
-最後會說哪幾張「對不起來」：補的那一塊，沒動到的邊緣也比舊照片亮或暗，表示舊照片是燈光改掉以前拍的，那一張要整張重拍。
+最後會說哪幾張「對不起來」：補的那一塊，沒動到的邊緣也比舊照片亮或暗（差 7% 就看得出一塊方方的），表示舊照片是燈光改掉以前拍的，那一張要整張重拍。
 """
 import argparse
 import json
@@ -163,13 +163,25 @@ def paste(full, a, x, y):
     full[y:y + h, x:x + w] = full[y:y + h, x:x + w] * (1 - k) + a * k
 
 
-def level(new, old):
-    """補的那一塊最外圈（沒動到的地方）是舊照片的幾倍亮。1 是一樣"""
+def level(new, old, x, y):
+    """補的那一塊最外圈（沒動到的地方）是舊照片的幾倍亮。1 是一樣，None 是太小塊量不準。
+    五十點一段分開比，取中間值，旁邊剛好有別的東西換過也不會算錯"""
     w = np.array([0.2126, 0.7152, 0.0722], np.float32)
-    ring = np.ones(new.shape[:2], bool)
-    ring[EDGE // 2:-EDGE // 2, EDGE // 2:-EDGE // 2] = False
-    a, b = (float(np.nanmedian((np.nan_to_num(x[..., :3]) @ w)[ring])) for x in (new, old))
-    return (a + 1e-6) / (b + 1e-6)
+    a, b = (np.nan_to_num(v[..., :3]).astype(np.float32) @ w for v in (new, old))
+    (h, n), e, got = a.shape, EDGE // 2, []
+    for ok, ys, xs, long in ((y > 0, (0, e), (0, n), 1), (y + h < H, (h - e, h), (0, n), 1), (x > 0, (0, h), (0, e), 0), (x + n < W, (0, h), (n - e, n), 0)):
+        for k in range(max(1, (n if long else h) // 50) if ok else 0):
+            s = (slice(*ys), slice(k * 50, k * 50 + 50)) if long else (slice(k * 50, k * 50 + 50), slice(*xs))
+            got.append((float(a[s].mean()) + 1e-6) / (float(b[s].mean()) + 1e-6))
+    return float(np.median(got)) if len(got) > 2 else None
+
+
+def odds(far):
+    """這一張的燈光跟現在一不一樣。far 是每一塊的 level。整張偏掉、或有三塊以上往同一邊偏，牆上會看到方方的一塊"""
+    v = [np.log2(x) for x in far if x]
+    if v and abs(np.median(v)) > 0.1 or max(sum(x > 0.1 for x in v), sum(x < -0.1 for x in v)) > 2:
+        return "補的地方是舊照片的 " + "、".join(f"{2 ** x:.2f}" for x in sorted(v, key=lambda x: -abs(x))[:4]) + " 倍亮"
+    return ""
 
 
 def main():
@@ -219,18 +231,17 @@ def main():
                 shoot.camera(q).data.clip_end = 300
                 p = shoot.shoot(os.path.join(A.keep, "piece.light")).astype(np.float32)
                 assert p.shape[:2] == (y1 - y0, x1 - x0), "補拍的大小跟要的不一樣"
-                far.append(level(p, full[y0:y1, x0:x1]))
+                far.append(level(p, full[y0:y1, x0:x1], x0, y0))
                 paste(full, p, x0, y0)
-            k = float(np.exp2(np.median(np.log2(far))))
-            if not 0.87 < k < 1.15:
-                odd.append(f"{q['id']}_{l}（補的地方是舊照片的 {k:.2f} 倍亮）")
+            if odds(far):
+                odd.append(f"{q['id']}_{l}（{odds(far)}）")
             np.save(f + ".part.npy", full.astype(np.float16))
             os.replace(f + ".part.npy", f)
             print(f"  {q['id']} {l} 補好，{len(now)} 塊，{time.time() - t:.0f} 秒", flush=True)
     if os.path.exists(os.path.join(A.keep, "piece.light.npy")):
         os.remove(os.path.join(A.keep, "piece.light.npy"))
     if odd:
-        print("這幾張跟舊照片的亮度對不起來，要整張重拍：" + "、".join(odd), flush=True)
+        print("這幾張跟舊照片的亮度對不起來。放大看補過的邊緣，看得出方方的一塊就整張重拍：" + "、".join(odd), flush=True)
     print("補完了" if not A.look else "只是看看，沒有動到照片", flush=True)
 
 
