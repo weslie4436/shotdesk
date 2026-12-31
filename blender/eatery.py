@@ -958,7 +958,7 @@ def emptybowl(p, at, turn, k):
 # ---------- 麵攤車 ----------
 @part("麵攤車")
 def cart(p, at, turn, k):
-    """白鐵攤車：前面三片板子，老闆那面是爐口、抽屜和兩扇門；四根方管撐著上面的架子，右邊是玻璃櫃"""
+    """白鐵攤車：前面三片板子，老闆那面是爐口、抽屜、三扇門和一片鎖死的板子；四根方管撐著上面的架子，右邊是玻璃櫃"""
     def f():
         s, fr, dk, bk = tin(), tin("攤車方管", 0.3, "#a9a8a2"), surface("攤車裡面", "#2a2621", rough=(0.5, 0.75), dirt=0.5), M("黑塑膠")
         out = []
@@ -974,7 +974,10 @@ def cart(p, at, turn, k):
         for x0, x1, z0, z1, side in ((-0.826, -0.342, 0.138, 0.543, 1), (-0.338, 0.145, 0.138, 0.543, -1), (0.175, 0.498, 0.138, 0.593, 1), (0.502, 0.826, 0.138, 0.593, -1)):
             x, w = (x0 + x1) / 2, x1 - x0
             out.append(box("攤車門", (x, y + 0.002, (z0 + z1) / 2), (w, 0.016, z1 - z0), s, r=0.003))
-            out.append(slab("攤車門把", ((x1 - 0.04) if side > 0 else (x0 + 0.04), y + 0.0145, z1 - 0.09), (0.02, 0.011, 0.09), bk, 0.008, 0.003, face="y"))
+            if x0 > -0.8:
+                out.append(slab("攤車門把", ((x1 - 0.04) if side > 0 else (x0 + 0.04), y + 0.0145, z1 - 0.09), (0.02, 0.011, 0.09), bk, 0.008, 0.003, face="y"))
+            else:                                                  # 後面就是湯鍋爐，門打不開：這一片做成鎖死的板子，四角四顆螺絲、沒有把手
+                out += [lathe("攤車板子的螺絲", [(0, 0), (0.0062, 0), (0.0058, 0.0016), (0.003, 0.0026), (0, 0.0028)], (u, y + 0.01, z), M("舊鍍鉻"), 16, tilt=(-90, 0)) for u in (x0 + 0.018, x1 - 0.018) for z in (z0 + 0.018, z1 - 0.018)]
             if x1 < 0.16:                                          # 爐子那兩扇門要透氣，沖了幾條縫
                 out += [box("透氣縫", (x, y + 0.0105, z0 + 0.07 + 0.026 * i), (w * 0.6, 0.004, 0.007), dk, r=0.001) for i in range(5)]
         out += [box("攤車抽屜", (0.5, y + 0.002, 0.7025), (0.65, 0.016, 0.165), s, r=0.003), slab("抽屜把手", (0.5, y + 0.0145, 0.7), (0.12, 0.012, 0.022), bk, 0.008, 0.003, face="y"), lathe("抽屜鎖", [(0, 0), (0.009, 0), (0.009, 0.003), (0.0035, 0.004), (0, 0.003)], (0.72, y + 0.01, 0.72), M("舊鍍鉻"), 20, tilt=(-90, 0))]
@@ -2460,6 +2463,62 @@ def footprints(name, P, color="#1f1b13", k=0.4):
     return new(name, V, F, m, uv=UV)
 
 
+def flatbox():
+    """老闆腳下墊的紙箱：拆開攤平的一大片。四片箱蓋從中間切開、摺過的地方一條線、邊上還黏著半條膠帶，踩久了中間黑掉。
+    只做一片咖啡色、加大片的深淺，會像一塊上過漆的木板"""
+    L, W, H, top = 0.52, 0.32, 0.35, 0.0068                        # 箱子的長、寬、高。攤平之後兩面牆並排，上下各兩片箱蓋
+    x0, x1, x2, g = -(L + W) / 2, -(L + W) / 2 + L, (L + W) / 2, random.Random(4)
+    w2 = Wave(15)
+
+    def grime(N, v, c):
+        q, p = sep(N), N.add("ShaderNodeNewGeometry").outputs["Position"]
+        x, y = N.math("DIVIDE", q[0], 0.4), N.math("DIVIDE", q[1], 0.25)
+        d = N.math("SQRT", N.math("ADD", N.math("MULTIPLY", x, x), N.math("MULTIPLY", y, y)))
+        n = N.math("MULTIPLY", N.math("SUBTRACT", N.noise(p, 12.0, 5, 0.7, 0.1), 0.5), 1.9)
+        c = N.mix(N.math("MULTIPLY", N.ramp(N.math("ADD", d, n), 0.2, 1.25, 1.0, 0.0), 0.62), c, lin("#33291b"))
+        c = N.mix(N.math("MULTIPLY", N.ramp(N.noise(p, 16.0, 2, 0.4, 0.2), 0.6, 0.66), 0.45), c, lin("#4c3a22"))
+        return N.mix(N.math("MULTIPLY", N.ramp(N.noise(p, 130.0, 3, 0.6), 0.56, 0.7), 0.35), c, lin("#2a2118"))
+    m = surface("攤平的紙箱", "#a88c64", "Cardboard004", 0.5, keep=0.35, detail=0.8, rough=(0.72, 0.92), bump=0.0008, dirt=0.25, extra=grime)
+
+    def piece(xa, xb, ya, yb, curl, lift=0.0):
+        """一片：ya 那邊是摺線，yb 那邊是外面。curl 外緣翹多高，lift 靠右下的角再多翹一點"""
+        def f(u, v):
+            x, y = xa + (xb - xa) * u, ya + (yb - ya) * v
+            e = 0.004 * w2(x * 3 + y) * (v > 0.96)
+            return x, y + e, top - 0.0025 + 0.0005 * w2(x * 2 + y * 3) + curl * v ** 3 * (0.6 + 0.4 * w2(u * 1.3 + xa)) + lift * max(0.0, u + v - 1.35) ** 2
+        return things.real(sheet("攤平的紙箱", f, 26, 12, m, 0.005))
+    out = [piece(x0, x2, -H / 2, H / 2, 0.0)]
+    for y, s_ in ((-H / 2, -1), (H / 2, 1)):
+        out += [put(piece(x0 + 0.003, x1 - 0.004, y, y + s_ * W / 2, 0.007), (0, 0, 0), g.uniform(-0.5, 0.5)), put(piece(x1 + 0.004, x2 - 0.003, y, y + s_ * W / 2, 0.01, 0.05 if s_ > 0 else 0.0), (0, 0, 0), g.uniform(-0.6, 0.6))]
+    cr, tp = surface("紙箱的摺線", "#5f4a2e", rough=(0.8, 0.95), alpha=lambda N, v: N.ramp(N.noise(v, 40, 3), 0.3, 0.65, 0.05, 0.5)), surface("踩髒的膠帶", "#8a6a42", rough=(0.2, 0.4), dirt=0.5, coat=0.3)
+    out += [box("紙箱的摺線", (0, y, top + 0.0009), (L + W - 0.01, 0.0032, 0.0004), cr, r=0) for y in (-H / 2, H / 2)] + [box("紙箱的摺線", (x1, 0, top + 0.0009), (0.0032, H, 0.0004), cr, r=0)]
+    out += [things.real(sheet("踩髒的膠帶", lambda u, v, xa=xa, xb=xb: (xa + (xb - xa) * u, H / 2 + W / 2 - 0.026 + 0.022 * v + 0.0015 * w2(u * 9 + v), top + 0.0085 + 0.003 * w2(u * 2)), 30, 2, tp, 0.0003)) for xa, xb in ((x0 + 0.004, x1 - 0.03),)]
+
+    def print_():
+        a_, q = np.zeros((300, 560)), random.Random(6)
+        for i in range(4):
+            kit.glyph(a_, 20 + i * 100, 20, 84, 12, q)
+        for i in range(8):
+            kit.glyph(a_, 24 + i * 50, 136, 38, 5, q)
+        for x in (450, 505):                                       # 兩個朝上的箭頭
+            for j in range(26):
+                a_[20 + j, x - j // 1 + 0:x + j + 1] = 1
+            a_[46:104, x - 9:x + 10] = 1
+        a_[112:118, 424:540] = 1
+        a_[200:204, 20:540] = 1
+        return np.repeat(a_[..., None], 3, 2)
+
+    def worn(N, v):
+        t = N.add("ShaderNodeTexImage", image=goods.picture("紙箱上的印刷", print_()))
+        N.link(N.add("ShaderNodeTexCoord").outputs["UV"], t.inputs[0])
+        return N.math("MULTIPLY", t.outputs[0], N.ramp(N.noise(N.add("ShaderNodeNewGeometry").outputs["Position"], 26, 4, 0.65), 0.45, 0.68, 0.82, 0.15))
+    z = top + 0.0012
+    ink = surface("紙箱上的印刷", "#33303a", rough=(0.7, 0.9), alpha=worn)
+    out.append(new("紙箱上的印刷", [(0.06, 0.14, z), (-0.38, 0.14, z), (-0.38, -0.1, z), (0.06, -0.1, z)], [(0, 1, 2, 3)], ink, uv=[(0, 0), (1, 0), (1, 1), (0, 1)]))
+    out.append(footprints("紙箱上的鞋印", [(-0.12, 0.0, z + 0.0003, 186, 1), (0.05, 0.03, z + 0.0003, 172, -1), (0.2, -0.02, z + 0.0003, 201, 1), (-0.27, -0.03, z + 0.0003, 160, -1), (0.34, 0.06, z + 0.0003, 250, 1)], "#231b11", 0.5))
+    return out
+
+
 def bagfilm():
     """紅白塑膠袋的膜：幾乎不吃光，一半彈回來、一半透過去，後面亮就整片亮起來。做成不透光的會像印了條紋的紙板，或一件圍裙"""
     name = "紅白塑膠袋的膜"
@@ -2606,9 +2665,7 @@ def loose71(S):
     out += [put(box("地上的筷套", (0, 0, 0), (0.024, 0.15, 0.0006), slv, r=0), (x, y, 0.0012), t, (0, 0.6)) for x, y, t in ((1.5, 3.32, 70), (0.98, 2.66, 15), (-1.4, 2.98, 120), (1.18, 1.72, 48))]
     out.append(bits("地上的菜渣", [(x + g.gauss(0, 0.12), y + g.gauss(0, 0.12), 0.0016, g.uniform(0.004, 0.012), g.uniform(0.003, 0.006), 0.002) for x, y in ((-0.6, 1.1), (-1.1, 1.0), (1.2, 3.4), (1.15, 1.9), (-1.2, 3.2), (-0.9, 1.5)) for _ in range(16)], surface("地上的菜渣", "#5d5a34", rough=(0.5, 0.8), dirt=0.5), 4))
     # 攤車後面老闆站的地方：壓扁的紙箱，踩黑了、吸了油
-    board_ = surface("踩扁的紙箱", "#7f6444", "Cardboard004", 0.5, keep=0.3, rough=(0.6, 0.9), dirt=0.6, extra=lambda N, v, c: N.mix(N.math("MULTIPLY", N.ramp(N.noise(v, 4.2, 5, 0.66, 0.6), 0.34, 0.6), 0.8), c, lin("#241a10")))
-    w2 = Wave(15)
-    out.append(put(things.real(sheet("踩扁的紙箱", lambda u, v: ((u - 0.5) * 0.92 + 0.012 * (abs(v - 0.5) > 0.47) * w2(u * 6), (v - 0.5) * 0.5 + 0.008 * (abs(u - 0.5) > 0.48) * w2(v * 5), 0.0032 + 0.0014 * (1 + w2(u + v * 1.3)) + 0.012 * max(0, abs(u - 0.5) - 0.42) * 6 * (v > 0.6)), 40, 26, board_, 0.0028)), (-0.62, 1.29, 0), 3))
+    out += kit.move(flatbox(), (-0.62, 1.31, 0), 3)
     # 牆上：手摸黑的開關邊、椅背磨髒、舊膠帶痕、貼過又撕掉的紙
     dirty, rub = stain("牆上的手印", "#4a3a22", 0.5, 9.0, 0.35), stain("椅背磨髒", "#5a4b33", 0.3, 5.0, 0.25)
     out += [spotq("牆上的手印", (-1.7488, 4.18, 1.27), 0.26, 0.34, dirty, face="+x"), spotq("牆上的手印", (0.4482, 4.92, 1.28), 0.24, 0.32, dirty, face="-x"), spotq("牆上的手印", (1.43, 4.6085, 1.18), 0.22, 0.32, dirty, face="-y"), spotq("椅背磨髒", (1.7486, 3.3, 0.95), 1.6, 0.5, rub, face="-x"), spotq("椅背磨髒", (1.7486, 1.8, 0.95), 1.1, 0.5, rub, face="-x"), spotq("椅背磨髒", (-1.7486, 3.25, 0.95), 1.2, 0.5, rub, face="+x")]
