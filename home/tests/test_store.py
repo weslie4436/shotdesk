@@ -942,9 +942,31 @@ class RoomTest(unittest.TestCase):
         self.assertEqual([k for k, _ in seeds.scan_set(wrong)[2]], ["擋"])
         png(os.path.join(bank, "SET11_A_L1.2000.png"), 200, 96)                             # 別的場景的圖混進來：不能拿來用
         self.assertNotIn("SET11", seeds.scan_set(bank)[0]["A_L1"])
-        with contextlib.redirect_stdout(io.StringIO()) as say:
-            self.assertEqual(seeds.main(["check", os.path.join(self.tmp.name, "many")]), 1)
-        self.assertIn("這包是小型銀行的空景", say.getvalue())
+        code, text = self.run_main("check", os.path.join(self.tmp.name, "many"))
+        self.assertEqual((code, "這包是小型銀行的空景" in text), (1, True))
+
+    def run_main(self, do, d):
+        """跟他拖到圖示上一樣走一遍，資料放在測試自己的資料夾，不碰真的素材庫。"""
+        out = io.StringIO()
+        with mock.patch.object(seeds.config, "load", return_value=mock.Mock(path=lambda *a: os.path.join(self.tmp.name, "data"))), contextlib.redirect_stdout(out):
+            return seeds.main([do, d]), out.getvalue()
+
+    def test_two_halves(self):
+        """一個場景太大，拆成兩包給：放第一包要說缺哪幾張；放第二包的時候，第一包那幾張已經在了，不能再說缺。"""
+        keys, said = seeds.plate_list("SET51"), []
+        for n, some in enumerate((keys[:21], keys[21:])):
+            d = os.path.join(self.tmp.name, "half%d" % n)
+            os.makedirs(d)
+            with open(os.path.join(d, "cams.json"), "w", encoding="utf-8") as f:
+                f.write('{"set": "SET51", "ver": %d}' % core.set_of("SET51")["ver"])
+            for k in some:
+                png(os.path.join(d, "SET51_" + k + ".960.png"), 54, 96)
+            code, text = self.run_main("import", d)
+            self.assertEqual(code, 0)
+            said.append(text)
+        self.assertIn("還缺 %s。" % "、".join(keys[21:]), said[0])
+        self.assertNotIn("還缺", said[1])
+        self.assertEqual(len(next(p for p in self.s.library()[1]["places"] if p["id"] == "SET51")["img"]), len(keys))
 
     def test_missing_old_and_empty(self):
         os.remove(os.path.join(self.dir, "C_L2.960.png"))

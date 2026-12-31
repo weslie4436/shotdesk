@@ -722,8 +722,15 @@ def card(folder):
             return None, None
 
 
-def scan_set(folder):
-    """整包空景。回傳 ({"A_L1": 檔案}, [其他一起收著的檔案], 問題)。同一張有大小兩種，大的當參考圖，小的收著。"""
+def plates_in(place):
+    """這個場景在選角板已經有哪幾張。空景太大會拆成兩包給，放第二包的時候，第一包放好的不算缺。"""
+    store, sid = Store(config.load().path("data")), core.set_of(place)["id"]
+    img = next((p.get("img") or {} for p in store.library()[1].get("places") or [] if p.get("id") == sid), {})
+    return {k for k, v in img.items() if v and store.media_path(v)}
+
+
+def scan_set(folder, here=()):
+    """整包空景。回傳 ({"A_L1": 檔案}, [其他一起收著的檔案], 問題)。同一張有大小兩種，大的當參考圖，小的收著。here 是選角板已經有的，不算缺。"""
     problems, best, rest = [], {}, []
     place, ver = card(folder)
     if place and place != core.studio()["id"] and place not in core.sets():
@@ -747,7 +754,7 @@ def scan_set(folder):
             else:
                 rest += [best[key][1]] if key in best else []
                 best[key] = (w, full)
-    lack = [k for k in want if k not in best]
+    lack = [k for k in want if k not in best and k not in here]
     if not best:
         problems.append(("擋", "裡面沒有空景圖。檔名要像 A_L1.jpg。"))
     elif lack:
@@ -788,7 +795,8 @@ def bring_in_set(store, plates, rest, place=None):
 
 
 def main_set(do, folder):
-    (plates, rest, problems), place = scan_set(folder), card(folder)[0]
+    place = card(folder)[0]
+    plates, rest, problems = scan_set(folder, plates_in(place))
     name = core.sets()[place]["name"] if place in core.sets() else "攝影棚"
     print("這包是%s的空景：%d 張空景圖，另外 %d 個檔案（深度圖、遮罩、機位資料）一起收著。" % (name, len(plates), len(rest)))
     for k, t in problems:
