@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -321,6 +322,45 @@ class Flow(Desk):
             self.assertEqual((tv()["lit"], tv()["art"], tv()["other"] and os.path.basename(tv()["other"])), (True, True, dark), p)
         self.edit(lambda sc: sc.update(place="SET41", light="L3") or sc["cuts"][0].update(cam="E"))
         self.assertEqual([b["name"] for b in job()["signs"] if "螢幕" in b["name"]], [])
+
+    def test_film_gone_meanwhile(self):
+        """沒事做的時候一支一支看，清單拿完、還沒打開那支，你剛好把它刪了：跳過就好。"""
+        self.go()
+        was = self.s.films
+        self.s.films = lambda: [{"id": "F000"}, {"id": "F009"}] + was()
+        self.assertIsNone(self.c.stale())
+        self.assertEqual([f["id"] for f in self.s.each()], ["F001"])
+        self.edit(lambda sc: sc["signs"]["背景螢幕"].update(pic="F001_SC01_U0002"))
+        self.assertEqual(self.c.stale(), (TID, None), "後面那幾支照樣要看到")
+
+    def test_line_never_dies(self):
+        """背景重看那一步怎麼錯都好，這條線不能斷：斷了，之後拍的都沒人檢查，夜班一直等不到，收不了工。"""
+        self.go()
+        hit, was = threading.Event(), self.s.each
+
+        def boom():
+            hit.set()
+            raise RuntimeError("沒想到的錯")
+        self.s.each = boom
+        with open(os.devnull, "w") as no:
+            sys.stderr, err = no, sys.stderr
+            self.addCleanup(setattr, sys, "stderr", err)
+            self.assertRaises(RuntimeError, self.c.stale)
+            self.assertIsNone(self.c.stale(), "同樣的錯不要每三秒重來一次，等有東西變了再看")
+            self.edit(lambda sc: sc.update(title="改了一個字"))
+            hit.clear()
+            self.c.start()
+            self.assertTrue(hit.wait(20))
+            self.s.each = was
+            self.c.add(TID)
+            end = time.time() + 20
+            while self.c.busy() and time.time() < end:
+                time.sleep(0.05)
+            sys.stderr = err
+        self.assertFalse(self.c.busy())
+        self.assertTrue(self.c.thread.is_alive())
+        self.c.stop()
+        self.c.thread.join(20)
 
     def test_settled(self):
         """接著拍的 cut 會等這支修好；卡太久就不等了。"""

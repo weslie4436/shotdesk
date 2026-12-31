@@ -107,6 +107,13 @@ class Store:
     def film(self, fid):
         return self.doc(fid)
 
+    def each(self):
+        """一支一支打開。拿完清單、還沒打開就被你刪掉的，跳過就好。"""
+        for f in self.films():
+            film = self.film(f["id"])[1]
+            if film:
+                yield film
+
     def save_film(self, doc, base_rev):
         n = core.parse_name(doc.get("id"))
         if not n or n["scene"]:
