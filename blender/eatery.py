@@ -223,6 +223,22 @@ def oldceil(N, c, ro):
     return N.mix(N.math("MULTIPLY", q, 0.75), c, lin("#23231c")), ro
 
 
+def pools(N, spots):
+    """磨石子地上的積水 [(x, y, 半徑)]：中間一層水、外面一圈濕掉變深的、旁邊噴出去的水點。另外放一片上去的話，邊會像剪出來的"""
+    water = damp = 0.0
+    dots = N.ramp(N.noise(N.pos, 46.0, 1, 0.3, 0.2), 0.665, 0.69)
+    for x, y, r in spots:
+        a = (x * 7.3 + y * 3.1) % math.pi
+        ex, ey = N.math("SUBTRACT", N.x, x), N.math("SUBTRACT", N.y, y)
+        dx = N.math("MULTIPLY", N.math("ADD", N.math("MULTIPLY", ex, math.cos(a)), N.math("MULTIPLY", ey, math.sin(a))), 0.75)
+        dy = N.math("MULTIPLY", N.math("SUBTRACT", N.math("MULTIPLY", ey, math.cos(a)), N.math("MULTIPLY", ex, math.sin(a))), 1.3)
+        n = N.math("ADD", N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 3.9, 1, 0.4, 0.6), 0.5), r * 3.0), N.math("MULTIPLY", N.math("SUBTRACT", N.noise(N.pos, 13.0, 2, 0.5, 0.4), 0.5), r * 1.0))
+        q = N.math("SUBTRACT", N.math("SQRT", N.math("ADD", N.math("MULTIPLY", dx, dx), N.math("MULTIPLY", dy, dy))), n)
+        water = N.math("MAXIMUM", N.math("MAXIMUM", N.ramp(q, r * 0.86, r * 0.97, 1, 0), N.math("MULTIPLY", dots, N.ramp(q, r * 1.0, r * 2.4, 1, 0))), water)
+        damp = N.math("MAXIMUM", N.ramp(q, r * 0.95, r * 1.5, 1, 0), damp)
+    return water, damp
+
+
 def oldfloor(N, c, ro):
     """地板：攤車後面、湯鍋旁邊踩出一條黑黑亮亮的油路；洗碗那裡是濕的"""
     n = N.ramp(N.noise(N.pos, 3.3, 5, 0.65, 0.7), 0.3, 0.7, 0.3, 1.0)
@@ -231,7 +247,9 @@ def oldfloor(N, c, ro):
     w = N.math("MULTIPLY", near(N, (-0.8, 5.6), 0.35, 1.0), N.ramp(N.noise(N.pos, 3.1, 1, 0.4, 0.5), 0.4, 0.5))
     c = N.mix(N.math("MULTIPLY", w, 0.5), c, lin("#2b2820"))
     f = N.math("SUBTRACT", N.math("ADD", ro, N.math("MULTIPLY", k, -0.12)), N.math("MULTIPLY", w, 0.5))
-    return c, N.ramp(f, 0.03, 1.0, 0.03, 1.0)
+    wet, damp = pools(N, [(-0.95, 5.72, 0.23), (-0.55, 5.62, 0.15), (-0.3, 5.92, 0.1), (-1.0, 6.12, 0.13)])
+    c = N.mix(N.math("ADD", N.math("MULTIPLY", damp, 0.26), N.math("MULTIPLY", wet, 0.2)), c, lin("#1d1a13"))
+    return c, N.lerp(wet, N.ramp(N.math("SUBTRACT", f, N.math("MULTIPLY", damp, 0.1)), 0.03, 1.0, 0.03, 1.0), 0.025)
 
 
 WC = (0.55, 1.75, 4.71, 6.5)                                     # 廁所的四面牆在哪
@@ -1820,7 +1838,7 @@ def sink(p, at, turn, k):
         # 左邊泡著碗盤（灰白色的泡沫水），右邊洗好的碗反扣
         water = surface("洗碗水", "#7b7664", rough=(0.03, 0.12), dirt=0.4, coat=0.3)
         out.append(new("洗碗水", [(-0.53, -0.21, 0.72), (-0.05, -0.21, 0.72), (-0.05, 0.17, 0.72), (-0.53, 0.17, 0.72)], [(0, 1, 2, 3)], water))
-        out += kit.move(suds(0.21, 0.16, 420, 3, 0.012), (-0.27, -0.03, 0.72))
+        out += kit.move(suds(0.225, 0.175, 420, 3, 0.012, (-0.27, -0.03)), (-0.27, -0.03, 0.72))
         for i, (x, y, z, t, a, b) in enumerate(((-0.42, -0.1, 0.688, 20, 24, 10), (-0.2, 0.05, 0.692, 70, -30, 14), (-0.36, 0.08, 0.684, 130, 18, -26))):
             out += kit.move(bowl(1.0), (x, y, z), t, (a, b))
         out += kit.move(dish(0.1), (-0.15, -0.12, 0.7), 40, (38, 12))
@@ -1833,21 +1851,40 @@ def sink(p, at, turn, k):
     return stamp("不鏽鋼水槽", f, at, turn)
 
 
-def suds(rx, ry, n, seed, h):
-    """洗碗水上的泡泡：一堆大大小小的半球，擠成一片"""
+def suds(rx, ry, n, seed, h, at=(0, 0)):
+    """洗碗水上的泡沫：薄薄一層，厚的地方白、邊邊破成網子，再加幾顆透明的大泡泡。做成一顆一顆的會像倒了一盆小石頭，做成一塊一塊的會像保麗龍。
+    at 是這盆水的中間在哪（跟之後併成一個的那個東西同一套座標）"""
     g, V, F = np.random.default_rng(seed), [], []
-    w = lobes(seed)
-    for i in range(n):
-        a, k = g.uniform(0, TAU), math.sqrt(g.random())
-        k *= 1 + 0.25 * w(a / TAU)
-        r = g.uniform(0.002, h * 0.75) * (1.15 - 0.6 * k)
-        x, y, b = rx * k * math.cos(a) * 0.86, ry * k * math.sin(a) * 0.86, len(V)
-        for j in range(4):
-            q = j * math.pi / 2 / 4
-            V += [(x + r * math.cos(q) * math.cos(TAU * i_ / 9), y + r * math.cos(q) * math.sin(TAU * i_ / 9), r * math.sin(q) * 0.8) for i_ in range(9)]
-        V.append((x, y, r * 0.8))
-        F += [(b + j * 9 + i_, b + j * 9 + (i_ + 1) % 9, b + (j + 1) * 9 + (i_ + 1) % 9, b + (j + 1) * 9 + i_) for j in range(3) for i_ in range(9)] + [(b + 27 + i_, b + 27 + (i_ + 1) % 9, b + 36) for i_ in range(9)]
-    return [new("洗碗泡泡", V, F, surface("洗碗泡泡", "#c9c6ba", rough=(0.05, 0.2), coat=0.5, glass=0.35, ior=1.2), True, sharp=180)]
+
+    def lace(N, _):
+        o, q = N.add("ShaderNodeTexCoord").outputs["Object"], N.add("ShaderNodeSeparateXYZ")
+        N.link(o, q.inputs[0])
+        x, y = N.math("DIVIDE", N.math("SUBTRACT", q.outputs[0], at[0]), rx), N.math("DIVIDE", N.math("SUBTRACT", q.outputs[1], at[1]), ry)
+        d = N.math("SQRT", N.math("ADD", N.math("MULTIPLY", x, x), N.math("MULTIPLY", y, y)))
+        m = N.math("ADD", N.math("ADD", N.noise(o, 11.0, 2, 0.5, 0.9), N.math("MULTIPLY", N.math("SUBTRACT", N.noise(o, 60.0, 3, 0.6, 0.5), 0.5), 0.22)), N.ramp(d, 0.7, 1.0, 0.0, -0.4))
+        cov, net = N.ramp(m, 0.43, 0.62), []
+        for k, w in ((170.0, 0.13), (420.0, 0.2)):
+            t = N.add("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=k)
+            N.link(o, t.inputs["Vector"])
+            net.append(N.ramp(t.outputs["Distance"], w * 0.35, w, 1.0, 0.0))
+        thin = N.math("MULTIPLY", N.math("MAXIMUM", net[0], N.math("MULTIPLY", net[1], 0.6)), N.ramp(cov, 0.0, 0.4))
+        return N.math("MAXIMUM", N.math("MULTIPLY", thin, 0.62), N.math("MULTIPLY", N.ramp(cov, 0.35, 1.0), N.math("ADD", 0.72, N.math("MULTIPLY", net[1], 0.23))))
+    foam = surface(f"洗碗水的泡沫 {seed} {at}", "#c4c1b5", rough=(0.4, 0.6), dirt=0.2, grain=0.6, bump=0.0008, alpha=lace)
+    out = [lathe("洗碗水的泡沫", [(1.0, 0), (0.5, 0.0001), (0, 0.0001)], (0, 0, 0.0009), foam, 48)]
+    out[0].scale = (rx, ry, 1)
+    for _ in range(n // 9):                                        # 透明的大泡泡，一小群一小群
+        if not _ % 6:
+            a, k = g.uniform(0, TAU), math.sqrt(g.random()) * 0.8
+        r = h * (0.1 + 0.4 * g.random() ** 2.2)
+        x, y, b = rx * k * math.cos(a) + g.normal(0, h * 0.9), ry * k * math.sin(a) + g.normal(0, h * 0.9), len(V)
+        if (x / rx) ** 2 + (y / ry) ** 2 > 0.94:
+            continue
+        for j in range(5):
+            q = j * math.pi / 2 / 5
+            V += [(x + r * math.cos(q) * math.cos(TAU * i / 14), y + r * math.cos(q) * math.sin(TAU * i / 14), r * math.sin(q) * 0.85 + 0.0006) for i in range(14)]
+        V.append((x, y, r * 0.85 + 0.0006))
+        F += [(b + j * 14 + i, b + j * 14 + (i + 1) % 14, b + (j + 1) * 14 + (i + 1) % 14, b + (j + 1) * 14 + i) for j in range(4) for i in range(14)] + [(b + 56 + i, b + 56 + (i + 1) % 14, b + 70) for i in range(14)]
+    return out + [new("洗碗水的大泡泡", V, F, things.drops("洗碗水的大泡泡", 0.96), True, sharp=180)]
 
 
 @part("光溜溜的燈泡")
@@ -1887,7 +1924,7 @@ def tub(p, at, turn, k):
         out += kit.move(suds(0.215, 0.215, 760, 9, 0.013), (0, 0, z))
         out += kit.move(stackbowls(5, 1.0, 14, "#7d3a30"), (-0.085, -0.055, 0.021), 40, (9, -7))
         out += kit.move(bowl(1.0, "#4a6a82"), (0.1, -0.06, 0.05), 200, (27, 9))
-        out += kit.move(suds(0.05, 0.05, 90, 3, 0.012), (-0.088, -0.05, 0.132))
+        out += kit.move(suds(0.05, 0.05, 90, 5, 0.012, (-0.088, -0.05)), (-0.088, -0.05, 0.132))
         for i in range(3):                                         # 三個盤子靠著盆邊站著
             out += kit.move(dish(0.1), (0.074 - 0.006 * i, 0.158 - 0.015 * i, 0.1 - 0.002 * i), -24 + 5 * i, (57 - 3 * i, 2 * i - 2))
         out += sticks([((-0.17, -0.12, 0.225), (-0.055, -0.03, 0.128)), ((-0.155, -0.14, 0.219), (-0.06, -0.022, 0.129)), ((-0.018, -0.15, 0.22), (-0.1, -0.03, 0.128))])
@@ -2506,7 +2543,7 @@ def hung(at, turn=0, seed=1, W=0.105, H=0.36, bags=3):
             F = [f for f in F if len(set(f)) == 4]
             o = new("紅白塑膠袋", np.stack([x + dx * np.clip(d / 0.1, 0, 1), y, low], 1), [tuple(int(v) for v in f) for f in F], mat, True, uv=np.array(T), sharp=180)
             out += kit.move([o], (0, 0, 0), 0, (0, lean))
-    out.append(tube("塑膠袋掛鉤", [(0, 0.03, 0.03), (0, -0.012, 0.028), (0, -0.026, 0.012), (0, -0.018, -0.004), (0, 0.004, -0.006), (0, 0.022, -0.002)], 0.0018, M("舊鍍鉻")))
+    out.append(tube("塑膠袋掛鉤", [(0, 0.006, 0.03), (0, -0.016, 0.0285), (0, -0.026, 0.012), (0, -0.018, -0.004), (0, 0.004, -0.006), (0, 0.022, -0.002)], 0.0018, M("舊鍍鉻")))
     return kit.move(fuse("一串塑膠袋", out), at, turn)
 
 
@@ -2612,8 +2649,6 @@ def backroom(g):
     # 水管：從後牆接到水槽水龍頭
     pv = surface("水管灰", "#8d8f8a", rough=(0.4, 0.6), dirt=0.6)
     out += [desk.bent("牆上的水管", [(-1.7394, 5.36, 0.91), (-1.7394, 5.36, 0.885), (-1.7394, 6.06, 0.885), (-1.7394, 6.06, 0.0)], 0.0104, pv, 0.02)] + [fu.ribbon("管夾", [(-1.7485 + b, 6.06 + a, z) for a, b in ((-0.026, 0), (-0.0125, 0), (-0.0125, 0.0212), (0.0125, 0.0212), (0.0125, 0), (0.026, 0))], [(0, 0, 1)] * 6, 0.014, 0.0014, M("舊鍍鉻")) for z in (0.7,)]
-    # 地上的水和水漬
-    out += [things.film(x, y, 0.0004, r, s) for x, y, r, s in ((-0.95, 5.72, 0.2, 61), (-0.55, 5.62, 0.13, 62), (-0.3, 5.9, 0.09, 63), (-1.0, 6.12, 0.11, 64))]
     # 牆上：吊著的湯杓、漏杓、剪刀
     st = tin("湯杓", 0.3)
     out.append(rod("掛廚具的桿子", (-0.92, 6.44, 1.74), (-0.36, 6.44, 1.74), 0.0055, st, 14))
@@ -2621,7 +2656,7 @@ def backroom(g):
     for i, (x, L, r) in enumerate(((-0.83, 0.33, 0.048), (-0.68, 0.28, 0.036), (-0.5, 0.36, 0.055))):
         out += [tube("廚具掛鉤", [(x, 6.44, 1.7255), (x, 6.4325, 1.733), (x, 6.4325, 1.744), (x, 6.44, 1.748), (x, 6.4475, 1.742), (x, 6.445, 1.70)], 0.0022, st), rod("掛著的湯杓", (x, 6.445, 1.705), (x + 0.004, 6.446, 1.74 - L), 0.0042, st, 12), put(lathe("掛著的湯杓頭", [(r, 0.0), (r * 0.94, -r * 0.35), (r * 0.7, -r * 0.62), (r * 0.35, -r * 0.76), (0, -r * 0.8), (0, -r * 0.8 + 0.001), (r * 0.36, -r * 0.74), (r * 0.72, -r * 0.6), (r * 0.965, -r * 0.33), (r * 1.02, 0.0005)], (0, 0, 0), st, 32), (x + 0.004, 6.446 - r * 0.2, 1.74 - L - r * 0.93), 0, (72, 0))]
     # 後面角落：兩箱紙碗
-    out += kit.move(ow.carton(0.36, 0.28, 0.24, 9), (0.26, 5.5, 0), 86) + kit.move(ow.carton(0.32, 0.26, 0.2, 14), (0.265, 5.5, 0.2405), 95)
+    out += kit.move(ow.carton(0.33, 0.26, 0.24, 9), (0.27, 5.188, 0), 3) + kit.move(ow.carton(0.3, 0.24, 0.2, 14), (0.272, 5.186, 0.2405), -4)   # 夾在凳子和冰箱門中間：再往裡面，冰箱門打開會撞到
     # 油垢往下流：碗架和湯鍋後面的牆
     gr = stain("油垢", "#3d2a12", 0.75, 6.0, 0.4)
     out += [spotq("油垢", (-1.7484, 1.24, 1.25), 0.9, 1.0, gr, face="+x"), spotq("油垢", (-1.7484, 0.62, 1.55), 0.9, 0.9, gr, face="+x")]
