@@ -1000,6 +1000,47 @@ class RoomTest(unittest.TestCase):
         shutil.move(old, away)
         self.assertEqual([d for _, d in seeds.plan([both, away])], [away, new, side])
 
+    def test_older_pack(self):
+        """新的已經放好了，過幾天又單獨拖到舊的那包：蓋掉不會有錯誤訊息，所以要叫他先不要匯入。同一版就比哪一天拍的；內容一樣的、他自己換過的不算。"""
+        now, day = core.studio()["ver"], 1700000000
+
+        def pack(name, ver, wide, *when, place='"set": "SET01", '):
+            d = os.path.join(self.tmp.name, name)
+            os.makedirs(d)
+            with open(os.path.join(d, "cams.json"), "w", encoding="utf-8") as f:
+                f.write('{%s"ver": %d}' % (place, ver))
+            for f, at in zip(("A_L1.960.png", "A_L2.960.png", "B_L1.960.png", "cams.json"), when * 4 if len(when) == 1 else when + when[-1:]):
+                if f[0] != "c":
+                    png(os.path.join(d, f), wide, wide * 2)
+                os.utime(os.path.join(d, f), (day + at * 86400,) * 2)
+            return d
+        told = lambda d, *near: "".join(x for x in self.run_main("check", d, *near)[1].splitlines() if "先不要匯入" in x)      # noqa: E731
+        width = lambda k: seeds.picture_size(self.s.media_path("SET01_" + k))[0]                                              # noqa: E731
+        new, last, early = pack("新的", now, 30, 0), pack("上一版", now - 1, 20, 1, place=""), pack("同一版早一天", now, 24, -1)       # 以前的攝影棚那包沒寫場景
+        again, late, mixed = pack("一樣的圖早一天", now, 30, -1), pack("同一版晚一天", now, 36, 1), pack("只重拍一張", now, 40, -1, -1, 2)
+        self.assertEqual((told(new), self.run_main("import", new)[0], width("A_L1")), ("", 0, 30))
+        for said in ("有 3 張比選角板現在放的舊", "這包是第 %d 版，現在的是第 %d 版" % (now - 1, now)):                              # 檔案日期比較晚也一樣，先看版本
+            self.assertIn(said, told(last))
+        self.assertRegex(told(early), r"有 3 張.*這包是 \d\d/\d\d \d\d:\d\d 拍的，現在的是 \d\d/")
+        self.assertEqual((told(new), told(again), told(late)), ("", "", ""))
+        # 整批再拖一次，新的也在裡面：新的最後才放，不用問。旁邊那包也是舊的、或排在這包前面的，救不回來，要問
+        self.assertEqual((told(last, early, new), told(early, last, new)), ("", ""))
+        self.assertIn("有 3 張", told(last, early))
+        self.assertEqual([d for _, d in seeds.plan([mixed, new])], [new, mixed])
+        self.assertIn("有 2 張", told(mixed, new))
+        self.assertEqual((self.run_main("import", late)[0], width("A_L1")), (0, 36))
+        mine = os.path.join(self.s.path("library"), "mine.png")
+        png(mine, 54, 96)
+        self.s.add_media("SET01_U1", "still", mine)
+        rev, lib = self.s.library()
+        lib["places"][0]["img"]["A_L1"] = "SET01_U1"
+        self.s.save_library(lib, rev)
+        self.assertIn("有 2 張", told(new))
+        self.assertEqual((self.run_main("import", new)[0], width("A_L2")), (0, 30))                                          # 他看過還是要放，就照他的
+        for k, said in (("A_L2", "有 1 張"), ("B_L1", "")):                                                                    # 以前就匯入的沒記這兩樣：不知道新舊，不要報
+            self.s.add_media("SET01_" + k, "still", self.s.media_path("SET01_" + k), w=30, h=60, view=k)
+            self.assertEqual((said in told(last), bool(told(last))), (True, bool(said)))
+
     def test_missing_old_and_empty(self):
         os.remove(os.path.join(self.dir, "C_L2.960.png"))
         self.note(1)

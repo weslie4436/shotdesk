@@ -29,6 +29,7 @@ import re
 import shutil
 import struct
 import sys
+import time
 import wave
 import zlib
 
@@ -723,11 +724,27 @@ def card(folder):
             return None, None
 
 
-def plates_in(place):
-    """這個場景在選角板已經有哪幾張。空景太大會拆成兩包給，放第二包的時候，第一包放好的不算缺。"""
-    store, sid = Store(config.load().path("data")), core.set_of(place)["id"]
+def plates_in(store, place):
+    """這個場景在選角板已經有哪幾張，{"A_L1": 編號}。空景太大會拆成兩包給，放第二包的時候，第一包放好的不算缺。"""
+    sid = core.set_of(place)["id"]
     img = next((p.get("img") or {} for p in store.library()[1].get("places") or [] if p.get("id") == sid), {})
-    return {k for k, v in img.items() if v and store.media_path(v)}
+    return {k: v for k, v in img.items() if v and store.media_path(v)}
+
+
+def older(store, plates, place, ver, later=()):
+    """這包有哪幾張比選角板現在放的舊：先比照第幾版尺寸表算的，同一版再比哪一天拍的。回傳 [(這包的, 現在的)]，各是 (第幾版, 哪一天)。
+    內容一樣的、你自己換過的、以前匯入沒記到日子的都不算。later 是同一批裡等一下才匯入的 [(第幾版, 圖)]：最後留下的會是那一包，它夠新就不用問。"""
+    here, out = plates_in(store, place), []
+    have = {m["id"]: m for m in store.media(core.set_of(place)["id"] + "_") if m.get("taken")}
+    age_of = lambda v, src: (v, int(os.path.getmtime(src)))                                  # noqa: E731
+    for key, src in plates.items():
+        m = have.get(here.get(key))
+        if not m or m.get("view") != key or filecmp.cmp(src, store.media_path(m["id"]), shallow=False):
+            continue
+        this, now = age_of(ver, src), (m.get("ver") or 0, m["taken"])
+        if this < now and not any(key in p and age_of(v, p[key]) >= now for v, p in later):
+            out.append((this, now))
+    return out
 
 
 def scan_set(folder, here=()):
@@ -763,8 +780,8 @@ def scan_set(folder, here=()):
     return {k: v[1] for k, v in best.items()}, rest, problems
 
 
-def bring_in_set(store, plates, rest, place=None):
-    """空景放進選角板的「場景」。你在網頁上自己換過的那幾張不動，回傳沒換掉的。"""
+def bring_in_set(store, plates, rest, place=None, ver=0):
+    """空景放進選角板的「場景」。你在網頁上自己換過的那幾張不動，回傳沒換掉的。每一張記著照第幾版算的（ver）、哪一天拍的（taken），之後拖到舊的才認得出來。"""
     S, hall, kept = core.set_of(place), core.studio()["id"], []
     sid = S["id"]
     d = store.path("library", sid)
@@ -777,7 +794,7 @@ def bring_in_set(store, plates, rest, place=None):
         if store.media_path(mid) != dst or not filecmp.cmp(src, dst, shallow=False):
             shutil.copyfile(src, dst)
             w, h = picture_size(dst)
-            store.add_media(mid, "still", dst, w=w, h=h, view=key)
+            store.add_media(mid, "still", dst, w=w, h=h, view=key, ver=ver, taken=int(os.path.getmtime(src)))
     rev, lib = store.library()
     lib.setdefault("places", [])
     if not any(p.get("id") == hall for p in lib["places"]):      # 手機還沒存過選角資料。第一個一定是攝影棚，沒寫場景的戲都在那裡拍
@@ -796,9 +813,15 @@ def bring_in_set(store, plates, rest, place=None):
 
 
 def main_set(do, folder, near=()):
-    """near 是同一批一起拖的別包空景：同一個場景拆成兩包的話，那一包有的也不算缺。"""
-    place = card(folder)[0]
-    plates, rest, problems = scan_set(folder, plates_in(place).union(*(scan_set(d)[0] for d in near if card(d)[0] == place)))
+    """near 是同一批一起拖的別包空景：同一個場景拆成兩包的話，那一包有的也不算缺；新舊都在的話，新的最後才放，舊的不用問。"""
+    store, place, mine, hall = Store(config.load().path("data")), card(folder)[0], age(folder), core.studio()["id"]
+    mates = [(age(d), scan_set(d)[0]) for d in near if (card(d)[0] or hall) == (place or hall)]
+    plates, rest, problems = scan_set(folder, set(plates_in(store, place)).union(*(p for _, p in mates)))
+    old = older(store, plates, place, mine[0], [(a[0], p) for a, p in mates if a > mine])
+    if old:                                                   # 蓋掉新的不會有錯誤訊息，只有這一句要他當場決定，放最上面
+        this, now = max(old, key=lambda x: x[1])
+        say = (lambda v: "第 %s 版" % v[0]) if this[0] != now[0] else lambda v: time.strftime(" %m/%d %H:%M 拍的", time.localtime(v[1]))
+        problems.insert(0, ("提醒", "這包有 %d 張比選角板現在放的舊：這包是%s，現在的是%s。放進去會把新的蓋掉。不是要換回舊的話，先不要匯入。" % (len(old), say(this), say(now))))
     name = core.sets()[place]["name"] if place in core.sets() else "攝影棚"
     print("這包是%s的空景：%d 張空景圖，另外 %d 個檔案（深度圖、遮罩、機位資料）一起收著。" % (name, len(plates), len(rest)))
     for k, t in problems:
@@ -809,7 +832,7 @@ def main_set(do, folder, near=()):
     if do == "check":
         print("\n檢查完了，沒有會擋住的問題。")
         return 0
-    kept = bring_in_set(Store(config.load().path("data")), plates, rest, place)
+    kept = bring_in_set(store, plates, rest, place, mine[0])
     if kept:
         print("  %s 你在網頁上放過自己的圖，沒有換掉。" % "、".join(kept))
     print("\n匯入好了。原本的檔案沒有動，是複製一份進來。選角板的「場景」看得到。")
