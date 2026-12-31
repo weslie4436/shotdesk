@@ -366,7 +366,7 @@ class SeedTest(unittest.TestCase):
         before = s.library()
         code, text = run("check")
         self.assertEqual((code, s.library()), (0, before))                    # 只看，什麼都沒動
-        for x in ("1 個聲音檔不是 wav", "「F099.wav」對不到", "「壞的.wav」對不到", "F002：你在網頁上換過聲音，不動", "F002：你在網頁上寫過「背景和個性」，不動", "F003：有兩個聲音，「F003.wav」沒有用", "表格裡的身高要跟整包角色一起匯入", "表格寫的「F088」對不到",
+        for x in ("1 個聲音檔不是 wav", "選角板上還沒有 F099，「F099.wav」先跳過", "「壞的.wav」對不到", "F002：你在網頁上換過聲音，不動", "F002：你在網頁上寫過「背景和個性」，不動", "F003：有兩個聲音，「F003.wav」沒有用", "表格裡的身高要跟整包角色一起匯入", "表格寫的「F088」對不到",
                   "會補聲音 4 位：F001、F003、M001、M002", "會補背景和個性 1 位：F001", "會補想要怎樣的聲音 1 位：F001"):
             self.assertIn(x, text)
         self.assertEqual(run("import")[0], 0)

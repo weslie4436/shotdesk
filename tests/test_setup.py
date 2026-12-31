@@ -14,6 +14,7 @@ import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,9 @@ import time
 import unittest
 import urllib.parse
 import urllib.request
+import wave
 import zipfile
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIN = os.name == "nt"
@@ -294,6 +297,48 @@ class Setup(unittest.TestCase):
         os.makedirs(b.at("exam"))
         open(b.at("exam", "成績.html"), "w").close()
         self.assertIn("按 Enter 打開成績", b.run("exam.ps1", keys="\n")[1])
+
+    @unittest.skipIf(WIN, "真的 Windows 上直接把包拖上去就是在測")
+    def test_import(self):
+        """匯入角色：壓縮檔不用先解開；一次拖好幾包，有人物表的先做；壞檔、拖錯、還沒裝工具都講清楚，解開的暫存不會留著。"""
+        b = self.box(real=True)
+        shape = struct.pack(">IIBBBBB", 600, 800, 8, 0, 0, 0, 0)
+        part = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+        pic = b"\x89PNG\r\n\x1a\n" + part(b"IHDR", shape) + part(b"IDAT", zlib.compress((b"\0" + b"\x80" * 600) * 800)) + part(b"IEND", b"")
+        said = io.BytesIO()
+        with wave.open(said, "wb") as w:
+            w.setparams((1, 2, 24000, 0, "NONE", ""))
+            w.writeframes(b"".join(struct.pack("<h", 3000 * (i // 60 % 2) - 1500) for i in range(24000)))
+        table = "編號,名字,性別,年齡,身高\r\nACT01,小安,女,30,163\r\n".encode("utf-8-sig")
+        people = {"角色包/people.csv": table, **{"角色包/ACT01_小安/%s.png" % n: pic for n in ("頭部錨點", "臉錨點", "全身正面")}}
+
+        def put(name, files):
+            at = os.path.join(b.dir, name)
+            with open(at, "wb") as f:
+                f.write(pack(files) if isinstance(files, dict) else files)
+            return at
+        cast, voice = put("角色 (1).zip", people), put("聲音小包.zip", {"聲音小包/F001_小安.wav": said.getvalue()})
+        broken, other = put("下載一半.zip", pack(people)[:900]), put("角色.rar", b"Rar!")
+        look = "import json, sys; sys.path.insert(0, %r); import config, store; print(json.dumps(store.Store(config.load().path('data')).library()[1]['people']))" % os.path.join(b.root, "home")
+        now = lambda: json.loads(subprocess.run([sys.executable, "-c", look], check=True, stdout=subprocess.PIPE).stdout.decode())
+        for given, code, text in (((), 1, "整個壓縮檔（zip）"), ((other,), 1, "「角色.rar」不是資料夾，也不是 zip"), ((broken,), 1, "「下載一半.zip」打不開，可能沒有下載完整"),
+                                  ((voice,), 1, "先把整包角色拖進來")):
+            got, out = b.run("import-seeds.ps1", *given)
+            self.assertEqual((got, text in out, "Exception" in out, os.path.exists(b.at("data", "tmp", "unpack"))), (code, True, False, False), out)
+        self.assertEqual(now(), [])
+        code, out = b.run("import-seeds.ps1", voice, cast, keys="\n\n")     # 先後拖反了也沒關係
+        self.assertEqual(code, 0, out)
+        self.assertLess(out.index("第 1 包，共 2 包：角色 (1).zip"), out.index("第 2 包，共 2 包：聲音小包.zip"))
+        self.assertIn("補好了，聲音 1 位：F001", out)
+        self.assertEqual((out.count("讀到 1 位角色"), out.count("匯入好了"), "check" in out), (1, 2, False), out)      # 講過的不重複，也不講只有工程師看得懂的
+        self.assertEqual([(p["name"], p["alias"], bool(p["voice"]["chat"]), len(p["img"])) for p in now()], [("F001", "小安", True, 3)])
+        self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
+        with zipfile.ZipFile(cast) as z:                             # 資料夾照舊；自己的資料夾不會被清掉
+            z.extractall(os.path.join(b.dir, "解開的"))
+        code, out = b.run("import-seeds.ps1", os.path.join(b.dir, "解開的"), keys="\n")
+        self.assertEqual((code, "第 1 包" in out, os.path.exists(os.path.join(b.dir, "解開的", "角色包", "people.csv"))), (0, False, True), out)
+        shutil.rmtree(b.at("engine"))
+        self.assertIn("先點「2 安裝工具」", b.run("import-seeds.ps1", cast)[1])
 
     @unittest.skipIf(WIN, "真的 Windows 上直接點「啟動」「停止」就是在測")
     def test_start_at_login(self):

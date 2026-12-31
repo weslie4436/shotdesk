@@ -529,7 +529,9 @@ def add_to(store, said, rows, dry=False):
     for f in said:
         name, p = os.path.basename(f), who.get(owner_of(f))
         if not p:
-            told.append("聲音「%s」對不到選角板上的人，先跳過。檔名前面要是流水號，例如 F001.wav。" % name)
+            code = owner_of(f).upper()                                          # 編號寫對了，只是那一位還沒匯入：不要叫人去改檔名
+            told.append("選角板上還沒有 %s，「%s」先跳過。那一位匯入之後，這一包再拖一次。" % (code, name) if re.fullmatch(r"ACT\d\d|[FM]\d{3}", code)
+                        else "聲音「%s」對不到選角板上的人，先跳過。檔名前面要是流水號，例如 F001.wav。" % name)
         elif p["id"] in heard:
             told.append("%s：有兩個聲音，「%s」沒有用。" % (p["name"], name))
         elif not seconds(f):
