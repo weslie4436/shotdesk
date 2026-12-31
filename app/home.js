@@ -272,7 +272,7 @@
       const since = H.seq[from] || 0, r = await call("GET", `/api/sync?film=${film}&since=${since}`);
       if (await moved(r.era)) { retry = true; return; }
       const twice = await take(r, film, began, !since);
-      Object.assign(A.home, { run: r.run || null, info: (r.run && r.info) || r.hint || r.info || "", hint: r.hint || "", gate: r.gate || "", fast: r.fast || [], site: r.site || "", pace: r.pace || 0, still: r.still || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night) A.night = { ...A.night, ...r.night, ...changed() };
+      Object.assign(A.home, { run: r.run || null, info: (r.run && r.info) || r.hint || r.info || "", hint: r.hint || "", gate: r.gate || "", fast: r.fast || [], site: r.site || "", pace: r.pace || 0, still: r.still || 0, rough: r.rough || 0, device: r.device || "", saved: r.saved || null, at: Date.now() }); if (r.night) A.night = { ...A.night, ...r.night, ...changed() };
       if (!twice && asked === H.seq) H.seq[from] = r.seq;       /* 中途有人把 seq 清掉，就是要重新問一遍，不要又記回去 */
       const first = !H.on(); miss = 0; set("on"); if (first || late) { late = false; H.push(); } SD.draw(); mend(first);
     } catch (e) {

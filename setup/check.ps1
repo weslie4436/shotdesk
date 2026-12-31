@@ -36,10 +36,13 @@ $base = Get-Place 'data'
 $free = Get-FreeGb $base
 $list = Read-Json "$PSScriptRoot/models.json"
 $sum = Get-Sum ($list.files | Where-Object { $k = $_.set; @($list.sets | Where-Object { $_.key -eq $k -and $_.when -eq 'must' }).Count }) 'gb'
+$had = @()
 foreach ($r in $list.roles) {
-    # 每個位子選的那一顆。影片一組有兩個檔，首尾幀和參考圖各算各的；自己指定的不知道多大，就不算
+    # 每個位子選的那一顆。影片一組有兩個檔，首尾幀和參考圖各算各的；兩格靜圖選同一顆只算一次；自己指定的不知道多大，就不算
     $k = [string]$Cfg.models.($r.key)
-    $sum += Get-Sum ($list.files | Where-Object { $as = $_.PSObject.Properties['as']; $_.set -eq $k -and -not ($as -and $as.Value -ne $r.key -and @('fl', 'ref') -contains $as.Value) }) 'gb'
+    $mine = @($list.files | Where-Object { $as = $_.PSObject.Properties['as']; $_.set -eq $k -and $had -notcontains "$k $($_.what)" -and -not ($as -and $as.Value -ne $r.key -and @('fl', 'ref') -contains $as.Value) })
+    $had += @($mine | ForEach-Object { "$k $($_.what)" })
+    $sum += Get-Sum $mine 'gb'
 }
 $need = [Math]::Ceiling($sum) + 15 + 40
 $drive = [IO.Path]::GetPathRoot($base)

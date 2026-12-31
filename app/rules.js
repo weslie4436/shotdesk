@@ -22,7 +22,7 @@ window.SD_RULES = {
     "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
     "video/mp4": ".mp4", "video/quicktime": ".mov"
   },
-  "guess_minutes": { "video": 8, "preview": 3, "still": 1.5, "voice": 0.3 },
+  "guess_minutes": { "video": 8, "preview": 3, "still": 1.5, "rough": 0.5, "voice": 0.3 },
 
   "states": [
     { "key": "short", "label": "缺料", "hint": "還少東西，生不了" },

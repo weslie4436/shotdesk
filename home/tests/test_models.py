@@ -119,6 +119,7 @@ class ModelsTest(unittest.TestCase):
             if "still" in s.get("for", []):
                 self.assertIn(s["like"], graph.STILL)
                 self.assertTrue(s["looks"])
+                self.assertEqual(s["for"], list(models.STILLS))                  # 看構圖和正式，能坐的一樣
         for x in t["roles"] + t["sets"]:
             for r in x.get("looks") or []:
                 re.compile(r)
@@ -231,27 +232,30 @@ class ModelsTest(unittest.TestCase):
     def test_take(self):
         """打的字：代號、網址、名字混著打也行。看得出放哪裡就換，看不出就回要問什麼，看不懂的講出來。"""
         got = models.take(self.cfg, " Small，klein9  turbo ollama run someone/x:7b nope")
-        self.assertEqual(got, {"sets": ["turbo"], "say": ["首尾幀影片、參考圖影片換成 H3 小一號", "靜圖換成 FLUX.2 klein 9B", "本地副導換成 someone/x:7b"], "ask": [], "bad": got["bad"]})
+        both = [{"key": "rough", "name": "看構圖的靜圖"}, {"key": "still", "name": "正式的靜圖"}]
+        self.assertEqual(got, {"sets": ["turbo"], "say": ["首尾幀影片、參考圖影片換成 H3 小一號", "本地副導換成 someone/x:7b"], "ask": [{"text": "klein9", "seats": both}], "bad": got["bad"]})      # 靜圖有兩格，要放哪格問你
         self.assertIn("沒有「nope」這一組，有的是 video、main、small", got["bad"][0])
         with open(self.file, encoding="utf-8") as f:
-            self.assertEqual(json.load(f)["models"], {"fl": "small", "ref": "small", "still": "klein9", "writer": "someone/x:7b"})
+            self.assertEqual(json.load(f)["models"], {"fl": "small", "ref": "small", "writer": "someone/x:7b"})
         at = HF + "someone/thing/resolve/main/"
         Hub.files = {"/someone/thing/resolve/main/%s.safetensors" % k: packed(v) for k, v in {"still": HEADS["klein4"], "video": HEADS["fl"], "read": HEADS["encoder"], "odd": {"x": [1]}}.items()}
 
         def ask(text):
             got = models.take(self.cfg, text)
             return [s["key"] for q in got["ask"] for s in q["seats"]] or got["say"] + got["bad"]
-        self.assertEqual(ask(at + "still.safetensors"), ["靜圖換成 still.safetensors"])
+        self.assertEqual(ask(at + "still.safetensors"), ["rough", "still"])                     # 認得出是靜圖，只問哪一格
         self.assertEqual(ask(at + "read.safetensors"), ["影片的文字讀取器換成 read.safetensors"])
         self.assertEqual(ask(at + "video.safetensors"), ["fl", "ref"])
         self.assertEqual(ask(at + "odd.safetensors"), ["fl", "ref", "encoder"])                  # 靜圖一定認得出來，所以不會問要不要放靜圖
-        self.assertEqual(ask(at + "locked.safetensors"), ["fl", "ref", "encoder", "still"])
+        self.assertEqual(ask(at + "locked.safetensors"), ["fl", "ref", "encoder", "rough", "still"])
         self.assertEqual(ask(HF + "someone/thing-GGUF/blob/main/x-Q4.gguf"), ["本地副導換成 hf.co/someone/thing-GGUF:x-Q4.gguf"])
         self.assertIn("引擎讀不了 .gguf", ask("x-Q4.gguf")[0])
         self.assertIn("資料夾裡沒有 沒有.safetensors", ask("沒有.safetensors")[0])
         self.assertIn("只認得 Hugging Face 的檔案網址", ask("https://example.com/x.safetensors")[0])
         f = next(f for f in self.t["files"] if f["set"] == "main" and f["as"] == "ref")           # 貼的就是清單上那個檔：只換它本來那個位子
         self.assertEqual(ask(HF + "%s/blob/main/%s" % (f["repo"], f["path"])), ["參考圖影片換成 H3 主線"])
+        f = next(f for f in self.t["files"] if f["set"] == "qwen21" and f["as"] == "model")       # 清單上的靜圖模型：一樣問哪一格
+        self.assertEqual(ask(HF + "%s/blob/main/%s" % (f["repo"], f["path"])), ["rough", "still"])
         self.assertEqual([models.pick(self.cfg, k)["value"] for k in ("fl", "ref")], ["small", "main"])
 
     def test_need(self):
@@ -259,7 +263,7 @@ class ModelsTest(unittest.TestCase):
         n = models.need(self.cfg)
         self.assertEqual((n["sets"], n["bad"]), (["video", "acting", "voice", "check", "main", "enc4", "klein4", "gemma12"], []))
         self.assertEqual(len({f["key"] for f in n["files"]}), len(n["files"]))
-        self.assertAlmostEqual(sum(f["gb"] for f in n["files"]), 86.1, 0)
+        self.assertAlmostEqual(sum(f["gb"] for f in n["files"]), 86.1, 0)                        # 兩格靜圖選同一顆，只抓一份
         self.assertFalse(any(f["have"] for f in n["files"]))
         for f in n["files"]:
             self.assertEqual(bool(f["ollama"]), not f["to"])
@@ -275,8 +279,9 @@ class ModelsTest(unittest.TestCase):
         mine = next(x for x in f if x["name"] == "my.safetensors")
         self.assertEqual({k: mine[k] for k in ("repo", "rev", "path", "to", "have")}, {"repo": "someone/thing", "rev": "v2", "path": "a b/my.safetensors", "to": self.cfg.path("models", "diffusion_models"), "have": False})
         self.put("my.safetensors", HEADS["qwen21"])
-        extra = [x["what"] for x in models.need(self.cfg)["files"] if x["what"] not in {y["what"] for y in f}]
-        self.assertEqual(extra, [x["what"] for x in self.t["files"] if x["set"] == "qwen21" and x["as"] != "model" and base_not_in(x, f)])
+        extra = [x["name"] for x in models.need(self.cfg)["files"] if x["name"] not in {y["name"] for y in f}]
+        self.assertEqual(extra, [models.base(x) for x in self.t["files"] if x["set"] == "qwen21" and x["as"] != "model" and base_not_in(x, f)])
+        self.assertTrue(extra)
         # 自己放的檔不見了：講出來，不會叫它去抓
         self.put("gone.safetensors", HEADS["fl"], "fl")
         models.choose(self.cfg, "fl", "gone.safetensors")
@@ -293,7 +298,9 @@ class ModelsTest(unittest.TestCase):
         text = "\n".join(run("show")["lines"])
         for want in ("*main ", "*enc4 ", "*klein4 ", "*gemma12", " turbo ", "FLUX.2 klein 9B　要先登入來源網頁"):
             self.assertIn(want, text)
-        self.assertEqual(run("take", "klein9", "flash")["say"], ["靜圖換成 FLUX.2 klein 9B"])
+        got = run("take", "klein9", "small")
+        self.assertEqual((got["say"], [q["key"] for q in got["ask"][0]["seats"]]), (["首尾幀影片、參考圖影片換成 H3 小一號"], ["rough", "still"]))
+        self.assertEqual(run("choose", "rough", "klein9")["say"], "看構圖的靜圖換成 FLUX.2 klein 9B")
         self.assertIn("*klein9", "\n".join(run("show")["lines"]))
         self.assertEqual(run("choose", "fl", "small"), {"say": "首尾幀影片換成 H3 小一號", "bad": ""})
         self.assertIn("不是給這個位子用的", run("choose", "fl", "klein4")["bad"])
@@ -350,7 +357,7 @@ class ModelsTest(unittest.TestCase):
         """設定檔手動打錯：不會當掉，講得出是哪個位子、打了什麼，網頁上也看得到。"""
         with open(self.file, "w", encoding="utf-8") as f:
             json.dump({"base": self.tmp.name, "models": {"still": "kelin4", "writer": 3}}, f)
-        self.assertEqual(models.trouble(self.cfg, "still"), "靜圖：「kelin4」不在清單上，也不是檔名。到進階設定換一顆")
+        self.assertEqual(models.trouble(self.cfg, "still"), "正式的靜圖：「kelin4」不在清單上，也不是檔名。到進階設定換一顆")
         self.assertIn("本地副導：「3」不在清單上", models.trouble(self.cfg, "writer"))
         r = models.options(self.cfg)["roles"]
         self.assertEqual([x for x in r if x["key"] == "still"][0]["list"][-1]["v"], "kelin4")

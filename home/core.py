@@ -118,13 +118,13 @@ def said_text(l):
 
 
 CODE = re.compile(r"^[FM]\d{3}$")                     # 演員的流水號：女生 F001 起、男生 M001 起
-CALL = re.compile(r"(?<![A-Za-z0-9０-９播])(?<!播 )[FMＦＭ]\s?[0-9０-９]{1,3}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))", re.I)
+CALL = re.compile(r"(?<![A-Za-z0-9０-９播])(?<!播 )[FMＦＭ]\s?[0-9０-９]{1,5}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))", re.I)
 
 
 def code_of(s):
-    """f1、F01、全形的 Ｆ００１ → F001。不是流水號就是空的。跟 app/core.js 的 SD.codeOf 一樣。"""
-    m = re.fullmatch(r"\s*([FM])\s?([0-9]{1,3})\s*", unicodedata.normalize("NFKC", str(s or "")), re.I)
-    return "%s%03d" % (m.group(1).upper(), int(m.group(2))) if m and int(m.group(2)) else ""
+    """f1、F01、F0001（副導真的會多寫一個 0）、全形的 Ｆ００１ → F001。不是流水號就是空的。跟 app/core.js 的 SD.codeOf 一樣。"""
+    m = re.fullmatch(r"\s*([FM])\s?([0-9]{1,5})\s*", unicodedata.normalize("NFKC", str(s or "")), re.I)
+    return "%s%03d" % (m.group(1).upper(), int(m.group(2))) if m and 0 < int(m.group(2)) < 1000 else ""
 
 
 def called(text, people):

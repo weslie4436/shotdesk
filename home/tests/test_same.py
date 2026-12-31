@@ -53,7 +53,7 @@ class Same(unittest.TestCase):
         import writer
         cast = [{"id": "ACT01", "name": "F001", "alias": "早班主播"}, {"id": "ACT02", "name": "F012", "alias": "短髮(圓框)"}, {"id": "ACT26", "name": "M004", "alias": "值班店長"}, {"id": "ACT31", "name": "M009", "alias": "院長"},
                 {"id": "ACT40", "name": "林主播", "alias": "主播"}, {"id": "ACT41", "name": "小安", "alias": ""}, {"id": "ACT42", "name": "老王"}]
-        names = ["F001", "f1", "F01", "Ｆ００１", "ｆ １", "F 12", "f012", "F000", "F0010", "M4", "m9", "M001", "主播", "早班主播", "林主播", "值班店長", "店長", "院長", "短髮(圓框)", "小安", "安", "老王", "路人", "", "ACT26", "F001 主播"]
+        names = ["F001", "f1", "F01", "Ｆ００１", "ｆ １", "F 12", "f012", "F0012", "F000", "F0010", "F1001", "M4", "m9", "M001", "主播", "早班主播", "林主播", "值班店長", "店長", "院長", "短髮(圓框)", "小安", "安", "老王", "路人", "", "ACT26", "F001 主播"]
         texts = ["f1 從門口走進來，Ｆ１２ 跟在後面。", "電視在播 F1，F1盯著看", "F1 賽車、M1 筆電、M4的手", "值班店長走進院長室，院長抬頭，院長的位子空著", "AF001 和 F0012 和 F001", "主播看早班主播", "短髮(圓框)坐著", "小安看 f1", "", "播F1", "F001M004"]
         rows = ["f1（小聲）：你有看 F1 嗎？", "值班店長：院長找你", "△ 院長：看 f1", "鏡頭：F，f1 偏左邊", "場景：f1 的家", "F1 遲到：m4 很生氣", "f1在滑手機，m4衝進來", "路人（畫面外）：F1！", "（停 1 秒）"]
         js = """global.window = global; require(%r); require(%r); const [cast, names, texts, rows] = JSON.parse(require("fs").readFileSync(0, "utf8"));
@@ -66,9 +66,9 @@ console.log(JSON.stringify([names.map(SD.codeOf), names.map((n) => (n ? ids(n) :
         self.assertEqual(ids, [(core.who_is(n, cast) or {}).get("id", "") for n in names])
         self.assertEqual(acts, [core.called(t, cast) for t in texts])
         self.assertEqual(script, writer.named("\n".join(rows), cast))
-        self.assertEqual(dict(zip(names, ids)), {**dict.fromkeys(["F001", "f1", "F01", "Ｆ００１", "ｆ １", "早班主播", "F001 主播"], "ACT01"), **dict.fromkeys(["F 12", "f012", "短髮(圓框)"], "ACT02"), **dict.fromkeys(["M4", "值班店長", "店長", "ACT26"], "ACT26"), **dict.fromkeys(["m9", "院長"], "ACT31"),
-                                                 **dict.fromkeys(["主播", "林主播"], "ACT40"), **dict.fromkeys(["小安", "安"], "ACT41"), "老王": "ACT42", **dict.fromkeys(["F000", "F0010", "M001", "路人", ""], "")})
-        self.assertEqual(acts[:7], ["F001 從門口走進來，F012 跟在後面。", "電視在播 F1，F001盯著看", "F1 賽車、M1 筆電、M004的手", "M004走進院長室，M009抬頭，院長的位子空著", "AF001 和 F0012 和 F001", "主播看F001", "F012坐著"])
+        self.assertEqual(dict(zip(names, ids)), {**dict.fromkeys(["F001", "f1", "F01", "Ｆ００１", "ｆ １", "早班主播", "F001 主播"], "ACT01"), **dict.fromkeys(["F 12", "f012", "F0012", "短髮(圓框)"], "ACT02"), **dict.fromkeys(["M4", "值班店長", "店長", "ACT26"], "ACT26"), **dict.fromkeys(["m9", "院長"], "ACT31"),
+                                                 **dict.fromkeys(["主播", "林主播"], "ACT40"), **dict.fromkeys(["小安", "安"], "ACT41"), "老王": "ACT42", **dict.fromkeys(["F000", "F0010", "F1001", "M001", "路人", ""], "")})
+        self.assertEqual(acts[:7], ["F001 從門口走進來，F012 跟在後面。", "電視在播 F1，F001盯著看", "F1 賽車、M1 筆電、M004的手", "M004走進院長室，M009抬頭，院長的位子空著", "AF001 和 F012 和 F001", "主播看F001", "F012坐著"])
         self.assertIn("F001 遲到：m4 很生氣", script, "冒號前面不只是名字的，一個字都不能掉")
         self.assertEqual(script.split("\n")[:4], ["F001（小聲）：你有看 F1 嗎？", "M004：院長找你", "△ M009：看 F001", "鏡頭：F，F001 偏左邊"])
 

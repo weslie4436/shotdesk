@@ -89,6 +89,9 @@ def installed(cfg):
     return sorted(out)
 
 
+STILLS = ("rough", "still")       # 兩個位子都是靜圖模型：先看構圖的、正式的。能坐的一樣，認檔案的方法也一樣
+
+
 def alike(text, t):
     """檔頭那段文字像哪一種：看裡面有哪些零件，引擎也是這樣認的。回傳位子和清單的代號，例如 {"klein9"}、{"fl", "ref"}。"""
     return {x["key"] for x in t["roles"] + t["sets"] if x.get("looks") and text and all(re.search(r, text) for r in x["looks"])}
@@ -174,7 +177,7 @@ def pick(cfg, key, t=None, value=None):
         return {"key": key, "value": value, "name": s["name"], "set": value, "files": parts_of(t, key, value), "like": value, "bad": ""}
     f = own(t, r, value)
     out = {"key": key, "value": value, "name": f["what"] if f else value, "set": "", "files": [f] if f else [], "like": "", "bad": "" if f else "「%s」不在清單上，也不是檔名" % value if value else "還沒選"}
-    if f and key == "still" and there(cfg, f):               # 讀取器和解圖的零件要配同一家的，看檔頭才知道是哪一家
+    if f and key in STILLS and there(cfg, f):               # 讀取器和解圖的零件要配同一家的，看檔頭才知道是哪一家
         out["like"] = next((s["key"] for s in t["sets"] if fits(t, key, s["key"]) and s["key"] in kinds(where(cfg, f), t)), "")
         out["files"] += [x for x in t["files"] if out["like"] and x["set"] == out["like"] and x.get("as") != "model"]
         out["bad"] = "" if out["like"] else stranger(t, base(f))
@@ -199,8 +202,8 @@ def trouble(cfg, key, t=None):
     return "%s選的是 %s，還沒抓齊。在電腦上點「3 下載模型」，或到進階設定抓" % (name, p["name"])
 
 
-def names(cfg, t=None):
-    """給引擎的檔名，graph.video 和 graph.still 用的就是這一份。"""
+def names(cfg, t=None, seat="still"):
+    """給引擎的檔名，graph.video 和 graph.still 用的就是這一份。seat 是這次的靜圖要用哪個位子的：看構圖的，還是正式的。"""
     t = t or table()
 
     def part(code, kind):
@@ -209,10 +212,10 @@ def names(cfg, t=None):
     def main(key):
         p = pick(cfg, key, t)
         return base(p["files"][0]) if p["files"] else ""
-    like = pick(cfg, "still", t)["like"]
+    like = pick(cfg, seat, t)["like"]
     return {"fl": main("fl"), "ref": main("ref"), "encoder": main("encoder"), "video_vae": part("video", "video_vae"), "audio_vae": part("video", "audio_vae"),
             "turbo": {k: part("turbo", k) for k in ("fl", "ref")}, "flash": {k: part("flash", k) for k in ("fl", "ref")},
-            "still": {"like": next((s["like"] for s in t["sets"] if s["key"] == like), ""), "model": main("still"), "encoder": part(like, "reader"), "vae": part(like, "vae"), "lora": part(like, "lora")}}
+            "still": {"like": next((s["like"] for s in t["sets"] if s["key"] == like), ""), "model": main(seat), "encoder": part(like, "reader"), "vae": part(like, "vae"), "lora": part(like, "lora")}}
 
 
 def writer(cfg):
@@ -240,7 +243,7 @@ def options(cfg):
             mine = [x for x in installed(cfg) if x not in {f.get("ollama") for f in t["files"]}]
         else:
             d = cfg.path("models", r["to"])
-            like = {key} if key != "still" else {s["key"] for s in t["sets"] if fits(t, key, s["key"])}
+            like = {key} if key not in STILLS else {s["key"] for s in t["sets"] if fits(t, key, s["key"])}
             mine = [x for x in (sorted(os.listdir(d)) if os.path.isdir(d) else []) if x not in known and FILE.match(x) and like & kinds(os.path.join(d, x), t)]
         rows += [row(x, x, pick(cfg, key, t, x)["files"], "你自己放的", True) for x in mine]
         if not now["set"] and now["value"]:                    # 你指定的那一顆：還沒抓的網址、認不出來的、打錯的，都要看得到
@@ -251,7 +254,7 @@ def options(cfg):
             else:
                 rows.append(row(now["value"], now["name"], now["files"], "你自己指定的", True))
         note = ""
-        if not now["set"] and key != "still" and r["own"] == "file" and now["files"] and there(cfg, now["files"][0]) and key not in kinds(where(cfg, now["files"][0]), t):
+        if not now["set"] and key not in STILLS and r["own"] == "file" and now["files"] and there(cfg, now["files"][0]) and key not in kinds(where(cfg, now["files"][0]), t):
             note = "這個檔看起來不像 H3 的%s，引擎可能不收。先用「試跑」試一次" % ("文字讀取器" if key == "encoder" else "影片模型")
         out.append({"key": key, "name": r["name"], "why": r["why"], "own": r["own"], "to": cfg.path("models", r["to"]) if r.get("to") else "", "now": now["value"], "say": trouble(cfg, key, t), "note": note, "list": rows})
     at = cfg.path("models")
@@ -300,7 +303,7 @@ def tidy(cfg, key, text, t=None):
         if code:
             return code
         k = far(f, t)
-        if key == "still" and k is not None and not any(fits(t, key, x) for x in k):
+        if key in STILLS and k is not None and not any(fits(t, key, x) for x in k):
             raise Bad(stranger(t, base(f)))
         return "https://huggingface.co/%s/resolve/%s/%s" % (hub[1], hub[2], hub[3])
     if re.match(r"^https?://", v):
@@ -313,7 +316,7 @@ def tidy(cfg, key, text, t=None):
         return code
     if not os.path.isfile(os.path.join(at, v)):
         raise Bad("資料夾裡沒有 %s。先把檔案放進 %s" % (v, at))
-    if key == "still" and not any(fits(t, key, k) for k in kinds(os.path.join(at, v), t)):
+    if key in STILLS and not any(fits(t, key, k) for k in kinds(os.path.join(at, v), t)):
         raise Bad(stranger(t, v))
     return v
 
@@ -432,7 +435,9 @@ def take(cfg, text):
         try:
             if not w:
                 continue
-            if s and s.get("for"):
+            if s and set(STILLS) & set(s.get("for") or ()):    # 同一顆可以拿來看構圖，也可以拿來出正式的：要放哪一格問你
+                out["ask"].append({"text": w, "seats": [{"key": k, "name": seats[k]} for k in s["for"]]})
+            elif s and s.get("for"):
                 swap(s["for"], s["key"])
             elif s:
                 out["sets"].append(s["key"])
@@ -466,14 +471,14 @@ def seats_for(cfg, w, t):
                 said.append(str(e))
                 continue
             if fits(t, r["key"], v):                           # 貼的就是清單上、給這個位子的那個檔
-                return [r["key"]]
+                return list(STILLS) if r["key"] in STILLS else [r["key"]]
             f = own(t, r, v)
             like |= (far(f, t) if f.get("repo") else kinds(where(cfg, f), t)) or set()
             ok.append(r["key"])
     if not ok:
         raise Bad(said[0])
     still = any(fits(t, "still", k) for k in like)
-    return [k for k in ok if (k == "still" if still else k in like)] or ok
+    return [k for k in ok if (k in STILLS if still else k in like)] or ok
 
 
 def main(do="", *more):

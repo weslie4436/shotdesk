@@ -47,7 +47,7 @@
   };
   /* 演員的流水號：女生 F001 起、男生 M001 起。f1、F01、全形的 Ｆ００１ 都認得，回傳寫正的；不是流水號就回空的。
      接下一號要看拿掉過的，不然以前劇本裡的 F003 會變成別人 */
-  SD.codeOf = (s) => { const m = /^\s*([FM])\s?(\d{1,3})\s*$/i.exec(String(s || "").normalize("NFKC")); return m && +m[2] ? m[1].toUpperCase() + String(+m[2]).padStart(3, "0") : ""; };
+  SD.codeOf = (s) => { const m = /^\s*([FM])\s?(\d{1,5})\s*$/i.exec(String(s || "").normalize("NFKC")); return m && +m[2] && +m[2] < 1000 ? m[1].toUpperCase() + String(+m[2]).padStart(3, "0") : ""; };
   SD.nextCode = (lib, sex) => SD.nextId([...lib.people.map((p) => p.name || ""), ...(lib.gone || [])], sex === "M" ? "M" : "F", 3);
   /* 插在中間時取中間的號碼（C010 和 C020 之間是 C015），擠不下才往後排。順序看清單位置，不看號碼。
      gone 是用過又拿掉的號碼：不能再發，不然新的 cut 會接收舊 cut 拍過的片和判定。 */
@@ -133,9 +133,9 @@
     it.note = [rest.join("，"), tail.trim()].filter(Boolean).join("。").replace(/。$/, "");
     return it;
   };
-  /* 動作裡叫演員的各種寫法，都換成他的名字：f1、F01、全形的流水號，還有別名（「值班店長」）。台詞一個字都不動。
+  /* 動作裡叫演員的各種寫法，都換成他的名字：f1、F01、F0001、全形的流水號，還有別名（「值班店長」）。台詞一個字都不動。
      「電視在播 F1」「F1 賽車」「M1 筆電」不是演員，「走進院長室」也不是在講院長。別名跟別人的名字撞到（別名主播、另一位叫林主播）就不換 */
-  const CODE = /(?<![A-Za-z0-9０-９]|播\s*)[FMＦＭ]\s?[0-9０-９]{1,3}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))/gi;
+  const CODE = /(?<![A-Za-z0-9０-９]|播\s*)[FMＦＭ]\s?[0-9０-９]{1,5}(?![A-Za-z0-9０-９]|\s*(?:賽車|比賽|轉播|賽事|車隊|筆電|晶片|電腦|手機))/gi;
   const callsIn = (people) => {
     const by = new Map(people.filter((p) => SD.codeOf(p.name)).map((p) => [SD.codeOf(p.name), p.name]));
     const also = people.filter((p) => p.name && (p.alias || "").length > 1 && !people.some((q) => q.name && q.name.includes(p.alias))).sort((a, b) => b.alias.length - a.alias.length)

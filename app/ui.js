@@ -76,6 +76,6 @@
   SD.digits = (v) => h("span", { class: "digits", ref: (el) => setTimeout(() => el.classList.add("live"), 300) }, [...String(v)].map((c, i, all) => h("span", { key: all.length - i + c }, c)));
   SD.takeName = (id) => "第 " + parseInt(id.slice(-2), 10) + " 支";
   SD.mins = (m) => (m < 1 ? "不到 1 分鐘" : m < 60 ? Math.round(m) + " 分鐘" : Math.floor(m / 60) + " 小時" + (Math.round(m % 60) ? " " + Math.round(m % 60) + " 分" : ""));
-  SD.stillMin = () => A.home.still || SD.R.guess_minutes.still; /* 出一張靜圖幾分鐘：你電腦出過就照紀錄，沒有才粗估 */
+  SD.stillMin = (j) => { const k = j && j.rough ? "rough" : "still"; return A.home[k] || SD.R.guess_minutes[k]; }; /* 出一張靜圖幾分鐘：你電腦出過就照紀錄，沒有才粗估。看構圖的另外記 */
   SD.clock = (start, add) => { const [a, b] = start.split(":").map(Number), t = (a * 60 + b + Math.round(add)) % 1440; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
 })();

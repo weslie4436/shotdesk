@@ -16,7 +16,7 @@
   "memory": "auto",
   "night": { "start": "00:30", "end": "07:30", "idle_minutes": 15, "busy_gpu_percent": 25 },
   "video": { "sampler": "res_multistep" },
-  "models": { "fl": "main", "ref": "main", "encoder": "enc4", "still": "klein4", "writer": "gemma12" },
+  "models": { "fl": "main", "ref": "main", "encoder": "enc4", "rough": "klein4", "still": "klein4", "writer": "gemma12" },
   "writer": { "port": 8793 },
   "voice": { "breezy_port": 8794, "acting_port": 8795 }
 }

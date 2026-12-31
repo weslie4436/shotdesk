@@ -1,6 +1,6 @@
 {
   "checked": "2026-12-31",
-  "note": "三邊看同一份：3 下載模型、主機程式、網頁的進階設定。roles 是可以換模型的五個位子，sets 是可以放進去的，when：must 一定要、pick 選到才抓、later 之後再說。gb 是 2026-12-30 向 Hugging Face 查到的大小（ollama 那兩個除外）。下載前程式會再查一次確切大小和檢查碼，對不上就不收。looks 是認檔頭用的：你放自己的檔案，靠它知道是哪一家的。",
+  "note": "三邊看同一份：3 下載模型、主機程式、網頁的進階設定。roles 是可以換模型的六個位子，sets 是可以放進去的，when：must 一定要、pick 選到才抓、later 之後再說。gb 是 2026-12-30 向 Hugging Face 查到的大小（ollama 那兩個除外）。下載前程式會再查一次確切大小和檢查碼，對不上就不收。looks 是認檔頭用的：你放自己的檔案，靠它知道是哪一家的。",
   "licenses": {
     "h3": { "name": "MiniMax H3 Community License", "say": "台灣可以用。成品不能在美國、歐盟、英國、南韓使用或展示；拿來賺錢前要再確認授權。條款寫明不能拿來繞過它的安全防護，用它改出來的版本也算。" },
     "apache": { "name": "Apache 2.0", "say": "可商用。" },
@@ -17,7 +17,8 @@
     { "key": "fl", "name": "首尾幀影片", "to": "diffusion_models", "own": "file", "why": "給它第一張和最後一張圖，它把中間補起來。", "looks": ["\"(model\\.diffusion_model\\.)?video_patch_proj\\.weight\"", "\"(model\\.diffusion_model\\.)?condition_proj\\.weight\""] },
     { "key": "ref", "name": "參考圖影片", "to": "diffusion_models", "own": "file", "why": "給它臉、身體、場景的圖，它自己組。", "looks": ["\"(model\\.diffusion_model\\.)?video_patch_proj\\.weight\"", "\"(model\\.diffusion_model\\.)?condition_proj\\.weight\""] },
     { "key": "encoder", "name": "影片的文字讀取器", "to": "text_encoders", "own": "file", "why": "把提示詞和參考圖讀懂，再交給影片模型。上面兩種共用這一顆。", "looks": ["\"visual\\.deepstack_merger_list\\.0\\.norm\\.weight\"", "\"model\\.layers\\.49\\.self_attn\\.q_proj\\.weight\""] },
-    { "key": "still", "name": "靜圖", "to": "diffusion_models", "own": "file", "why": "出首尾幀的候選圖，還有選角的全身和表情。" },
+    { "key": "rough", "name": "看構圖的靜圖", "to": "diffusion_models", "own": "file", "why": "先快快出幾張看構圖和站位。臉像不像先不管，也不補臉。" },
+    { "key": "still", "name": "正式的靜圖", "to": "diffusion_models", "own": "file", "why": "出正式的首尾幀，還有選角的全身和表情。臉會比對，不像的會補。" },
     { "key": "writer", "name": "本地副導", "own": "ollama", "why": "拆劇本、寫提示詞。寫完就卸載，不跟影片搶顯示卡。" }
   ],
   "sets": [
@@ -28,11 +29,11 @@
     { "key": "enc4", "when": "pick", "for": ["encoder"], "name": "4 位元", "why": "最小的一份。16GB 放不放得下，要等電腦回來測。" },
     { "key": "enc8", "when": "pick", "for": ["encoder"], "name": "8 位元", "why": "比較接近原尺寸。放不進 16GB，要借記憶體，會慢。" },
     { "key": "enc16", "when": "pick", "for": ["encoder"], "name": "原尺寸", "why": "沒有壓過。64GB 記憶體才有機會跑，會更慢。" },
-    { "key": "klein4", "when": "pick", "for": ["still"], "name": "FLUX.2 klein 4B", "like": "flux2", "why": "4 步，整顆放得進 16GB。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*7680\\s*\\]"] },
-    { "key": "klein9", "when": "pick", "for": ["still"], "name": "FLUX.2 klein 9B", "like": "flux2", "why": "4B 的大一號，用法一樣。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*12288\\s*\\]"] },
-    { "key": "flux3", "when": "pick", "for": ["still"], "name": "FLUX 3 Image klein", "like": "flux3", "why": "FLUX 的第三代，16 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?content_mode_blocks\\.image\\.0\\.attn_out\\.weight\""] },
-    { "key": "qwen21", "when": "pick", "for": ["still"], "name": "Qwen-Image 2.1 Turbo", "like": "qwen21", "why": "阿里的新一代，8 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_in\\.text_norm\\.weight\""] },
-    { "key": "qwen25", "when": "pick", "for": ["still"], "name": "Qwen-Image-Edit 2511", "like": "qwen25", "why": "裝加速外掛，4 步。放不進 16GB，會慢；一次只看得懂 3 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_norm\\.weight\""] },
+    { "key": "klein4", "when": "pick", "for": ["rough", "still"], "name": "FLUX.2 klein 4B", "like": "flux2", "why": "4 步，整顆放得進 16GB。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*7680\\s*\\]"] },
+    { "key": "klein9", "when": "pick", "for": ["rough", "still"], "name": "FLUX.2 klein 9B", "like": "flux2", "why": "4B 的大一號，用法一樣。", "looks": ["\"(model\\.diffusion_model\\.)?double_stream_modulation_img\\.lin\\.weight\"", "\"(model\\.diffusion_model\\.)?txt_in\\.weight\"\\s*:\\s*\\{[^}]*\"shape\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*12288\\s*\\]"] },
+    { "key": "flux3", "when": "pick", "for": ["rough", "still"], "name": "FLUX 3 Image klein", "like": "flux3", "why": "FLUX 的第三代，16 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?content_mode_blocks\\.image\\.0\\.attn_out\\.weight\""] },
+    { "key": "qwen21", "when": "pick", "for": ["rough", "still"], "name": "Qwen-Image 2.1 Turbo", "like": "qwen21", "why": "阿里的新一代，8 步。一次看 6 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_in\\.text_norm\\.weight\""] },
+    { "key": "qwen25", "when": "pick", "for": ["rough", "still"], "name": "Qwen-Image-Edit 2511", "like": "qwen25", "why": "裝加速外掛，4 步。放不進 16GB，會慢；一次只看得懂 3 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_norm\\.weight\""] },
     { "key": "gemma12", "when": "pick", "for": ["writer"], "name": "Gemma 4 12B", "why": "整顆放得進顯示卡。" },
     { "key": "gemma26", "when": "pick", "for": ["writer"], "name": "Gemma 4 26B", "why": "大一號，放不進顯示卡，會比較慢。" },
     { "key": "acting", "when": "must", "name": "表演聲音", "why": "唸台詞的主力，你試聽六段都說像台灣人。聽得懂小聲、喘、嘆氣。只能非商用。" },

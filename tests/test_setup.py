@@ -410,7 +410,9 @@ class Setup(unittest.TestCase):
         gb = {k: sum(f["gb"] for f in t["files"] if f["set"] == k) for k in {f["set"] for f in t["files"]}}
         must = sum(gb[s["key"]] for s in t["sets"] if s["when"] == "must")
         self.assertEqual(need(), math.ceil(round(must + gb["main"] + gb["enc4"] + gb["klein4"] + gb["gemma12"], 3)) + 55)
-        self.assertEqual(need(encoder="enc16", still="qwen25", ref="alt", writer="someone/x:7b"), math.ceil(round(must + gb["main"] / 2 + gb["alt"] + gb["enc16"] + gb["qwen25"], 3)) + 55)
+        other = must + gb["main"] / 2 + gb["alt"] + gb["enc16"] + gb["qwen25"]
+        self.assertEqual(need(encoder="enc16", rough="qwen25", still="qwen25", ref="alt", writer="someone/x:7b"), math.ceil(round(other, 3)) + 55)                 # 兩格靜圖放同一顆，只算一次
+        self.assertEqual(need(encoder="enc16", still="qwen25", ref="alt", writer="someone/x:7b"), math.ceil(round(other + gb["klein4"], 3)) + 55)
 
     def test_check_finds_trouble(self):
         code, out = self.box(ram=32, driver="560.94", free=50).run("check.ps1")
@@ -495,13 +497,13 @@ class Setup(unittest.TestCase):
         Site.trees.update({"o/main": {"diffusion_models/a.safetensors": "drop", "diffusion_models/a2.safetensors": "ok", "vae/b.safetensors": "norange"}, "o/voice": {"x-q8_0.gguf": "ok", "x-q4_0.gguf": "ok", "y-q8_0.gguf": "ok"},
                            "o/still": {"k4.safetensors": "ok", "r4.safetensors": "ok", "r9.safetensors": "ok", "t.safetensors": "ok"}, "o/nine": {"k9.safetensors": "403"}, "o/gate": 403,
                            "some/mine": {"sub/my k4.safetensors": "ok", "video.safetensors": "ok", "odd.safetensors": "ok"}})
-        one, pick = {"by": "x", "lic": "x", "gb": 0.1, "place": "models"}, [("main", ["fl", "ref"], "主線"), ("klein4", ["still"], "四號"), ("klein9", ["still"], "九號"), ("gemma12", ["writer"], "副導十二"), ("gemma26", ["writer"], "副導二六")]
+        one, pick = {"by": "x", "lic": "x", "gb": 0.1, "place": "models"}, [("main", ["fl", "ref"], "主線"), ("klein4", ["rough", "still"], "四號"), ("klein9", ["rough", "still"], "九號"), ("gemma12", ["writer"], "副導十二"), ("gemma26", ["writer"], "副導二六")]
         b.write("models.json", {
             "licenses": {"x": {"name": "x", "say": "x"}},
             "roles": [{"key": "fl", "name": "首尾幀影片", "to": "diffusion_models", "own": "file", "why": "", "looks": ['"video\\.w"']}, {"key": "ref", "name": "參考圖影片", "to": "diffusion_models", "own": "file", "why": "", "looks": ['"video\\.w"']},
-                      {"key": "still", "name": "靜圖", "to": "diffusion_models", "own": "file", "why": ""}] + ([{"key": "writer", "name": "本地副導", "own": "ollama", "why": ""}] if writer else []),
+                      {"key": "rough", "name": "看構圖的靜圖", "to": "diffusion_models", "own": "file", "why": ""}, {"key": "still", "name": "正式的靜圖", "to": "diffusion_models", "own": "file", "why": ""}] + ([{"key": "writer", "name": "本地副導", "own": "ollama", "why": ""}] if writer else []),
             "sets": [{"key": "base", "when": "must", "name": "共用的", "why": ""}, {"key": "voice", "when": "must", "name": "聲音", "why": ""}]
-            + [{"key": k, "when": "pick", "for": at, "name": name, "why": "", **({"like": "x", "looks": ['"%s\\.w"' % ("four" if k == "klein4" else "nine")]} if at == ["still"] else {})} for k, at, name in pick if writer or at != ["writer"]]
+            + [{"key": k, "when": "pick", "for": at, "name": name, "why": "", **({"like": "x", "looks": ['"%s\\.w"' % ("four" if k == "klein4" else "nine")]} if "still" in at else {})} for k, at, name in pick if writer or at != ["writer"]]
             + [{"key": "turbo", "when": "later", "name": "加速", "why": ""}, {"key": "gate", "when": "later", "name": "要登入", "why": ""}],
             "files": [
                 dict(one, set="base", repo="o/main", path="vae/b.safetensors", to="vae", what="轉畫面"),
@@ -547,14 +549,16 @@ class Setup(unittest.TestCase):
         self.assertEqual(b.read("models", "vae", "b.safetensors"), blob(400000, 5))
 
     def test_models_switch(self):
-        """打代號：某個位子的就換成它，其他的是加抓；打錯會再問一次。要登入的講得出去哪裡登入、檔案放哪裡，放好再跑一次就核對。"""
+        """打代號：某個位子的就換成它（靜圖有兩格，會問放哪格），其他的是加抓；打錯會再問一次。要登入的講得出去哪裡登入、檔案放哪裡，放好再跑一次就核對。"""
         b = self.box()
         self.lists(b)
-        code, out = b.run("models.ps1", keys="nope\nklein9, turbo\n")
+        code, out = b.run("models.ps1", keys="nope\nklein9, turbo\n1,2\n")
         self.assertEqual(code, 1, out)
         self.assertIn("沒有「nope」這一組", out)
-        self.assertIn("靜圖換成 九號", out)
-        self.assertEqual(self.chosen(b), {"still": "klein9"})
+        self.assertRegex(out, r"klein9 要放在哪個位子？\s+1　看構圖的靜圖\s+2　正式的靜圖")
+        self.assertIn("看構圖的靜圖換成 九號", out)
+        self.assertIn("正式的靜圖換成 九號", out)
+        self.assertEqual(self.chosen(b), {"rough": "klein9", "still": "klein9"})
         self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders"), self.models_in(b, "loras")), (["a.safetensors", "a2.safetensors"], ["r9.safetensors"], ["t.safetensors"]))
         self.assertIn("「九號模型」要登入才能抓。用瀏覽器打開 %s/o/nine，登入、看過條款按同意，把 k9.safetensors 抓下來放進 %s" % (self.site, b.at("models", "diffusion_models")), out)
         with open(b.at("models", "diffusion_models", "k9.safetensors"), "wb") as f:
@@ -570,11 +574,11 @@ class Setup(unittest.TestCase):
         b = self.box()
         self.lists(b)
         hub = "https://huggingface.co/some/mine/blob/main/"
-        code, out = b.run("models.ps1", keys=hub + "sub/my%20k4.safetensors?download=true\n")
+        code, out = b.run("models.ps1", keys=hub + "sub/my%20k4.safetensors?download=true\n2\n")
         self.assertEqual(code, 0, out)
-        self.assertIn("靜圖換成 my k4.safetensors", out)
+        self.assertIn("正式的靜圖換成 my k4.safetensors", out)
         self.assertEqual(self.chosen(b), {"still": "https://huggingface.co/some/mine/resolve/main/sub/my%20k4.safetensors"})
-        self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders")), (["a.safetensors", "a2.safetensors", "my k4.safetensors"], ["r4.safetensors"]))
+        self.assertEqual((self.models_in(b, "diffusion_models"), self.models_in(b, "text_encoders")), (["a.safetensors", "a2.safetensors", "k4.safetensors", "my k4.safetensors"], ["r4.safetensors"]))
         code, out = b.run("models.ps1", keys=hub + "video.safetensors\n2\n")
         self.assertEqual(code, 0, out)
         self.assertRegex(out, r"要放在哪個位子？\s+1　首尾幀影片\s+2　參考圖影片")
@@ -583,7 +587,7 @@ class Setup(unittest.TestCase):
         self.assertIn("video.safetensors", self.models_in(b, "diffusion_models"))
         code, out = b.run("models.ps1", keys=hub + "odd.safetensors\n\nx.gguf\n\n")                 # 看不出是哪一種的：問了說不要，就回去再問要抓什麼
         self.assertRegex(out, r"要放在哪個位子？\s+1　首尾幀影片\s+2　參考圖影片\s")
-        self.assertNotIn("3　靜圖", out)
+        self.assertNotIn("的靜圖", out.split("要放在哪個位子？")[1].split("引擎讀不了")[0])
         self.assertIn("引擎讀不了 .gguf", out)
         self.assertEqual((code, "odd.safetensors" in self.models_in(b, "diffusion_models"), sorted(self.chosen(b))), (0, False, ["ref", "still"]))
 

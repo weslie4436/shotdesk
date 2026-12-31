@@ -112,7 +112,7 @@ class Night:
     def status(self, film=""):
         s, b = self.settings(), self.store.get("backup") or {}
         s.pop("off_at", None)
-        return {"run": self.run, "info": self.info, "hint": self.hint if self.hint and not self.store.takes() else "", "night": s, "fast": self.quicks(), "still": self.store.still_pace(self.cfg.fresh().get("still") or ""), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
+        return {"run": self.run, "info": self.info, "hint": self.hint if self.hint and not self.store.takes() else "", "night": s, "fast": self.quicks(), "still": self.pace("still"), "rough": self.pace("rough"), "saved": {"at": b.get("at", 0), "say": "" if b.get("ok", True) else b.get("say", "")}}
 
     def quicks(self):
         """快速預覽有哪幾種可以用，先用的排前面。都還沒抓就勾了，今晚會照正常的拍，不會整晚退件。"""
@@ -193,7 +193,7 @@ class Night:
         self.wake_up(s)
         self.trims()
         small = [j for j in self.store.jobs("queued") if j["kind"] in SMALL and (j.get("after", 0) <= now() or (j.get("need") and self.store.media_path(j["need"])))]
-        small.sort(key=lambda j: (SMALL.index(j["kind"]), j["made"]))
+        small.sort(key=lambda j: (SMALL.index(j["kind"]), self.which_still(j) != "rough", j["made"]))         # 看構圖的先出：很快就看得到，也少換幾次模型
         quiet = None
         for j in small:
             if j["kind"] != "join" and not self.force:
@@ -459,8 +459,14 @@ class Night:
             if gone:
                 raise Broken(gone)
 
+    @staticmethod
+    def which_still(j):
+        """這張單子用哪個位子的靜圖模型：看構圖的，還是正式的。選角一律用正式的。"""
+        return "rough" if j.get("rough") and not j.get("person") else "still"
+
     def do_still(self, j):
-        self.able("still")
+        seat = self.which_still(j)
+        self.able(seat)
         self.no_writer = ""
         sheet = self.sheet(j)
         if not sheet:
@@ -473,7 +479,7 @@ class Night:
                     except Exception:                 # 那張單子有問題，輪到它的時候會講
                         pass
         text, pics, size, owner, folder, more = sheet
-        use = models.names(self.cfg)
+        use, more = models.names(self.cfg, seat=seat), {**more, **({"rough": True} if seat == "rough" else {})}
         self.only("engine")
         self.engine.start()
         began = time.time()
@@ -503,11 +509,11 @@ class Night:
                 dress.level([path], os.path.join(self.engine.work, "input"), area)
             keep(mid, path, {})
             made.append((mid, path, {}))
-        extra = self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed), self.own(pics[0]) if more.get("kept") else None)       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了
+        extra = [] if seat == "rough" else self.heads.after(made, lambda: self.faces(j), lambda: self.store.next_media(owner, "S"), lambda h: self.redraw(h, use, seed), self.own(pics[0]) if more.get("kept") else None)       # 臉不像的多放一張修過的；出什麼問題，上面那幾張都已經收好了。看構圖的不比臉也不補，要的就是快
         for x in [m for m in made if m[2]] + extra:
             keep(*x)
         if made:
-            self.store.still_pace(self.cfg.fresh().get("still") or "", (time.time() - began) / 60 / len(made))      # 佇列那頁算「今晚幾點拍完」用
+            self.pace(seat, (time.time() - began) / 60 / len(made))      # 佇列那頁算「今晚幾點拍完」用
 
     def copies(self, pics, name="s"):
         """要給模型看的圖放進引擎。模型照圖抄身材，所以衣服圖和他的全身照先推成這個人的身材。回傳 (檔名, 誰的沒推成)。"""
@@ -578,9 +584,13 @@ class Night:
         which, at = "last" if j.get("which") == "last" else "first", self.seen(j.get("layout"))
         return prompt.Script(film, sc, i, lib, graph.clip(sc, i), seen={which: at} if at else None).faces(which)
 
-    def most(self):
-        """現在這顆靜圖模型一次看得懂幾張參考圖。"""
-        return graph.STILL.get(models.names(self.cfg)["still"]["like"], {}).get("most", 6)
+    def pace(self, seat, took=None):
+        """那個位子的靜圖模型，出一張大約幾分鐘。看構圖的不補臉，所以就算兩格放同一顆，也分開記。"""
+        return self.store.still_pace(("rough " if seat == "rough" else "") + str(self.cfg.fresh().get(seat) or ""), took)
+
+    def most(self, seat="still"):
+        """這顆靜圖模型一次看得懂幾張參考圖。"""
+        return graph.STILL.get(models.names(self.cfg, seat=seat)["still"]["like"], {}).get("most", 6)
 
     def sheet(self, j):
         """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
@@ -592,10 +602,13 @@ class Night:
             return None
         which = "last" if j.get("which") == "last" else "first"
         before = self.first_id(film, sc, i)[0] if which == "last" else None
+        was = next((m for m in self.store.media(before) if m["id"] == before), {}) if before else {}
+        if was.get("rough") and self.which_still(j) != "rough":                    # 首幀手上只有構圖那張：臉不算數，正式的尾幀不要照著它畫
+            before = None
         before, at = before if before and self.store.media_path(before) else None, self.seen(j.get("layout"))
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words, seen={**({"first": self.seen(before)} if before else {}), **({which: at} if at else {})})
-        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(), room=bool(self.plate(j)))
-        kept = next((m.get("suit") or {} for m in self.store.media(before) if m["id"] == before), {}) if before else None
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)))
+        kept = was.get("suit") or {} if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {})}
 

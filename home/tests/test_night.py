@@ -58,10 +58,10 @@ class NightTest(unittest.TestCase):
         self.s.db.close()
         self.tmp.cleanup()
 
-    def pic(self, mid):
+    def pic(self, mid, **more):
         p = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), mid + ".png")
         Image.new("RGB", (120, 200), (200, 180, 160)).save(p)
-        self.s.add_media(mid, "still", p, type="image/png")
+        self.s.add_media(mid, "still", p, type="image/png", **more)
 
     def cut(self, n, **more):
         a = (n - 1) * 3
@@ -165,6 +165,51 @@ class NightTest(unittest.TestCase):
         for took in (9, 2, 2):
             self.s.still_pace(was, took)
         self.assertEqual(self.n.status()["still"], 2, "有一批特別久，不影響")
+
+    def test_rough(self):
+        """看構圖的用另外一格選的模型：不比臉、不補臉，圖上記著，時間分開算。選角的單子不管怎麼寫，都用正式那顆。"""
+        self.cfg["models"].update(rough="klein4", still="qwen21")
+        fakes.stock(self.cfg)
+        self.film(self.cut(1, first=None, on=False))
+        self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "img": {"anchor_head": "ACT01_anchor_head"}, "local": False})
+        self.see.at, self.see.away, looked = datetime.datetime(2026, 12, 30, 15, 0), 0, []
+        self.n.heads.after = lambda made, *_: looked.append(len(made)) or []
+        use = {k: models.names(self.cfg, seat=k)["still"]["model"] for k in models.STILLS}
+        self.assertNotEqual(use["rough"], use["still"])
+        self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=2)
+        self.s.add_job("F001", "still", "s2", scene="SC01", cut="C010", which="first", count=3, rough=True)
+        self.s.add_job("", "still", "s3", person="ACT01", view="view_front", count=1, rough=True)
+        self.go()
+        drawn = [(use["rough"] in str(g), sum(x["class_type"] == "SaveImage" for x in g.values())) for g in self.e.sheets]
+        self.assertEqual(drawn, [(True, 3), (False, 2), (False, 1)], "看構圖的先出")
+        self.assertEqual(looked, [2, 1])
+        pics = self.s.media("F001_SC01_C010_S")
+        self.assertEqual([(m.get("rough", False), m["model"]) for m in pics], [(True, use["rough"])] * 3 + [(False, use["still"])] * 2)
+        self.assertFalse(any(m.get("rough") for m in self.s.media("ACT01_S")))
+        self.assertEqual(self.s.jobs(), [], "三張單子都做完了")
+        # 兩格放同一顆，時間也分開記；那一格的檔沒抓齊，只有那種單子做不了
+        self.cfg["models"]["still"] = "klein4"
+        self.n.pace("rough", 0.4)
+        self.n.pace("still", 3)
+        self.assertEqual((self.n.status()["rough"] < 1, self.n.status()["still"]), (True, 3))
+        self.cfg["models"]["rough"] = "klein9"
+        self.s.add_job("F001", "still", "s4", scene="SC01", cut="C010", which="first", count=1, rough=True)
+        self.s.add_job("F001", "still", "s5", scene="SC01", cut="C010", which="first", count=1)
+        self.go()
+        self.assertEqual([(j["id"], j["state"]) for j in self.s.jobs()], [("s4", "failed")])
+        self.assertIn("看構圖的靜圖選的是 FLUX.2 klein 9B", self.s.jobs()[0]["say"])
+
+    def test_last_frame_follows_a_real_first_frame(self):
+        """正式的尾幀照挑好的首幀畫。首幀手上只有「看構圖」那張的話不照著畫，它的臉不算數；看構圖的尾幀就沒關係。"""
+        fakes.stock(self.cfg)
+        self.pic("F001_SC01_C010_S01", which="first", rough=True)
+        self.pic("F001_SC01_C010_S02", which="first")
+        got = []
+        for first, rough in (("S01", False), ("S01", True), ("S02", False), ("", False)):
+            self.film(self.cut(1, first=first and "F001_SC01_C010_" + first or None, on=False))
+            text, pics = self.n.sheet({"id": "x", "kind": "still", "film": "F001", "scene": "SC01", "cut": "C010", "which": "last", **({"rough": True} if rough else {})})[:2]
+            got.append(("opening frame" in text, any("_C010_" in str(x) for x in pics)))
+        self.assertEqual(got, [(False, False), (True, True), (True, True), (False, False)])
 
     def test_whole_night(self):
         self.film(self.cut(1), self.cut(2, link="still", first=None))
@@ -592,7 +637,7 @@ class NightTest(unittest.TestCase):
         self.s.add_job("F001", "write", "w1", scene="SC01", idea="她笑場")
         self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=4)
         self.go()
-        self.assertEqual({j["id"]: (j["state"], j["say"][:20]) for j in self.s.jobs()}, {"w1": ("failed", "本地副導選的是 Gemma 4 12B，"[:20]), "s1": ("failed", "靜圖選的是 FLUX.2 klein 4B，"[:20])})
+        self.assertEqual({j["id"]: (j["state"], j["say"][:20]) for j in self.s.jobs()}, {"w1": ("failed", "本地副導選的是 Gemma 4 12B，"[:20]), "s1": ("failed", "正式的靜圖選的是 FLUX.2 klein 4B，"[:20])})
         self.assertFalse(self.e.up or self.w.up)
 
     def test_script_gets_the_place_and_his_taste(self):

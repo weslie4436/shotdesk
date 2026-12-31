@@ -105,8 +105,8 @@ def lay(store, d):
 class Crew(night.Night):
     cap = 0                                                   # 這一題最多給幾張圖看
 
-    def most(self):
-        return min(self.cap or 99, super().most())
+    def most(self, seat="still"):
+        return min(self.cap or 99, super().most(seat))
 
 
 class Sitting:

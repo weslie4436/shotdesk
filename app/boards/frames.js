@@ -39,7 +39,27 @@
   };
   const upload = (s, i, which) => SD.file("image/*", true, async (fs) => { let one = ""; for (const f of fs) { const id = await SD.addPicture(owner(s, s.cuts[i]), f, { which, place: SD.placeOf(s).id }).catch((e) => { SD.say(e.message); return ""; }); one = one || id; } if (one) setPic(s, i, which, one); });
   /* 站位的灰模圖一起附上，出圖的模型照它擺人 */
-  const order = async (s, c, which) => { const layout = await SD.grayPicture(owner(s, c), SD.block(A.film, s, s.cuts.indexOf(c), which)); SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4, layout, ...((A.media.get(layout) || {}).real ? { real: true } : {}) }); SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑"); };
+  const queue = async (s, c, which, rough) => { const layout = await SD.grayPicture(owner(s, c), SD.block(A.film, s, s.cuts.indexOf(c), which)); return SD.addJob("still", { scene: s.id, cut: c.id, which, count: 4, layout, ...(rough ? { rough: true } : {}), ...((A.media.get(layout) || {}).real ? { real: true } : {}) }); };
+  /* 正式的尾幀是照挑好的首幀畫的，衣服和光線才接得起來。首幀還沒挑（或只有構圖），就講一聲 */
+  const begun = (s, i) => { const m = A.media.get(SD.firstOf(s, i).id); return !!m && !m.rough; };
+  const order = async (s, c, which, rough) => { await queue(s, c, which, rough); SD.say((SD.home && SD.home.on() ? `排進去了，出好會放在下面${rough ? "給你看構圖" : "讓你挑"}` : `記下來了，電腦接上後會先出 4 張給你${rough ? "看構圖" : "挑"}`) + (which === "last" && !rough && !begun(s, s.cuts.indexOf(c)) ? "。首幀還沒挑，這幾張尾幀沒辦法照著它畫" : "")); };
+  const waits = (s, c, which, rough) => A.jobs.some((j) => j.kind === "still" && j.cut === c.id && j.scene === s.id && j.which === which && !!j.rough === !!rough && j.state === "queued");
+  /* 整場一次排。要出圖的格子：關掉的、用參考圖拍的、首幀接前一個尾幀的、這一刻沒有人的，不用出 */
+  const cells = (s) => s.cuts.flatMap((c, i) => { const f = SD.firstOf(s, i); return c.on === false || c.route === "ref" ? [] : [["first", f.id], ["last", c.last]].filter(([w]) => !(w === "first" && f.prev) && SD.block(A.film, s, i, w).people.length > 0).map(([w, id]) => [c, w, id]); });
+  /* 裡面還沒有圖、沒有候選、也沒在排隊的。手上只有構圖的，正式的還要出 */
+  const bare = (s, rough, which) => { const ok = (x) => !!x && (rough || !x.rough); return cells(s).filter(([c, w, id]) => (!which || w === which) && !ok(A.media.get(id)) && !waits(s, c, w, rough) && !SD.mediaOf(owner(s, c), "still").some((x) => (x.which || "first") === w && ok(x))); };
+  const whole = (sid) => SD.ask(() => {
+    const s = A.film.scenes.find((x) => x.id === sid); if (!s) return [h("p", null, "這場不在了"), SD.btn("關掉", SD.shut)];
+    const go = async (l, rough) => { const film = A.film.id, made = []; SD.shut(); SD.say(`正在排 ${l.length} 格…`);
+      for (const [c, w] of l) if (A.film.id === film) made.push((await queue(s, c, w, rough)).id);
+      SD.say(`${SD.home && SD.home.on() ? "排進去了" : "記下來了，電腦接上後會先出"}：${made.length} 格，每格 4 張`, { label: "收回", run: () => { for (const id of made) if (A.jobs.some((x) => x.id === id && x.state === "queued")) SD.dropJob(id); } }); };
+    const row = (name, l, rough, say) => h("div", { class: "row", key: name }, h("div", { class: "grow" }, h("b", null, name), h("p", { class: "sm dim" }, [l.length ? `大概 ${SD.mins(l.length * 4 * SD.stillMin({ rough }))}` : "每一格都有了", l.length && say].filter(Boolean).join("。"))), SD.btn(l.length ? `排 ${l.length} 格` : "都有了", () => SD.guard(go(l, rough)), { off: !l.length, title: name }));
+    const ends = bare(s, false, "last"), alone = ends.filter(([c]) => !begun(s, s.cuts.indexOf(c))).length;
+    if (!cells(s).length) return [h("h2", null, `${s.id} 整場出圖`), h("p", null, "這場還沒有人入鏡，先不用出圖。到「寫戲」寫好誰在場，再回來排。"), h("div", { class: "acts" }, SD.btn("關掉", SD.shut))];
+    return [h("h2", null, `${s.id} 整場出圖`), h("p", { class: "dim" }, "還沒有圖的那幾格，照現在的站位一次排進去，每格 4 張給你挑。"),
+      row("看構圖", bare(s, true), true, "首幀尾幀都出，臉先不算數"), row("正式的首幀", bare(s, false, "first"), false), row("正式的尾幀", ends, false, alone ? `尾幀是照挑好的首幀畫的，有 ${alone} 格的首幀還沒挑，先挑再排，衣服和光線比較接得起來` : ends.length ? "照你挑好的首幀畫" : ""),
+      h("p", { class: "sm dim" }, "首幀接著前一個 cut 的、這一刻還沒有人的，不用出，沒算在裡面。"), h("div", { class: "acts" }, SD.btn("關掉", SD.shut))];
+  });
 
   const under = (s, i, which) => {
     const c = s.cuts[i], f = SD.firstOf(s, i), id = which === "last" ? c.last : f.id, m = id && A.media.get(id), prev = s.cuts[i - 1];
@@ -51,8 +71,8 @@
     const small = SD.slim(), off = !linked && id && SD.btn("", () => setPic(s, i, which, null), { icon: "x", bare: true, title: "拿掉這張" });
     return h("div", { class: "col g4" }, small && h("div", { class: "row" }, h("b", null, which === "first" ? "首幀" : "尾幀"), h("span", { class: "end" }, off)), h("div", { class: "row wrap g4" }, !small && h("b", { style: "margin-right:4px" }, which === "first" ? "首幀" : "尾幀"),
       which === "first" && prev && (linked ? SD.btn(`已接 ${prev.id} 的尾幀`, () => edit("首幀自己選", (sc, x) => { x.first = x.first || f.id; x.link = "none"; }), { icon: "link", on: true, title: "按一下改成自己選" }) : SD.btn(`接 ${prev.id} 的尾幀`, () => { edit("接前一個尾幀", (sc, x) => { x.link = "still"; }); if (!prev.last) SD.say(`${prev.id} 還沒有尾幀，選好之後這裡會自己跟上`); }, { icon: "link" })),
-      !linked && SD.btn("", () => upload(s, i, which), { icon: "upload", title: "傳一張圖" }), !linked && SD.btn(small ? "出 4 張" : "請機器出 4 張", () => SD.guard(order(s, c, which)), { off: A.jobs.some((j) => j.kind === "still" && j.cut === c.id && j.scene === s.id && j.which === which && j.state === "queued") }), !small && off),
-      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : `${m.w}×${m.h}`) : nobody ? ["這一刻還沒有人。", plate && SD.btn("直接用空景圖", () => setPic(s, i, which, plate), { txt: true, title: "不用請機器出圖，拿這個機位的空景圖當這一格" })] : "還沒選"),
+      !linked && SD.btn("", () => upload(s, i, which), { icon: "upload", title: "傳一張圖" }), !linked && h("span", { class: "row g4" }, SD.btn("看構圖", () => SD.guard(order(s, c, which, true)), { off: waits(s, c, which, true), title: "快快出 4 張，看構圖和站位。臉像不像先不管" }), SD.btn(small ? "正式" : "出正式的", () => SD.guard(order(s, c, which)), { off: waits(s, c, which), title: "照同一張站位圖出 4 張正式的。臉會跟本人比，不像的會補" }), !small && off)),
+      h("p", { class: "sm " + (odd ? "warn" : "dim") }, linked ? (f.from === "still" ? "跟前一個 cut 是同一張圖，接起來才不會跳" : SD.LINK[f.from].hint) : odd ? `原圖 ${m.w}×${m.h}，不是 ${A.film.ratio}，會裁成畫面上這樣` : m ? (m.gray ? "灰模示範圖，不是成品" : m.rough ? "這張只看構圖，臉不算數。正式的要再出。" : `${m.w}×${m.h}`) : nobody ? ["這一刻還沒有人。", plate && SD.btn("直接用空景圖", () => setPic(s, i, which, plate), { txt: true, title: "不用請機器出圖，拿這個機位的空景圖當這一格" })] : "還沒選"),
       moved && h("p", { class: "sm warn" }, `這是「${moved}」的圖。場景換過了，要重出。`),
       late.length > 0 && h("p", { class: "sm warn" }, `${late.join("、")}穿的是之前那套。這場後來換了衣服，要重出一張。`));
   };
@@ -120,10 +140,10 @@
     return [
       h("div", { class: "head" }, SD.small() ? h("b", null, c.id) : h("h2", { class: "nw" }, s.id + " " + c.id), SD.seg(z.k === 1 ? "all" : z.spot, [{ key: "all", label: "全圖" }, { key: "face", label: "看臉" }, { key: "hands", label: "看手" }], (v) => (v === "all" ? zoomTo(1, 0.5, 0.5) : zoomTo(v === "face" ? 4.2 : 3.4, 0.5, 0.5, v)), { label: "放大哪裡" }), !SD.slim() && h("span", { class: "dim3 sm nw" }, "點圖放大，兩張會一起動"),
         h("span", { class: "end row g4" }, SD.btn(SD.small() ? "" : "首尾對調", () => edit("首尾對調", (sc, x) => { const f = SD.firstOf(sc, i).id; x.first = x.last; x.last = f; x.link = "none"; }), { icon: "swap", title: "首幀和尾幀對調", off: !c.last && !c.first }), SD.small() && SD.btn("參考圖", () => SD.go({ sheet: true })))),
-      h("div", { class: "frames" }, h("div", { class: "rail" + (wide() ? " wide" : "") }, s.cuts.map((x, k) => h("button", { type: "button", key: x.id, "aria-pressed": String(x.id === c.id), onclick: () => { SD.go({ cut: x.id }); } }, h("div", { class: "pair2" }, SD.pic(SD.frameOf(s, k, "first", 160).src), SD.pic(SD.frameOf(s, k, "last", 160).src)), h("span", { class: "row g4 sm" }, h("span", { class: "st " + SD.stateOf(s, k).key }, SD.glyph(SD.stateOf(s, k).key)), x.id)))),
+      h("div", { class: "frames" }, h("div", { class: "rail" + (wide() ? " wide" : "") }, s.cuts.map((x, k) => h("button", { type: "button", key: x.id, "aria-pressed": String(x.id === c.id), onclick: () => { SD.go({ cut: x.id }); } }, h("div", { class: "pair2" }, SD.pic(SD.frameOf(s, k, "first", 160).src), SD.pic(SD.frameOf(s, k, "last", 160).src)), h("span", { class: "row g4 sm" }, h("span", { class: "st " + SD.stateOf(s, k).key }, SD.glyph(SD.stateOf(s, k).key)), x.id))), h("button", { type: "button", key: "whole", class: "all", title: "這場還沒有圖的，一次排進去", onclick: () => whole(s.id) }, "整場出圖")),
         h("div", { style: "display:flex;flex-direction:column;min-height:0;min-width:0" }, h("div", { class: "duobox" }, h("div", { class: "duo" + (wide() ? " wide" : "") }, ["first", "last"].map((w) => h("div", { key: w }, big(s, i, w), under(s, i, w))))),
           h("div", { class: "row under" }, h("h3", null, which === "first" ? "首幀候選" : "尾幀候選"), h("span", { class: "dim sm grow cut1" }, can && SD.small() ? "" : linked ? "首幀現在接著前一個 cut。點一張就改成自己選。" : list.length ? "點一張放上去" : "還沒有候選。傳圖，或請機器出。"), can && SD.btn("跟本人比", () => versus(s.id, c.id, which, (list.find((m) => m.id === cur) || list[0]).id), { title: "臉和身材跟核准的照片並排看" }), SD.seg(all ? "scene" : "cut", [{ key: "cut", label: "這個 cut" }, { key: "scene", label: "整場" }], (v) => SD.go({ pool: v }))),
-          h("div", { class: "tray" + (wide() ? " wide" : "") }, list.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: [all && m.id.split("_")[2], SD.oldPlace(s, m.id) && "舊場景", SD.oldSuit(s, m.id).length > 0 && "舊衣服", SD.faceTag(m, list)].filter(Boolean).join(" ") }))))))
+          h("div", { class: "tray" + (wide() ? " wide" : "") }, list.map((m) => h("button", { type: "button", key: m.id, "aria-pressed": String(m.id === cur), title: m.id, onclick: () => setPic(s, i, which, m.id) }, SD.pic(SD.url(m.id, 240), { tag: [all && m.id.split("_")[2], m.rough && "構圖", SD.oldPlace(s, m.id) && "舊場景", SD.oldSuit(s, m.id).length > 0 && "舊衣服", SD.faceTag(m, list)].filter(Boolean).join(" ") }))))))
     ];
   };
   /* 今晚要拍、可是還沒選好首尾幀的 cut 有幾個 */

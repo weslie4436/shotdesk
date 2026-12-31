@@ -648,7 +648,7 @@
   };
   SD.oldSuit = (s, id) => { const m = (id && A.media.get(id)) || {}; return Object.keys(m.suit || {}).filter((w) => SD.who(w) && (m.suit[w] || "") !== SD.wornBy(s, w)); };
   /* 這個 cut 選好的首尾幀過時在哪。排進今晚的也照拍，只是要講 */
-  SD.oldPics = (s, i) => { const l = [SD.firstOf(s, i).id, s.cuts[i].last]; return [l.some((id) => SD.oldPlace(s, id)) && "原本的場景", l.some((id) => SD.oldSuit(s, id).length) && "之前那套衣服"].filter(Boolean).join("、"); };
+  SD.oldPics = (s, i) => { const l = [SD.firstOf(s, i).id, s.cuts[i].last]; return [l.some((id) => SD.oldPlace(s, id)) && "原本的場景", l.some((id) => SD.oldSuit(s, id).length) && "之前那套衣服", l.some((id) => id && (A.media.get(id) || {}).rough) && "看構圖的圖"].filter(Boolean).join("、"); };
   /* 不是在選角板上改、是程式自己要加人進選角（匯入、開驗證片）。手上那份也一起換，不然你接著改一筆，剛加的人就不見了 */
   SD.changeLib = async (f) => {
     await SD.flush();

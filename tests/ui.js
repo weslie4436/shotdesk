@@ -97,7 +97,7 @@ step("快速預覽：在進階設定選，佇列看得到今晚怎麼拍；檔�
 });
 step("進階設定：換模型。沒連家裡只看得到清單；連上就送出去換，填錯會講原因，抓的時候看得到進度", async (p) => {
   const row = (name) => p.locator(".opt", { has: p.locator(`.k:text-is("${name}")`) }), text = () => p.innerText(".opts");
-  await app(p, () => SD.go({ board: "setup", adv: true })); await p.waitForFunction(() => SD.app.models && SD.app.models.roles && !SD.app.models.home); await waitDraw(p); assert.match(await text(), /電腦接上後才能換[^]*首尾幀影片[^]*H3 主線[^]*來源 Comfy-Org\/MiniMax-H3/); assert.equal(await row("靜圖").locator("select").isDisabled(), true);
+  await app(p, () => SD.go({ board: "setup", adv: true })); await p.waitForFunction(() => SD.app.models && SD.app.models.roles && !SD.app.models.home); await waitDraw(p); assert.match(await text(), /電腦接上後才能換[^]*首尾幀影片[^]*H3 主線[^]*來源 Comfy-Org\/MiniMax-H3/); for (const k of ["看構圖的靜圖", "正式的靜圖"]) assert.equal(await row(k).locator("select").isDisabled(), true);
   await app(p, () => {
     const one = (v, name, gb, lack, more) => ({ v, name, why: "", own: false, gb, lack, have: !lack, login: false, by: [], pages: ["someone/" + v], lic: ["某授權：照原文"], ...more }), seat = (key, name, own, now, list) => ({ key, name, why: "做什麼用的", own, to: "F:\\shotdesk\\models\\" + key, now, say: "", note: "", list });
     window.back = { on: SD.home.on, call: SD.home.call }; window.asked = [];
@@ -277,10 +277,41 @@ step("匯出再匯入，變成另一支片，圖也在", async (p) => {
   assert.equal(id.id, "F002"); assert(id.m.startsWith("F002_")); assert(id.has);
 });
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
-  const was = await app(p, () => SD.app.out.length); await nav(p, "挑首尾幀"); await waitDraw(p); await p.locator("text=請機器出 4 張").first().click(); await nav(p, "佇列"); await waitDraw(p);
+  const was = await app(p, () => SD.app.out.length); await nav(p, "挑首尾幀"); await waitDraw(p); await p.locator("text=出正式的").first().click(); await nav(p, "佇列"); await waitDraw(p);
   await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), was + 1);
   const row = p.locator("tr", { hasText: "出靜圖" }).first(); assert.match(await row.innerText(), /約 6 分鐘/); /* 沒出過圖，先粗估 */
   await app(p, () => { SD.app.home.still = 0.5; SD.draw(); }); await waitDraw(p); assert.match(await row.innerText(), /約 2 分鐘/); await app(p, () => { SD.app.home.still = 0; }); /* 出過就照這台電腦的紀錄 */
+});
+step("看構圖和出正式的是兩顆：各排各的、時間分開算；構圖那張標得出來，拿去拍會提醒，換成正式的就不講", async (p) => {
+  await nav(p, "挑首尾幀"); await waitDraw(p); const rough = p.locator('button:text-is("看構圖")').first(), real = p.locator('button:text-is("出正式的")').first();
+  assert.deepEqual([await rough.isDisabled(), await real.isDisabled()], [false, true], "正式的上一步排過了，看構圖還能按"); await rough.click(); await p.waitForFunction(() => SD.app.jobs.some((j) => j.rough)); await waitDraw(p); assert(await rough.isDisabled());
+  const [one, two] = await app(p, () => SD.app.jobs.filter((j) => j.kind === "still").map((j) => [!!j.rough, j.cut, j.which, j.count, !!j.layout])); assert.deepEqual([one[0], two[0]], [false, true]); assert.deepEqual(two.slice(1), one.slice(1), "同一個 cut、同一張站位圖，只差用哪一顆");
+  await nav(p, "佇列"); await waitDraw(p); const row = p.locator("tr", { hasText: "看構圖 4 張" }); assert.equal(await row.count(), 1); assert.match(await row.innerText(), /約 2 分鐘/);
+  await app(p, () => { SD.app.home.rough = 0.25; SD.draw(); }); await waitDraw(p); assert.match(await row.innerText(), /約 1 分鐘/); await app(p, () => { SD.app.home.rough = 0; });
+  const at = await app(p, async () => { const s = SD.scene(), c = s.cuts[0], was = c.last, blob = await SD.box.get("blob", was), id = `${SD.app.film.id}_${s.id}_${c.id}_S0901`; await SD.putMedia({ id, kind: "still", w: 800, h: 1440, model: "k.safetensors", rough: true, which: "last" }, blob); SD.editCut("測試", (sc, x) => { x.last = id; }, "", { scene: s.id, cut: c.id }); return { was, id, s: s.id, c: c.id }; });
+  await nav(p, "挑首尾幀"); await app(p, (a) => SD.go({ cut: a.c, which: "last" }), at); await waitDraw(p); await see(p, "text=這張只看構圖，臉不算數"); assert.equal(await p.locator(`.tray button[title="${at.id}"] >> text=構圖`).count(), 1);
+  assert.match(await app(p, () => SD.oldPics(SD.scene(), 0)), /看構圖的圖$/); await app(p, (a) => { SD.editCut("測試", (sc, x) => { x.last = a.was; }, "", { scene: a.s, cut: a.c }); }, at); await waitDraw(p);
+  assert.equal(await app(p, () => SD.oldPics(SD.scene(), 0)), ""); assert.equal(await p.locator("text=這張只看構圖").count(), 0); await app(p, () => { for (const j of SD.app.jobs.filter((x) => x.kind === "still")) SD.dropJob(j.id); SD.go({ which: "first" }); });
+});
+step("整場出圖：只排還沒有圖的那幾格，有構圖的正式還是要出，排錯可以整批收回；首幀還沒挑就講一聲", async (p) => {
+  await nav(p, "挑首尾幀"); const was = await app(p, () => ({ scene: SD.scene().id, cut: SD.scene().cuts[SD.cutAt()].id, jobs: SD.app.jobs.length })), open = async () => { await p.click('.rail button:text-is("整場出圖")'); await see(p, "dialog >> text=整場出圖"); }, row = (name) => p.locator(`dialog button[title="${name}"]`), rows = async () => { const l = []; for (const n of ["看構圖", "正式的首幀", "正式的尾幀"]) l.push(await row(n).innerText()); return l; };
+  const cells = () => app(p, () => SD.app.jobs.filter((j) => j.kind === "still" && j.scene === "SC77" && j.state === "queued").map((j) => `${j.cut} ${j.which} ${j.rough ? "構圖" : "正式"} ${!!j.layout} ${j.count}`));
+  /* 自己多開一場來試，前面的步驟留下什麼圖都不影響。第二個 cut 的首幀接前一個，就不用出 */
+  const at = await app(p, async () => { const from = SD.app.film.scenes.find((x) => x.cuts.length > 2), id = SD.full(SD.app.film.id, "SC77", "C010") + "_S01", any = SD.full(SD.app.film.id, "SC77", "C990") + "_S01"; let n = 0;
+    const blob = await new Promise((ok) => { const c = document.createElement("canvas"); c.width = 48; c.height = 86; c.toBlob(ok); }); await SD.putMedia({ id, kind: "still", w: 480, h: 864, rough: true, which: "first", model: "x" }, blob); await SD.putMedia({ id: any, kind: "still", w: 480, h: 864 }, blob);
+    SD.edit("測試", (f) => { const s = JSON.parse(JSON.stringify(from)); s.id = "SC77"; n = s.cuts.length; s.cuts.forEach((c, i) => { c.id = `C0${i + 1}0`; c.on = true; c.route = "fl"; c.first = c.last = any; c.who = []; c.block = {}; c.link = i === 1 ? "still" : "none"; }); f.scenes.push(s); }); SD.go({ scene: "SC77", cut: "C010" }); return { n, id, any }; });
+  const put = (which, id) => app(p, ([w, v]) => { SD.editCut("測試", (sc, x) => { x[w] = v; }, "", { scene: "SC77", cut: "C010" }); }, [which, id]), wipe = (rough) => app(p, (r) => { for (const j of SD.app.jobs.filter((x) => x.scene === "SC77" && x.kind === "still" && (r || !x.rough))) SD.dropJob(j.id); }, rough);
+  await waitDraw(p); await open(); await see(p, "dialog >> text=這場還沒有人入鏡"); assert.equal(await p.locator("dialog button").count(), 1); await p.click('dialog button:text-is("關掉")');
+  await app(p, () => { const who = SD.app.lib.people[0].id; SD.editScene("測試", (s) => { for (const c of s.cuts) c.who = [who]; }); }); await waitDraw(p); await open(); assert.deepEqual(await rows(), ["都有了", "都有了", "都有了"]); assert.equal(await row("看構圖").isDisabled(), true); await p.click('dialog button:text-is("關掉")');
+  /* 沒圖的一場，第一格的首幀有一張構圖：看構圖不再出那格、正式的要出 */
+  await app(p, () => { SD.editScene("測試", (s) => { for (const c of s.cuts) c.first = c.last = null; }); }); await waitDraw(p); await open(); assert.deepEqual(await rows(), [`排 ${at.n * 2 - 2} 格`, `排 ${at.n - 1} 格`, `排 ${at.n} 格`]); assert.match(await p.innerText("dialog"), new RegExp(`有 ${at.n} 格的首幀還沒挑`)); await row("看構圖").click(); await see(p, `.toast >> text=${at.n * 2 - 2} 格，每格 4 張`);
+  const got = await cells(); assert.equal(got.length, at.n * 2 - 2); assert(got.every((x) => /構圖 true 4$/.test(x)), got.join("，")); assert(!got.some((x) => /^C010 first|^C020 first/.test(x)), got.join("，"));
+  await open(); assert.equal(await row("看構圖").innerText(), "都有了", "排過的不再排一次"); await row("正式的首幀").click(); await see(p, `.toast >> text=${at.n - 1} 格，每格 4 張`); assert.deepEqual([...new Set((await cells()).filter((x) => /正式/.test(x)).map((x) => x.split(" ")[1]))], ["first"]);
+  await p.click('.toast button:text-is("收回")'); await waitDraw(p); assert.deepEqual((await cells()).filter((x) => /正式/.test(x)), [], "收回只收這一批"); assert.equal((await cells()).length, at.n * 2 - 2);
+  /* 首幀只有構圖那張，直接出尾幀：照排，講一聲。換成正式的就不講 */
+  const last = p.locator('.duo > div >> nth=1 >> button:text-is("出正式的")'); await put("first", at.id); await waitDraw(p); await last.click(); await see(p, ".toast >> text=首幀還沒挑，這幾張尾幀沒辦法照著它畫");
+  await wipe(false); await app(p, (id) => { delete SD.app.media.get(id).rough; SD.draw(); }, at.id); await waitDraw(p); await last.click(); await p.waitForFunction(() => SD.app.toast && /電腦接上後/.test(SD.app.toast.text)); assert(!/首幀還沒挑/.test(await app(p, () => SD.app.toast.text)));
+  await wipe(true); await app(p, (o) => { SD.go({ scene: o.scene, cut: o.cut, which: "first" }); SD.edit("測試", (f) => { f.scenes = f.scenes.filter((x) => x.id !== "SC77"); }); SD.app.media.delete(o.id); SD.app.media.delete(o.any); }, { ...was, ...at }); await waitDraw(p); assert.deepEqual(await app(p, () => [SD.scene().id, SD.app.jobs.length]), [was.scene, was.jobs]);
 });
 step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
   await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
