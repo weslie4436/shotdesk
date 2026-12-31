@@ -14,6 +14,7 @@
 
 後來要補、要改的，不用整包重給：旁邊多放一張 people_什麼.csv 或 服裝庫/服裝_什麼.csv，只寫代號（或檔名）和要改的那幾格，空著的照舊。
 新來的人也寫在 people_什麼.csv，連同他的圖片資料夾一起放進來，就接在最後面。
+只補聲音、或只補背景和個性的，連 people.csv 都不用：資料夾裡放 F001.wav 這樣的檔，或一張 people_什麼.csv，直接拖。圖和數字不會動。
 
 角色也可以用英文代號認（表格第一欄 slug，資料夾同名），這樣表格的順序換了、中間插了人，也還是同一位。
 """
@@ -34,7 +35,7 @@ import core
 from store import Store
 
 PICS = (".png", ".jpg", ".jpeg", ".webp")
-COLS = {"編號": "id", "slug": "slug", "代號": "slug", "名字": "name", "名稱": "name", "別名": "alias", "背景和個性": "story", "背景": "story", "性別": "sex", "年齡": "age", "身高": "height", "身高cm": "height", "髮型": "hair",
+COLS = {"編號": "id", "slug": "slug", "代號": "slug", "名字": "name", "名稱": "name", "別名": "alias", "背景和個性": "story", "背景": "story", "想要怎樣的聲音": "wish", "性別": "sex", "年齡": "age", "身高": "height", "身高cm": "height", "髮型": "hair",
         "特徵": "marks", "招牌特徵": "marks", "不能變的": "keep", "不可變動事項": "keep", "穿著": "wear", "衣服": "dress", "備註": "note", "身材定案": "done",
         "身材類型": "body", **{b["label"]: b["key"] for b in core.R["build"]}}
 HAIR = {"短髮": "short", "長髮": "long", "鮑伯頭": "bob", "及肩": "mid", "包頭": "bun", "馬尾": "tail", "雙馬尾": "tails", "光頭": "bald", "禿頭": "thin", "帽子": "cap", "蒙面": "mask"}
@@ -149,7 +150,7 @@ def person(row):
     """表格的一列 → 選角資料。"""
     man = row.get("sex", "") in ("男", "M", "m")
     who = {"id": row["id"], "name": row.get("name") or row["id"], "sex": "M" if man else "F"}
-    return {**who, "alias": row.get("alias", ""), "story": row.get("story", ""), "age": years(row.get("age"))[0], "height": _num(row.get("height")),
+    return {**who, "alias": row.get("alias", ""), "story": row.get("story", ""), "wish": row.get("wish", ""), "age": years(row.get("age"))[0], "height": _num(row.get("height")),
             "hair": HAIR.get(row.get("hair", "")) or looks(hints(row, who["name"]))[0] or ("short" if man else "long"),
             "build": figure(row, who),
             "marks": row.get("marks", ""), "keep": row.get("keep", ""), "wear": row.get("wear", ""), "dress": row.get("dress", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False,
@@ -199,7 +200,7 @@ def scan(folder):
                 rows.append({**more, "numbered": bool(more.get("id")), "id": (more.get("id") or "ACT%02d" % (len(rows) + 1)).upper()})
             else:
                 problems.append(("提醒", "「%s」寫的「%s」對不到 people.csv 裡的人，這一列先跳過。" % (f, more.get("slug") or more.get("id") or more.get("name"))))
-    said = voices(packs)
+    said, turn = voices(packs), {"F": 0, "M": 0}
     for row in rows:
         numbered, p = row["numbered"], person(row)
         p["seed"], p["numbered"] = row.get("slug") or p["id"], numbered
@@ -211,6 +212,8 @@ def scan(folder):
             problems.append(("擋", "%s：編號重複。" % tag))
             continue
         seen |= {p["id"], p["seed"]}
+        turn[p["sex"]] += 1
+        code = p["name"] if core.CODE.match(p["name"]) else "%s%03d" % (p["sex"], turn[p["sex"]])          # 匯入會給他的流水號，跟 bring_in 一樣算
         if not p["height"]:
             problems.append(("擋", "%s：沒有身高。身高是硬設定，不能空著。" % tag))
         elif not 140 <= p["height"] <= 210:
@@ -223,7 +226,10 @@ def scan(folder):
             guess.append("%s %d" % (p["name"], p["age"]))
         if not HAIR.get(row.get("hair", "")) and not looks(hints(row, p["name"]))[1]:
             bare.append(p["name"])
-        p["sound"] = said.pop(p["id"].lower(), None) or said.pop(p["seed"].lower(), None) or ""
+        mine = [said.pop(k.lower()) for k in dict.fromkeys((code, p["id"], p["seed"])) if k.lower() in said]
+        p["sound"] = mine[0] if mine else ""
+        if len(mine) > 1:
+            problems.append(("提醒", "%s：有兩個聲音，「%s」沒有用。" % (tag, os.path.basename(mine[1]))))
         if p["sound"] and not seconds(p["sound"]):
             problems.append(("提醒", "%s：聲音「%s」打不開，先跳過。要存成一般的 wav。" % (tag, os.path.basename(p["sound"]))))
             p["sound"] = ""
@@ -266,7 +272,7 @@ def scan(folder):
     if bare:
         problems.append(("提醒", "看不出髮型，先照性別給一種：%s。可以在表格加「髮型」一欄，或在選角板改。" % "、".join(bare)))
     for f in said.values():
-        problems.append(("提醒", "聲音「%s」對不到 people.csv 裡的人，先跳過。檔名要是編號或代號，例如 ACT01.wav。" % os.path.basename(f)))
+        problems.append(("提醒", "聲音「%s」對不到 people.csv 裡的人，先跳過。檔名前面要是流水號、編號或代號，例如 F001.wav。" % os.path.basename(f)))
     for d in dirs:
         if d not in used:
             problems.append(("提醒", "資料夾「%s」對不到 people.csv 裡的人。" % d))
@@ -286,9 +292,16 @@ def seconds(path):
         return 0
 
 
+def owner_of(f):
+    """聲音檔名 → 是誰。前面是流水號（F001）或編號（ACT01），後面寫什麼都可以，像「F001_王小姐.wav」；都不是的，整個檔名就是代號。"""
+    stem = os.path.splitext(os.path.basename(f))[0]
+    m = re.match(r"(ACT\d\d|[FM]\d{3})(?![0-9A-Za-z])", stem, re.I)
+    return (m.group(1) if m else stem).lower()
+
+
 def voices(packs):
-    """「聲音」資料夾：每人一段 wav，檔名是編號或代號，講的是選角板「講話」那一句。唸別句的，旁邊放一個同名的 .txt 寫那句。都是機器編的（非商用）。回傳 {小寫檔名: 完整路徑}。"""
-    return {os.path.splitext(f)[0].lower(): os.path.join(r, d, f) for r in reversed(packs) for d in os.listdir(r) if d.lower() in VOICE and os.path.isdir(os.path.join(r, d))
+    """「聲音」資料夾：每人一段 wav，檔名是流水號、編號或代號，講的是選角板「講話」那一句。唸別句的，旁邊放一個同名的 .txt 寫那句。都是機器編的（非商用）。回傳 {小寫的流水號、編號或代號: 完整路徑}。"""
+    return {owner_of(f): os.path.join(r, d, f) for r in reversed(packs) for d in os.listdir(r) if d.lower() in VOICE and os.path.isdir(os.path.join(r, d))
             for f in sorted(os.listdir(os.path.join(r, d))) if f.lower().endswith(".wav")}
 
 
@@ -325,7 +338,7 @@ def dictionary(folder):
     return {r["中文"].strip(): r["英文"].strip() for f in files for r in sheet(f) if (r.get("中文") or "").strip() and (r.get("英文") or "").strip()}
 
 
-TEXT = ("name", "alias", "story", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")
+TEXT = ("name", "alias", "story", "wish", "sex", "age", "height", "hair", "marks", "keep", "wear", "dress", "note")
 
 
 BODIES = ("view_front", "view_side", "view_back")
@@ -364,8 +377,8 @@ def copy_in(store, src, owner, mid):
     return mid
 
 
-def copy_voice(store, src, owner):
-    """聲音複製進他的資料夾，記成機器編的那一種。同一段匯入過就用原本那個號碼；換了一段一定給新號碼，手機才不會一直放舊的。"""
+def had_voice(store, src, owner):
+    """這段聲音以前匯入過的話，是哪個號碼。回傳 (號碼或空的, 旁邊那個 .txt 寫的話)。"""
     said, note = "", os.path.splitext(src)[0] + ".txt"
     if os.path.isfile(note):
         with open(note, encoding="utf-8-sig", errors="replace") as f:
@@ -373,7 +386,15 @@ def copy_voice(store, src, owner):
     for m in store.media(owner + "_M", "voice"):
         f = store.media_path(m["id"])
         if f and filecmp.cmp(src, f, shallow=False) and (m.get("said") or "") == said:
-            return m["id"]
+            return m["id"], said
+    return "", said
+
+
+def copy_voice(store, src, owner):
+    """聲音複製進他的資料夾，記成機器編的那一種。同一段匯入過就用原本那個號碼；換了一段一定給新號碼，手機才不會一直放舊的。"""
+    was, said = had_voice(store, src, owner)
+    if was:
+        return was
     mid = store.next_media(owner, "M")
     dst = store.path("library", owner, mid + ".wav")
     os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -472,6 +493,91 @@ def bring_in(store, people, clothes=(), words=None):
         lib["gone"] = [k for k in lib["gone"] if k not in have]
     store.save_library(lib, rev)
     return moved
+
+
+# ------------------------------------------------------------ 只有聲音、或只有背景和個性的小包
+FEW = {"story": "背景和個性", "wish": "想要怎樣的聲音"}
+
+
+def small_pack(folder):
+    """沒有 people.csv、也沒有圖，只有聲音或 people_什麼.csv 的小包。回傳 (聲音檔, 表格的每一列, 幾個聲音不是 wav)；不是這種包就回 None。"""
+    here = [folder] + [os.path.join(folder, d) for d in sorted(os.listdir(folder)) if os.path.isdir(os.path.join(folder, d))]
+    files = [os.path.join(d, f) for d in here for f in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, f)) and not f.startswith(".")]
+    if any(os.path.basename(f).lower() == "people.csv" or f.lower().endswith(PICS) for f in files):
+        return None
+    said, other = [f for f in files if f.lower().endswith(".wav")], sum(f.lower().endswith((".mp3", ".m4a", ".aac", ".flac", ".ogg")) for f in files)
+    rows = [r for f in files if re.match(r"people_.+\.csv$", os.path.basename(f), re.I) for r in read_table(f)]
+    return (said, rows, other) if said or rows or other else None
+
+
+def add_to(store, said, rows, dry=False):
+    """小包補給已經匯入過的人。空的才補，或還是上次匯入的那一個才換；你在網頁上自己換過的聲音、寫過的字都不動。dry 是只看不改。
+    回傳 (補了什麼的幾句話, 要提醒的幾句話, 有幾樣本來就一樣)。"""
+    rev, lib = store.library()
+    who, got, told, same, heard, wrote = {}, {k: [] for k in ("voice", *FEW)}, [], 0, set(), {}
+    for key in ("alias", "seed", "id", "name"):                    # 後面的比較準：流水號最大
+        who.update({p[key].lower(): p for p in lib["people"] if p.get(key)})
+    for f in said:
+        name, p = os.path.basename(f), who.get(owner_of(f))
+        if not p:
+            told.append("聲音「%s」對不到選角板上的人，先跳過。檔名前面要是流水號，例如 F001.wav。" % name)
+        elif p["id"] in heard:
+            told.append("%s：有兩個聲音，「%s」沒有用。" % (p["name"], name))
+        elif not seconds(f):
+            told.append("%s：聲音「%s」打不開，先跳過。要存成一般的 wav。" % (p["name"], name))
+        else:
+            heard.add(p["id"])
+            mine, base = p.setdefault("voice", {}), p.get("table") or {}        # 自己加的人沒有 table，不要幫他生一個：衣服那邊看它有沒有
+            if mine.get("chat") and mine["chat"] == had_voice(store, f, p["id"])[0]:
+                same += 1
+            elif mine.get("chat") not in (None, "", base.get("voice")):
+                told.append("%s：你在網頁上換過聲音，不動。" % p["name"])
+            else:
+                got["voice"].append(p["name"])
+                if not dry:
+                    mine["chat"] = copy_voice(store, f, p["id"])
+                    base["voice"] = mine["chat"]
+    more = [t for i, (t, k) in enumerate(COLS.items()) if k not in (*FEW, "id", "slug", "name", "alias") and k not in list(COLS.values())[:i] and any(r.get(k) for r in rows)]
+    if more:
+        told.append("表格裡的%s要跟整包角色一起匯入，這次只補%s。" % ("、".join(more), "、".join(FEW.values())))
+    for r in rows:
+        p = next((who[r[k].lower()] for k in ("name", "id", "slug") if r.get(k) and r[k].lower() in who), None)
+        if p:
+            wrote.setdefault(p["id"], (p, {}))[1].update({k: r[k] for k in FEW if r.get(k)})
+        else:
+            told.append("表格寫的「%s」對不到選角板上的人，這一列先跳過。" % (r.get("name") or r.get("id") or r.get("slug")))
+    for p, new in wrote.values():
+        base = p.get("table") or {}
+        for k, text in new.items():
+            if p.get(k) == text:
+                same += 1
+            elif p.get(k) not in (None, "", base.get(k)):
+                told.append("%s：你在網頁上寫過「%s」，不動。" % (p["name"], FEW[k]))
+            else:
+                got[k].append(p["name"])
+                if not dry:
+                    p[k] = base[k] = text
+    if not dry and any(got.values()):
+        store.save_library(lib, rev)
+    return ["%s %d 位：%s" % (label, len(got[k]), "、".join(sorted(got[k]))) for k, label in (("voice", "聲音"), *FEW.items()) if got[k]], told, same
+
+
+def main_few(do, few):
+    said, rows, other = few
+    s = Store(config.load().path("data"))
+    good, told, same = add_to(s, said, rows, do == "check") if s.library()[1]["people"] else ([], ["選角板上還沒有人。先把整包角色拖進來，再拖這一包。"], 0)
+    print("這包沒有 people.csv，只補給已經在選角板上的人。圖、身高、身材都不動。")
+    for t in (["%d 個聲音檔不是 wav，先跳過。要用 wav 的那一包。" % other] if other else []) + told:
+        print("  [提醒] %s" % t)
+    for t in good:
+        print("  %s%s" % ("會補" if do == "check" else "補好了，", t))
+    if same:
+        print("  本來就一樣的 %d 樣，不用動。" % same)
+    if not good:
+        print("\n沒有東西要補，這次什麼都沒有動。")
+        return 0 if same else 1
+    print("\n檢查完了，沒有會擋住的問題。" if do == "check" else "\n匯入好了。原本的檔案沒有動，是複製一份進來。")
+    return 0
 
 
 # ------------------------------------------------------------ 場景的空景
@@ -585,6 +691,9 @@ def main(argv):
     packs = [argv[1]] if has(argv[1]) else [d for d in (os.path.join(argv[1], x) for x in sorted(os.listdir(argv[1]))) if has(d)]
     if packs:
         return max([main_set(argv[0], d) for d in packs])
+    few = small_pack(argv[1])
+    if few:
+        return main_few(argv[0], few)
     people, problems = scan(argv[1])
     clothes, more = scan_clothes(argv[1])
     problems += more

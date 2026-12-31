@@ -330,6 +330,78 @@ class SeedTest(unittest.TestCase):
         self.assertEqual([who()[k]["voice"] for k in ("ACT01", "ACT02")], [{"chat": "ACT01_R1"}, {"chat": "ACT02_M02"}])
         s.db.close()
 
+    def test_small_pack_of_voices(self):
+        """只有聲音、背景和個性的小包，不用 people.csv：補給已經在選角板上的人。他自己換過、寫過的不動；圖和數字不動；對不到、打不開、不是 wav 的都講出來。"""
+        few = os.path.join(self.tmp.name, "few")
+        os.makedirs(os.path.join(few, "我的聲音"))
+
+        def say(name, hz, d=os.path.join(few, "我的聲音")):
+            os.makedirs(d, exist_ok=True)
+            with wave.open(os.path.join(d, name), "wb") as w:
+                w.setparams((1, 2, 24000, 0, "NONE", ""))
+                w.writeframes(b"".join(struct.pack("<h", int(9000 * math.sin(6.283 * hz * i / 24000))) for i in range(24000)))
+
+        def run(do):
+            out = io.StringIO()
+            with mock.patch.object(seeds.config, "load", return_value=mock.Mock(path=lambda *a: os.path.join(self.tmp.name, "data"))), contextlib.redirect_stdout(out):
+                return seeds.main([do, few]), out.getvalue()
+        say("F001_小安.wav", 200)
+        code, text = run("check")
+        self.assertEqual((code, "選角板上還沒有人" in text), (1, True))
+        self.table("編號,代號,名字,性別,年齡,身高\nACT01,an,小安,女,30,163\nACT02,ming,阿明,男,34,185\nACT03,mei,小美,女,25,158\nACT04,qi,小琪,女,28,166\n")
+        s = Store(os.path.join(self.tmp.name, "data"))
+        seeds.bring_in(s, seeds.scan(self.dir)[0])
+        rev, lib = s.library()
+        lib["people"][2]["voice"] = {"chat": "ACT03_R1"}                     # 小美：他自己換過聲音，也寫過背景
+        lib["people"][2]["story"] = "我寫的。"
+        lib["people"].append({"id": "ACT05", "name": "M002", "alias": "路人", "sex": "M", "age": 40, "height": 172, "build": {}, "img": {}, "outfits": [], "voice": {}, "dress": "W01"})      # 他在網頁上自己加的
+        s.save_library(lib, rev)
+        for name, hz in (("m001 低一點.wav", 110), ("F002.wav", 230), ("ACT04.wav", 240), ("F003.wav", 250), ("M002.wav", 130), ("F099.wav", 300)):
+            say(name, hz)
+        for name in ("F001.mp3", "壞的.wav"):
+            with open(os.path.join(few, name), "wb") as f:
+                f.write(b"nope")
+        with open(os.path.join(few, "people_背景.csv"), "w", encoding="utf-8-sig") as f:
+            f.write("名字,背景和個性,想要怎樣的聲音,身高\nF001,好強。,低一點,170\n小美,別人寫的。,,\nF088,沒這個人,,\n")
+        before = s.library()
+        code, text = run("check")
+        self.assertEqual((code, s.library()), (0, before))                    # 只看，什麼都沒動
+        for x in ("1 個聲音檔不是 wav", "「F099.wav」對不到", "「壞的.wav」對不到", "F002：你在網頁上換過聲音，不動", "F002：你在網頁上寫過「背景和個性」，不動", "F003：有兩個聲音，「F003.wav」沒有用", "表格裡的身高要跟整包角色一起匯入", "表格寫的「F088」對不到",
+                  "會補聲音 4 位：F001、F003、M001、M002", "會補背景和個性 1 位：F001", "會補想要怎樣的聲音 1 位：F001"):
+            self.assertIn(x, text)
+        self.assertEqual(run("import")[0], 0)
+        p = {x["id"]: x for x in s.library()[1]["people"]}
+        self.assertEqual([p[k]["voice"].get("chat") for k in sorted(p)], ["ACT01_M01", "ACT02_M01", "ACT03_R1", "ACT04_M01", "ACT05_M01"])
+        self.assertEqual((p["ACT01"]["story"], p["ACT01"]["wish"], p["ACT01"]["height"], p["ACT03"]["story"]), ("好強。", "低一點", 163, "我寫的。"))
+        self.assertNotIn("table", p["ACT05"])                                 # 自己加的人還是自己加的，衣服照網頁上挑的
+        code, text = run("import")                                            # 同一包再拖一次：都一樣，不多一份
+        self.assertEqual((code, "本來就一樣的 6 樣" in text, "什麼都沒有動" in text, len(s.media("ACT01_M", "voice"))), (0, True, True, 1))
+        say("F001_小安.wav", 210)                                             # 換一段：沒動過的跟著換，號碼是新的；自己加的那位沒有上次的紀錄，不動
+        say("M002.wav", 140)
+        self.assertIn("M002：你在網頁上換過聲音，不動", run("import")[1])
+        p = {x["id"]: x for x in s.library()[1]["people"]}
+        self.assertEqual((p["ACT01"]["voice"], p["ACT05"]["voice"]), ({"chat": "ACT01_M02"}, {"chat": "ACT05_M01"}))
+        seeds.bring_in(s, seeds.scan(self.dir)[0])                            # 之後整包角色再匯入，小包補的還在
+        p = {x["id"]: x for x in s.library()[1]["people"]}
+        self.assertEqual((p["ACT01"]["voice"], p["ACT01"]["story"], p["ACT01"]["wish"]), ({"chat": "ACT01_M02"}, "好強。", "低一點"))
+        s.db.close()
+        with open(os.path.join(few, "臉.png"), "wb") as f:                    # 有圖沒表格的，是忘了放表格，照舊擋下來
+            f.write(b"x")
+        self.assertIsNone(seeds.small_pack(few))
+        self.assertIsNone(seeds.small_pack(self.dir))
+
+    def test_voice_named_by_number(self):
+        """整包角色裡的聲音，檔名寫流水號也對得到：照表格的順序，女生、男生各數各的。"""
+        os.makedirs(os.path.join(self.dir, "聲音"))
+        for name in ("F002_小美.wav", "M001.wav", "ACT02.wav"):
+            with wave.open(os.path.join(self.dir, "聲音", name), "wb") as w:
+                w.setparams((1, 2, 24000, 0, "NONE", ""))
+                w.writeframes(bytes(48000))
+        self.table("編號,名字,性別,年齡,身高\nACT01,小安,女,30,163\nACT02,阿明,男,34,185\nACT03,小美,女,25,158\n")
+        people, problems = seeds.scan(self.dir)
+        self.assertEqual([os.path.basename(p["sound"]) for p in people], ["", "M001.wav", "F002_小美.wav"])
+        self.assertIn("ACT02 阿明：有兩個聲音，「ACT02.wav」沒有用。", [t for _, t in problems])
+
     def test_clothes_from_the_table_or_the_page(self):
         """穿著可以寫在表格，也可以在網頁上打。表格空著就不要把網頁上打的洗掉。"""
         self.table("編號,名字,性別,身高,特徵,穿著,備註\nACT01,小安,女,163,,灰色帽T、牛仔褲,\nACT02,阿明,男,185,,,\n")
