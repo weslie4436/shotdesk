@@ -40,7 +40,7 @@ class ExamTest(unittest.TestCase):
         fakes.stock(self.cfg)
         for p in ("ComfyUI/main.py", "python_embeded/python", "python_embeded/python.exe"):
             fakes.touch(self.cfg.path("engine", *p.split("/")))
-        self.top, self.engines, self.die, self.no, self.asked = self.cfg.path("data", "..", "exam"), [], 0, "", []
+        self.top, self.engines, self.die, self.no, self.asked, self.used = self.cfg.path("data", "..", "exam"), [], 0, "", [], []
         self.like = {"ACT01": 0.5}
         self.pack = self.questions()
 
@@ -75,14 +75,17 @@ class ExamTest(unittest.TestCase):
 
     def judge(self, me, jobs, who, order=None):
         """替身：第一張像、其他不像；不像的都換得回來。"""
+        if "cut" in jobs[0]:
+            return [[] for _ in jobs]                    # 貼好的就好，不用再修順
         self.asked.append(who)
+        self.used += [j["used"] for j in jobs if "used" in j]
         if "to" not in jobs[0]:
             return [{"ACT01": {"like": 0.55, "round": 5.0 - k, "turn": 0, "box": [10, 10, 20, 30]}} for k in range(len(jobs))]
         out = []
         for k, j in enumerate(jobs):
             if k:
                 shutil.copy(j["pic"], j["to"])
-            out.append({"like": self.like, "now": {"ACT01": 0.72}, "why": {}} if k else {"like": {"ACT01": 0.8}, "now": {}, "why": {}})
+            out.append({"like": self.like, "now": {"ACT01": 0.72}, "why": {}, "from": {"ACT01": {"pic": "face_front"}}} if k else {"like": {"ACT01": 0.8}, "now": {}, "why": {}})
         return out
 
     def go(self, folder="", cv=True, **more):
@@ -109,6 +112,7 @@ class ExamTest(unittest.TestCase):
         row = got[0]["rows"][0]
         self.assertEqual([(s["pic"], s["like"], "back" in s) for s in row["shots"]], [("A-1.png", {"ACT01": 0.8}, False), ("A-2.png", {"ACT01": 0.5}, True)])
         self.assertEqual((row["shots"][1]["back"]["pic"], row["shots"][1]["back"]["like"], row["raw"]), ("A-2b.png", {"ACT01": 0.72}, False))
+        self.assertEqual((row["shots"][1]["back"]["used"], len(self.used)), ({"ACT01": "face_front"}, 6), "貼的是哪張照片要記著，量的時候那張不算分")
         self.assertEqual([len(r["pics"]) for r in got[0]["rows"]], [5, 6, 4])
         d = os.path.join(self.top, got[0]["at"])
         self.assertTrue(all(os.path.isfile(os.path.join(d, x)) for x in ("A-1.png", "A-2b.png", "A-2b-face1.jpg", "C-1-face1.jpg", exam.SCORE)))
@@ -175,8 +179,10 @@ class ExamTest(unittest.TestCase):
         with open(os.path.join(at, name), "w", encoding="utf-8") as f:
             json.dump(old, f, ensure_ascii=False)
         Image.new("RGB", (60, 90), "red").save(os.path.join(at, "A-2b.png"))
+        self.used = []
         with mock.patch.object(exam, "ruler", lambda: "new"):
             self.assertEqual(self.go()[0], 0)
+        self.assertEqual(self.used[:3], [{"ACT01": "face_front"}] * 3, "重量的時候，貼的那張照片一樣不算")
         back = exam.runs(self.top)[0]["rows"][0]["shots"][1]["back"]
         self.assertEqual((back["pic"], back["like"], back["drawn"]), ("A-2b.png", {"ACT01": 0.55}, ["ACT01"]))
         with Image.open(os.path.join(at, "A-2b.png")) as im:
