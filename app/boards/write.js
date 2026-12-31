@@ -121,7 +121,7 @@
   };
 
   /* ---------- 在哪裡拍。想法或劇本的抬頭講到別的地方就問一聲，不自己換 ---------- */
-  const HINT = { SET01: /攝影棚|主播|播報|播新聞|更衣室|導播/, SET11: /教室|黑板|講台|上課|走廊|班上/, SET12: /廁所|洗手台|小便斗/, SET13: /教職員|導師室|教務處|老師辦公室/, SET21: /銀行|提款機|存摺|匯款|號碼牌/, SET31: /公司|電梯|主管室|茶水|辦公室|加班/, SET41: /店到店|取貨|包裹|寄件|超取/, SET51: /咖啡|拿鐵|拉花|吧台|員工休息室/, SET61: /健身|重訓|啞鈴|槓鈴|臥推|深蹲|教練/ };
+  const HINT = { SET01: /攝影棚|主播|播報|播新聞|更衣室|導播/, SET11: /教室|黑板|講台|上課|走廊|班上/, SET12: /廁|洗手台|小便斗/, SET13: /教職員|導師室|教務處|老師辦公室/, SET21: /銀行|提款機|存摺|匯款|號碼牌/, SET31: /公司|電梯|主管室|茶水|辦公室|加班/, SET41: /店到店|取貨|包裹|寄件|超取/, SET51: /咖啡|拿鐵|拉花|吧台|員工休息室/, SET61: /健身|重訓|啞鈴|槓鈴|臥推|深蹲|教練/, SET71: /小吃|麵攤|麵店|乾麵|切仔麵|陽春麵|黑白切|滷味|路邊攤|攤車/ };
   /* 抬頭「第二場：更衣室／夜／內」拿掉第幾場和時間，剩下「更衣室」 */
   const TIME = /^(?:第.{1,4}[場幕景]戲?|場次?.{0,3}|[日夜晨昏晚內外][日夜內外]?景?|INT\.?|EXT\.?|I\/E\.?|DAY|NIGHT|MORNING|EVENING|LATER|CONTINUOUS|清晨|早晨|早上|上午|中午|下午|傍晚|黃昏|晚上|深夜|半夜|凌晨|白天|稍後|同時|連續|同(?:上|場|一?個?場景)|隔[天日].{0,3}|當[天晚]|翌日|.{1,3}[天日週月年鐘時]後|\d{1,2}|)$/i;
   const spotOf = (say) => say.split(/[\s／/|｜\-–—、，,。：:（）()]+/).filter((x) => !TIME.test(x)).join(" ");
@@ -133,7 +133,7 @@
   };
   const placeFor = (say) => { const x = spotOf(say), l = A.lib.places; return (x && (l.find((p) => x.includes(p.name)) || near(x).best || (x.length > 1 && l.find((p) => p.name.includes(x))))) || null; };
   /* 時段照抬頭選。每個場景的叫法不一樣：晚上在公司是「加班」、在銀行是「半夜」 */
-  const NIGHT = /晚|夜|加班/, WHEN = [[/深夜|半夜|凌晨|打烊|收工|關門/, /半夜|深夜|打烊|走了|收工/, NIGHT], [/傍晚|黃昏/, /傍晚|三點半/, NIGHT], [/晚|夜|NIGHT/i, NIGHT], [/日|白天|早|上午|中午|下午|DAY/i, /白天|營業/]];
+  const NIGHT = /晚|夜|加班/, WHEN = [[/深夜|半夜|凌晨|打烊|收工|收攤|關門/, /半夜|深夜|打烊|走了|收工|收攤/, NIGHT], [/傍晚|黃昏/, /傍晚|三點半/, NIGHT], [/晚|夜|NIGHT/i, NIGHT], [/日|白天|早|上午|中午|下午|DAY/i, /白天|營業|中午/]];
   const lightFor = (pl, say) => { const l = pl.cams ? [] : SD.kit(pl).states, x = WHEN.find(([re]) => re.test(say)), hit = x && x.slice(1).map((re) => l.find((y) => re.test(y.name))).find(Boolean); return hit ? hit.id : ""; };
   const where = (s) => {
     const pl = SD.placeOf(s), said = spotOf(tidy(s).scenes[0] || ""), idea = said || s.idea || "", to = near(idea), mine = to.of(pl), most = to.best ? to.of(to.best) : 0;

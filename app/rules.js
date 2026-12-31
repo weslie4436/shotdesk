@@ -62,7 +62,7 @@ window.SD_RULES = {
     { "key": "rain", "label": "外面在下雨", "curve": [-36, -34, -33, -32, -31, -30, -29, -27, -28, -30, -31, -32, -32, -33, -35, -38, -41, -43, -44, -45, -46, -49, -54, -59, -62, -63], "hum": [], "sway": [1.2, 3] },
     { "key": "road", "label": "外面的車聲", "curve": [-35, -33, -31, -31, -31, -30, -29, -28, -29, -30, -31, -31, -31, -31, -33, -36, -40, -45, -50, -55, -61, -66, -72, -77, -81, -83], "hum": [], "sway": [2.5, 3.5] }
   ],
-  "bed_at": { "SET11": "fan", "SET12": "vent", "SET51": "fridge", "SET61": "fan" },
+  "bed_at": { "SET11": "fan", "SET12": "vent", "SET51": "fridge", "SET61": "fan", "SET71": "fridge" },
   "bed_db": -52,
   "how": [
     { "key": "anchor", "label": "播報", "rate": 5.0, "words": ["播報", "主播腔", "字正腔圓"], "en": "a composed professional news-anchor delivery", "db": -22, "read": "各位觀眾晚安，歡迎收看晚間新聞。今天北部整天都有雨，出門記得帶把傘。", "act": { "tag": "", "say": "Speak like a composed television news anchor, clear and steady.", "cfg": 1 } },
