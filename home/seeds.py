@@ -3,6 +3,7 @@
 
     python home/seeds.py check  資料夾     只檢查，不動任何東西
     python home/seeds.py import 資料夾     檢查沒有大問題才匯入
+後面可以再寫同一批一起拖的其他包：不會匯入它們，只是同一個場景拆成兩包的時候，那一包有的不算缺。
 
 空景的資料夾裡面有 cams.json（寫著是哪個場景），圖的檔名是「機位_燈光」，由 blender/ 那幾支程式算出來。好幾包放在同一個資料夾裡也可以。
 角色的資料夾長這樣（檔名中文、英文都認得，規則在 app/rules.js 的 views）：
@@ -795,7 +796,7 @@ def bring_in_set(store, plates, rest, place=None):
 
 
 def main_set(do, folder, near=()):
-    """near 是放在同一個資料夾裡的別包空景：同一個場景拆成兩包的話，那一包有的也不算缺。"""
+    """near 是同一批一起拖的別包空景：同一個場景拆成兩包的話，那一包有的也不算缺。"""
     place = card(folder)[0]
     plates, rest, problems = scan_set(folder, plates_in(place).union(*(scan_set(d)[0] for d in near if card(d)[0] == place)))
     name = core.sets()[place]["name"] if place in core.sets() else "攝影棚"
@@ -840,17 +841,21 @@ def packs_in(top, deep=3):
     found = [x for one in got.values() for x in one]
     if not found:
         return [(kind, top)] if kind else []
-    near = lambda k: [d for d in subs if (k, d) in found]                                    # noqa: E731
-    out = []
-    if len(near("set")) > 1:                                  # 好幾個場景排在一起：一次做完，不用一個按一次
-        out, found = [("set", top)], [x for x in found if x[0] != "set" or x[1] not in subs]
-    if kind == "more" or len(near("full")) > 1:               # 補充的表格散在這一層，或同一包角色拆成好幾個資料夾：整個算一包，roots 會疊起來；它沒讀到的另外算
+    full, out = [d for d in subs if ("full", d) in found], []
+    if kind == "more" or len(full) > 1:                       # 補充的表格散在這一層，或同一包角色拆成好幾個資料夾：整個算一包，roots 會疊起來；它沒讀到的另外算
         whole = roots(top)
-        out += [("full" if near("full") else "more", top)]
+        out = [("full" if full else "more", top)]
         found = [x for x in found if x[1] not in whole or x[0] == "few"]
     elif kind:
         out.append((kind, top))
     return out + found + ([] if kind else [("", d) for d, one in got.items() if not one and drawn(d)])
+
+
+def age(d):
+    """這包有多新，小的先匯入：空景看照第幾版尺寸表算的，版本一樣和其他的包看裡面最新的檔案日期。
+    空景不能只看日期或照名字排：他手上同一個場景有新舊兩包，舊的後匯入就把新的蓋掉，畫面上看不出來。"""
+    ver = card(d)[1] if os.path.isfile(os.path.join(d, "cams.json")) else 0
+    return ver if type(ver) is int else 0, max([os.path.getmtime(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs] or [0])
 
 
 def plan(tops):
@@ -860,7 +865,7 @@ def plan(tops):
     for i, top in enumerate(tops):
         for kind, d in packs_in(top) or ([] if any(f.lower().endswith(".zip") for f in os.listdir(top)) else [("", top)]):
             turn = {"full": 0, "set": 0, "few": 3, "": 4}.get(kind, 1 if drawn(d) else 2)
-            out.append((turn, max([os.path.getmtime(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs] or [0]), i, d))
+            out.append((turn, age(d), i, d))
     return [(i, d) for _, _, i, d in sorted(out)]
 
 
@@ -868,13 +873,13 @@ def main(argv):
     if len(argv) > 1 and argv[0] == "plan":
         print("\n".join("%d|%s" % x for x in plan(argv[1:])))
         return 0
-    if len(argv) != 2 or argv[0] not in ("check", "import") or not os.path.isdir(argv[1]):
+    if len(argv) < 2 or argv[0] not in ("check", "import") or not os.path.isdir(argv[1]):
         print(__doc__)
         return 2
     has = lambda d: os.path.isfile(os.path.join(d, "cams.json"))
-    packs = [argv[1]] if has(argv[1]) else [d for d in (os.path.join(argv[1], x) for x in sorted(os.listdir(argv[1]))) if has(d)]
+    packs = [argv[1]] if has(argv[1]) else sorted((d for d in (os.path.join(argv[1], x) for x in sorted(os.listdir(argv[1]))) if has(d)), key=age)
     if packs:
-        return max([main_set(argv[0], d, [x for x in packs if x != d]) for d in packs])
+        return max([main_set(argv[0], d, [x for x in packs + argv[2:] if x != d and has(x)]) for d in packs])
     few = small_pack(argv[1])
     if few:
         return main_few(argv[0], few)

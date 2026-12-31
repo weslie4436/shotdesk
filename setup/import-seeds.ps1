@@ -63,10 +63,11 @@ try {
     }
     foreach ($p in $packs) {
         $n += 1
+        $rest = @($packs | Where-Object { $_.At -ne $p.At } | ForEach-Object { $_.At })      # 同一批的其他包：一個場景拆成兩包給的時候，才不會說缺了另一包有的
         if ($many) { Say ''; Say "第 $n 包，共 $($packs.Count) 包：$($p.Name)" }
         $told = @()
         foreach ($do in 'check', 'import') {
-            $r = Invoke-Quiet $py @('-s', '-X', 'utf8', $run, $do, $p.At) $Root
+            $r = Invoke-Quiet $py (@('-s', '-X', 'utf8', $run, $do, $p.At) + $rest) $Root
             $lines = @($r.Out.Trim() -split "`r?`n")
             Say (@($lines | Where-Object { $told -notcontains $_ }) -join "`r`n").Trim()      # 檢查的時候講過的，匯入就不再講一遍
             $told = $lines

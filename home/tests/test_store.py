@@ -781,7 +781,7 @@ class SeedTest(unittest.TestCase):
             "每包外面再包一層": ({"x (1)/角色包/people.csv": "", "x (2)/聲音小包/F001.wav": "", "x (3)/people_新.csv": "", "x (3)/d-four/a.png": (9, 9)}, ["x (1)/角色包", "x (3)", "x (2)/聲音小包"]),
             "補充的表格散在外層": ({"角色包/people.csv": "", "people_新.csv": "", "d-four/view-front.png": (9, 9), "服裝庫/服裝_新.csv": "", "聲音小包/F001.wav": ""}, [".", "聲音小包"]),
             "同一包拆成兩個資料夾": ({"part-a/people.csv": "", "part-a/a-one/a.png": (9, 9), "part-b/people.csv": "", "part-b/b-two/a.png": (9, 9), "聲音小包/F001.wav": ""}, [".", "聲音小包"]),
-            "好幾個場景": ({"教室/cams.json": "", "銀行/cams.json": "", "角色包/people.csv": ""}, [".", "角色包"]),
+            "好幾個場景": ({"教室/cams.json": "", "銀行/cams.json": "", "角色包/people.csv": ""}, ["教室", "銀行", "角色包"]),
             "只有 zip": ({"角色包.zip": "", "讀我.txt": ""}, []),
             "什麼都不是": ({"讀我.txt": ""}, ["."]),
             "只有照片": ({"a-one/view-front.png": (9, 9)}, ["."]),
@@ -945,14 +945,14 @@ class RoomTest(unittest.TestCase):
         code, text = self.run_main("check", os.path.join(self.tmp.name, "many"))
         self.assertEqual((code, "這包是小型銀行的空景" in text), (1, True))
 
-    def run_main(self, do, d):
+    def run_main(self, do, d, *near):
         """跟他拖到圖示上一樣走一遍，資料放在測試自己的資料夾，不碰真的素材庫。"""
         out = io.StringIO()
         with mock.patch.object(seeds.config, "load", return_value=mock.Mock(path=lambda *a: os.path.join(self.tmp.name, "data"))), contextlib.redirect_stdout(out):
-            return seeds.main([do, d]), out.getvalue()
+            return seeds.main([do, d, *near]), out.getvalue()
 
     def test_two_halves(self):
-        """一個場景太大，拆成兩包給：放第一包要說缺哪幾張；放第二包的時候，第一包那幾張已經在了，不能再說缺。兩包放在同一個資料夾一起拖，都不能說缺。"""
+        """一個場景太大，拆成兩包給：放第一包要說缺哪幾張；放第二包的時候，第一包那幾張已經在了，不能再說缺。兩包一起拖，不管是兩個 zip 還是解開了放在同一個資料夾，都不能說缺。"""
         keys, said, both = seeds.plate_list("SET51"), [], os.path.join(self.tmp.name, "both")
         halves = [os.path.join(both, "half%d" % n) for n in (0, 1)]
         for d, some in zip(halves, (keys[:21], keys[21:])):
@@ -963,6 +963,10 @@ class RoomTest(unittest.TestCase):
                 png(os.path.join(d, "SET51_" + k + ".960.png"), 54, 96)
         code, text = self.run_main("check", both)
         self.assertEqual((code, text.count("這包是"), "還缺" in text), (0, 2, False), text)
+        self.assertEqual([d for _, d in seeds.plan([both])], halves)
+        for d, other in (halves, halves[::-1]):
+            code, text = self.run_main("check", d, other, self.dir)                      # self.dir 是別的場景，拿來當「那一包有」就錯了
+            self.assertEqual((code, text.count("這包是"), "還缺" in text), (0, 1, False), text)
         for d in halves:
             code, text = self.run_main("import", d)
             self.assertEqual(code, 0)
@@ -970,6 +974,31 @@ class RoomTest(unittest.TestCase):
         self.assertIn("還缺 %s。" % "、".join(keys[21:]), said[0])
         self.assertNotIn("還缺", said[1])
         self.assertEqual(len(next(p for p in self.s.library()[1]["places"] if p["id"] == "SET51")["img"]), len(keys))
+
+    def test_old_and_new_of_one_place(self):
+        """他手上同一個場景有新舊兩包：檔案日期、資料夾名稱怎麼排都一樣，留下來的是照新尺寸表算的那包。"""
+        now, both = core.set_of("SET01")["ver"], os.path.join(self.tmp.name, "mixed")
+        old, new = os.path.join(both, "空景_整包"), os.path.join(both, "空景_攝影棚和更衣室")          # 「攝」排在「整」前面，照名字排的話舊的最後進來
+        for d, ver, wide, when in ((old, now - 1, 54, 1800000000), (new, now, 60, 1700000000)):          # 新的那包檔案日期反而比較早
+            os.makedirs(d)
+            with open(os.path.join(d, "cams.json"), "w", encoding="utf-8") as f:
+                f.write('{"set": "SET01", "ver": %d}' % ver)
+            png(os.path.join(d, "A_L1.png"), wide, 96)
+            for f in os.listdir(d):
+                os.utime(os.path.join(d, f), (when, when))
+        self.assertEqual([d for _, d in seeds.plan([old, new])], [old, new])
+        self.assertEqual([d for _, d in seeds.plan([new, old])], [old, new])
+        self.assertEqual([d for _, d in seeds.plan([both])], [old, new])
+        self.assertEqual(self.run_main("import", both)[0], 0)
+        self.assertEqual(seeds.picture_size(self.s.media_path("SET01_A_L1"))[0], 60)
+        # 混著放：新的那包和別的場景解開了排在一起，舊的那包是另外從 zip 解開的。別的場景尺寸表改到第幾版，不能拿來比
+        side = os.path.join(both, "空景_男廁")
+        os.makedirs(side)
+        with open(os.path.join(side, "cams.json"), "w", encoding="utf-8") as f:
+            f.write('{"set": "SET12", "ver": 9}')
+        away = os.path.join(self.tmp.name, "zip")
+        shutil.move(old, away)
+        self.assertEqual([d for _, d in seeds.plan([both, away])], [away, new, side])
 
     def test_missing_old_and_empty(self):
         os.remove(os.path.join(self.dir, "C_L2.960.png"))
