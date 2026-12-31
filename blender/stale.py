@@ -22,7 +22,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 import numpy as np
 
 W, H, N = 960, 1728, 4                                           # 大圖的大小、縮小幾倍
-LEAST, CELLS = 0.25, 4                                           # 差幾格光圈才算（0.25 大約兩成）、連在一起幾格才算
+LEAST, WORTH = 0.25, 6                                           # 差幾格光圈才算（0.25 大約兩成）；差幾格光圈乘上有幾格大，不到這個數的看不出來，不列
 
 
 def blur(a):
@@ -54,9 +54,10 @@ def spots(d):
                     if todo[i, j] and not seen[i, j]:
                         seen[i, j] = True
                         st.append((i, j))
-        if len(got) >= CELLS:
-            g = np.array(got)
-            out.append((int(g[:, 1].min()) * N, int(g[:, 1].max() + 1) * N, int(g[:, 0].min()) * N, int(g[:, 0].max() + 1) * N, float(d[g[:, 0], g[:, 1]].max()), len(got)))
+        g = np.array(got)
+        k = float(d[g[:, 0], g[:, 1]].max())
+        if k * len(got) >= WORTH:
+            out.append((int(g[:, 1].min()) * N, int(g[:, 1].max() + 1) * N, int(g[:, 0].min()) * N, int(g[:, 0].max() + 1) * N, k, len(got)))
     return sorted(out, key=lambda s: -s[4] * s[5])
 
 
