@@ -669,7 +669,12 @@ def strips(p, at, turn, k):
 
 @common("老花眼鏡")
 def glasses(p, at, turn, k):
-    return place("round_spectacles", (at[0], at[1], at[2] + 0.0232), turn)      # 這副的原點在正中間，不墊高會陷進桌面一半
+    out = place("round_spectacles", (at[0], at[1], at[2] + 0.0232), turn)       # 這副的原點在正中間，不墊高會陷進桌面一半
+    for o in out:
+        for i, m in enumerate(o.data.materials):
+            if m and "glass" in m.name:                          # 原本的鏡片會把光折走，底下的紙照不到光，老花眼鏡變成墨鏡
+                o.data.materials[i] = rooms.glass("老花眼鏡的鏡片", 0.015, (0.97, 0.985, 0.98))
+    return out
 
 
 @common("大聲公")

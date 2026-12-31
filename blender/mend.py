@@ -4,8 +4,8 @@
 
 清單.json 寫改過的東西在哪裡，公尺，跟尺寸表同一套座標：
   {"SET41": [{"name": "浮著的紙捲", "box": [[1.53, 1.28, 1.63], [1.61, 1.36, 1.69]]}, {"name": "手機線", "pts": [[0.03, 8.2, 0.72], [0.1, 8.38, 0.6]]}]}
-舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]；離遠了看不出來的，加 "near": 2（兩公尺以內的機位才補）。
-改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。
+舊的位置和新的位置都要寫，不然舊的那一個會留在照片上。只有某個時段不一樣的，加 "lights": ["L3"]；只補某幾個機位，加 "cams": ["D2"]；離遠了看不出來的，加 "near": 2（兩公尺以內的機位才補）。
+改很多樣的時候不用自己抄座標，changed.py 會比出來，寫成這份清單。補完用 stale.py 整張對一次，漏掉的邊邊它會寫成 "rect"（照片上的左、右、上、下）。
 --keep 每一輪用一個全新的資料夾：補之前的原始檔會先放一份在那裡，
 補壞了就把那一份蓋回去。補到一半停掉（記憶體不夠被砍、停電），用同一個資料夾加 --resume 接著補。補完再跑一次 sets.py（不帶 --stuff）重洗。整間店的光會跟著變的（燈、牆的顏色、大櫃子）不能用補的，要重拍。
 最後會說哪幾張「對不起來」：補的那一塊，沒動到的邊緣也比舊照片亮或暗，表示舊照片是燈光改掉以前拍的，那一張要整張重拍。
@@ -34,8 +34,8 @@ def points(f):
     return [tuple(a[i] + (b[i] - a[i]) * j / (n[i] - 1) for i, j in enumerate((x, y, z))) for x in range(n[0]) for y in range(n[1]) for z in range(n[2])]
 
 
-def project(c, p):
-    """這一點在照片上的哪裡（長邊 36 公釐）。在鏡頭後面、在畫面外面都回 None"""
+def project(c, p, out=False):
+    """這一點在照片上的哪裡（長邊 36 公釐）。在鏡頭後面、在畫面外面都回 None。out：在畫面外面也照樣回"""
     o, d = np.array(c["pos"], float), np.array(p, float) - np.array(c["pos"], float)
     f = np.array(c["look"], float) - o
     f /= np.linalg.norm(f)
@@ -46,7 +46,22 @@ def project(c, p):
         return None
     k = c["mm"] / 36 * H / z
     x, y = W / 2 + k * (d @ r), H / 2 - k * (d @ np.cross(r, f))
-    return (x, y) if -2 < x < W + 2 and -2 < y < H + 2 else None
+    return (x, y) if out or -2 < x < W + 2 and -2 < y < H + 2 else None
+
+
+def reach(q, f):
+    """這件東西整個在照片上從哪裡到哪裡（沒被擋的話），還有取的點隔多遠。被擋到一半、伸出畫面的，看得到的邊緣落在兩個點中間"""
+    a = [project(q, p, True) for p in points(f)]
+    if any(x is None for x in a):                                # 有一半在鏡頭後面，算不準
+        return (-9e9, 9e9, -9e9, 9e9), (400.0, 400.0)
+    a = np.array(a)
+    if "box" in f:
+        n = [max(2, min(9, int((f["box"][1][i] - f["box"][0][i]) / 0.05) + 2)) for i in range(3)]
+        g = a.reshape(*n, 2)
+        d = np.max([np.abs(np.diff(g, axis=i)).reshape(-1, 2).max(0) for i in range(3)], 0)
+    else:
+        d = (a.max(0) - a.min(0)) / max(2.0, math.sqrt(len(a)) - 1)
+    return (a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max()), (min(400.0, d[0]), min(400.0, d[1]))
 
 
 def ray(o, p):
@@ -84,6 +99,12 @@ def where(q, fixes):
     out, glass = [], mirrors()
     for f in fixes:
         got = []
+        if f.get("cams") and q["id"] not in f["cams"]:
+            continue
+        if "rect" in f:                                          # stale.py 找到的：直接講照片上哪一塊
+            x0, x1, y0, y1 = f["rect"]
+            out.append((f["name"], max(0, x0 - EDGE), min(W, x1 + EDGE), max(0, y0 - EDGE), min(H, y1 + EDGE), f.get("lights", ["L1", "L2", "L3"])))
+            continue
         if f.get("near") and min(np.linalg.norm(np.subtract(p, q["pos"])) for p in points(f)) > f["near"]:
             continue
         for p in points(f):
@@ -102,6 +123,8 @@ def where(q, fixes):
             continue
         x0, x1, y0, y1 = min(a[0] for a in got), max(a[0] for a in got), min(a[1] for a in got), max(a[1] for a in got)
         if max(x1 - x0, y1 - y0) >= 5:                             # 比五個點還小的，放大也看不到
+            (l, r, u, d), (sx, sy) = reach(q, f)
+            x0, x1, y0, y1 = max(min(x0, l), x0 - sx), min(max(x1, r), x1 + sx), max(min(y0, u), y0 - sy), min(max(y1, d), y1 + sy)
             out.append((f["name"], max(0, int(x0) - EDGE), min(W, int(x1) + EDGE), max(0, int(y0) - EDGE), min(H, int(y1) + EDGE), f.get("lights", ["L1", "L2", "L3"])))
     return out
 
