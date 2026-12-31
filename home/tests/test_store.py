@@ -952,15 +952,18 @@ class RoomTest(unittest.TestCase):
             return seeds.main([do, d]), out.getvalue()
 
     def test_two_halves(self):
-        """一個場景太大，拆成兩包給：放第一包要說缺哪幾張；放第二包的時候，第一包那幾張已經在了，不能再說缺。"""
-        keys, said = seeds.plate_list("SET51"), []
-        for n, some in enumerate((keys[:21], keys[21:])):
-            d = os.path.join(self.tmp.name, "half%d" % n)
+        """一個場景太大，拆成兩包給：放第一包要說缺哪幾張；放第二包的時候，第一包那幾張已經在了，不能再說缺。兩包放在同一個資料夾一起拖，都不能說缺。"""
+        keys, said, both = seeds.plate_list("SET51"), [], os.path.join(self.tmp.name, "both")
+        halves = [os.path.join(both, "half%d" % n) for n in (0, 1)]
+        for d, some in zip(halves, (keys[:21], keys[21:])):
             os.makedirs(d)
             with open(os.path.join(d, "cams.json"), "w", encoding="utf-8") as f:
                 f.write('{"set": "SET51", "ver": %d}' % core.set_of("SET51")["ver"])
             for k in some:
                 png(os.path.join(d, "SET51_" + k + ".960.png"), 54, 96)
+        code, text = self.run_main("check", both)
+        self.assertEqual((code, text.count("這包是"), "還缺" in text), (0, 2, False), text)
+        for d in halves:
             code, text = self.run_main("import", d)
             self.assertEqual(code, 0)
             said.append(text)

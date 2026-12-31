@@ -794,9 +794,10 @@ def bring_in_set(store, plates, rest, place=None):
     return kept
 
 
-def main_set(do, folder):
+def main_set(do, folder, near=()):
+    """near 是放在同一個資料夾裡的別包空景：同一個場景拆成兩包的話，那一包有的也不算缺。"""
     place = card(folder)[0]
-    plates, rest, problems = scan_set(folder, plates_in(place))
+    plates, rest, problems = scan_set(folder, plates_in(place).union(*(scan_set(d)[0] for d in near if card(d)[0] == place)))
     name = core.sets()[place]["name"] if place in core.sets() else "攝影棚"
     print("這包是%s的空景：%d 張空景圖，另外 %d 個檔案（深度圖、遮罩、機位資料）一起收著。" % (name, len(plates), len(rest)))
     for k, t in problems:
@@ -873,7 +874,7 @@ def main(argv):
     has = lambda d: os.path.isfile(os.path.join(d, "cams.json"))
     packs = [argv[1]] if has(argv[1]) else [d for d in (os.path.join(argv[1], x) for x in sorted(os.listdir(argv[1]))) if has(d)]
     if packs:
-        return max([main_set(argv[0], d) for d in packs])
+        return max([main_set(argv[0], d, [x for x in packs if x != d]) for d in packs])
     few = small_pack(argv[1])
     if few:
         return main_few(argv[0], few)
