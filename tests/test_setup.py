@@ -300,7 +300,7 @@ class Setup(unittest.TestCase):
 
     @unittest.skipIf(WIN, "真的 Windows 上直接把包拖上去就是在測")
     def test_import(self):
-        """匯入角色：壓縮檔不用先解開；一次拖好幾包，有人物表的先做；壞檔、拖錯、還沒裝工具都講清楚，解開的暫存不會留著。"""
+        """匯入角色：壓縮檔不用先解開；整包、補充包、聲音小包一起拖，先後隨便，或丟進同一個資料夾再拖那個資料夾都行；壞檔、拖錯、還沒裝工具都講清楚，解開的暫存不會留著。"""
         b = self.box(real=True)
         shape = struct.pack(">IIBBBBB", 600, 800, 8, 0, 0, 0, 0)
         part = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
@@ -333,6 +333,37 @@ class Setup(unittest.TestCase):
         self.assertEqual((out.count("讀到 1 位角色"), out.count("匯入好了"), "check" in out), (1, 2, False), out)      # 講過的不重複，也不講只有工程師看得懂的
         self.assertEqual([(p["name"], p["alias"], bool(p["voice"]["chat"]), len(p["img"])) for p in now()], [("F001", "小安", True, 3)])
         self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
+        # 補充包沒有 people.csv；聲音小包裡有補充包才來的那位，一定要排最後
+        more = put("補充 (2).zip", {"people_新.csv": "編號,slug,名稱,別名,性別,年齡,身高cm\r\nACT02,b-two,F002,小寶,女,26,158\r\n".encode("utf-8-sig"), "b-two/全身正面.png": pic})
+        both = put("兩位的聲音.zip", {"聲音小包/F001_小安.wav": said.getvalue(), "聲音小包/F002_小寶.wav": said.getvalue()})
+        want = [("F001", "小安", True, 3), ("F002", "小寶", True, 1)]
+        for way in ("一個一個拖", "都是 zip 的資料夾", "解開了排在一起"):
+            shutil.rmtree(b.at("data"))
+            given, names = [both, more, cast], ["角色 (1).zip", "補充 (2).zip", "兩位的聲音.zip"]
+            if way != "一個一個拖":
+                box = os.path.join(b.dir, way)
+                os.makedirs(box)
+                given = [box]
+                for x in (both, more, cast):
+                    if way == "都是 zip 的資料夾":
+                        shutil.copy(x, box)
+                    else:
+                        with zipfile.ZipFile(x) as z:
+                            z.extractall(os.path.join(box, os.path.basename(x)[:-4]))
+                if way == "都是 zip 的資料夾":                         # 旁邊有不相干的、還有一包已經解開過（不用做兩次）
+                    with open(os.path.join(box, "別的東西.zip"), "wb") as f:
+                        f.write(pack({"readme.txt": b"x"}))
+                    with open(os.path.join(box, "抓一半.zip"), "wb") as f:
+                        f.write(b"PK\x03\x04" + b"0" * 50)
+                    with zipfile.ZipFile(cast) as z:
+                        z.extractall(os.path.join(box, "角色 (1)"))
+                names = ["角色包", "補充 (2).zip", "兩位的聲音.zip"] if way == "都是 zip 的資料夾" else ["角色包", "補充 (2)", "聲音小包"]
+            code, out = b.run("import-seeds.ps1", *given, keys="\n\n\n")
+            self.assertEqual((code, [x.split("：", 1)[1].strip() for x in out.splitlines() if x.strip().startswith("第 ")]), (0, names), way + "\n" + out)
+            self.assertEqual([(p["name"], p["alias"], bool((p.get("voice") or {}).get("chat")), len(p["img"])) for p in now()], want, way + "\n" + out)
+            self.assertEqual("1 個 zip 看起來不是角色也不是空景，沒有動：別的東西.zip" in out, way == "都是 zip 的資料夾", out)
+            self.assertEqual("打不開，可能沒有下載完整，沒有動：抓一半.zip" in out, way == "都是 zip 的資料夾", out)
+            self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
         with zipfile.ZipFile(cast) as z:                             # 資料夾照舊；自己的資料夾不會被清掉
             z.extractall(os.path.join(b.dir, "解開的"))
         code, out = b.run("import-seeds.ps1", os.path.join(b.dir, "解開的"), keys="\n")

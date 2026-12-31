@@ -1,5 +1,5 @@
 ﻿# 把資料夾，或整個壓縮檔（zip），拖到「匯入角色.cmd」或「匯入空景.cmd」上：先檢查，沒有大問題才匯入。裡面是角色還是空景，程式自己認。
-# 一次拖好幾包也可以：有人物表的先做，聲音那種小包要等人都在了才對得上。
+# 一次拖好幾包也可以，先後不用管；解開過的、還沒解開的放在同一個資料夾，拖那個資料夾也行。有哪幾包、照什麼順序，由 home/seeds.py 的 plan 認。
 . "$PSScriptRoot/lib.ps1"
 trap { Stop-Nicely $_ }
 $py = Get-Python
@@ -20,21 +20,37 @@ function Open-Pack([string]$Path, [int]$No) {
     try { Expand-Pack $Path 'zip' $to } catch { Add-Note $_.Exception.Message; throw "「$name」打不開，可能沒有下載完整。重新下載一次再拖。" }
     $to
 }
-function Test-People([string]$At) {
-    foreach ($d in @($At) + [IO.Directory]::GetDirectories($At)) { if (Test-Path -LiteralPath ([IO.Path]::Combine($d, 'people.csv'))) { return $true } }
-    $false
+function Get-Zips([string]$In) {
+    # 拖進來的是資料夾，裡面還有沒解開的 zip：看起來是角色、空景、聲音的才動，不會去解「下載」資料夾裡不相干的東西。已經解開的（旁邊有同名的資料夾）不用再解一次。
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $odd = @(); $torn = @()
+    foreach ($z in @([IO.Directory]::GetFiles($In) | Where-Object { [IO.Path]::GetExtension($_) -eq '.zip' } | Sort-Object)) {
+        if (Test-Path -LiteralPath ($z -replace '\.zip$', '') -PathType Container) { continue }
+        $ours = $false
+        try {
+            $pack = [IO.Compression.ZipFile]::OpenRead($z)
+            try { $ours = @($pack.Entries | Where-Object { $_.Name -match '^(people.*\.csv|cams\.json|服裝.*\.csv|英文對照.*\.csv|[FM]\d{3}.*\.wav)$' }).Count -gt 0 } finally { $pack.Dispose() }
+        } catch { Add-Note $_.Exception.Message; $torn += [IO.Path]::GetFileName($z); continue }
+        if ($ours) { $z } else { $odd += [IO.Path]::GetFileName($z) }
+    }
+    if ($torn.Count) { Warn "這幾個 zip 打不開，可能沒有下載完整，沒有動：$($torn -join '、')。重新下載一次再拖。" }
+    if ($odd.Count) { Warn "這個資料夾裡有 $($odd.Count) 個 zip 看起來不是角色也不是空景，沒有動：$($odd -join '、')" }
 }
 
 $code = 0
 try {
     Clear-Box
+    $tops = @(foreach ($one in $args) { $one; if (Test-Path -LiteralPath $one -PathType Container) { Get-Zips $one } })
     $n = 0
-    $packs = @(foreach ($one in $args) {
-        $n += 1
-        $at = Open-Pack $one $n
-        [pscustomobject]@{ Name = [IO.Path]::GetFileName($one.TrimEnd('\')); At = $at; Late = -not (Test-People $at) }
+    $dirs = @(foreach ($one in $tops) { $n += 1; Open-Pack $one $n })
+    $r = Invoke-Quiet $py (@('-s', '-X', 'utf8', $run, 'plan') + $dirs) $Root
+    if ($r.Code -ne 0) { throw $r.Err.Trim() }
+    $packs = @(foreach ($line in @($r.Out.Trim() -split "`r?`n" | Where-Object { $_ })) {
+        $which, $at = $line -split '\|', 2
+        $name = [IO.Path]::GetFileName($at)
+        if ($dirs[[int]$which] -ne $tops[[int]$which].TrimEnd('\')) { $name = [IO.Path]::GetFileName($tops[[int]$which]) }      # 從 zip 解開的，講他認得的那個檔名
+        [pscustomobject]@{ Name = $name; At = $at }
     })
-    $packs = @($packs | Sort-Object Late)
     $n = 0
     foreach ($p in $packs) {
         $n += 1
@@ -42,7 +58,7 @@ try {
         $told = @()
         foreach ($do in 'check', 'import') {
             $r = Invoke-Quiet $py @('-s', '-X', 'utf8', $run, $do, $p.At) $Root
-            $lines = @($r.Out.Trim() -replace '要匯入就把 check 換成 import。' -split "`r?`n")
+            $lines = @($r.Out.Trim() -split "`r?`n")
             Say (@($lines | Where-Object { $told -notcontains $_ }) -join "`r`n").Trim()      # 檢查的時候講過的，匯入就不再講一遍
             $told = $lines
             if ($r.Err.Trim()) { Say $r.Err.Trim() }

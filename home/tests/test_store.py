@@ -436,10 +436,11 @@ class SeedTest(unittest.TestCase):
         text = [t for _, t in problems]
         self.assertFalse([k for k, _ in problems if k == "擋"])
         self.assertEqual(len([t for t in text if "短邊不到 512" in t]), 1, "太小的圖併成一行，不要一張一行洗版")
+        self.assertIn("沒有年齡，年齡感就沒有東西可以對：看不出來。", text)
         self.assertTrue(any("高個子 27、老伯 67" in t for t in text), "年齡是猜的要講")
         self.assertTrue(any("看不出髮型" in t and "看不出來" in t and "高個子" not in t for t in text))
         self.pack("tall-one,高個子,女,171,30,,", big=())
-        self.assertTrue(any("認臉的那張只有 200×400" in t for _, t in seeds.scan(self.dir)[1]))
+        self.assertTrue(any("認臉的那張太小（最小的 200×400）" in t for _, t in seeds.scan(self.dir)[1]))
 
     def test_packs_unzipped_side_by_side(self):
         """四包各自解壓縮，拖最外面那層也要能匯入。"""
@@ -755,6 +756,56 @@ class SeedTest(unittest.TestCase):
         photos(odd, "somebody")
         code, text = run("import", odd, data)
         self.assertEqual((code, "資料夾「somebody」對不到選角板上的人" in text, "沒有認得的東西" in text), (1, True, True), text)
+
+    def lay(self, files, at="drop"):
+        """照清單擺檔案：值是字就寫字，是 (寬, 高) 就畫一張圖，是數字就當作幾分鐘前的空檔。"""
+        root = os.path.join(self.tmp.name, at)
+        for i, (rel, what) in enumerate(files.items()):
+            path = os.path.join(root, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if isinstance(what, tuple):
+                png(path, *what)
+            else:
+                with open(path, "w", encoding="utf-8-sig") as f:
+                    f.write(str(what))
+            os.utime(path, (1800000000 + 60 * i,) * 2)
+        return root
+
+    def test_every_pack_in_what_he_drags(self):
+        """他怎麼拖都要找得齊：一包一包拖、解開了排在一起、外面多包一層、補充包的表格散在外層。漏掉一包不會有錯誤訊息，只會默默少東西。"""
+        ways = {
+            "一包": ({"people.csv": "", "a-one/view-front.png": (9, 9), "聲音/F001.wav": ""}, ["."]),
+            "外面包一層": ({"角色包/people.csv": "", "角色包/a-one/view-front.png": (9, 9)}, ["角色包"]),
+            "解開了排在一起": ({"聲音小包/F001_甲.wav": "", "聲音小包/people_背景.csv": "", "補充/people_新.csv": "", "補充/d-four/view-front.png": (9, 9), "只有表格/people_改.csv": "", "角色包/people.csv": "", "空景/cams.json": "", "空景/A.front.png": (9, 9),
+                         "只有照片/a-one/view-front.png": (9, 9), "別的/讀我.txt": "", "__MACOSX/補充/people_新.csv": ""}, ["角色包", "空景", "補充", "只有表格", "聲音小包", "只有照片"]),
+            "每包外面再包一層": ({"x (1)/角色包/people.csv": "", "x (2)/聲音小包/F001.wav": "", "x (3)/people_新.csv": "", "x (3)/d-four/a.png": (9, 9)}, ["x (1)/角色包", "x (3)", "x (2)/聲音小包"]),
+            "補充的表格散在外層": ({"角色包/people.csv": "", "people_新.csv": "", "d-four/view-front.png": (9, 9), "服裝庫/服裝_新.csv": "", "聲音小包/F001.wav": ""}, [".", "聲音小包"]),
+            "同一包拆成兩個資料夾": ({"part-a/people.csv": "", "part-a/a-one/a.png": (9, 9), "part-b/people.csv": "", "part-b/b-two/a.png": (9, 9), "聲音小包/F001.wav": ""}, [".", "聲音小包"]),
+            "好幾個場景": ({"教室/cams.json": "", "銀行/cams.json": "", "角色包/people.csv": ""}, [".", "角色包"]),
+            "只有 zip": ({"角色包.zip": "", "讀我.txt": ""}, []),
+            "什麼都不是": ({"讀我.txt": ""}, ["."]),
+            "只有照片": ({"a-one/view-front.png": (9, 9)}, ["."]),
+        }
+        for name, (files, want) in ways.items():
+            root = self.lay(files, name)
+            self.assertEqual([os.path.relpath(d, root).replace(os.sep, "/") for _, d in seeds.plan([root])], want, name)
+        # 一個一個拖進來的也一樣排：第幾個拖的照原本的講；兩包都是整包角色，舊的先、新的後
+        new, old = self.lay({"people.csv": "", "x": "", "y": ""}, "新的"), self.lay({"people.csv": ""}, "舊的")
+        root = os.path.join(self.tmp.name, "解開了排在一起")
+        self.assertEqual([i for i, _ in seeds.plan([os.path.join(root, "聲音小包"), new, os.path.join(root, "補充"), old])], [3, 1, 2, 0])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(seeds.main(["plan", os.path.join(root, "聲音小包"), new]), 0)
+        self.assertEqual(out.getvalue().splitlines(), ["1|" + new, "0|" + os.path.join(root, "聲音小包")])
+
+    def test_tables_beside_the_main_folder(self):
+        """整包角色在裡面那層資料夾，補充包直接解開在外層：外層那幾張表、那位新來的，都要讀到。"""
+        head = "編號,slug,名稱,性別,身高cm,年齡\n"
+        root = self.lay({"角色包/people.csv": head + "ACT01,a-one,甲,女,160,30\n", "角色包/a-one/view-front.png": (600, 900), "people_新.csv": head + "ACT02,b-two,乙,男,180,30\n", "b-two/view-front.png": (600, 900),
+                         "people_改.csv": "slug,腰\na-one,-1.5\n", "補充二/people_又一位.csv": head + "ACT03,c-three,丙,女,165,30\n", "補充二/c-three/view-front.png": (600, 900)})
+        people, problems = seeds.scan(root)
+        self.assertEqual([(p["id"], p["seed"], len(p["files"]), p["build"]["waist"]) for p in people], [("ACT01", "a-one", 1, -1.5), ("ACT02", "b-two", 1, 0), ("ACT03", "c-three", 1, 0)])
+        self.assertFalse([t for _, t in problems if "對不到" in t], "裡面那層是角色包自己，不是哪一位的圖")
 
     def test_more_than_a_hundred_clothes(self):
         """超過 100 套：號碼接著 W99 往下排，不會撞號、不會排錯；再匯入時多的兩套排在最後面，前面的不動。"""

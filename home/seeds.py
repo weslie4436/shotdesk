@@ -210,10 +210,8 @@ def roots(folder):
     if os.path.isfile(os.path.join(folder, "people.csv")):
         return [folder]
     subs = [d for d in (os.path.join(folder, x) for x in sorted(os.listdir(folder))) if os.path.isdir(d)]
-    main = [d for d in subs if os.path.isfile(os.path.join(d, "people.csv"))]
-    if not main and has(folder, LATER):
-        return [folder]
-    return main + [d for d in subs if d not in main and has(d, LATER)] or [folder]
+    main, own = [d for d in subs if os.path.isfile(os.path.join(d, "people.csv"))], [folder] if has(folder, LATER) else []
+    return main + own + [d for d in subs if d not in main and (main or not own) and has(d, LATER)] or [folder]
 
 
 def folder_of(row, dirs):
@@ -225,7 +223,7 @@ def folder_of(row, dirs):
 def scan(folder, had=()):
     """看資料夾裡有什麼。回傳 (角色清單, 問題清單)；問題分「擋」和「提醒」。
     had 是選角板上已經有的人（rows_of）。沒有 people.csv 的補充包疊在他們上面，只回傳這包寫到的、帶了圖的，和新來的。"""
-    problems, people, guess, small, bare, moved = [], [], [], [], [], []
+    problems, people, guess, small, bare, moved, ageless, alone, tiny, short = [], [], [], [], [], [], [], [], [], {}
     packs = roots(folder)
     table = os.path.join(packs[0], "people.csv")
     main, on = os.path.isfile(table), {r["slug"].lower(): r for r in had}
@@ -234,7 +232,7 @@ def scan(folder, had=()):
     if not rows:
         extra = any(re.match(LATER, f, re.I) for r in packs for f in os.listdir(r))
         problems.append(("擋", "這是補充包，要疊在原本那包角色上面，可是選角板上還沒有人。跟原本那包一起拖進來就好。" if extra else "找不到 people.csv，或裡面沒有角色。"))
-    dirs = {d: os.path.join(r, d) for r in packs for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d)) and d.lower() not in WARD + VOICE}
+    dirs = {d: os.path.join(r, d) for r in packs for d in sorted(os.listdir(r)) if os.path.isdir(os.path.join(r, d)) and d.lower() not in WARD + VOICE and os.path.join(r, d) not in packs}
     seen, used = set(), set()
     for i, row in enumerate(rows):
         row["numbered"], row["id"] = bool(row.get("id")), (row.get("id") or "ACT%02d" % (i + 1)).upper()
@@ -289,7 +287,7 @@ def scan(folder, had=()):
         if p["age"] is None and row.get("had"):
             pass                                              # 早就在選角板上的人，缺什麼上次講過了
         elif p["age"] is None:
-            problems.append(("提醒", "%s：沒有年齡，年齡感就沒有東西可以對。" % tag))
+            ageless.append(p["name"])
         elif p["age"] < 18:
             problems.append(("擋", "%s：年齡 %d，種子庫只收成年角色。" % (tag, p["age"])))
         elif years(row.get("age"))[1]:
@@ -307,7 +305,7 @@ def scan(folder, had=()):
         p["files"] = {}
         if not d:
             if not row.get("had"):
-                problems.append(("提醒", "%s：沒有圖片資料夾。" % tag))
+                alone.append(p["name"])
         else:
             used.add(d)
             for f in sorted(os.listdir(dirs[d])):
@@ -329,17 +327,27 @@ def scan(folder, had=()):
                         small.append((p["name"], v, w, h))
             lack = [v["label"] for v in core.R["views"] if v["key"] not in p["files"] and not v.get("look")]
             if lack and not row.get("had"):
-                problems.append(("提醒", "%s：還缺 %s。" % (tag, "、".join(lack))))
+                short.setdefault("、".join(lack), []).append(p["name"])
             big = [s for s in small if s[0] == p["name"] and s[1].startswith("anchor_")]
             if big and len(big) == sum(1 for v in p["files"] if v.startswith("anchor_")):
-                problems.append(("提醒", "%s：認臉的那張只有 %d×%d，太小，出來的臉會糊。有大張的請換上；沒有的話，匯入之後在選角板的「頭部錨點」請機器照這張出大的，挑像的用。" % (tag, big[0][2], big[0][3])))
+                tiny.append((p["name"], *big[0][2:]))
         people.append(p)
+    names = lambda l: "、".join(l) + ("（%d 位）" % len(l) if len(l) > 3 else "")          # noqa: E731  一行講一件事，不要一個人一行洗版
+    if alone:
+        problems.append(("提醒", "沒有圖片資料夾：%s。" % names(alone)))
+    for lack, who in short.items():
+        problems.append(("提醒", "還缺%s：%s。" % (lack, names(who))))
+    if tiny:
+        least = min(tiny, key=lambda x: x[1] * x[2])
+        problems.append(("提醒", "認臉的那張太小（最小的 %d×%d），出來的臉會糊：%s。有大張的請換上；沒有的話，匯入之後在選角板的「頭部錨點」請機器照這張出大的，挑像的用。" % (*least[1:], names([x[0] for x in tiny]))))
+    if ageless:
+        problems.append(("提醒", "沒有年齡，年齡感就沒有東西可以對：%s。" % names(ageless)))
     rest = [s for s in small if not s[1].startswith("anchor_")]
     if rest:
         who = list(dict.fromkeys(s[0] for s in rest))
         problems.append(("提醒", "%s：有 %d 張單張短邊不到 512（最小 %d×%d）。給人看沒問題，當參考圖太小，臉會糊；出圖會先看錨點那張大的。" % ("、".join(who) if len(who) < 4 else "%d 位" % len(who), len(rest), *min(((s[2], s[3]) for s in rest), key=lambda x: x[0] * x[1]))))
-    if moved:
-        problems.append(("提醒", "這包的表格會改掉 %d 位已經定好的身材：%s。不是要改身材的話，先不要匯入。" % (len(moved), "、".join(moved[:8]) + ("⋯⋯" if len(moved) > 8 else ""))))
+    if moved:                                                 # 只有這一句要他當場決定，放最上面
+        problems.insert(0, ("提醒", "這包的表格會改掉 %d 位已經定好的身材：%s。不是要改身材的話，先不要匯入。" % (len(moved), "、".join(moved[:8]) + ("⋯⋯" if len(moved) > 8 else ""))))
     if guess:
         problems.append(("提醒", "年齡寫的是字，先當成：%s。不對的在選角板改。" % "、".join(guess)))
     if bare:
@@ -798,7 +806,59 @@ def main_set(do, folder):
     return 0
 
 
+def kind_of(d):
+    """這個資料夾自己是哪一種包，只看它這一層：full 整包角色、set 空景、few 聲音小包、more 補充包；都不像就是空字串。"""
+    low = [x.lower() for x in os.listdir(d)]
+    if "people.csv" in low or "cams.json" in low:
+        return "full" if "people.csv" in low else "set"
+    if any(x.endswith(".wav") and not x.startswith(".") for x in low):
+        return "few"
+    return "more" if any(re.match(LATER, x) or re.match(r"英文對照.*\.csv$", x) or x in WARD for x in low) else ""
+
+
+def drawn(d):
+    return any(f.lower().endswith(PICS) for _, _, fs in os.walk(d) for f in fs)
+
+
+def packs_in(top, deep=3):
+    """他拖進來的這個資料夾裡有哪幾包：它自己就是一包，或他把好幾包都解開、放在同一個資料夾裡。回傳 [(哪一種, 資料夾)]。
+    漏掉一包不會有錯誤訊息，只會默默少東西，所以往下找三層；認不出來、可是裡面有圖的也算一包，讓檢查那一步去講。"""
+    kind = kind_of(top)
+    if kind in ("full", "set") or not deep:
+        return [(kind, top)] if kind else []
+    subs = [os.path.join(top, d) for d in sorted(os.listdir(top)) if os.path.isdir(os.path.join(top, d)) and not d.startswith((".", "__"))]
+    got = {d: packs_in(d, deep - 1) for d in subs if os.path.basename(d).lower() not in WARD + VOICE}
+    found = [x for one in got.values() for x in one]
+    if not found:
+        return [(kind, top)] if kind else []
+    near = lambda k: [d for d in subs if (k, d) in found]                                    # noqa: E731
+    out = []
+    if len(near("set")) > 1:                                  # 好幾個場景排在一起：一次做完，不用一個按一次
+        out, found = [("set", top)], [x for x in found if x[0] != "set" or x[1] not in subs]
+    if kind == "more" or len(near("full")) > 1:               # 補充的表格散在這一層，或同一包角色拆成好幾個資料夾：整個算一包，roots 會疊起來；它沒讀到的另外算
+        whole = roots(top)
+        out += [("full" if near("full") else "more", top)]
+        found = [x for x in found if x[1] not in whole or x[0] == "few"]
+    elif kind:
+        out.append((kind, top))
+    return out + found + ([] if kind else [("", d) for d, one in got.items() if not one and drawn(d)])
+
+
+def plan(tops):
+    """一起拖進來的這幾個，照什麼順序匯入：整包角色和空景先，補充包疊在上面，只有表格的再後面，再來是聲音小包（要等人都在了才對得上），認不出來的排最後，才不會擋到別包。同一種的，舊的先、新的後，兩包寫到同一格才會是新的贏。
+    回傳 [(第幾個拖進來的, 資料夾)]。裡面只有 zip 的資料夾不算（zip 已經另外解開，排在後面）。"""
+    out = []
+    for i, top in enumerate(tops):
+        for kind, d in packs_in(top) or ([] if any(f.lower().endswith(".zip") for f in os.listdir(top)) else [("", top)]):
+            turn = {"full": 0, "set": 0, "few": 3, "": 4}.get(kind, 1 if drawn(d) else 2)
+            out.append((turn, max([os.path.getmtime(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs] or [0]), i, d))
+    return [(i, d) for _, _, i, d in sorted(out)]
+
+
 def main(argv):
+    if len(argv) > 1 and argv[0] == "plan":
+        print("\n".join("%d|%s" % x for x in plan(argv[1:])))
+        return 0
     if len(argv) != 2 or argv[0] not in ("check", "import") or not os.path.isdir(argv[1]):
         print(__doc__)
         return 2
