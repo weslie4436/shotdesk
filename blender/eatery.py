@@ -1,6 +1,7 @@
 """店面篇：小吃店。騎樓邊的麵攤車、三張小桌、後面洗碗的地方，還有店裡一間很髒的廁所。
 尺寸和位置都從 specs/sets.js 來，這裡只決定長什麼樣。沒有裝潢，每一樣都用了很多年：油膜、水痕、黑黴、鏽。
 招牌、菜單、價目牌都是留白的，字後製再貼。"""
+import json
 import math
 import random
 
@@ -96,13 +97,43 @@ def soot(name="燻黑的鍋底"):
     return surface(name, "#1c1916", rough=(0.55, 0.85), metal=0.3, dirt=0.4, spots=0.2)
 
 
+def fire():
+    """瓦斯的火：會發光的氣，不是實心的。只加光、不擋後面，底下亮、往上散掉"""
+    name = "瓦斯的火"
+    if name in kit.MATS:
+        return kit.MATS[name]
+    import bpy
+    m = kit.MATS[name] = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    N = kit.Nodes(m.node_tree)
+    o, e, a, add, v = N.add("ShaderNodeOutputMaterial"), N.add("ShaderNodeEmission"), N.add("ShaderNodeBsdfTransparent"), N.add("ShaderNodeAddShader"), N.add("ShaderNodeValue")
+    v.name = "power"                                               # sets.state 照時段開關就是找這個名字
+    k = N.add("ShaderNodeAttribute", attribute_name="glow").outputs["Fac"]
+    N.link(N.mix(N.ramp(k, 0.0, 0.8), (0.05, 0.13, 1.0), (0.24, 0.46, 1.0)), e.inputs[0])
+    N.link(N.math("MULTIPLY", v.outputs[0], k), e.inputs[1])
+    N.link(e.outputs[0], add.inputs[0])
+    N.link(a.outputs[0], add.inputs[1])
+    N.link(add.outputs[0], o.inputs[0])
+    m["lit"] = json.dumps({"L1": 0.85, "L2": 0.85, "L3": 0.0})
+    return m
+
+
 def flames(R, z, n, tall, seed):
-    """爐頭上一圈火舌：細細的、往外斜、長短不一樣。太胖太亮的話，遠遠看會像電子鐘的數字"""
-    g, out = random.Random(seed), []
-    for q in np.linspace(0, TAU, n, endpoint=False):
-        h, w, q = g.uniform(*tall), g.uniform(0.35, 0.6), q + g.uniform(-0.05, 0.05)
-        out.append([(a * math.cos(q), a * math.sin(q), z + b, t) for a, b, t in ((R, 0, 0.8), (R + h * w * 0.6, h * 0.5, 1.0), (R + h * w, h, 0.08))])
-    return strands("火", out, 0.0024, lit("瓦斯的火", (0.17, 0.36, 1.0), on(["L1", "L2"], 0.42)), 2, 3, 4)
+    """爐頭上一圈火：根部連成一圈，每個火孔往外往上一小束。一根一根分開畫的話，遠遠看會像一排藍色的字"""
+    g, m, rows = np.random.default_rng(seed), n * 6, 9
+    q = np.linspace(0, TAU, m, endpoint=False)
+    jet = 0.5 + 0.5 * np.cos(q * n)
+    h = np.interp(q, np.linspace(0, TAU, n + 1), np.append(t := g.uniform(*tall, n), t[0])) * (0.5 + 0.5 * jet)
+    P, K = [], []
+    for v in np.linspace(0, 1, rows):
+        r = R + h * v * 0.5
+        P.append(np.stack([r * np.cos(q), r * np.sin(q), z + h * v], 1))
+        K.append((1 - v) ** 1.5 * (0.45 + 0.55 * jet))
+    F = [(j * m + i, j * m + (i + 1) % m, (j + 1) * m + (i + 1) % m, (j + 1) * m + i) for j in range(rows - 1) for i in range(m)]
+    o = new("火", np.concatenate(P), F, fire(), True, sharp=180)
+    o.data.attributes.new("glow", "FLOAT", "POINT").data.foreach_set("value", np.concatenate(K).astype(np.float32))
+    return o
 
 
 def wad(r, seed, mat, size=0.21, n=90, name="揉掉的衛生紙"):
@@ -929,11 +960,12 @@ def cart(p, at, turn, k):
             if x1 < 0.16:                                          # 爐子那兩扇門要透氣，沖了幾條縫
                 out += [box("透氣縫", (x, y + 0.0105, z0 + 0.07 + 0.026 * i), (w * 0.6, 0.004, 0.007), dk, r=0.001) for i in range(5)]
         out += [box("攤車抽屜", (0.5, y + 0.002, 0.7025), (0.65, 0.016, 0.165), s, r=0.003), slab("抽屜把手", (0.5, y + 0.0145, 0.7), (0.12, 0.012, 0.022), bk, 0.008, 0.003, face="y"), lathe("抽屜鎖", [(0, 0), (0.009, 0), (0.009, 0.003), (0.0035, 0.004), (0, 0.003)], (0.72, y + 0.01, 0.72), M("舊鍍鉻"), 20, tilt=(-90, 0))]
-        # 爐口裡：兩顆爐頭、鍋底、藍色的火
+        # 爐口裡：兩顆爐頭、鍋底、藍色的火。火另外放：kit.group 只留形狀，每一點多亮會不見
+        hot = []
         for i, x in enumerate((-0.6, -0.12)):
             out += [lathe("鍋身", [(0, 0.612), (0.17, 0.612), (0.19, 0.625), (0.198, 0.65), (0.198, 0.826)], (x, -0.04, 0), soot(), 48), lathe("爐頭", [(0, 0.5), (0.07, 0.5), (0.08, 0.52), (0.08, 0.545), (0.05, 0.56), (0, 0.555)], (x, -0.04, 0), M("鏽鐵"), 32)]
             out += [box("爐架", (x + 0.12 * math.cos(q), -0.04 + 0.12 * math.sin(q), 0.585), (0.13, 0.012, 0.05), iron(), math.degrees(q), r=0.002) for q in (0.5, 2.07, 3.64, 5.21)]
-            out += kit.move([flames(0.07, 0.549, 34, (0.013, 0.027), 5 + i)], (x, -0.04, 0), 0)
+            hot += kit.move([flames(0.07, 0.549, 30, (0.016, 0.028), 5 + i)], (x, -0.04, 0), 0)
             out += [rod("瓦斯開關", (x + 0.2, y - 0.004, 0.68), (x + 0.2, y + 0.018, 0.68), 0.021, plastic("#8f2f28"), 24), box("瓦斯開關", (x + 0.2, y + 0.022, 0.68), (0.009, 0.012, 0.038), plastic("#8f2f28"), r=0.002)]
         out.append(tube("爐子的瓦斯管", [(-0.84, 0.2, 0.52), (-0.6, 0.2, 0.51), (-0.12, 0.2, 0.51), (0.0, 0.2, 0.51)], 0.009, M("舊鍍鉻")))
         out += [box("爐口板", (x, y - 0.006, 0.68), (0.06, 0.004, 0.22), s, r=0.001) for x in (-0.4, 0.08)]
@@ -965,7 +997,7 @@ def cart(p, at, turn, k):
         for u in (-1, 1):
             for v in (-1, 1):
                 out += [rod("攤車輪子", (u * 0.8 - 0.017, v * 0.3, 0.048), (u * 0.8 + 0.017, v * 0.3, 0.048), 0.048, M("橡膠黑"), 28), box("輪架", (u * 0.8, v * 0.3, 0.099), (0.05, 0.05, 0.03), M("鏽鐵"), r=0.003)] + [box("輪架", (u * 0.8 + e * 0.022, v * 0.3, 0.07), (0.003, 0.034, 0.06), M("鏽鐵"), r=0.001) for e in (-1, 1)]
-        return [group("麵攤車", solid(out))]
+        return [group("麵攤車", solid(out))] + hot
     return stamp("麵攤車", f, at, turn)
 
 
@@ -1201,13 +1233,13 @@ def stockpot(p, at, turn, k):
         out += [tube("爐架圈", [(R * math.cos(q), R * math.sin(q), z) for q in np.linspace(0, TAU, 40, endpoint=False)], 0.009, ir, cyclic=True) for R, z in ((0.225, 0.374), (0.13, 0.374), (0.266, 0.12))]
         out += [box("爐架", (0.178 * math.cos(q), 0.178 * math.sin(q), 0.374), (0.1, 0.014, 0.016), ir, math.degrees(q), r=0.002) for q in np.linspace(0.785, 0.785 + TAU, 4, endpoint=False)]
         out += [lathe("快速爐頭", [(0, 0.2), (0.05, 0.2), (0.075, 0.24), (0.09, 0.29), (0.06, 0.3), (0, 0.292)], (0, 0, 0), M("鏽鐵"), 36), tube("快速爐管", [(0, 0, 0.215), (0.0, -0.1, 0.2), (0.0, -0.24, 0.2)], 0.013, M("鏽鐵")), lathe("快速爐開關", [(0, 0), (0.018, 0), (0.018, 0.02), (0, 0.022)], (0.0, -0.235, 0.2), plastic("#8f2f28"), 22, tilt=(90, 0))]
-        out.append(flames(0.078, 0.293, 36, (0.022, 0.048), 9))
+        hot = [flames(0.078, 0.293, 30, (0.024, 0.046), 9)]
         out += [lathe("湯鍋", [(0, 0.386), (0.205, 0.384), (0.216, 0.394), (0.218, 0.41), (0.218, 0.822), (0.2225, 0.828), (0.221, 0.833), (0.215, 0.831), (0.2135, 0.822), (0.2135, 0.4), (0, 0.396)], (0, 0, 0), al, 64)]
         out += [bent_("鍋耳", [(s * 0.217, -0.055, 0.745), (s * 0.262, -0.055, 0.752), (s * 0.262, 0.055, 0.752), (s * 0.217, 0.055, 0.745)], 0.0062, al, 0.02) for s in (-1, 1)]
         out += [lathe("大骨湯", [(0.2134, 0.765), (0.1, 0.766), (0, 0.766)], (0, 0, 0), surface("大骨湯", "#a08d62", rough=(0.03, 0.12), coat=0.35, dirt=0.4), 48)]
         out += kit.move([lathe("湯鍋蓋", [(0.224, 0.0), (0.2275, 0.003), (0.226, 0.007), (0.2, 0.011), (0.12, 0.022), (0.04, 0.027), (0, 0.0275)], (0, 0, 0), al, 64), lathe("湯鍋蓋", [(0.2225, 0.0008), (0.19, 0.008), (0.08, 0.021), (0, 0.024)], (0, 0, 0), al, 48), tube("湯鍋蓋把手", [(-0.045, 0, 0.0265), (-0.044, 0, 0.05), (0, 0, 0.0585), (0.044, 0, 0.05), (0.045, 0, 0.0265)], 0.0055, M("黑塑膠"))], (0.0, 0.056, 0.8365), 10, (3.0, 0))
         out += [rod("大湯杓", (0.05, -0.12, 0.7), (0.094, -0.232, 0.965), 0.0058, tin("湯杓", 0.3), 14), tube("大湯杓鉤", [(0.094, -0.232, 0.963), (0.0985, -0.243, 0.992), (0.0975, -0.262, 0.994), (0.0945, -0.262, 0.975)], 0.0052, tin("湯杓", 0.3))]
-        return [group("湯鍋爐", solid(out))]
+        return [group("湯鍋爐", solid(out))] + hot
     return stamp("湯鍋爐", f, at, turn)
 
 
@@ -2391,29 +2423,90 @@ def footprints(name, P, color="#1f1b13", k=0.4):
     return new(name, V, F, m, uv=UV)
 
 
-def hung(at, turn=0, seed=1):
-    """掛在鉤子上的一疊紅白塑膠袋：兩個提把套在鉤子上，中間空一塊，下面一層一層散開。要薄、有摺痕，做成一條會像掛著毛巾"""
-    def stripe(N, v, c):
-        q = N.add("ShaderNodeSeparateXYZ")
-        N.link(N.add("ShaderNodeTexCoord").outputs["UV"], q.inputs[0])
-        return N.mix(N.math("MULTIPLY", N.math("GREATER_THAN", N.math("FRACT", N.math("MULTIPLY", q.outputs[0], 15.0)), 0.62), 0.8), c, lin("#a5463c"))
-    m = surface("紅白塑膠袋", "#cbc8bd", rough=(0.14, 0.3), coat=0.25, dirt=0.12, extra=stripe, alpha=lambda N, v: N.math("ADD", 0.86, 0.0))
-    g, out = random.Random(seed), []
-    big, mid = Wave(seed * 10), Wave(seed * 10 + 50)
-    for i in range(8):
-        own, dx, dz, lean = Wave(seed * 10 + 3 * i + 7), g.uniform(-0.004, 0.004), g.uniform(-0.009, 0.0), g.uniform(-0.8, 0.8)
-        deep = lambda u, v: -0.0026 * i - 0.0065 * big(u * 1.7 + v * 0.25) * (0.3 + 0.7 * v) - 0.0026 * mid(u * 5.0 + v * 0.8) - 0.0006 * own(u * 2.2 + v) - 0.004 * v - 0.0006 * i * v
-        tail = lambda u, v, dx=dx, dz=dz: (dx + (u - 0.5) * 0.205 * (1 - 0.03 * v), deep(u, 0.3 + 0.7 * v), dz - 0.112 - 0.225 * v * (1 + 0.006 * mid(u * 1.3)))
-        bag = [sheet("紅白塑膠袋", tail, 30, 16, m, uv=lambda u, v: (u, v))]
-        for e in (-1, 1):                                          # 提把：從鉤子往外張開，接到袋口兩邊
+def bagfilm():
+    """紅白塑膠袋的膜：幾乎不吃光，一半彈回來、一半透過去，後面亮就整片亮起來。做成不透光的會像印了條紋的紙板，或一件圍裙"""
+    name = "紅白塑膠袋的膜"
+    if name in kit.MATS:
+        return kit.MATS[name]
+    import bpy
+    m = kit.MATS[name] = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    N = kit.Nodes(m.node_tree)
+    co, q = N.add("ShaderNodeTexCoord"), N.add("ShaderNodeSeparateXYZ")
+    N.link(co.outputs["UV"], q.inputs[0])
+    red = N.math("GREATER_THAN", N.math("FRACT", N.math("ADD", N.math("MULTIPLY", q.outputs[0], 11.0), 0.3)), 0.58)
+    seal = N.math("MULTIPLY", N.math("GREATER_THAN", q.outputs[1], 0.958), N.math("LESS_THAN", q.outputs[1], 0.968))      # 袋底燙起來的那條線
+    c = N.mix(N.math("MULTIPLY", seal, 0.35), N.mix(red, (0.86, 0.835, 0.765), (0.58, 0.055, 0.04)), (0.5, 0.47, 0.42))
+    d, t, g, x = N.add("ShaderNodeBsdfDiffuse"), N.add("ShaderNodeBsdfTranslucent"), N.add("ShaderNodeBsdfGlossy", i_Roughness=0.2), N.add("ShaderNodeBsdfTransparent")
+    bump = N.add("ShaderNodeBump", i_Strength=0.6, i_Distance=0.0006)
+    N.link(N.noise(co.outputs["Object"], 120.0, 3, 0.6, 1.4), bump.inputs["Height"])
+    for n in (d, t, g):
+        N.link(bump.outputs[0], n.inputs["Normal"])
+    N.link(c, d.inputs[0])
+    N.link(c, t.inputs[0])
+    body, thin, out = N.add("ShaderNodeMixShader", i_0=0.6), N.add("ShaderNodeMixShader"), N.add("ShaderNodeMixShader")
+    N.link(d.outputs[0], body.inputs[1])
+    N.link(t.outputs[0], body.inputs[2])
+    N.link(N.ramp(red, 0.0, 1.0, 0.24, 0.1), thin.inputs[0])       # 沒印到的地方看得到一點後面
+    N.link(body.outputs[0], thin.inputs[1])
+    N.link(x.outputs[0], thin.inputs[2])
+    f = N.add("ShaderNodeFresnel", i_IOR=1.5)
+    N.link(bump.outputs[0], f.inputs["Normal"])
+    N.link(N.math("MULTIPLY", f.outputs[0], 1.3, True), out.inputs[0])
+    N.link(thin.outputs[0], out.inputs[1])
+    N.link(g.outputs[0], out.inputs[2])
+    N.link(out.outputs[0], N.add("ShaderNodeOutputMaterial").inputs[0])
+    return m
 
-            def strap(u, v, e=e, dx=dx, dz=dz):
-                near, far = 0.003 + 0.046 * v ** 1.4, 0.013 + 0.0895 * v ** 0.75
-                x = e * (near + (far - near) * u)
-                return dx * v + x, deep(0.5 + x / 0.205, 0.3 * v), dz - 0.112 * v
-            bag.append(sheet("紅白塑膠袋", strap, 7, 9, m, uv=lambda u, v, e=e: (0.5 + e * (0.24 + 0.26 * u), v)))
-        out += kit.move(bag, (0, 0, 0), 0, (0, lean))
-    out.append(tube("塑膠袋掛鉤", [(0, 0.006, 0.03), (0, -0.022, 0.028), (0, -0.034, 0.012), (0, -0.026, -0.004), (0, -0.01, -0.006)], 0.0018, M("舊鍍鉻")))
+
+def hung(at, turn=0, seed=1, W=0.105, H=0.36, bags=3):
+    """掛在鉤子上的一疊紅白塑膠袋。一個袋子是前後兩片膜：兩個提把一起套在鉤子上，袋口擠在一起往下垂，看得到後面那片的裡面；
+    鉤子附近是一束一束的摺子，越往下越散開，還有新袋子折過的印子。袋口開成一個平底的三角形、下緣筆直的話，看起來就是圍裙"""
+    g, mat, out = np.random.default_rng(seed), bagfilm(), []
+    n, rows = 40, 110
+    tri = lambda v: 1 - 4 * np.abs(v - np.floor(v) - 0.5)          # 有稜有角的摺子
+    z, c = np.linspace(0, H, rows + 1), np.linspace(0, 1, n + 1)
+    wide = 0.009 + (W - 0.009) * (1 - np.exp(-(z / 0.085) ** 1.35))
+    wave = lambda lo, hi: (g.uniform(lo, hi), g.uniform(lo, hi), g.uniform(0, TAU))
+    fold = [(k, g.uniform(0, 1), g.uniform(-0.6, 0.6)) for k in (2.3, 3.7, 5.9)]
+    slow = [wave(-3.2, 3.2) for _ in range(4)]
+    for i in range(bags):
+        own, sharp = [wave(-5, 5) for _ in range(3)], [(a := g.uniform(0, math.pi), g.uniform(9, 26), g.uniform(0, TAU), g.choice((-1, 1))) for _ in range(9)]
+        dx, dz, lean, long = g.uniform(-0.004, 0.004), g.uniform(-0.004, 0.002), g.uniform(-1.4, 1.4), g.uniform(0.975, 1.02)
+        for face in (-1, 1):
+            zm, zc, hw = (0.142, 0.092, 0.03) if face < 0 else (0.112, 0.074, 0.024)
+            hole = np.where(z < zc, hw * np.clip((z - 0.01) / (zc - 0.01), 0, 1) ** 1.3, hw * np.sqrt(np.clip(1 - ((z - zc) / (zm - zc)) ** 2, 0, 1)))
+            V, T, I = [], [], np.zeros((rows + 1, 2, n + 1), int)
+            for j in range(rows + 1):
+                for k, side in enumerate((-1, 1)):
+                    for u in range(n + 1):
+                        if k and not u and hole[j] <= 0:
+                            I[j, k, u] = I[j, 0, 0]
+                            continue
+                        I[j, k, u] = len(V)
+                        x = side * (hole[j] + (wide[j] - hole[j]) * c[u])
+                        V.append((x, z[j]))
+                        T.append((0.5 + 0.5 * x / wide[j], z[j] / H))
+            V = np.array(V)
+            x, d = V[:, 0], V[:, 1]
+            a = x / np.interp(d, z, wide)
+            A = 0.0058 * np.exp(-d / 0.075) + 0.0016 * np.exp(-d / 0.35)
+            y = sum(A / len(fold) * 1.6 * tri(k * a + p + t * d / H) for k, p, t in fold)
+            y += 0.0075 * np.clip(d / 0.2, 0.15, 1) * sum(np.sin(p * a + q * d / H * 2 + r) for p, q, r in slow) / 4
+            y += 0.0016 * sum(np.sin(p * a * 1.6 + q * d / H * 3 + r) for p, q, r in own) / 3
+            for q, k, r, sg in sharp:                              # 塑膠膜捏過的硬摺痕
+                y += sg * 0.0011 * np.clip(d / 0.1, 0.2, 1) * (1 - np.abs(np.sin((x * math.cos(q) + d * math.sin(q)) * k * 2.2 + r + 0.7 * np.sin(d * 31 + x * 17 + r)))) ** 7
+            y += 0.0028 * np.exp(-np.abs(d - 0.245 - 0.02 * x) / 0.006) * (1 if i % 2 else -1) + 0.0016 * np.exp(-np.abs(a - 0.04) / 0.03) * np.clip((d - 0.14) / 0.05, 0, 1)
+            full = 0.0011 + 0.0065 * np.sin(np.pi * np.clip(d / H, 0, 1)) ** 0.8 * (1 - a * a) + 0.012 * np.exp(-((d - zm) / 0.035) ** 2) * np.clip(1 - (a / 0.62) ** 2, 0, 1)
+            y = y + face * full * (1.0 if i in (0, bags - 1) else 0.45) + 0.0042 * i
+            hem = 0.0022 * np.sin(a * 4.3 + i) + 0.0035 * a * a
+            low = -d * long - hem * np.clip(d / H, 0, 1) ** 6 + dz
+            F = [(I[j, k, u], I[j, k, u + 1], I[j + 1, k, u + 1], I[j + 1, k, u]) for j in range(rows) for k in (0, 1) for u in range(n)]
+            F = [f for f in F if len(set(f)) == 4]
+            o = new("紅白塑膠袋", np.stack([x + dx * np.clip(d / 0.1, 0, 1), y, low], 1), [tuple(int(v) for v in f) for f in F], mat, True, uv=np.array(T), sharp=180)
+            out += kit.move([o], (0, 0, 0), 0, (0, lean))
+    out.append(tube("塑膠袋掛鉤", [(0, 0.03, 0.03), (0, -0.012, 0.028), (0, -0.026, 0.012), (0, -0.018, -0.004), (0, 0.004, -0.006), (0, 0.022, -0.002)], 0.0018, M("舊鍍鉻")))
     return kit.move(fuse("一串塑膠袋", out), at, turn)
 
 
