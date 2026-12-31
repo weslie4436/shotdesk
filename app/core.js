@@ -106,13 +106,20 @@
     if (/轉頭|旁邊|側過|[往向朝看][左右]|看[著向了][左右]/.test(hint)) return right ? "right" : "left";
     return /鏡頭|觀眾/.test(hint) ? "cam" : "";
   };
+  /* 括號裡寫的動作：「走進畫面」「站在桌子右邊」「拍桌」。不是語氣也不是方向，拿出來當一行動作。STEP 是人換地方、換姿勢，HAND 是手上和臉上的動作 */
+  const STEP = /[衝跑走闖追逃溜鑽][進出到過回向近上開入離來掉]|往.{1,8}[衝跑走]|[站坐蹲跪趴躺]([起下在著到回進]|了)|起身|離開|轉身|進來|出去|過[來去]|(湊|靠|退|繞|擠|撲)(到|近|過|後|開|回|向|在)/;
+  const HAND = new RegExp("^(一邊|邊|又|再|突然|忽然|猛地|慢慢|緩緩|立刻|馬上|用力|輕輕|大力|雙手|單手|兩手|伸手|用手|手|把|將)*(拿|抓|放(?![軟輕低慢柔鬆])|丟|推(?!託|卸|辭)|拉|指(?!責)|遞|伸|揮|拍(?!馬)|敲|擦|摸|抱(?!怨|歉)|握|翻|打開|關上|關掉|按|踢|踹|搥|捶|撐|捏|摀|捂|遮|擋|咬(?!牙)|喝(?!斥|令|止|叱)|吃(?!驚|力|醋|虧)|嚼|掀|撿|撥|收(?!斂)|整理|寫|簽|戴|脫|穿|綁|扯|甩|摔|砸|撞|攤|聳|皺|瞪|盯|瞄|愣|點頭|搖頭|抬頭|抬起頭|回頭|閉|睜|瞇|眨|鞠躬|彎腰|比(了|出|個|著)|看.{0,3}(手機|稿|錶|螢幕|文件|窗))|(講|打|接|聽|拿|滑|看|對).{0,3}(電話|手機|對講機)");
+  const bits = (hint) => hint.split(/[，,、；;]|\s+/).map((x) => x.trim()).filter(Boolean), deed = (x) => STEP.test(x) || (HAND.test(x) && !/^低頭$/.test(x));
+  /* 台詞只有「……」：沒有字可以唸，就是這個人沒有說話，算一個動作。括號裡寫的樣子（愣住、看鏡頭）留著，語氣和搶話用不到。人在畫面外就只是停一下 */
+  const MUTE = /^[^\p{L}\p{N}]+$/u, mute = (name, hint) => /^off/.test(faceOf(hint)) ? { type: "wait", sec: 1 }
+    : { type: "act", text: name + [...bits(hint).filter((x) => deed(x) || (!howOf(x, "") && !OVER.test(x) && !pauseOf(x))), "沒有說話"].join("，") };
   /* 沒寫方向的：播報、跟觀眾打招呼是對鏡頭，其他都是看著對方講。
      剛剛在播報的人接著往下講（中間沒有別人插嘴、沒有動作），或硬撐著講下去、講的是新聞的話，還是對鏡頭；叫了「你」、在問人、壓低聲音的，是跟旁邊的人講 */
   const GREET = /觀眾|收看|收聽|歡迎(回|繼續)|各位(聽眾|網友|鄉親)/, NEWS = /新聞|報導|記者|連線|氣象|天氣|下一則|接下來|以上|帶您|為您|稍後|廣告|消息|畫面/, ASK = /[你妳]|誰|^[欸誒喂嘿蛤]|[？?]$/, QUIET = new Set(["whisper", "threat", "jolt", "tired"]);
   const aimAt = (out) => {
     const aired = new Set(); let live = "";
     for (const x of out) {
-      if (x.type === "act") live = "";
+      if (x.type === "act" && !(x.by && x.by === live)) live = "";
       if (x.type !== "line") continue;
       const id = x.who || x.name, how = HOW[x.how] || {}, on = live && (!id || id === live);
       if (!x.face) x.face = (x.kind === "breath" ? on : x.how === "anchor" || how.base === "anchor" || GREET.test(x.text) || (aired.has(id) && !ASK.test(x.text) && !QUIET.has(x.how) && (on || x.how === "forced" || NEWS.test(x.text)))) ? "cam" : "mate";
@@ -192,9 +199,14 @@
       if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
         const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, m[1].trim()), hint = m[2] || "";
         const say = (body, inner, first) => {
-          const all = hint + inner, b = (first ? all : inner).match(BREATH);
-          if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face: faceOf(all), text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
-          if (body) out.push({ type: "line", kind: "say", who, name, how: howOf(all, "chat"), face: faceOf(all), text: body, ...(first && OVER.test(all) ? { over: true } : {}) });
+          /* 走動的那幾個字不拿來看方向：「走到她旁邊」不是轉頭看旁邊 */
+          const all = hint + inner, mine = first ? all : inner, b = mine.match(BREATH), face = faceOf(bits(all).filter((x) => !STEP.test(x)).join("，")), away = /^off/.test(face), does = MUTE.test(body) && !away ? [] : bits(mine).filter((x) => (away ? STEP : { test: deed }).test(x) && !pauseOf(x));
+          const act = does.length > 0 && { type: "act", text: mend(name + does.join("，")), by: who || name };
+          if (act && !away) out.push(act);
+          if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face, text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
+          if (MUTE.test(body)) { if (!b) out.push(mute(name, all)); }
+          else if (body) out.push({ type: "line", kind: "say", who, name, how: howOf(all, "chat"), face, text: body, ...(first && OVER.test(all) ? { over: true } : {}) });
+          if (act && away) out.push(act);                /* 「畫面外左邊，走進畫面」：先聽到聲音，人才進來 */
         };
         /* 括號裡的不唸。台詞中間寫了（停 1 秒）就真的停在那裡，前後變成同一個人的兩句 */
         let body = "", inner = "", first = true;

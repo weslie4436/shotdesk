@@ -64,6 +64,12 @@ class Check(unittest.TestCase):
     def test_normal_words_are_fine(self):
         self.assertEqual(writer.odd("△ 她用 iPhone 傳 LINE，比 OK。\n導播：NG！垃圾ㄌㄜˋㄙㄜˋ拿去丟，便當囉，唉唷，汙漬還在。", "她用 iphone 傳訊息"), [])
         self.assertEqual(writer.odd("這段視頻很長", "他說這段視頻很長"), [])          # 導演自己講的就照寫
+        for bad, word, ours in (("F019：我傳了五條了。", "傳了五條", "則"), ("F019：你有三條訊息沒看。", "三條訊息", "則"), ("各位觀眾晚上好。", "晚上好", "早安、午安、晚安"), ("F019：手機沒信號。", "沒信號", "訊號"),
+                                ("F019：你在哪兒？", "哪兒", "這裡、那裡、事情"), ("F019：我立馬過去。", "立馬", "馬上"), ("這個視頻有破防", "破防", "")):
+            self.assertIn(word, writer.odd(bad))
+            told = [t for _, t in writer.faults("鏡頭：正面主鏡，不動。\n" + bad, "", writer.Place(), [{"name": "F019"}])]
+            self.assertIn("不要用「%s」這個寫法%s。" % (word, "，台灣講「%s」" % ours if ours else ""), told)
+        self.assertEqual(writer.odd("△ 她把一條毛巾和兩條線收好，回頭看那兒子。\nF019：今天晚上好冷，這條新聞唸完就回家。保安宮那邊塞車，紅綠燈的信號燈壞了。她在抽屜裡發現一條項鍊，回頭拿起兩條毛巾。"), [])      # 這些是正常講法
 
     def place(self):
         return writer.Place({"id": "SET01", "name": "小新聞棚"}, SPEC, SEES, "播出中")
@@ -145,7 +151,7 @@ class Check(unittest.TestCase):
         self.assertEqual(writer.Place().say(), "")
 
     def test_office_people_do_not_talk_like_anchors(self):
-        """「播報」「播報但分神」是唸稿的語氣，辦公室的人用了會像主播。那裡沒人在播報就不給它選；想法有講到主播、記者才給。"""
+        """「播報」「播報但分神」是唸稿的語氣，辦公室的人用了會像主播。那裡沒人在播報就不給它選；想法真的講到播報、連線才給。「行員認出她是主播」不算。"""
         office = writer.Place({"id": "SET31", "name": "小型辦公室"}, core.set_of("SET31"), {"A": ["recep", "visitor"]})
         good = "鏡頭：櫃檯，不動。\n△ 小安在櫃檯人員的位子，低頭吃泡麵。\n小安（尷尬客套）：哈哈，經理你還沒走喔。"
         cam = office.cams[0]["name"]
@@ -159,9 +165,24 @@ class Check(unittest.TestCase):
         w = self.go(good)
         w.script("記者來辦公室連線", CAST, place=office)
         self.assertIn("播報但分神", w.system)
+        w = self.go(good)
+        w.script("主播請假來辦事，櫃檯認出她是播新聞的", CAST, place=office)
+        self.assertNotIn("播報", w.system)
         w = self.go(RUSH)
         w.script("稿子反了", CAST, place=self.place())
         self.assertIn("「播報」只有主播對著鏡頭唸稿才用。", w.system)
+
+    def test_only_chairs_can_be_sat_on(self):
+        """空景裡沒有椅子的位置，寫「坐在那裡」機器會憑空畫一張椅子出來：先跟副導講哪裡有椅子，寫錯了請它改。"""
+        office = writer.Place({"id": "SET31", "name": "小型辦公室"}, core.set_of("SET31"), {"A3": ["visitor", "gdoor"], "A2": ["recep", "visitor"]})
+        self.assertIn("有椅子可以坐的只有：櫃檯人員的位子、會客沙發、", office.say())
+        self.assertNotIn("櫃檯前的訪客", office.say().split("有椅子可以坐的只有：")[1].split("。")[0])
+        cam = {c["id"]: c["name"] for c in office.cams}
+        wrong = "鏡頭：%s，不動。\n△ 小安坐在櫃檯前的訪客的位子，抓著手機。\n小安：怎麼還不回我。"
+        self.assertEqual(writer.faults(wrong % cam["A3"], "", office, CAST), [(1, "「櫃檯前的訪客」沒有椅子，不能坐。改成站著。")])
+        self.assertEqual(writer.faults(wrong % cam["A2"], "", office, CAST), [(1, "「櫃檯前的訪客」沒有椅子，不能坐。改成站著，或坐到「櫃檯人員的位子」。")])
+        for fine in (wrong.replace("坐在", "站在") % cam["A3"], wrong.replace("櫃檯前的訪客的位子", "櫃檯人員的位子") % cam["A2"], RUSH):
+            self.assertEqual(writer.faults(fine, "", self.place() if fine == RUSH else office, CAST), [])
 
     def test_code_names_stay_out_of_the_lines(self):
         """選角用的名字（短髮圓框眼鏡、老清潔工）不是人名，台詞裡不會有人這樣叫人。你自己這樣寫就照你的。"""

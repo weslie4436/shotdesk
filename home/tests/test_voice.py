@@ -408,6 +408,10 @@ class Takes(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "做不出「吞口水」"):                      # 知道做不出來的，不要浪費時間試
             list(self.v.line(self.line(kind="breath", text="吞口水"), None))
         self.assertEqual(len(self.asked), n)
+        for quiet in ("……", "…？！", "。"):                                                # 只有「……」：沒有字，引擎會亂唸一串，不送
+            with self.assertRaisesRegex(RuntimeError, "沒有字可以唸"):
+                list(self.v.line(self.line(text=quiet), {"id": "ACT01", "sex": "F", "age": 31}))
+        self.assertEqual(len(self.asked), n)
 
 
 class Patch(unittest.TestCase):

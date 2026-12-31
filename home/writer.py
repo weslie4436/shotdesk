@@ -60,6 +60,7 @@ PLAIN = 'Call people "she", "he" or "they", the same way the source does. Never 
 
 
 ONAIR = re.compile("主播|記者|播報|新聞|連線|開播|播出|攝影棚")
+LIVE = re.compile("播報|連線|開播|播出|攝影棚|唸稿|讀稿")      # 在別的地方：主播去銀行辦事不是在播報，行員更不會用播報的語氣講話
 
 
 class Place:
@@ -97,8 +98,9 @@ class Place:
             rows.append("- %s%s%s" % (c["name"], "：" + c["use"].rstrip("。") + "。" if c.get("use") else "", "拍得到的位置：%s。" % "、".join(self.there(n) + ("（看不到臉）" if n in self.half[c["id"]] else "") for n in self.sees[c["id"]]) if self.sees.get(c["id"]) else ""))
         rows.append("運鏡只有：%s。" % "、".join(m["label"] for m in R["moves"]))
         if self.marks:
-            rows.append("人只能待在這些位置，名字照寫，當地點用：%s。走進來、換位置的時候把位置寫出來，例：%s。要站到別人旁邊，就寫「小芬衝到阿明旁邊」。要拍到這個人，就要派到這個機位拍得到的位置；拍不到的地方只能從畫面外出聲。%s" % (
+            rows.append("人只能待在這些位置，名字照寫，當地點用：%s。走進來、換位置的時候把位置寫出來，例：%s。要站到別人旁邊，就寫「小芬衝到阿明旁邊」。要拍到這個人，就要派到這個機位拍得到的位置；拍不到的地方只能從畫面外出聲。%s%s" % (
                 "、".join(map(self.there, dict.fromkeys(self.marks.values()))), "小芬從%s衝到%s" % tuple(map(self.there, self.way()[2:])),
+                "有椅子可以坐的只有：%s。其他地方都是站著。" % "、".join(self.there(n) for n in dict.fromkeys(self.marks.values()) if n in self.sit) if self.sit and set(self.marks.values()) - self.sit else "",
                 "寫了「看不到臉」的，在那個機位只拍得到他的身體或手，適合擋鏡頭；他要講重要的話、要有表情，就換一個看得到臉的機位。" if self.sees and any(self.half.values()) else ""))
         return "\n".join(rows)
 
@@ -217,7 +219,7 @@ class Writer:
         寫完自己先挑一次錯，有錯就把錯處講給它聽再寫一次，最多三次，留毛病最少的那份。改不掉的不會藏起來，網頁上會標。"""
         cast = [p for p in people if p.get("name")]
         place, idea, now = place or Place(), named(idea.strip(), cast), named(now, cast)
-        air = place.air or bool(ONAIR.search(idea + title + now))
+        air = place.air or bool(LIVE.search(idea + title + now))
         how = [h for h in R["how"] if h["key"] != "chat" and (air or not reads(h))]
         names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in cast)
         tales = stories(cast, "\n".join([idea, title, now]))
@@ -298,13 +300,17 @@ def clean(s):
     return "\n".join(out)
 
 
-MAINLAND = "破防 視頻 音頻 屏幕 質量 信息 靠譜 給力 小夥伴 牛逼 絕絕子 接地氣 走心 攝像頭 打印 軟件 硬件 網絡 早上好".split()
+# 中國的講法 → 台灣怎麼講。左邊是正規式；右邊空的是沒有對應的詞，換句話說
+MAINLAND = [("破防|絕絕子|接地氣|走心|給力|牛逼|小夥伴", ""), ("視頻", "影片"), ("音頻", "聲音檔"), ("屏幕", "螢幕"), ("質量", "品質"), ("信息", "訊息"), ("短信", "簡訊"), ("靠譜", "可靠"), ("攝像頭", "鏡頭"),
+            ("打印", "列印"), ("軟件", "軟體"), ("硬件", "硬體"), ("網絡", "網路"), ("(早上|下午|晚上)好(?=[，。！!、\\s]|$)", "早安、午安、晚安"), ("[沒有]信號|信號(不|很)", "訊號"), ("充電寶", "行動電源"),
+            ("打車", "叫車"), ("出租車", "計程車"), ("公交", "公車"), ("地鐵", "捷運"), ("盒飯", "便當"), ("方便麵", "泡麵"), ("保安(?![宮警])", "警衛"), ("立馬", "馬上"), ("性價比", "CP 值"),
+            ("[傳發回](了|過|出|給[^，。！？!?、…\\s]{1,4})?[一二兩三四五六七八九十百幾好多\\d]+條|[一二兩三四五六七八九十百幾好多\\d]+條(訊息|簡訊|留言|語音)", "則"), ("[這哪事]兒|那兒(?![子女])", "這裡、那裡、事情"), ("比划", "比劃")]
 LATIN = {"ok", "cut", "line", "app", "email", "wifi", "youtube", "facebook", "instagram", "pizza", "kitty"}
 
 
 def odd(s, known=""):
     """不該出現的字：亂碼字母、簡體字、中國用詞。known 是導演自己講的話，裡面有的都算正常。"""
-    out = [w for w in MAINLAND if w in s and w not in known]
+    out = [m.group(0) for m, w in ((re.search(w, s), w) for w, _ in MAINLAND) if m and not re.search(w, known)]
     for w in re.findall(r"[^\W\d_\u2e80-\u9fff\uf900-\ufaffˇˊˋ˙]+", s):
         if re.fullmatch(r"[A-Z]{1,5}", w) or w.lower() in LATIN or w.lower() in known.lower():
             continue
@@ -357,7 +363,9 @@ def faults(got, ask, place, cast, now="", air=True):
     away = re.compile(r"△\s*(%s)[^，,。看聽]{0,4}在(畫面|鏡頭)外" % "|".join([re.escape(p["name"]) for p in cast] + ["[她他]"]))
     if not usable(got):
         out.append((100, "格式不對。只能用說好的那四種行，前後不要加說明。"))
-    out += [(1, "不要用「%s」這個寫法。" % w) for w in odd(got, ask)]
+    for w in odd(got, ask):
+        ours = next((b for a, b in MAINLAND if re.search(a, w)), "")
+        out.append((1, "不要用「%s」這個寫法%s。" % (w, "，台灣講「%s」" % ours if ours else "")))
     cam, last, seen = None, "", set()                # seen：這個機位裡已經站好的人
     if place.cams and not (rows and LENS.match(rows[0])):
         out.append((3, "第一行要是「鏡頭：機位，運鏡。」"))
@@ -372,6 +380,11 @@ def faults(got, ask, place, cast, now="", air=True):
         elif x.startswith("△ 畫面外") or (away.match(x) and not re.search(r"[衝跑走][進到過]|進(來|畫面|鏡頭)|伸|遞|丟|露出|影子", x)):
             out.append((2 if x.startswith("△ 畫面外") else 1, "「%s」畫面外的人拍不到，不能寫他的動作，只能寫他出聲。" % x[2:20]))
         elif x.startswith("△") and cam and place.sees.get(cam["id"]):
+            for name in sorted(set(place.marks.values()) - place.sit, key=len, reverse=True) if place.sit else ():
+                if re.search(r"[坐癱窩][在到進回上下]*[了著]?\s*" + re.escape(name), x):
+                    can = [n for n in place.sees[cam["id"]] if n in place.sit]
+                    out.append((1, "「%s」沒有椅子，不能坐。改成站著%s。" % (name, "，或坐到「%s」" % "」「".join(map(place.there, can[:3])) if can else "")))
+                    break
             who = min((p["name"] for p in cast if p["name"] in x), key=x.index, default="")
             for name in sorted(set(place.marks.values()), key=len, reverse=True):
                 if not re.search(r"(到|在|回|往|向|進|坐|站|停|靠|近)[了著]?\s*" + re.escape(name), x):

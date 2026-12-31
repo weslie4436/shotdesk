@@ -26,7 +26,7 @@
   }));
   const oddly = (s, odd) => {
     const at = (id) => { const n = spot(kit(s).S.marks.find((m) => m.id === id)); return /(員|客人|的人|另一位)$/.test(n) ? n + "的位置" : n; };      /* 「二號窗口的客人」是位置的名字，不加這幾個字會看成要走到別人那裡 */
-    const say = (x) => x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.none ? `${SD.nameOf(x.who)}在${at(x.mark)}講話，「${camName(s, x.cam)}」拍不到那裡，也沒有別人，畫面會是空的。` : x.moved ? `${SD.nameOf(x.who)}本來在${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，先移到${at(x.moved)}。要在別的地方，就在動作裡寫位置。`
+    const say = (x) => x.bad ? `這個場景沒有「${x.bad}」這個機位，先空著。` : x.chair ? `${at(x.mark)}沒有椅子，${SD.nameOf(x.who)}先擺成站著。要坐的話，換一個有椅子的位置。` : x.none ? `${SD.nameOf(x.who)}在${at(x.mark)}講話，「${camName(s, x.cam)}」拍不到那裡，也沒有別人，畫面會是空的。` : x.moved ? `${SD.nameOf(x.who)}本來在${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，先移到${at(x.moved)}。要在別的地方，就在動作裡寫位置。`
       : x.half ? `${SD.nameOf(x.who)}講話的時候看不到臉，「${camName(s, x.cam)}」拍${at(x.mark)}只拍得到身體。` : `${SD.nameOf(x.who)}要走到${at(x.mark)}，「${camName(s, x.cam)}」拍不到那裡，畫面裡看不到人。`;
     return odd.length > 0 && h("ul", { class: "odd sm" }, odd.map((x, i) => h("li", { key: i, class: "warn" }, `${x.cut}：` + say(x))));
   };

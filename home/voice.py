@@ -457,6 +457,8 @@ class Voices:
             return
         how = HOW.get(l.get("how") or "chat", HOW["chat"])
         plain, marked, act = said(l), aloud(l.get("spell") or l.get("text")), how["act"]
+        if not re.search(r"[^\W_]", plain):              # 只有「……」：引擎會亂唸一串聲音出來
+            raise RuntimeError("這句沒有字可以唸。要他不說話，就寫成動作")
         say = (person or {}).get("sex") == "M" and act.get("him") or act["say"]      # 指令裡寫到「她」的，男生有自己的一句
         ref, same = self.ref(person, how["key"], l.get("name"))
         if core.lead(l):
