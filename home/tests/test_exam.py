@@ -112,6 +112,18 @@ class ExamTest(unittest.TestCase):
         self.assertEqual((got["klein4"]["pics"][0], got["qwen25"]["pics"][0]), ("F001_SC01_C010_G1", "F001_SC01_C010_S90"))
         self.assertEqual(("mannequin" in got["klein4"]["text"], "mannequin" in got["qwen25"]["text"]), (True, False))
 
+    def test_two_people_are_still_asked(self):
+        """一次只畫得對一個人的那顆，平常兩個人的格子不畫。考試照畫，才看得出它現在行不行。"""
+        fakes.stock(self.cfg, "qwen25")
+        who, c = self.say["library"]["people"], self.say["films"][0]["scenes"][0]["cuts"][0]
+        who.append({**who[0], "id": "ACT02", "name": "乙"})
+        c.update(who=["ACT01", "ACT02"], block={"first": c["block"]["first"] + [{"who": "ACT02", "mark": "seat2", "pose": "stand"}]})
+        self.say["asks"] = [self.say["asks"][1]]
+        self.write(self.pack)
+        code, out = self.go(self.pack)
+        self.assertEqual(code, 0, out)
+        self.assertEqual({r["model"]: len(r["rows"][0]["shots"]) for r in exam.runs(self.top)}, {"klein4": 2, "qwen25": 2})
+
     def test_same_questions_for_every_model(self):
         fakes.stock(self.cfg, "qwen21")
         code, out = self.go(self.pack)

@@ -213,6 +213,29 @@ class NightTest(unittest.TestCase):
             got.append(("opening frame" in text, any("_C010_" in str(x) for x in pics)))
         self.assertEqual(got, [(False, False), (True, True), (True, True), (False, False)])
 
+    def test_two_people_need_a_model_that_can(self):
+        """一次只畫得對一個人的那顆（2511），兩個人的格子不白畫，講清楚為什麼、去哪裡換。一個人的、換一顆模型的、人已經在首幀上的尾幀，照常。"""
+        fakes.stock(self.cfg)
+        fakes.stock(self.cfg, "qwen25")
+        self.cfg["models"].update(still="qwen25", rough="klein4")
+        both = lambda first=None: self.film(self.cut(1, who=["ACT01", "ACT02"], first=first, on=False, block={"first": [{"who": "ACT01", "mark": "seat", "pose": "sit"}, {"who": "ACT02", "mark": "seat2", "pose": "stand"}]}))
+        both()
+        ask = lambda n, **m: self.s.add_job("F001", "still", n, scene="SC01", cut="C010", count=1, **{"which": "first", **m})
+        ask("s1")
+        self.go()
+        (j,) = self.s.jobs()
+        self.assertEqual((j["state"], j["say"]), ("failed", "這一格有 2 個人，Qwen-Image-Edit 2511 一次只畫得對一個人（考過），所以沒有畫。到進階設定把「正式的靜圖」換一顆再出，或拆成一個人一個 cut"))
+        self.assertEqual(self.e.sheets, [], "不要白畫")
+        self.s.drop_job("s1")
+        ask("s2", rough=True)                                                     # 看構圖的是另一顆
+        self.go()
+        self.pic("F001_SC01_C010_S90", which="first")
+        for k, first in (("s3", "F001_SC01_C010_S90"), ("s4", "")):
+            both(first) if first else self.film(self.cut(1, who=["ACT01"], first=None, on=False, block={"first": [{"who": "ACT01", "mark": "seat", "pose": "sit"}]}))
+            ask(k, which="last" if first else "first")
+            self.go()
+        self.assertEqual((self.s.jobs(), len([g for g in self.e.sheets if any(x["class_type"] == "SaveImage" for x in g.values())])), ([], 3))
+
     def test_whole_night(self):
         self.film(self.cut(1), self.cut(2, link="still", first=None))
         self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 每個 cut 先都有第 1 支
@@ -864,7 +887,7 @@ class NightTest(unittest.TestCase):
             self.s.add_job("", "still", "p%d" % k, person="ACT01", count=1, **more)
             self.go()
             g, m = self.e.sheets[-1], self.s.media("ACT01_S")[-1]
-            self.assertEqual((m.get("kept"), m["worn"] if not k else None, [x["inputs"]["image"] for x in g.values() if x["class_type"] == "LoadImage"]), (None, "W01" if not k else None, ["dress_own.png", "s1.png"][:2 - k]))
+            self.assertEqual((m.get("kept"), m["worn"] if not k else None, [x["inputs"]["image"] for x in g.values() if x["class_type"] == "LoadImage"]), (None, "W01" if not k else None, ["dress_own.png", "s1.png", "s2.png"][:3 - k]))      # 最後一張是認臉的近照
             self.assertFalse({"SetLatentNoiseMask", "ImageCompositeMasked", "SplitSigmas"} & {x["class_type"] for x in g.values()}, "整張都是它畫的")
         self.assertEqual(owns, [None, None])
         h, w = cv2.imread(os.path.join(self.e.work, "input", "dress_own.png")).shape[:2]
@@ -1008,7 +1031,8 @@ class NightTest(unittest.TestCase):
         self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "marks": "左臉頰一顆小痣", "img": {"anchor_head": "ACT01_anchor_head"}, "local": False})
         rev, lib = self.s.library()
         self.s.save_library({**lib, "places": [{"id": "SET01", "name": "攝影棚", "img": {"A_L1": "SET01_A_L1"}}]}, rev)
-        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        self.see.at, self.see.away, cropped = datetime.datetime(2026, 12, 30, 15, 0), 0, []
+        self.n.heads.only = lambda pics: cropped.append([os.path.basename(x) for x in pics if os.path.isfile(x)])
 
         def shoot(n, like="qwen25", layout="F001_SC01_C010_G01", which="first", **cut):
             rev, d = self.s.film("F001")
@@ -1038,6 +1062,7 @@ class NightTest(unittest.TestCase):
         self.assertIn("a grey mannequin in it", shoot("s3", layout="F001_SC01_C010_G02")[1], "挑完構圖又改了站位：那張不能用了")
         _, words, _, step = shoot("s4", like="klein4")
         self.assertEqual(("grey mannequins standing in for the people" in words, step), (True, graph.STILL["flux2"]["skip"]), "小顆的照原來的方法")
+        self.assertEqual(cropped, [["s1.png"], ["s1.png"], ["s1.png"], []], "認臉的近照裁到只剩頭，裁引擎資料夾裡那一份；站位圖不裁，小顆的照原來的給")
         self.assertIn("a grey mannequin in it", shoot("s5", which="last")[1], "尾幀還沒挑構圖")
         graph.STILL["qwen25"].pop("draft")
         self.assertIn("a grey mannequin in it", shoot("s6")[1], "不能照構圖畫的，挑了也照站位圖")
