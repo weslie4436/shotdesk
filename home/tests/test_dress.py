@@ -231,9 +231,14 @@ class Dress(unittest.TestCase):
             self.assertTrue(dress.level([new], d, room))
             self.assertFalse((dress.read(new) == dark).all())
             self.assertIsNone(dress.area(bare, SIZE, d))
+            own, had = dress.read(os.path.join(d, dress.wide(pic, SIZE, d))), dress.read(pic)              # 會自己改照片的模型：只補寬，人一格都不能動
+            left = (own.shape[1] - had.shape[1]) // 2
+            self.assertEqual((own.shape[0], round(own.shape[1] / own.shape[0], 2), left > 20), (had.shape[0], round(SIZE[0] / SIZE[1], 2), True))
+            mid = slice(had.shape[1] // 4, had.shape[1] * 3 // 4)
+            self.assertTrue((own[:, left:left + had.shape[1]][:, mid] == had[:, mid]).all())
             was = dress.read(new)
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertIsNone(dress.area(os.path.join(d, "沒有這張.png"), SIZE, d))
+                self.assertEqual((dress.area(os.path.join(d, "沒有這張.png"), SIZE, d), dress.wide(os.path.join(d, "沒有這張.png"), SIZE, d)), (None, None))
                 with mock.patch.object(dress.subprocess, "run", side_effect=OSError("沒有這個程式")):
                     self.assertEqual((dress.area(pic, SIZE, d), dress.level([new], d, room)), (None, None))
             self.assertTrue((dress.read(new) == was).all())

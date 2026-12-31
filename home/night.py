@@ -495,6 +495,8 @@ class Night:
             if not area:                              # 照片上認不出他站在哪裡：整張從頭畫
                 text, pics, size, owner, folder, more = self.casting({**j, "whole": True})
                 refs, slack = self.copies(pics)
+        elif pics and getattr(pics[0], "keep", None):    # 會自己改照片的那幾顆：整張照片直接給它改，不塗、不鎖。臉也是它畫的，所以畫完照樣比臉、換回本人
+            refs[0] = dress.wide(os.path.join(self.engine.work, "input", refs[0]), graph.canvas(size, self.kind()["step"]), os.path.join(self.engine.work, "input")) or refs[0]
         more = {**more, **({"slack": slack} if slack else {})}
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
@@ -562,10 +564,22 @@ class Night:
         a, b = self.store.media_path(j["layout"]), plate and self.store.media_path(plate)
         return plate if a and b and room.match(a, b) else None
 
+    def draft(self, j):
+        """他挑好的那張構圖：正式的照它畫，只把人換成本人（只有 graph.STILL 寫了 draft 的那幾顆）。還沒挑、挑的不是構圖、挑完又改了站位或機位的，就沒有。"""
+        if self.which_still(j) == "rough" or not self.kind().get("draft"):
+            return None
+        film = self.film(j["film"])[0]
+        sc, i = core.find(film, j.get("scene"), j.get("cut"))
+        mid = sc and (sc["cuts"][i].get("last") if j.get("which") == "last" else core.first_of(sc, i)["id"])
+        m = next((m for m in self.store.media(mid) if m["id"] == mid), {}) if mid else {}
+        return mid if m.get("rough") and m.get("layout") and m["layout"] == j.get("layout") and self.store.media_path(mid) else None
+
     def room(self, j, size, use):
-        """只畫人站的地方要用的那幾張圖。不能這樣畫就回 None。"""
-        plate = self.plate(j)
-        return room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, graph.STILL[use["still"]["like"]]["step"]), os.path.join(self.engine.work, "input")) if plate else None
+        """只畫人站的地方要用的那幾張圖。不能這樣畫就回 None。會自己改照片的那幾顆，人那一塊從雜訊畫起（fresh），從灰模開始它會把假人留在圖上；有他挑好的構圖就從那張開始。"""
+        plate, kind = self.plate(j), graph.STILL[use["still"]["like"]]
+        draft = self.draft(j) if plate else None
+        made = plate and room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, kind["step"]), os.path.join(self.engine.work, "input"), draft and self.store.media_path(draft))
+        return {**made, "fresh": bool(kind.get("edit") and not draft)} if made else None
 
     def seen(self, mid):
         """這張圖上誰在畫面的哪裡。站位圖自己帶著，照它出的靜圖也記了一份；你自己傳的照片沒有，回 None。"""
@@ -590,9 +604,13 @@ class Night:
         """那個位子的靜圖模型，出一張大約幾分鐘。看構圖的不補臉，所以就算兩格放同一顆，也分開記。"""
         return self.store.still_pace(("rough " if seat == "rough" else "") + str(self.cfg.fresh().get(seat) or ""), took)
 
+    def kind(self, seat="still"):
+        """這個位子那顆靜圖模型怎麼用（graph.STILL）。"""
+        return graph.STILL.get(models.names(self.cfg, seat=seat)["still"]["like"], {})
+
     def most(self, seat="still"):
         """這顆靜圖模型一次看得懂幾張參考圖。"""
-        return graph.STILL.get(models.names(self.cfg, seat=seat)["still"]["like"], {}).get("most", 6)
+        return self.kind(seat).get("most", 6)
 
     def sheet(self, j):
         """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
@@ -609,10 +627,10 @@ class Night:
             before = None
         before, at = before if before and self.store.media_path(before) else None, self.seen(j.get("layout"))
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words, seen={**({"first": self.seen(before)} if before else {}), **({which: at} if at else {})})
-        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)))
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)), edit=self.kind(self.which_still(j)).get("edit"), draft=self.draft(j))
         kept = was.get("suit") or {} if before else None
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
-        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {})}
+        return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {}), **({"layout": j["layout"]} if j.get("layout") else {})}      # 照哪張站位圖畫的：之後要照這張構圖出正式的，才知道站位有沒有改過
 
     def worn(self, mid, p):
         """那張照片上穿的是服裝庫的哪一套。機器出的圖記在圖上，匯入的就是表格裡原本那套。不是服裝庫的就是 None。"""
@@ -621,7 +639,8 @@ class Night:
 
     def casting(self, j):
         """選角：照他的臉（頭部錨點、正面、半側）和你調的體型，在本地重新出這個人。出好放進他的資料夾，換不換上去由你點。
-        他有這個角度的全身照，就從那張開始畫、只換下巴以下（more 的 kept，哪裡沒有動）；單子寫了 whole 就不要這樣，整張從頭畫。"""
+        他有這個角度的全身照，就從那張開始畫、只換下巴以下（more 的 kept，哪裡沒有動）；單子寫了 whole 就不要這樣，整張從頭畫。
+        會自己改照片的那幾顆（graph.STILL 的 edit）一樣從那張照片來，可是整張給它改，沒有哪裡是鎖著的，所以不記 kept。"""
         p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
         if not p:
             return None
@@ -637,8 +656,9 @@ class Night:
         same = view == "outfit" and not put or p.get("local") and view in ("view_side", "view_back")     # 只寫一句的、定案的人出側面背面：穿的就是正面那張那身
         was, now = self.worn(start, p), self.worn(img.get("view_front"), p) if same else (put or {}).get("id")
         tell = lambda k: next((w.get("text") or w["name"] for w in lib.get("wardrobe") or [] if w["id"] == k), p.get("wear") or "")      # noqa: E731
-        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=put, most=self.most(), start=start, had=tell(was), gets=tell(now))
-        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else ""), **({"kept": pics[0].keep} if start else {}),
+        free = bool(start and self.kind().get("edit"))
+        text, pics = prompt.cast(p, view, j.get("text") or "", layout=j.get("layout"), say=self.words, wear=put, most=self.most(), start=start, had=tell(was), gets=tell(now), edit=free)
+        more = {"view": view, "label": j.get("text") or (wear["name"] if j.get("wear") and wear else ""), **({"kept": pics[0].keep} if start and not free else {}),
                 **({"build": {k: v for k, v in (p.get("build") or {}).items() if v}, **({"worn": now} if now else {})} if view == "outfit" or view.startswith("view_") else {})}      # 照哪個身材畫的、穿哪一套：之後他動了體型、換了衣服，才知道從哪裡改起
         return text, pics, (880, 1184), p["id"], self.store.path("library", p["id"]), {**more, "wear": j["wear"]} if j.get("wear") else more
 

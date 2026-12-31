@@ -50,9 +50,10 @@ def rings(body, tall):
     return out
 
 
-def make(layout, plate, size, folder):
+def make(layout, plate, size, folder, draft=None):
     """做好四張圖放進 folder，回傳檔名。不能用就回 None，照原來的方法整張畫。
-    base 空景加灰模（從這張開始畫）  room 空景  mask 可以畫的地方  soft 蓋回去的邊，往裡面淡"""
+    base 空景加灰模（從這張開始畫）  room 空景  mask 可以畫的地方  soft 蓋回去的邊，往裡面淡
+    draft 是他挑好的構圖：從它開始畫，不從灰模。"""
     got = match(layout, plate)
     if not got:
         return None
@@ -60,7 +61,7 @@ def make(layout, plate, size, folder):
     body = m.resize(size, Image.BILINEAR).point(lambda v: 255 if v > 127 else 0)
     mask, room = rings(body, size[1]), ImageOps.fit(bare, size, Image.LANCZOS)
     area = mask.point(lambda v: 255 if v else 0)
-    base = Image.composite(big.resize(size, Image.LANCZOS), room, body.filter(ImageFilter.GaussianBlur(1.2)))
+    base = load(draft, size) if draft else Image.composite(big.resize(size, Image.LANCZOS), room, body.filter(ImageFilter.GaussianBlur(1.2)))
     r = max(1, round(size[1] * 0.006))
     soft = ImageChops.darker(area, ImageChops.invert(fat(ImageChops.invert(area), r)).filter(ImageFilter.GaussianBlur(r / 1.6)))
     os.makedirs(folder, exist_ok=True)

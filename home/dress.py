@@ -6,7 +6,7 @@
 照片要先推成這個人的身材（body.py）再拿來用。
 
 認人、認臉要用 cv2，跟 body.py 一樣另外開一個程式跑，只用處理器，一張一兩秒。這個檔有兩頭：
-  主機這頭   area() 畫之前準備四張圖；level() 畫完把背景接起來
+  主機這頭   area() 畫之前準備四張圖；level() 畫完把背景接起來；wide() 給會自己改照片的模型，只補寬、不塗
   另一頭     python dress.py，JSON 從標準輸入進、從標準輸出出
 """
 import json
@@ -48,6 +48,11 @@ def area(pic, size, folder, suit=None, models="", keep="head", bare=True, strip=
 def level(pics, folder, room):
     """畫好的那幾張，放開過的那一圈背景會暗一階，看得出一個人形的印子。補回去，直接寫回檔案。做不成就維持原樣。"""
     return ask({"do": "level", "pics": list(pics), **{k: os.path.join(folder, room[k]) for k in ("room", "base", "soft")}})
+
+
+def wide(pic, size, folder):
+    """會自己改照片的那幾顆（graph.STILL 的 edit）用：照片補寬到跟畫布一樣的形狀，別的都不動，人才會留在原本的大小和位置。放進 folder，回傳檔名；做不成就是 None。"""
+    return ask({"do": "wide", "pic": pic, "size": list(size), "folder": folder})
 
 
 # ---------------------------------------------------------------- 另一頭
@@ -319,6 +324,10 @@ def main(job):
         for p in job["pics"]:
             write(p, flat(read(p), base, soft, first))
         return True
+    if job["do"] == "wide":
+        im, (w, h) = read(job["pic"]), job["size"]
+        write(os.path.join(job["folder"], "dress_own.png"), widen(im, int(round(im.shape[0] * w / h)))[0])
+        return "dress_own.png"
     got = open_up(read(job["pic"]), job["size"], read(job["suit"]) if job.get("suit") else None, job.get("models") or "", job.get("keep") or "head", job.get("bare", True), job.get("strip") or "")
     if not got:
         return None

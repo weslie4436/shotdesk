@@ -99,6 +99,19 @@ class ExamTest(unittest.TestCase):
         with open(os.path.join(self.top, exam.PAGE), encoding="utf-8") as f:
             return f.read()
 
+    def test_everyone_starts_from_the_same_draft(self):
+        """首幀那題附了一張挑好的構圖：能照構圖畫的那幾顆照它畫，每一顆都是同一張。小顆的不看它，照站位圖。"""
+        fakes.stock(self.cfg, "qwen25")
+        self.say["asks"], me = [{**self.say["asks"][1], "draft": "F001_SC01_C010_S90"}], self.pack
+        Image.new("RGB", (60, 90), "green").save(os.path.join(me, "圖", "F001_SC01_C010_S90.png"))
+        self.write(me)
+        with mock.patch.dict(exam.night.graph.STILL["qwen25"], {"edit": True, "draft": True}):
+            code, out = self.go(me)
+        self.assertEqual(code, 0, out)
+        got = {r["model"]: r["rows"][0] for r in exam.runs(self.top)}
+        self.assertEqual((got["klein4"]["pics"][0], got["qwen25"]["pics"][0]), ("F001_SC01_C010_G1", "F001_SC01_C010_S90"))
+        self.assertEqual(("mannequin" in got["klein4"]["text"], "mannequin" in got["qwen25"]["text"]), (True, False))
+
     def test_same_questions_for_every_model(self):
         fakes.stock(self.cfg, "qwen21")
         code, out = self.go(self.pack)
@@ -175,6 +188,24 @@ class ExamTest(unittest.TestCase):
         self.assertIn("比他原本那張照片少 30 分，頭那邊畫壞了", self.page())
         self.assertIn("<b class=\"bad\">25</b>", self.page())
         self.assertIn("H 題 25 分", out)
+
+    def test_models_that_edit_draw_the_face_too(self):
+        """會自己改照片的那幾顆，換衣服那題是整張給它改：臉也是它畫的，照一般的算，不像的照樣換回本人。以後重量也一樣，不能當成鎖著的。"""
+        self.say["asks"] = [{"key": "H", "title": "拿掉帽子", "keep": "臉", "fixed": "會不會把影子畫成東西", "own": True, "job": {"person": "ACT01", "view": "outfit", "wear": "W01"}}]
+        self.write(self.pack)
+        fakes.stock(self.cfg, "qwen25")
+        gave = []
+        with mock.patch.object(exam.night.dress, "wide", lambda pic, size, folder: gave.append(size)), mock.patch.object(exam.night.dress, "area", side_effect=AssertionError("不能先塗底圖")):
+            code, out = self.go(self.pack, only=["qwen25"])
+            self.assertEqual((code, len(gave)), (0, 1), out)
+            for ruler in (None, "new"):
+                row = exam.runs(self.top)[0]["rows"][0]
+                self.assertEqual((row["lock"], [bool(s.get("back")) for s in row["shots"]], any(s.get("off") for s in row["shots"])), (False, [False, True], False), ruler)
+                self.assertNotIn("臉就是他自己照片上的", self.page())
+                if not ruler:
+                    self.fall = 0.3
+                    with mock.patch.object(exam, "ruler", lambda: "new"):
+                        self.go(only=["qwen25"])
 
     def test_no_fixed_pair(self):
         code, out = self.go(self.pack, only_fixed=True)

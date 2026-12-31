@@ -97,7 +97,15 @@ def lay(store, d):
         w, h = seeds.picture_size(to)
         store.add_media(mid, "layout" if "_G" in mid else "still", to, w=w, h=h)
     store.save_library(d["library"], 0)
-    for film in d.get("films") or []:
+    films = copy.deepcopy(d.get("films") or [])
+    for q in d["asks"]:                      # 首尾幀的題目可以附一張挑好的構圖（draft）：能照構圖畫的那幾顆（graph.STILL 的 draft），正式的是照它畫的。每一顆都看同一張，才比得出是模型的差別
+        j, film = q["job"], next((f for f in films if f["id"] == q["job"].get("film")), None)
+        if q.get("draft") and film:
+            sc, i = core.find(film, j["scene"], j["cut"])
+            sc["cuts"][i]["last" if j.get("which") == "last" else "first"] = q["draft"]
+            m = next(m for m in store.media(q["draft"]) if m["id"] == q["draft"])
+            store.add_media(q["draft"], "still", store.media_path(q["draft"]), w=m["w"], h=m["h"], rough=True, layout=j.get("layout"))
+    for film in films:
         store.save_film(film, 0)
 
 
@@ -140,7 +148,7 @@ class Sitting:
         self.gauge(job, [x for s in shots for x in (s, s.get("back")) if x])
         if "--cpu" in (self.cfg["engine"].get("extra") or []):    # 沒有顯示卡的電腦上測試用：一題重開一次，不然記憶體會爆
             self.crew.rest()
-        return {"key": q["key"], "took": round(took), "per": round(took / max(1, len(shots)), 1), "text": text, "pics": pics, "raw": prompt.chinese(text), "shots": shots}
+        return {"key": q["key"], "lock": any(m.get("kept") for m in new), "took": round(took), "per": round(took / max(1, len(shots)), 1), "text": text, "pics": pics, "raw": prompt.chinese(text), "shots": shots}
 
     def own(self):
         """每個人自己核准的全身照像幾分。照片小、光不一樣，本人也不會滿分，這個數字才是「就是本人」該有的分數。"""
@@ -162,7 +170,7 @@ class Sitting:
         """以前考的，用現在的 heads.py 重比、重貼。機器畫的不動，出圖的模型修過的那張（頭重畫過、貼完修順）也是，只重新量。本來有分數、現在卻比不成，就丟 RuntimeError。"""
         job, n = {"id": "exam-" + q["key"], **q["job"]}, itertools.count()
         made = [(os.path.splitext(s["pic"])[0], os.path.join(self.folder, s["pic"]), {}) for s in row["shots"]]
-        own = self.crew.own(self.crew.sheet(job)[1][0]) if q.get("own") else None
+        own = self.crew.own(self.crew.sheet(job)[1][0]) if locked(q, row) else None
         back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)), own=own)}
         if any(s["like"] and not m.get("like") for s, (_, _, m) in zip(row["shots"], made)):
             raise RuntimeError("臉比不成")
@@ -350,7 +358,7 @@ def page(top, d):
         pics = "".join("<div>%s</div>" % pic(at((s.get("faces") or {})[n]), (say if not k else "") + " " + one(n, v), at(s["pic"])) for k, (n, v) in enumerate(s["like"].items()) if n in (s.get("faces") or {}))
         return "<div class=\"row\">%s</div>" % pics if pics else "<figcaption>%s %s</figcaption>" % (say, "、".join(one(n, v) for n, v in s["like"].items()) or "找不到臉")
     # 沒有修的那一格寫什麼
-    left = lambda q, s: "比他原本那張照片少 %s 分，頭那邊畫壞了" % num(max(v - s["like"].get(n, 0) for n, v in s["off"].items())) if s.get("off") else "、".join(dict.fromkeys((s.get("why") or {}).values())) or ("臉就是他自己照片上的，不用換" if q.get("own") else "夠像，不用換" if s["like"] else "")
+    left = lambda q, row, s: "比他原本那張照片少 %s 分，頭那邊畫壞了" % num(max(v - s["like"].get(n, 0) for n, v in s["off"].items())) if s.get("off") else "、".join(dict.fromkeys((s.get("why") or {}).values())) or ("臉就是他自己照片上的，不用換" if locked(q, row) else "夠像，不用換" if s["like"] else "")
     ans_ = lambda q, *ks: "".join("<figure>%s</figure>" % pic("%s/%s" % (PACK, a["file"]), e(a["say"])) for k in ks for a in q.get("answer") or [] if a.get("row", "all") == k)
     out[out.index(None)] = fixed(all_, asks, day, ans_, faces, self_)
     for q in asks:
@@ -374,13 +382,18 @@ def page(top, d):
                 b, side = s.get("back"), "" if k else "gap"
                 cell("figure", 2, col + k, pic(at(s["pic"]), ""), side)
                 cell("figure", 3, col + k, faces(s, at, "機器畫的"), side)
-                cell("figure", 4, col + k, faces(b, at, "頭重畫過" if b.get("drawn") else "臉換回本人") if b else "<figcaption>%s</figcaption>" % e(left(q, s)), side)
+                cell("figure", 4, col + k, faces(b, at, "頭重畫過" if b.get("drawn") else "臉換回本人") if b else "<figcaption>%s</figcaption>" % e(left(q, row, s)), side)
             if shots:
                 cell("details", 5, span_, "<summary>給它看了 %d 張圖，寫了什麼</summary><p>%s</p><p lang=\"en\">%s</p>" % (len(row["pics"]), e("、".join(row["pics"])), e(row["text"])), "gap")
             col += max(1, len(shots))
         out.append("</div>")
     with open(os.path.join(top, PAGE), "w", encoding="utf-8") as f:
         f.write("\n".join(out))
+
+
+def locked(q, row):
+    """這一題的臉是不是他自己照片上的、沒有重畫。會自己改照片的那幾顆是整張給它改，臉也是它畫的，照一般的算。以前考的沒記，照題目寫的。"""
+    return row.get("lock", bool(q.get("own")))
 
 
 def fixed(all_, asks, day, answers, faces, own):
@@ -399,7 +412,7 @@ def fixed(all_, asks, day, answers, faces, own):
         for q, x in pair(r, asks):
             at, t = lambda n: "%s/%s" % (r["at"], n), tally(x)                  # noqa: E731
             mine = [own[n] for s in x.get("shots") or [] for n in s["like"] if n in own]
-            pass_ = min(mine) - heads.LIMIT["drop"] if q.get("own") and mine else min([heads.LIMIT["like"], *mine])      # 從他自己的照片開始畫的，要跟那張照片差不多才算
+            pass_ = min(mine) - heads.LIMIT["drop"] if x and locked(q, x) and mine else min([heads.LIMIT["like"], *mine])      # 從他自己的照片開始畫的，要跟那張照片差不多才算
             good = t["face"] is not None and t["face"] >= pass_
             cells.append("<b class=\"%s\">%s</b>%s" % ("good" if good else "bad" if x else "dim", e(pair_say(x)), "".join(
                 "<div class=\"row\">%s%s</div>" % (faces(s, at, "機器畫的"), faces(s["back"], at, "修完") if s.get("back") else "") for s in x.get("shots") or [])))
