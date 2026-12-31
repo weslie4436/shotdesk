@@ -326,11 +326,13 @@ class Setup(unittest.TestCase):
             got, out = b.run("import-seeds.ps1", *given)
             self.assertEqual((got, text in out, "Exception" in out, os.path.exists(b.at("data", "tmp", "unpack"))), (code, True, False, False), out)
         self.assertEqual(now(), [])
-        code, out = b.run("import-seeds.ps1", voice, cast, keys="\n\n")     # 先後拖反了也沒關係
+        code, out = b.run("import-seeds.ps1", voice, cast, keys="\n")       # 先後拖反了也沒關係；好幾包只問一次
         self.assertEqual(code, 0, out)
+        self.assertIn("一共 2 包，照這個順序匯入：\n  1. 角色 (1).zip\n  2. 聲音小包.zip\n", out.replace("\r", ""))
         self.assertLess(out.index("第 1 包，共 2 包：角色 (1).zip"), out.index("第 2 包，共 2 包：聲音小包.zip"))
+        self.assertIn("2 包都匯入好了", out)
         self.assertIn("補好了，聲音 1 位：F001", out)
-        self.assertEqual((out.count("讀到 1 位角色"), out.count("匯入好了"), "check" in out), (1, 2, False), out)      # 講過的不重複，也不講只有工程師看得懂的
+        self.assertEqual((out.count("讀到 1 位角色"), out.count("匯入好了。原本"), "check" in out), (1, 2, False), out)      # 講過的不重複，也不講只有工程師看得懂的
         self.assertEqual([(p["name"], p["alias"], bool(p["voice"]["chat"]), len(p["img"])) for p in now()], [("F001", "小安", True, 3)])
         self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
         # 補充包沒有 people.csv；聲音小包裡有補充包才來的那位，一定要排最後
@@ -358,12 +360,26 @@ class Setup(unittest.TestCase):
                     with zipfile.ZipFile(cast) as z:
                         z.extractall(os.path.join(box, "角色 (1)"))
                 names = ["角色包", "補充 (2).zip", "兩位的聲音.zip"] if way == "都是 zip 的資料夾" else ["角色包", "補充 (2)", "聲音小包"]
-            code, out = b.run("import-seeds.ps1", *given, keys="\n\n\n")
+            code, out = b.run("import-seeds.ps1", *given, keys="\n")
             self.assertEqual((code, [x.split("：", 1)[1].strip() for x in out.splitlines() if x.strip().startswith("第 ")]), (0, names), way + "\n" + out)
             self.assertEqual([(p["name"], p["alias"], bool((p.get("voice") or {}).get("chat")), len(p["img"])) for p in now()], want, way + "\n" + out)
             self.assertEqual("1 個 zip 看起來不是角色也不是空景，沒有動：別的東西.zip" in out, way == "都是 zip 的資料夾", out)
             self.assertEqual("打不開，可能沒有下載完整，沒有動：抓一半.zip" in out, way == "都是 zip 的資料夾", out)
             self.assertFalse(os.path.exists(b.at("data", "tmp", "unpack")))
+        # 會改到他定好的身材：做到那一包停下來再問，他說不要就跳過那一包，別包照做。一包壞掉也不影響別包，最後講清楚哪幾包沒進去
+        fixed = lambda waist: "編號,名字,性別,年齡,身高,身材定案,腰\r\nACT01,小安,女,30,163,照表格,%s\r\n".encode("utf-8-sig") % waist
+        first, thick = put("定案.zip", dict(people, **{"角色包/people.csv": fixed(b"-0.4")})), put("改身材.zip", dict(people, **{"角色包/people.csv": fixed(b"0.5")}))
+        torn = put("圖壞掉.zip", {"people_壞.csv": "編號,slug,名稱,別名,性別,年齡,身高cm\r\nACT03,c-three,F003,小美,女,28,160\r\n".encode("utf-8-sig"), "c-three/全身正面.png": b"not a picture"})
+        shutil.rmtree(b.at("data"))
+        self.assertEqual(b.run("import-seeds.ps1", first, keys="\n")[0], 0)
+        waist = lambda: [p["build"].get("waist") for p in now() if p["name"] == "F001"][0]
+        code, out = b.run("import-seeds.ps1", voice, torn, thick, keys="\nn\n")
+        self.assertEqual((code, waist(), bool(now()[0]["voice"]["chat"]), len(now())), (1, -0.4, True, 1), out)
+        self.assertIn("這包的表格會改掉 1 位已經定好的身材", out)
+        self.assertIn("你選了不匯入：改身材.zip", out)
+        self.assertIn("這幾包沒有匯入：圖壞掉.zip。", out)
+        code, out = b.run("import-seeds.ps1", voice, thick, keys="\n\n")    # 要的話按 Enter 就改
+        self.assertEqual((code, waist(), "2 包都匯入好了" in out), (0, 0.5, True), out)
         with zipfile.ZipFile(cast) as z:                             # 資料夾照舊；自己的資料夾不會被清掉
             z.extractall(os.path.join(b.dir, "解開的"))
         code, out = b.run("import-seeds.ps1", os.path.join(b.dir, "解開的"), keys="\n")

@@ -51,10 +51,19 @@ try {
         if ($dirs[[int]$which] -ne $tops[[int]$which].TrimEnd('\')) { $name = [IO.Path]::GetFileName($tops[[int]$which]) }      # 從 zip 解開的，講他認得的那個檔名
         [pscustomobject]@{ Name = $name; At = $at }
     })
-    $n = 0
+    # 好幾包：先把順序列給他看，問一次就做到底。一包卡住不影響別包，最後講清楚哪幾包沒有進去。
+    $n = 0; $many = $packs.Count -gt 1; $left = @(); $skip = @()
+    if ($many) {
+        Say ''
+        Say "一共 $($packs.Count) 包，照這個順序匯入："
+        foreach ($p in $packs) { $n += 1; Say "  $n. $($p.Name)" }
+        Say ''
+        [void](Read-Host '按 Enter 全部匯入，不要的話直接關掉視窗')
+        $n = 0
+    }
     foreach ($p in $packs) {
         $n += 1
-        if ($packs.Count -gt 1) { Say ''; Say "第 $n 包，共 $($packs.Count) 包：$($p.Name)" }
+        if ($many) { Say ''; Say "第 $n 包，共 $($packs.Count) 包：$($p.Name)" }
         $told = @()
         foreach ($do in 'check', 'import') {
             $r = Invoke-Quiet $py @('-s', '-X', 'utf8', $run, $do, $p.At) $Root
@@ -62,14 +71,20 @@ try {
             Say (@($lines | Where-Object { $told -notcontains $_ }) -join "`r`n").Trim()      # 檢查的時候講過的，匯入就不再講一遍
             $told = $lines
             if ($r.Err.Trim()) { Say $r.Err.Trim() }
-            $code = $r.Code
-            if ($code -ne 0) { break }
-            if ($do -eq 'check') { Say ''; [void](Read-Host '按 Enter 開始匯入，不要的話直接關掉視窗') }
+            if ($r.Code -ne 0) { $code = $r.Code; $left += $p.Name; break }
+            if ($do -eq 'import') { continue }
+            if (-not $many) { Say ''; [void](Read-Host '按 Enter 開始匯入，不要的話直接關掉視窗') }
+            elseif (@($lines -match '先不要匯入').Count) {            # 會改到他定好的身材：這種要他當場決定
+                Say ''
+                if ((Read-Host '這一包要匯入嗎？要就按 Enter，不要就打 N 再按 Enter') -match '^\s*[nＮｎ]') { $skip += $p.Name; break }
+            }
         }
-        if ($code -ne 0) {
-            if ($n -lt $packs.Count) { Warn "後面 $($packs.Count - $n) 包先不動。這一包處理好，再一起拖一次" }
-            break
-        }
+    }
+    if ($many) {
+        Say ''
+        if ($skip.Count) { Say "你選了不匯入：$($skip -join '、')" }
+        if ($left.Count) { Warn "這幾包沒有匯入：$($left -join '、')。原因寫在上面，處理好再拖這幾包就好" }
+        else { Good "$($packs.Count - $skip.Count) 包都匯入好了" }
     }
 } finally { Clear-Box }
 exit $code
