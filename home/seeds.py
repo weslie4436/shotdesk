@@ -29,6 +29,7 @@ import shutil
 import struct
 import sys
 import wave
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))      # 引擎附的 Python 不會自己找同資料夾的檔案
 import config
@@ -152,8 +153,29 @@ def rows_of(lib):
         plain = any(x == {} for x in (p.get("shots") or {}).values())
         out.append({**{k: str(t.get(k) or "") for k in ("alias", "story", "wish", "age", "height", "marks", "keep", "wear", "note")}, **{k: "%g" % v for k, v in (t.get("build") or {}).items()},
                     "slug": p["seed"], "id": p["seed"].upper() if re.match(r"^ACT\d{2}$", p["seed"], re.I) else p["id"], "name": t.get("name") or t.get("alias") or p["name"], "sex": "男" if t.get("sex") == "M" else "女",
-                    "hair": label.get(t.get("hair"), ""), "dress": t["dress"] if t.get("dress") in ward else t.get("lack") or "", "done": (PLAIN if plain else "是") if t.get("done") else "", "had": p["name"]})
+                    "cells": t.get("cells") or {}, "hair": label.get(t.get("hair"), ""), "dress": t["dress"] if t.get("dress") in ward else t.get("lack") or "", "done": (PLAIN if plain else "是") if t.get("done") else "", "had": p["name"]})
     return out
+
+
+def fresh(cells, said):
+    """同一張表又匯入一次：只算這次跟上次寫的不一樣的格子。不然單獨再拖一次原本那包，後來的補充包定好的身材、特徵會被蓋回去。
+    said 是上次那張表每一格的記號，沒有就是第一次看到，整列都算。回傳 (要算的格子, 這次每一格的記號)。"""
+    marks = {k: "%08x" % zlib.crc32(v.encode("utf-8")) for k, v in cells.items() if v}
+    new = {k for k in cells if said is None or marks.get(k) != said.get(k)}
+    if any(COLS.get(k, k) == "body" for k in new):            # 換了一種身材類型，同一列的那幾條數字也要重看
+        new |= {k for k in cells if COLS.get(k, k) in BARS}
+    return {k: v for k, v in cells.items() if k in new}, marks
+
+
+def again(row, now, name):
+    """people.csv 的一列，疊在這個人選角板上現在的樣子上面（now，沒有就是新來的）。以前的程式匯入的沒有記號，不知道哪格改過：空白的就當沒寫。"""
+    own = ("id", "slug", "numbered")
+    now = {k: v for k, v in (now or {}).items() if k != "had"}
+    said = (now.get("cells") or {}).get(name)
+    new, marks = fresh({k: v for k, v in row.items() if k not in own}, said)
+    if now and said is None:
+        new = {k: v for k, v in new.items() if v}
+    return {**now, **new, **{k: row.get(k) or "" for k in own}, "cells": {**(now.get("cells") or {}), name: marks}}
 
 
 def figure(row, who):
@@ -203,10 +225,11 @@ def folder_of(row, dirs):
 def scan(folder, had=()):
     """看資料夾裡有什麼。回傳 (角色清單, 問題清單)；問題分「擋」和「提醒」。
     had 是選角板上已經有的人（rows_of）。沒有 people.csv 的補充包疊在他們上面，只回傳這包寫到的、帶了圖的，和新來的。"""
-    problems, people, guess, small, bare = [], [], [], [], []
+    problems, people, guess, small, bare, moved = [], [], [], [], [], []
     packs = roots(folder)
     table = os.path.join(packs[0], "people.csv")
-    rows = read_table(table) if os.path.isfile(table) else [dict(r) for r in had]
+    main, on = os.path.isfile(table), {r["slug"].lower(): r for r in had}
+    rows = read_table(table) if main else [dict(r) for r in had]
     where = "選角板上" if any(r.get("had") for r in rows) else " people.csv 裡"
     if not rows:
         extra = any(re.match(LATER, f, re.I) for r in packs for f in os.listdir(r))
@@ -215,19 +238,26 @@ def scan(folder, had=()):
     seen, used = set(), set()
     for i, row in enumerate(rows):
         row["numbered"], row["id"] = bool(row.get("id")), (row.get("id") or "ACT%02d" % (i + 1)).upper()
+    if main:
+        rows = [again(r, on.get((r["slug"] if r.get("slug") else r["id"]).lower()), "people.csv") for r in rows]
     later = [(f, read_table(os.path.join(r, f))) for r in packs for f in sorted(os.listdir(r)) if rows and re.match(LATER, f, re.I)]
     lone = []
     for f, extra in sorted(later, key=lambda x: not any(r.get("sex") for r in x[1])):          # 後來補的表：只寫代號或編號，和要改的那幾格；有帶圖的新代號是新來的人。寫了性別的是新人的表，先讀，不然檔名排在前面的「備註」對不到他
         for more in extra:
             keys = ("slug",) if more.get("slug") and any(r.get("slug") for r in rows) else ("slug", "id", "name")          # 有代號的只認代號：流水號、名字可能跟別人一樣
-            row = next((r for k in keys for r in rows if more.get(k) and more[k].lower() in {(r.get(x) or "").lower() for x in ((k, "had") if k == "name" else (k,))}), None)
+            find = lambda l: next((r for k in keys for r in l if more.get(k) and more[k].lower() in {(r.get(x) or "").lower() for x in ((k, "had") if k == "name" else (k,))}), None)          # noqa: E731
+            row, old = find(rows), find(had) if main else None
+            if not row and old:                               # 人不在這份 people.csv，是之前別的包帶進來的
+                row = {**{k: v for k, v in old.items() if k != "had"}, "numbered": True}
+                rows.append(row)
+            new, marks = fresh({k: v for k, v in more.items() if v and k not in ("id", "slug")}, ((row or {}).get("cells") or {}).get(f))
             if row:
-                if more.get("body"):                          # 這次換了一種身材類型：前面的表寫的那幾條數字就不算了
-                    row.update({b["key"]: "" for b in core.R["build"]})
-                row.update({k: v for k, v in more.items() if v and k not in ("id", "slug")}, hit=True)
+                if new.get("body"):                           # 這次換了一種身材類型：前面的表寫的那幾條數字就不算了
+                    row.update({k: "" for k in BARS})
+                row.update(new, hit=True, news=row.get("news") or bool(new), cells={**(row.get("cells") or {}), f: marks})
             elif more.get("slug") and more.get("name") and any(d.lower() == more["slug"].lower() for d in dirs):
                 used_no = {r["id"] for r in rows}
-                rows.append({**more, "numbered": bool(more.get("id")), "id": (more.get("id") or next("ACT%02d" % n for n in range(len(rows) + 1, 100) if "ACT%02d" % n not in used_no)).upper()})
+                rows.append({**more, "cells": {f: marks}, "numbered": bool(more.get("id")), "id": (more.get("id") or next("ACT%02d" % n for n in range(len(rows) + 1, 100) if "ACT%02d" % n not in used_no)).upper()})
             elif more.get("slug") and more.get("name") and more.get("sex") and where == "選角板上":
                 lone.append(more["name"])
             else:
@@ -238,7 +268,7 @@ def scan(folder, had=()):
     rows = [r for r in rows if not r.get("had") or r.get("hit") or folder_of(r, dirs) or {(r.get(k) or "").lower() for k in ("had", "id", "slug")} & set(said)]
     for row in rows:
         numbered, p = row["numbered"], person(row)
-        p["seed"], p["numbered"] = row.get("slug") or p["id"], numbered
+        p["seed"], p["numbered"], p["cells"], p["news"] = row.get("slug") or p["id"], numbered, row.get("cells") or {}, bool(row.get("news"))
         tag = "%s %s" % (p["id"], p["name"])
         if not re.match(r"^ACT\d{2}$", p["id"]):
             problems.append(("擋", "%s：編號要像 ACT01。" % tag))
@@ -248,6 +278,9 @@ def scan(folder, had=()):
             continue
         seen |= {p["id"], p["seed"]}
         turn[p["sex"]] += 1
+        now = on.get(p["seed"].lower()) if main else None
+        if now and now["done"] and p["build"] != person(now)["build"]:
+            moved.append(now["had"])
         code = row["had"] if row.get("had") else p["name"] if core.CODE.match(p["name"]) else "%s%03d" % (p["sex"], turn[p["sex"]])          # 匯入會給他的流水號，跟 bring_in 一樣算
         if not p["height"]:
             problems.append(("擋", "%s：沒有身高。身高是硬設定，不能空著。" % tag))
@@ -305,6 +338,8 @@ def scan(folder, had=()):
     if rest:
         who = list(dict.fromkeys(s[0] for s in rest))
         problems.append(("提醒", "%s：有 %d 張單張短邊不到 512（最小 %d×%d）。給人看沒問題，當參考圖太小，臉會糊；出圖會先看錨點那張大的。" % ("、".join(who) if len(who) < 4 else "%d 位" % len(who), len(rest), *min(((s[2], s[3]) for s in rest), key=lambda x: x[0] * x[1]))))
+    if moved:
+        problems.append(("提醒", "這包的表格會改掉 %d 位已經定好的身材：%s。不是要改身材的話，先不要匯入。" % (len(moved), "、".join(moved[:8]) + ("⋯⋯" if len(moved) > 8 else ""))))
     if guess:
         problems.append(("提醒", "年齡寫的是字，先當成：%s。不對的在選角板改。" % "、".join(guess)))
     if bare:
@@ -355,29 +390,34 @@ def scan_clothes(folder, ward=()):
     files = [os.path.join(r, x, f) for r in roots(folder) for x in sorted(os.listdir(r)) if x.lower() in WARD and os.path.isdir(os.path.join(r, x)) for f in sorted(os.listdir(os.path.join(r, x)))]
     if not files:
         return [], []
-    out, problems, rows = [], [], {}
+    out, problems, rows, cells, mine = [], [], {}, {}, {w["seed"]: w.get("table") or {} for w in ward if w.get("seed")}
     for f in files:
         for r in sheet(f) if f.lower().endswith(".csv") else []:
-            k = bare((r.get("圖檔") or "").strip())
-            rows[k] = {**rows.get(k, {}), **{c: v for c, v in r.items() if v}}       # 後來補的表，只寫要改的那幾格就好
+            k, name = bare((r.get("圖檔") or "").strip()), os.path.basename(f)
+            new, marks = fresh({c: v.strip() for c, v in r.items() if c and c != "圖檔" and v and v.strip()}, ((mine.get(k) or {}).get("cells") or {}).get(name))
+            rows[k] = {**rows.get(k, {}), **new, "圖檔": r.get("圖檔") or ""}          # 後來補的表，只寫要改的那幾格就好
+            cells.setdefault(k, {})[name] = marks
+
+    def suit(k, file):
+        """這次表格寫的；沒寫的照上次匯入的，連上次都沒有就用檔名當名字。"""
+        r, was = rows.get(k) or {}, mine.get(k) or {}
+        sex = {"男": "M", "女": "F"}.get(r.get("性別")) or was.get("sex") or ""
+        body = {COLS[c]: v for c, v in r.items() if COLS.get(c) == "body" or COLS.get(c) in BARS}
+        full = figure(body, {"sex": sex or "F"})
+        build = {**(was.get("build") or {}), **(full if "body" in body else {b: full[b] for b in body if b in full})}
+        return {"seed": k, "file": file, "sex": sex, "build": {b: v for b, v in build.items() if v}, "cells": cells.get(k) or {},
+                **{to: r.get(c) or was.get(to) or "" for c, to in (("名稱", "name"), ("說明", "text"), ("原本誰穿", "from"), ("分類", "group"))}}
     turn = {k: i for i, k in enumerate(rows)}                 # 照表格的順序排，表格沒寫的排最後
     pics = {os.path.basename(f): f for f in files if f.lower().endswith(PICS)}
     for f, full in sorted(pics.items(), key=lambda x: (turn.get(bare(x[0]), len(turn)), x[0])):
-        r = rows.get(bare(f)) or {}
         w, h = picture_size(full)
         if not w:
             problems.append(("擋", "服裝庫的「%s」打不開或不是圖片。" % f))
             continue
-        sex = {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), "")
-        out.append({"seed": bare(f), "file": full, "name": (r.get("名稱") or bare(f)).strip(), "text": (r.get("說明") or "").strip(), "sex": sex,
-                    "build": {k: v for k, v in figure({COLS[k]: v.strip() for k, v in r.items() if k in COLS}, {"sex": sex or "F"}).items() if v}, "from": (r.get("原本誰穿") or "").strip(), "group": (r.get("分類") or "").strip()})
-    drawn, mine = {c["seed"] for c in out}, {w["seed"]: w.get("table") or {} for w in ward if w.get("seed")}
-    for k, r in rows.items():
-        if k in mine and k not in drawn:                      # 服裝庫早就有的那幾套，這包只改字：沒寫的照上次匯入的
-            was, sex = mine[k], {"男": "M", "女": "F"}.get((r.get("性別") or "").strip()) or mine[k].get("sex") or ""
-            body = {COLS[c]: v.strip() for c, v in r.items() if c in COLS and (COLS[c] == "body" or COLS[c] in BARS)}
-            out.append({"seed": k, "file": "", "sex": sex, "build": {b: v for b, v in figure(body, {"sex": sex or "F"}).items() if v} if body else was.get("build"),
-                        **{to: (r.get(c) or "").strip() or was.get(to) or "" for c, to in (("名稱", "name"), ("說明", "text"), ("原本誰穿", "from"), ("分類", "group"))}})
+        c = suit(bare(f), full)
+        out.append({**c, "name": c["name"] or bare(f)})
+    drawn = {c["seed"] for c in out}
+    out += [suit(k, "") for k, r in rows.items() if k in mine and k not in drawn and len(r) > 1]          # 服裝庫早就有的那幾套，這包只改字，沒有附圖
     lost = [r["圖檔"].strip() for k, r in rows.items() if k and r.get("名稱") and k not in drawn and k not in mine]
     if lost:
         problems.append(("提醒", "服裝庫的表格寫了、但是沒有圖：%s。" % "、".join(lost)))
@@ -468,7 +508,8 @@ def bring_in_clothes(store, lib, clothes):
         for k, v in now.items():
             if v and v != (w.get("table") or {}).get(k):
                 w[k] = v
-        w["table"], mid = now, w["id"] + "_pic"
+        marks = {**((w.get("table") or {}).get("cells") or {}), **(c.get("cells") or {})}
+        w["table"], mid = {**now, **({"cells": marks} if marks else {})}, w["id"] + "_pic"
         if c["file"]:
             copy_in(store, c["file"], w["id"], mid)
             w["img"] = w.get("img") or mid
@@ -503,6 +544,8 @@ def bring_in(store, people, clothes=(), words=None, lost=None):
             p["dress"], had["dress"] = p.get("dress") or got, got
     for p in people:
         files, numbered, done, stock, no, sound = p.pop("files", {}), p.pop("numbered", True), p.pop("done", False), p.pop("stock", False), p["id"], p.pop("sound", "")
+        marks = p.pop("cells", {})
+        p.pop("news", None)
         was, seed = have.get(no), p.get("seed") or no
         said = p.get("dress") or ""
         p["dress"] = ward.get(said) or ward.get(bare(said)) or ""
@@ -531,6 +574,9 @@ def bring_in(store, people, clothes=(), words=None, lost=None):
             moved.append((no, p["id"], p["alias"] or p["name"]))
         if not plain and p["name"] != want and not old:
             moved.append((want, p["name"], p["alias"] or p["id"]))
+        marks = {**((p.get("table") or {}).get("cells") or {}), **marks}          # 每一張表上次寫了什麼，下次才知道哪幾格真的改過（fresh）
+        if marks:
+            now["cells"] = marks
         before, p["seed"], p["table"] = (p.get("table") or {}).get("voice"), seed, now
         now["voice"] = before
         if not p.get("local") or done:               # 表格寫定案的，種子圖就是他；在本地挑過身材的，種子圖的身材不要混進來
@@ -763,18 +809,18 @@ def main(argv):
     few = small_pack(argv[1])
     if few:
         return main_few(argv[0], few)
-    lib = {"people": []} if os.path.isfile(os.path.join(roots(argv[1])[0], "people.csv")) else Store(config.load().path("data")).library()[1]
-    had = rows_of(lib)                                        # 沒有 people.csv 的是補充包，疊在選角板已經有的人上面
+    lib = Store(config.load().path("data")).library()[1]
+    had, extra = rows_of(lib), not os.path.isfile(os.path.join(roots(argv[1])[0], "people.csv"))          # 沒有 people.csv 的是補充包，疊在選角板已經有的人上面
     people, problems = scan(argv[1], had)
     clothes, more = scan_clothes(argv[1], lib.get("wardrobe") or [])
     words = dictionary(argv[1])
     problems += more
     stop, done = [t for k, t in problems if k == "擋"], [p["name"] for p in people if p["done"]]
     heard, pics, drawn = sum(bool(p["sound"]) for p in people), sum(len(p["files"]) for p in people), sum(bool(c["file"]) for c in clothes)
-    if had:
+    if had and extra:
         old = {r["slug"] for r in had}
         new, some = sum(p["seed"] not in old for p in people), [t for n, t in ((pics, "圖片 %d 張"), (drawn, "服裝 %d 套"), (len(clothes) - drawn, "改字的服裝 %d 套"), (heard, "聲音 %d 位"), (len(words), "英文對照 %d 句")) if n for t in (t % n,)]
-        print("這是補充包，疊在選角板已經有的 %d 位上面，只動這包寫到的：新來的 %d 位，改到 %d 位%s。" % (len(had), new, len(people) - new, "，" + "，".join(some) if some else ""))
+        print("這是補充包，疊在選角板已經有的 %d 位上面，只動這包寫到的：新來的 %d 位，改到 %d 位%s。" % (len(had), new, sum(p["news"] and p["seed"] in old for p in people), "，" + "，".join(some) if some else ""))
         if not people and not clothes and not words and not stop:
             problems.append(("擋", "這包裡面沒有認得的東西。"))
             stop.append("")

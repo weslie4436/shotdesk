@@ -706,14 +706,41 @@ class SeedTest(unittest.TestCase):
                 self.assertEqual(run("check", at, data)[0], 0)
                 code, text = run("import", at, data)
                 self.assertEqual(code, 0, text)
-            for _ in range(2):                                # 三包都進來以後，再拖一次也不會變
+            for at in (*order, base, whole, None):            # 都進來以後，哪一包再單獨拖一次都不會變。原本那包最要緊：定好的身材不能被舊表格蓋回去
                 self.assertEqual(look(data), want, order)
-                for at in order:
-                    run("import", at, data)
+                if at:
+                    self.assertNotIn("定好的身材", run("import", at, data)[1])
         # 講的話：改到幾位、幾位是新來的；早就在的人缺什麼不再講一遍
-        text = run("check", one, data)[1]
-        self.assertIn("疊在選角板已經有的 5 位上面，只動這包寫到的：新來的 0 位，改到 3 位，服裝 2 套，改字的服裝 1 套，英文對照 1 句。", text)
+        text = run("check", one, start("第一次"))[1]
+        self.assertIn("疊在選角板已經有的 3 位上面，只動這包寫到的：新來的 0 位，改到 3 位，服裝 2 套，改字的服裝 1 套，英文對照 1 句。", text)
         self.assertNotIn("[提醒]", text)
+        self.assertIn("疊在選角板已經有的 5 位上面，只動這包寫到的：新來的 0 位，改到 0 位，服裝 2 套，英文對照 1 句。", run("check", one, data)[1], "跟上次一樣的，不說有改到誰")
+        # 原本那包真的改了一格：只動那一格。會改到定好的身材要先講，舊版程式匯入的（沒有記每一格寫過什麼）也一樣
+        sheet = os.path.join(base, "people.csv")
+        with open(sheet, encoding="utf-8-sig") as f:
+            first = f.read()
+        for was, new, told in (("乙,男,185", "乙,男,186", False), ("丙,女,165,25,,,,", "丙,女,165,25,,,,-1.1", True)):
+            self.assertIn(was, first)
+            with open(sheet, "w", encoding="utf-8-sig") as f:
+                f.write(first.replace(was, new))
+            text = run("check", base, data)[1]
+            self.assertEqual("這包的表格會改掉 1 位已經定好的身材：F002。不是要改身材的話，先不要匯入。" in text, told, text)
+            run("import", base, data)
+        got = look(data)["people"]
+        self.assertEqual([p["height"] for p in got], [160.0, 185.0, 165.0, 158.0, 162.0], "第二次那份寫回 185")
+        self.assertEqual((got[2]["build"]["waist"], got[2]["build"]["hip"], got[0]["marks"], got[0]["build"]), (1.5, -1.1, "我寫的特徵", want["people"][0]["build"]))
+        s = Store(data)
+        rev, lib = s.library()
+        for p in lib["people"]:
+            p["table"].pop("cells")
+        s.save_library(lib, rev)
+        s.db.close()
+        self.assertIn("這包的表格會改掉 1 位已經定好的身材：F001。", run("check", base, data)[1])
+        run("import", base, data)
+        got = look(data)["people"]
+        self.assertEqual((got[0]["build"]["hip"], got[0]["build"]["legs"], got[2]["build"]["waist"], [p["local"] for p in got]), (0.5, 1.6, 1.5, [True, False, True, True, True]), "空白的格子不算")
+        with open(sheet, "w", encoding="utf-8-sig") as f:
+            f.write(first)
         data = start("少一包")
         table(one, "people_新.csv", "slug,名稱,性別,身高cm", "d-four,丁,女,158", "e-five,F002,女,199", "z-nobody,,,")
         text = run("import", one, data)[1]
