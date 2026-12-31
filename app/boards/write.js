@@ -68,7 +68,7 @@
       SD.edit("找人演" + name, (f) => { for (const x of f.scenes) { const t = SD.castAs(x.script, name, p.name, l.map((y) => y.name)); if (t !== x.script) { x.script = t; n++; } } });
       SD.say(`${name}由 ${p.name} 演${n > 1 ? `，${n} 場的劇本都換了` : ""}`, { label: "復原", run: SD.undo });
     };
-    return h("div", { class: "hint", key: "cast" }, h("p", { class: "sm warn" }, `${l.length > 1 ? "這幾個人" : "這個人"}不在選角板上，現在只會有聲音，畫面裡看不到。`), h("div", { class: "row wrap" }, l.map((x) => h("span", { key: x.name }, SD.pickOne("", A.lib.people.map((p) => ({ key: p.id, label: SD.tagOf(p) })), (id) => play(x.name, id), { none: `${x.name}（${x.n} 句）找人演…`, label: "找人演" + x.name })))));
+    return h("div", { class: "hint", key: "cast" }, h("p", { class: "sm warn" }, `${l.length > 1 ? "這幾個人" : "這個人"}不在選角板上，現在只會有聲音，畫面裡看不到。`), h("div", { class: "row wrap" }, l.map((x) => h("span", { key: x.name }, SD.pickOne("", SD.likely(x.name, A.lib.people).map((p) => ({ key: p.id, label: SD.tagOf(p) })), (id) => play(x.name, id), { none: `${x.name}（${x.n} 句）找人演…`, label: "找人演" + x.name })))));
   };
   /* 不拍也不唸的。沒寫是誰講的那幾句另外講：漏了名字，補上就會唸 */
   const NOTE = /^(?:標題|說明|介紹)$/, LOST = "沒寫是誰講的";

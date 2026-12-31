@@ -442,7 +442,7 @@ step("選角：新角色接下一個流水號，拿掉的不重發；別名、�
   await add(); await app(p, () => SD.go({ person: SD.app.lib.people[2].id })); await waitDraw(p); await p.click('button[title="拿掉這個角色"]'); await waitDraw(p); await add(); assert.deepEqual(await names(), ["F001", "M001", "F003"], "F002 是拿掉的那位的，不給別人"); await app(p, () => SD.undo()); await app(p, () => SD.undo()); assert.deepEqual(await names(), ["F001", "M001", "F002"]);
   await app(p, () => { SD.setPlace("SET21"); SD.go({ board: "write" }); }); await waitDraw(p); await p.fill(".idea textarea", "f1在數鈔票，值班店長衝進來"); await p.fill(".pen > textarea", "鏡頭：櫃檯正面，不動。\n△ f1 坐在二號窗口的行員的位子，低頭數鈔票。\nf001：您稍等。電視在播 F1 喔。\n△ 值班店長衝到二號窗口的客人的位子。\n值班店長（急）：院長室在哪？");
   await p.click("text=照劇本排時間"); await waitDraw(p); const r = await app(p, () => { const s = SD.scene(), id = (n) => SD.app.lib.people.find((x) => x.name === n).id; return { who: s.lines.map((l) => [SD.nameOf(l.who), l.name, l.text]), acts: s.cuts.map((c) => c.act).join("|"), typed: s.script.includes("△ f1 坐在"), in: s.cuts.some((c) => ((c.block || {}).last || []).some((b) => b.who === id("M001"))) }; });
-  assert.deepEqual(r.who, [["F001", "", "您稍等。電視在播 F1 喔。"], ["M001", "", "院長室在哪？"]]); assert(/F001 坐在/.test(r.acts) && /M001衝到/.test(r.acts) && !/值班店長|f1/.test(r.acts) && r.typed && r.in, JSON.stringify(r));
+  assert.deepEqual(r.who, [["F001", "", "您稍等。電視在播 F1 喔。"], ["M001", "", "院長室在哪？"]]); assert(/F001坐在/.test(r.acts) && /M001衝到/.test(r.acts) && !/值班店長|f1/.test(r.acts) && r.typed && r.in, JSON.stringify(r));
   await nav(p, "寫戲"); await waitDraw(p); await p.locator(".idea button", { hasText: "把下面這份補齊" }).click(); await waitDraw(p); const j = await app(p, () => { const j = SD.app.jobs.find((x) => x.kind === "write"); return [j.idea, j.text]; }); assert.equal(j[0], "F001在數鈔票，M001衝進來"); assert.match(j[1], /△ F001 坐在[^]*\nF001：您稍等。電視在播 F1 喔。\n△ M001衝到[^]*\nM001（急）：院長室在哪？$/, "交給副導的寫號碼，台詞照抄"); await p.click("text=不要了"); await waitDraw(p);
 });
 step("匯入：兩邊各有一位 F001，不是同一個人就換號碼，劇本裡寫的一起換；是同一個人就對到他身上", async (p) => {
@@ -456,7 +456,7 @@ step("匯入：兩邊各有一位 F001，不是同一個人就換號碼，劇本
     const out = { people: SD.app.lib.people.map((q) => [q.id, q.name, q.born || q.seed]), script: s.script, idea: s.idea, act: s.cuts[0].act, who: s.cuts[0].who, line: s.lines[0].name + "：" + s.lines[0].text, ask: x.differ.map((d) => [d.name, d.what.join()]), read: SD.parseScript(s.script, SD.app.lib.people).map((q) => q.who || q.text) };
     const gone = SD.app.film.id; await SD.open(was.id); await SD.dropFilm(gone); SD.editLib("收尾", (l) => { l.people = was.lib.people; l.gone = was.lib.gone || []; }); return out;
   });
-  assert.deepEqual(r, { people: [["ACT01", "F001", "a1"], ["ACT02", "F002", "s-two"], ["ACT03", "小安", "s-three"], ["ACT04", "F004", "b1"]], script: "△ F004 站著，F002 看著她。\nF002：F001 是誰？\n小安：我。", idea: "F004和F002吵架", act: "F004 站著，F002 看著她", who: ["ACT04", "ACT02"], line: "F002：F001 是誰？", ask: [["F002", "背景和個性"]], read: ["F004 站著，F002 看著她。", "ACT02", "ACT03"] });
+  assert.deepEqual(r, { people: [["ACT01", "F001", "a1"], ["ACT02", "F002", "s-two"], ["ACT03", "小安", "s-three"], ["ACT04", "F004", "b1"]], script: "△ F004 站著，F002 看著她。\nF002：F001 是誰？\n小安：我。", idea: "F004和F002吵架", act: "F004 站著，F002 看著她", who: ["ACT04", "ACT02"], line: "F002：F001 是誰？", ask: [["F002", "背景和個性"]], read: ["F004站著，F002看著她。", "ACT02", "ACT03"] });
 });
 step("程式加人加到一半、你剛好也在改選角，兩邊都留著；別台刪片的時候你剛改完，片子留著", async (p) => {
   const r = await app(p, async () => {
@@ -509,7 +509,7 @@ step("寫戲：換場景、挑機位和位置加進劇本；右邊看得到每�
   await app(p, async () => { await SD.newFilm("插隊"); const one = (id, name, sex, height) => ({ id, name, sex, age: 30, height, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false }); SD.editLib("加人", (l) => { l.people = [one("ACT01", "林行員", "F", 163), one("ACT02", "阿德", "M", 172)]; }); SD.go({ board: "write" }); }); await waitDraw(p);
   /* 講到兩個地方：對得上的詞多的那間才是；主播是人不是地方，她也會去銀行 */
   const spot = (t) => p.waitForFunction((t) => (document.querySelector(".idea").innerText.match(/比較像「[^」]+」|現在選的是/) || ["沒講"])[0] === t, t);
-  for (const [say, t] of [["主播去銀行匯款，行員認出她", "比較像「小型銀行」"], ["主播播到一半停電", "沒講"], ["林行員躲在銀行的廁所哭", "比較像「小型銀行」"], ["林行員躲在廁所哭", "比較像「男生廁所」"], ["", "沒講"]]) { await p.fill(".idea textarea", say); await spot(t); }
+  for (const [say, t] of [["主播去銀行匯款，行員認出她", "比較像「小型銀行」"], ["主播播到一半停電", "沒講"], ["林行員躲在銀行的廁所哭", "比較像「小型銀行」"], ["林行員躲在廁所哭", "比較像「男生廁所」"], ["林行員下班去吃乾麵", "比較像「小吃店和店裡的廁所」"], ["林行員躲在小吃店的男廁", "比較像「小吃店和店裡的廁所」"], ["公司加班的人叫滷味", "比較像「小型辦公室」"], ["", "沒講"]]) { await p.fill(".idea textarea", say); await spot(t); }
   for (const [say, t] of [["場景：小型銀行\n林行員：好。", "現在選的是"], ["場景：銀行的廁所\n林行員：好。", "比較像「小型銀行」"], ["", "沒講"]]) { await p.fill(pen, say); await spot(t); }
   await p.fill(".idea textarea", "銀行裡有人插隊，行員硬撐著笑"); await p.waitForFunction(() => /比較像「小型銀行」/.test(document.querySelector(".idea").innerText)); await p.click("text=換過去"); await waitDraw(p); assert.equal(await app(p, () => SD.scene().place), "SET21");
   await p.locator('select[aria-label="加一行鏡頭"]').selectOption("A"); await waitDraw(p); assert.equal(await script(), "鏡頭：櫃檯正面，不動。");

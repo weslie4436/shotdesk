@@ -127,9 +127,10 @@
     const says = (c, id) => SD.linesIn(scene.lines, c.in, c.out).filter((l) => l.kind === "say" && l.who === id && !l.face.startsWith("off")).pop();
     /* 旁白和心裡的話（offm）別人聽不到：不算在對話裡，沒有人會轉頭去聽。整個 cut 只有這種話，就照上一句：兩個人本來看著對方，還是看著對方 */
     const inCut = (c) => { const l = SD.linesIn(scene.lines, c.in, c.out).filter((x) => x.kind === "say"), said = l.filter((x) => x.face !== "offm"), was = !said.length && l.length > 0 && order.filter((x) => x.at < c.in).pop(), from = was && scene.cuts.find((x) => was.at >= x.in && was.at < x.out); return from && from.cam === c.cam ? [was] : said; }, order = [...scene.lines].filter((l) => l.kind === "say" && l.face !== "offm" && (l.who || l.name)).sort((a, b) => a.at - b.at);
-    /* 這句是對誰講的：台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個；都不知道，旁邊只有一個人就是他。
+    /* 這句是對誰講的：劇本寫了「（對小安）」就是他（to，不在選角板上的寫名字），他不在畫面裡就不看別人；沒寫的，台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個；都不知道，旁邊只有一個人就是他。
        here(編號) 問那個人現在在哪裡：在畫面裡、在畫面外但知道站哪，都算；人不在就換下一個猜。回傳 here 給的，或 { side }：只知道聲音從畫面哪一邊來 */
     const partner = (line, seen, here) => {
+      if (line.to && line.to !== line.who) { const off = order.find((x) => (x.who || x.name) === line.to && /^off/.test(x.face)); return here(line.to) || (off ? { side: off.face === "offr" ? "r" : "l" } : null); }
       const k = order.indexOf(line), other = (x) => x.who !== line.who || (!x.who && x.name !== line.name), called = names.find((n) => n.id !== line.who && n.name.length > 1 && (line.text || "").includes(n.name));
       for (const [x, next] of [[called && { who: called.id, face: "" }], [order.slice(0, Math.max(0, k)).reverse().find(other)], [order.slice(k + 1).find(other), true]]) {
         if (!x || (next && !seen.includes(x.who) && !/^off/.test(x.face))) continue;                     /* 還沒開口、也還沒進畫面的人：這句是自言自語，不要看著空的地方 */

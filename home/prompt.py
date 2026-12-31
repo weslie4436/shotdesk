@@ -288,11 +288,12 @@ class Script:
     def acts(self):
         """動作一句一句拆開。整個 cut 都拍不到的人做的事不寫，不然會多畫一個人出來。"""
         out = []
-        for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", core.called(self.cut.get("act"), list(self.people.values()))):
+        folk = list(self.people.values())
+        for x in core.apart(core.called(self.cut.get("act"), folk), folk):
             said = sorted((x.index(p["name"]), -len(p["name"]), w) for w, p in self.people.items() if p.get("name") and p["name"] in x)
             if not said or said[0][2] in (self.cut.get("who") or []):          # 一句話的主角是第一個提到的人
                 out.append(x)
-        return out
+        return [x if x[-1] in "。；！？!?;，,…」）" or i == len(out) - 1 else x + "。" for i, x in enumerate(out)]          # 接回去的時候要斷得開，不然兩個人做的事黏成一句
 
     def moment(self, which):
         """這一刻在做什麼。首幀只寫到還沒進來的人出現之前，尾幀不寫已經走掉的人，不然圖裡會多畫一個人。"""
@@ -346,8 +347,10 @@ class Script:
 
     # ------------------------------------------------------------ 看著誰
     def partner(self, line):
-        """這句是對誰講的：台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個（跟 app/stage.js 轉頭的規則一樣）。
+        """這句是對誰講的：劇本寫了「（對小安）」就是他；沒寫的，台詞裡叫了名字的那個人；不然是上一個講話的人，沒有就下一個（跟 app/stage.js 轉頭的規則一樣）。
         回傳 (角色編號, 他是不是在場)：叫了名字、講過話、或這個 cut 裡就會出聲的，都算在場；之後才走進來的不算。沒有別人就是 (None, False)。不在選角裡的人，編號是空的。"""
+        if line.get("to") and line["to"] != line.get("who"):
+            return line["to"], True
         order = sorted((l for l in self.scene.get("lines") or [] if l.get("kind") == "say" and l.get("face") != "offm" and (l.get("who") or l.get("name"))), key=lambda l: l["at"])
         me = lambda l: l.get("who") or l.get("name")
         called = next((w for w, p in self.people.items() if w != line.get("who") and len(p.get("name") or "") > 1 and p["name"] in (line.get("text") or "")), None)

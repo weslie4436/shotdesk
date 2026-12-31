@@ -104,27 +104,69 @@
     const right = /右/.test(hint);
     if (/(畫面|鏡頭)外|畫外(?!音)|\bO\.S/i.test(hint)) return right ? "offr" : "offl";
     if (FAR.test(hint)) return "offl";
-    if (/旁白|畫外音|內心|心聲|心裡|心想|暗想|獨白|(?<![A-Za-z])(OS|VO)(?![A-Za-z])|\bV\.O/i.test(hint)) return "offm";
+    if (/旁白|畫外音|內心|心聲|心裡|心想|暗想|暗道|獨白|(?:^|，)(?:默默|暗自|暗暗)?想(?:著|到|道)?(?=，|$)|(?<![A-Za-z])(OS|VO)(?![A-Za-z])|\bV\.O/i.test(hint)) return "offm";
     if (/背對/.test(hint)) return "away";
-    if (/低頭|低著頭/.test(hint)) return "down";
-    if (/轉頭|旁邊|側過|[往向朝看][左右]|看[著向了][左右]/.test(hint)) return right ? "right" : "left";
+    if (/[低垂][下著了]?頭/.test(hint)) return "down";
+    if (/(?:看|望|對|面|朝|轉)[著向了回到對]*鏡頭(?![外左右旁])/.test(hint)) return "cam";
+    if (/轉頭|旁邊|側過|[往向朝看][左右]|看[著向了][左右]|鏡頭的?[左右]/.test(hint)) return right ? "right" : "left";
     return /鏡頭|觀眾/.test(hint) ? "cam" : "";
   };
-  /* 括號裡寫的動作：「走進畫面」「站在桌子右邊」「拍桌」。不是語氣也不是方向，拿出來當一行動作。STEP 是人換地方、換姿勢，HAND 是手上和臉上的動作 */
-  const STEP = /[衝跑走闖追逃溜鑽][進出到過回向近上開入離來掉]|往.{1,8}[衝跑走]|[站坐蹲跪趴躺]([起下在著到回進]|了)|起身|離開|轉身|進來|出去|過[來去]|(湊|靠|退|繞|擠|撲)(到|近|過|後|開|回|向|在)/;
-  const HAND = new RegExp("^(一邊|邊|又|再|突然|忽然|猛地|慢慢|緩緩|立刻|馬上|用力|輕輕|大力|雙手|單手|兩手|伸手|用手|手|把|將)*(拿|抓|放(?![軟輕低慢柔鬆])|丟|推(?!託|卸|辭)|拉|指(?!責)|遞|伸|揮|拍(?!馬)|敲|擦|摸|抱(?!怨|歉)|握|翻|打開|打字|關上|關掉|按|踢|踹|搥|捶|撐|捏|摀|捂|遮|擋|咬(?!牙)|喝(?!斥|令|止|叱)|吃(?!驚|力|醋|虧)|嚼|掀|撿|撥|收(?!斂)|整理|寫|簽|戴|脫|穿|綁|扯|甩|摔|砸|撞|攤|聳|皺|瞪|盯|瞄|愣|點頭|搖頭|抬頭|抬起頭|回頭|閉|睜|瞇|眨|鞠躬|彎腰|停(下|住(?!話)|手)|想了?(想|一下|一會)|遲疑了|猶豫了|比(了|出|個|著)|看.{0,3}(手機|稿|錶|螢幕|文件|窗)|(看|望|盯|瞄)(著|向)(?![她他你妳對鏡觀左右旁]))|(講|打|接|聽|拿|滑|看|對).{0,3}(電話|手機|對講機)");
-  const bits = (hint) => hint.split(/[，,、；;]|\s+/).map((x) => x.trim()).filter(Boolean), deed = (x) => STEP.test(x) || (HAND.test(x) && !/^低頭$/.test(x));
+  /* 括號裡寫的動作：「走進畫面」「點點頭」「把門關上」。不是語氣也不是方向，拿出來當一行動作。字的表在 rules.js 的 deeds，主機讀同一份：
+     move 換地方、換姿勢；hand 手上的事，要寫在最前面（「慢慢」「一邊」不算）；body 整個人、頭和臉、開門關燈，寫在哪都算（「緊張地後退」）；not 是在講聲音（「換了個語氣」）。
+     笑、哭、嘆氣、打哈欠聽得出來，留給語氣 */
+  const STEP = new RegExp(R.deeds.move), HAND = new RegExp(R.deeds.hand), BODY = new RegExp(R.deeds.body, "i"), SOUNDS = new RegExp(R.deeds.not);
+  /* 中文和英數字中間空一格只是排版（「走到 F019 旁邊」「拿 iPad」），不是兩件事，收起來。OS、VO 是記號，後面接的是語氣（「看 LINE 生氣」），這兩種照樣分開 */
+  const MARK = /(?:^|[^A-Za-z])(?:O\.?S\.?|V\.?O\.?)$/i, FEEL = /^(?:快要?[哭笑崩吐睡暈氣瘋]|好?像|很|非常|有點|有些|一[副臉]|帶著|故作|裝|忍|強|壓[著低抑])/;
+  const bits = (hint) => hint.replace(/([\u4e00-\u9fff]) +(?=([A-Za-z0-9.]+))/g, (all, a, b) => (MARK.test(b) ? all : a))
+    .replace(/([A-Za-z0-9]) +(?=([\u4e00-\u9fff][^，,、；;\s]*))/g, (all, a, b, at, str) => (MARK.test(str.slice(0, at + 1)) || FEEL.test(b) || (howOf(b, "") && !deed(b)) ? all : a)).split(/[，,、；;]|\s+/).map((x) => x.trim()).filter(Boolean);
+  /* 動作那一行也一樣。前面那件事已經做完的（「坐下 F019 走進來」）才是換人，補一個逗號。每個 cut 的動作用空格接成一串，所以裡面不能再有這種空格 */
+  const DONE = /(?:[坐蹲躺跪趴]下來?|[起進過出回]來|[出過回進]去|[低點搖抬轉回]頭|[起轉]身|離開|[揮舉洗]手|嘆氣|[笑哭]|說話|講話|電話|手機|稿子?|位|口|旁邊|子|睡著|[坐站]好|愣住|停住|不動|沉默)$/, OWNED = /^(?:的|一[眼下把]|旁|身[邊旁上]|面前|[前後]面|耳|肩|[那這]邊)/;
+  const snug = (s) => String(s || "").replace(/([\u4e00-\u9fff]) +(?=([A-Za-z0-9]+) *(.{0,2}))/g, (all, a, b, c, at, str) => (SD.codeOf(b) && DONE.test(str.slice(0, at + 1)) && !OWNED.test(c) ? a + "，" : a)).replace(/([A-Za-z0-9]) +(?=[\u4e00-\u9fff，。、；！？])/g, "$1");
+  const chain = (l) => l.filter(Boolean).reduce((s, x) => s + (!s ? "" : /[A-Za-z0-9]$/.test(s) ? "。" : " ") + x, "");
+  const hand = (x) => HAND.test(x) && !/^低頭$/.test(x);
+  const deed = (x) => !SOUNDS.test(x) && !/^[低垂][下著了]?頭$/.test(x) && (STEP.test(x) || BODY.test(x) || hand(x) || hand(x.replace(/^[^，]{1,4}?[著地]/, ""))); SD.deed = deed;
   /* 他自己形容的語氣（快哭出來、壓著火、像在背書），清單上沒有的，原字留著交給配音和影片，不能默默丟掉。
      「很生氣」「壓低聲音」拿掉語氣的字和虛字就沒剩什麼，不用再記一次；「氣到講不出話」還有別的意思，整句留 */
   const FILL = /非常|有點|有些|一點|稍微|微微|故意|刻意|突然|聲音|語氣|口氣|語調|樣子|[很好更最太超的地得著了些說講話在用以帶]/g;
+  const SAID = /^(?:接著|繼續|又|再|才|先|這才|開口)?(?:說|講|問|回|答|回答|回話|接話|回應|回覆|說道|問道|答道|補充|補一句|補了一句|開口|繼續|接著)$/;
   const moodOf = (hint, how) => bits(hint.replace(/停(頓|了|個)?\s*[\d.半一兩二三四五六七八九十]+\s*秒/g, "，")).filter((x) => {
     const own = [how, "chat"].flatMap((k) => HOW[k] ? [HOW[k].label, ...HOW[k].words] : []).filter((w) => x.includes(w)), cut = (s) => own.reduce((y, w) => y.replace(w, ""), s);
-    return !deed(x) && !faceOf(x) && !OVER.test(x) && !BREATH.test(x) && !/^(看|望|對|朝|面對|轉)[著向了]?[她他你妳對]/.test(x) && (own.length ? Math.min(cut(x).replace(FILL, "").length, cut(x.replace(FILL, "")).length) > 1 : /\p{L}/u.test(x));
+    return !deed(x) && !faceOf(x) && !SAID.test(x) && !OVER.test(x) && !BREATH.test(x) && !/^(看|望|對|朝|面對|轉)[著向了]?[她他你妳對]/.test(x) && (own.length ? Math.min(cut(x).replace(FILL, "").length, cut(x.replace(FILL, "")).length) > 1 : /\p{L}/u.test(x));
   }).join("，").slice(0, 40);
   SD.tellOf = (l) => (l.how || "") + (l.mood ? "｜" + l.mood : "");      /* 這句要怎麼講。語氣改了，聲音和片子都算舊的 */
   /* 台詞只有「……」：沒有字可以唸，就是這個人沒有說話，算一個動作。括號裡寫的樣子（愣住、看鏡頭）留著，語氣和搶話用不到。人在畫面外就只是停一下 */
   const MUTE = /^[^\p{L}\p{N}]+$/u, mute = (name, hint) => /^off/.test(faceOf(hint)) ? { type: "wait", sec: 1 }
     : { type: "act", text: name + [...bits(hint).filter((x) => deed(x) || (!howOf(x, "") && !OVER.test(x) && !pauseOf(x))), "沒有說話"].join("，") };
+  /* 「對小安」「轉向阿德」「看著 F019 小聲說」：講給誰聽。回傳 [那個人, 後面剩什麼]。people 的名字要先統一過（callsIn） */
+  const TOWARD = /^(?:(?:轉頭|轉身|轉過[頭身]來?去?|抬頭|抬起頭來?|回頭|一?邊)[，,\s]*)?(?:轉?[對向跟朝]|轉[頭身]?[看對向]|看|望|瞪|盯|面[對向]|告訴|問)(?:[著了到往]|向)?\s*/;
+  const TOWARD2 = /^([^，]{1,8}?)(?<!不[敢想肯願要再會能]?|沒有?|別|懶得|避免|背|面)(?:轉?[對向跟朝]|轉[頭身]?[看對向]|看|瞪|盯|面[對向]|告訴|問)(?:[著了到往]|向)?\s*/;
+  const NICK = /^(?:[A-Za-z](?![A-Za-z\d])|[FM]\d{1,4}(?!\d)|[\d一二三四五六七八九十]{1,3}\s*號|[男女]\s*[\d一二三四五六]|[甲乙丙丁戊己庚辛](?=$|[說講問喊]|小聲|的(?!方)))/i;
+  const toward = (x, people, me) => {
+    const y = TOWARD.test(x) ? null : TOWARD2.exec(x), z = y && toward("對" + x.slice(y[0].length), people, me); if (y) return z && [z[0], [y[1].replace(/[著地]$/, ""), z[1]].filter(Boolean).join("，"), z[2]];
+    const m = TOWARD.exec(x), rest = m ? x.slice(m[0].length) : "", near = rest.replace(/^[^，]{1,5}的(?=(.+))/, (all, name) => (people.some((q) => q.name && q.id !== me && name.startsWith(q.name)) ? "" : all)), who = (x) => people.filter((q) => q.id !== me && q.name && x.startsWith(q.name) && !/^[\d０-９]|^\s*的(?!方向|那邊|臉|眼睛)/.test(x.slice(q.name.length))).sort((a, b) => b.name.length - a.name.length)[0], p = m && who(near), more = (x) => { const y = /^\s*(?:和|跟|與|及|、|還有)\s*/.exec(x), q = y && who(x.slice(y[0].length)); return q ? more(x.slice(y[0].length + q.name.length)) : x; };
+    if (!p && m && !/^(?:cam|off)/.test(faceOf(x))) { const c = NICK.exec(rest), q = c && whoIs(c[0], people, true); if (c && !/^(?:窗|櫃|機|門|車|線|桌|出口|月台|包廂)/.test(rest.slice(c[0].length))) return [q && q.id !== me ? q : null, rest.slice(c[0].length).trim(), c[0]]; }
+    if (!p && m && !/^(?:cam|off)/.test(faceOf(x))) for (let n = Math.min(10, rest.length); n > 1; n--) { const name = rest.slice(0, n), q = PERSON.test(name) && whoIs(name, people); if (q !== false) return [q && q.id !== me ? q : null, rest.slice(n).trim(), /大家|眾人|所有人|民眾/.test(name) ? "" : name]; }
+    return p ? [p, more(near.slice(p.name.length)).replace(/^\s*(?:的(?:方向|臉|眼睛)|的?[那這]邊|一眼|一下)/, "").trim()] : null;
+  };
+  /* 「走到小安旁邊」「拍拍小安的肩膀」「把手機遞給小安」：對他做這件事，話多半也是跟他講。指著誰不算，常常是在跟別人講他 */
+  const atWhom = (x, people, me) => { const l = !/指|走過|經過|離開|推開|甩開|不[敢想肯願要看]|沒有?看|背對|避開|不理|沒理|躲/.test(x) && deed(x) ? people.filter((q) => q.id !== me && q.name && x.includes(q.name) && !/^[\d０-９]/.test(x.slice(x.indexOf(q.name) + q.name.length))) : []; return l.length === 1 ? l[0] : null; };
+  /* 台詞講到一半多了一個括號，是不是從這裡換了樣子：換語氣、換人看、咳一聲。要在一句的後面；一句話中間寫的，只有跟前面的語氣不一樣才分開。
+     只是多一個動作（指著稿子），逗號後面的不分，邊講邊做 */
+  const turns = (note, body, now, to) => {
+    const how = howOf(note, ""), l = bits(note), soft = how || to || BREATH.test(note) || faceOf(l.filter((x) => !STEP.test(x)).join("，")) || moodOf(note, "chat");
+    return /[。！？!?…]["”」』]*\s*$/.test(body) ? !!soft || l.some(deed) : /[，,、；;—~～]\s*$/.test(body) ? !!soft : !!how && !!now && how !== now;
+  };
+  /* 前面寫的語氣、看哪裡，到這裡還算不算數。新的語氣蓋掉舊的，新的方向也是；轉過去看別人，剛剛那句悄悄話就講完了。做過的動作不再做一次 */
+  const carry = (was, note, to) => {
+    const how = howOf(note, ""), aim = to || faceOf(bits(note).filter((x) => !STEP.test(x)).join("，")), new_ = how || moodOf(note, "chat"), air = (HOW[how] || {}).key === "anchor" || (HOW[how] || {}).base === "anchor";
+    return bits(was).filter((x) => !deed(x) && !BREATH.test(x) && !pauseOf(x) && !OVER.test(x)).filter((x) => {
+      const h = howOf(x, ""), f = faceOf(x);
+      if (/^off/.test(f)) return !aim;                                 /* 人在畫面外、心裡的話：沒說進來就還是 */
+      if (f || TOWARD.test(x)) return !aim && !air && !(f === "cam" && QUIET.has(how));
+      return !new_ && !(aim && QUIET.has(h));
+    }).join("，");
+  };
+  const COMES = /[衝跑走闖溜鑽]進|進[來門]|過來|入鏡|出現|湊|靠近/;
   /* 沒寫方向的：播報、跟觀眾打招呼是對鏡頭，其他都是看著對方講。
      剛剛在播報的人接著往下講（中間沒有別人插嘴、沒有動作），或硬撐著講下去、講的是新聞的話，還是對鏡頭；叫了「你」、在問人、壓低聲音的，是跟旁邊的人講 */
   const GREET = /^[^你妳]*(各位(觀眾|聽眾|網友|鄉親)|觀眾(朋友|們)?(大家|[，,、！!晚早午好您])|收[看聽](?!率|人)|歡迎(回|繼續))/, NEWS = /新聞|報導|記者|連線|氣象|天氣|下一則|接下來|以上|帶您|為您|稍後|廣告|消息|畫面/, ASK = /[你妳]|誰|^[欸誒喂嘿蛤]|[？?]$/, QUIET = new Set(["whisper", "threat", "jolt", "tired"]);
@@ -174,16 +216,35 @@
   };
   /* 用流水號的人，不管劇本怎麼叫他，出來都寫號碼 */
   const nameFor = (p, said) => (p && SD.codeOf(p.name) ? p.name : said);
+  const numeral = (x) => { const s = x.normalize("NFKC"), m = /^([一二三四五六七八九])?(十)?([一二三四五六七八九])?$/.exec(s), n = (y) => (y ? "一二三四五六七八九".indexOf(y) + 1 : 0); return /^\d+$/.test(s) ? +s : !m || (!m[2] && m[3]) ? 0 : m[2] ? (n(m[1]) || 1) * 10 + n(m[3]) : n(m[1]); };
+  /* 手機聽寫、打字習慣不同，編號會變成「F 001」「F-001」「F零零一」「F001號」：讀之前先換成 F001 */
+  const ZERO = "零〇○一二三四五六七八九", ten = (x) => [...x.normalize("NFKC")].map((c) => (ZERO.includes(c) ? Math.max(0, ZERO.indexOf(c) - 2) : c)).join(""), NOTONE = "(?![機線碼門出棚])";
+  const PLAIN = new RegExp(`(?<![A-Za-z0-9])([FMＦＭ])[ \\u3000\\-－–—_.．]*([0-9０-９]{3}|[零〇○][${ZERO}]{1,2})(?![0-9０-９${ZERO}十])(?: *號${NOTONE})?`, "gi"), PLAIN2 = new RegExp(`(?<![A-Za-z0-9])([FMＦＭ]) ?([0-9０-９]{1,2}|[一二三四五六七八九十]{1,3}) *號${NOTONE}`, "gi");
+  /* 台詞一個字都不動：冒號後面、引號裡面的「M3號螺絲」不是 M003。括號裡的、後面接著冒號的，才是在叫人 */
+  const plainCode = (text) => String(text || "").split("\n").map((row) => {
+    if (!/[FMＦＭ]/i.test(row)) return row;
+    const count = (x, re) => (x.match(re) || []).length;
+    for (const [re, code] of [[PLAIN, (n) => (/^0+$/.test(ten(n)) ? "" : ten(n))], [PLAIN2, (n) => numeral(n) || ""]]) {
+      const sep = row.search(/(?<!\d)[：:]|[：:](?!\d)/), label = row.slice(0, Math.max(0, sep)).replace(/[（(][^）)]*[）)]/g, "").replace(/^[\s△▲*#>【[]+|[\s*】\]]+$/g, "");
+      const words = sep < 0 || /^\s*[△▲]/.test(row) || kindOf(label) || HEAD.test(label) || /^(?:鏡頭|機位|鏡位)\d*$/.test(label) ? row.length : sep;
+      row = row.replace(re, (all, a, n, at, whole) => {
+        const was = whole.slice(0, at), call = /^\s*(?:[（(][^）)]*[）)])?\s*(?:[\u4e00-\u9fff ]{0,8}[說問喊叫答道回講])?\s*[：:]/.test(whole.slice(at + all.length));
+        const said = count(was, /[「『“]/g) > count(was, /[」』”]/g) || count(was, /"/g) % 2 > 0, inside = count(was, /[（(]/g) > count(was, /[）)]/g);
+        return code(n) && (inside || (!said && (at < words || call))) ? a.normalize("NFKC").toUpperCase() + String(code(n)).padStart(3, "0") : all;
+      });
+    }
+    return row;
+  }).join("\n");
   const TALK = /^([^：:（(]{1,12}?)(\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*.*)$/;
   /* 整份劇本（或一句想法）裡的叫法換好，交給副導之前用。它只認得名單上的名字 */
   SD.callNames = (text, people = []) => {
     const mend = callsIn(people);
-    return String(text || "").split(/\r?\n/).map((raw) => { const m = !/^\s*([△▲]|(鏡頭|機位|鏡位)\s*[：:])/.test(raw) && TALK.exec(raw.trim()), p = m && whoIs(m[1].trim(), people, true); return p ? nameFor(p, m[1].trim()) + m[2] : m && !HEAD.test(m[1].trim()) ? mend(m[1]) + m[2] : mend(raw); }).join("\n");
+    return plainCode(text).split(/\r?\n/).map((raw) => { const m = !/^\s*([△▲]|(鏡頭|機位|鏡位)\s*[：:])/.test(raw) && TALK.exec(raw.trim()), p = m && whoIs(m[1].trim(), people, true); return p ? nameFor(p, m[1].trim()) + m[2] : m && !HEAD.test(m[1].trim()) ? mend(m[1]) + m[2] : mend(raw); }).join("\n");
   };
 
   /* 流水號換過之後，劇本裡寫的跟著換。to：{F001: "F026"}。台詞不動 */
   SD.recode = (text, to) => {
-    const swap = (s) => s.replace(CODE, (x) => to[SD.codeOf(x)] || x);
+    const swap = (s) => plainCode(s).replace(CODE, (x) => to[SD.codeOf(x)] || x);
     return String(text || "").split(/\r?\n/).map((raw) => { const m = !/^\s*([△▲]|(鏡頭|機位|鏡位)\s*[：:])/.test(raw) && TALK.exec(raw.trim()); return m && !HEAD.test(m[1].trim()) ? swap(m[1]) + m[2] : swap(raw); }).join("\n");
   };
   /* 整支片：劇本、想法、每個 cut 的動作和提醒、台詞是誰講的 */
@@ -252,10 +313,42 @@
   const BULLET = /^(?:[-–—+•●○◎◆◇■□▪▫▸▹►→➤➔➢‣✦★☆·‧✓✔]|\*(?=\s)|\d{1,3}\s*[.．、)）]|[（(]\d{1,3}[）)]|[①-⑳])\s*(?=[^\s\-–—\d.])/, EMOJI = /\d\ufe0f?\u20e3|[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\ufe0f]/gu;
   const BOX = /[【\[〔［](?![:：])([^】\]〕］]*)[】\]〕］]/g, QUOTE = { "「": "」", "『": "』", "“": "”", "\"": "\"" };
   /* 「小聲地說」「接著問」：後面那個「說」「問」不用演。喊、吼、罵有語氣，留著 */
-  const SAYS = /(?:接著|繼續|然後|開口|突然|忽然|又|再|便|就)*(?:說道?|道|問道?|回?答道?|回應道?|回道?|開口|表示|補充道?|解釋道?)$/, SHOUT = /(?:大喊|大叫|尖叫|哭喊|喊道?|吼道?|叫道?|罵道?|笑道|嘀咕|嘟囔|喃喃自語|自言自語|低語|耳語|哀求)$/;
+  const SAYS = /(?:接著|繼續|然後|開口|突然|忽然|又|再|便|就)*(?:說道?|道|問道?|回?答道?|回應道?|回道?|開口|表示|補充道?|解釋道?|(?:說|問|回|答|應)了?[一兩幾][聲句])$/, SHOUT = /(?:大喊|大叫|尖叫|哭喊|喊道?|吼道?|叫道?|罵道?|笑道|嘀咕|嘟囔|喃喃自語|自言自語|低語|耳語|哀求|(?:喊|叫|吼|罵|嗆)了?[一兩幾][聲句])$/;
+  /* 「心想」「在心裡說」：是心裡的話，嘴巴不動。「想了想」是先想一下再講 */
+  const THINK = /(?:心想|暗想|心裡想|暗自想|暗道|(?:在|的)?(?:心裡|內心)(?:默默地?|暗暗地?|偷偷地?)?[說想罵喊問道]|(?<![了一])想)(?:著|到|道)?$/;
+  /* 人不在這裡、只聽得到聲音：「手機傳來F019的聲音」「耳機裡的導播」「電話那頭」「店內廣播」 */
+  const SPOT = "(?:耳機|電話|手機|話筒|對講機|無線電|廣播|喇叭|電視|電腦|平板|收音機|門|窗|牆|隔壁|樓上|樓下|走廊|遠處|畫面|鏡頭|螢幕)", INSIDE = "(?:裡面?|那頭|那端|那邊|另一頭|另一端|外面?|上)";
+  const AWAY = [new RegExp(`^從?(?:${SPOT}|房間|廁所|浴室|廚房|更衣室|倉庫|[辦會][公議]室|教室|後台|控制室|副控|店|車)(?:${INSIDE}|裡頭|內)?傳[來出]了?(.{1,10}?)的?(?:聲音|叫聲|喊聲|語音|話)$`), new RegExp(`^${SPOT}${INSIDE}的(.{1,8}?)(?:的聲音)?$`)], VOICE = new RegExp(`^(?:${SPOT}${INSIDE}|[\\u4e00-\\u9fff]{0,4}(?:廣播|電視|收音機|導航|語音(?:信箱)?|答錄機|系統音?|喇叭|對講機|提款機|叫號機)(?:語音|廣播|提示音?|聲音?|[男女]聲)?)$`);
   const WHERE = /[內外]景|白天|[早晚]上|[上下]午|清晨|傍晚|黃昏|深夜|半夜|凌晨|稍後|同時|連續|\b(?:INT|EXT|DAY|NIGHT)\b|[內外日夜晨昏\s：:，,。.、／/｜|\-–—]/gi, CROWD = /^(?:眾人|大家|所有人|全[體班場部]|[兩三四五六七八九十幾]個?人|.{1,6}們)$/;
   const BOTH = /^(?:同時|一起|異口同聲地?|齊聲)(?:說|講|開口)?$/, SIGN = /(?:寫[著道到]?|顯示|出現|跳出|印著|貼著|標示著?|如下|包括|例如|像是|內容是|標題是|上面是|畫面上)$/;
-  const VERB = new RegExp(`${STEP.source}|低頭|抬頭|抬起頭|轉[頭身過開]|回頭|點頭|搖頭|皺眉|微笑|笑了|苦笑|嘆|愣|沉默|看[著了向]|望[著向]|盯|瞪|瞄|拿[起著出了]|放[下回在到進了]|伸手|[站坐走跑蹲躺趴跪]|推[開門了]|拉[開上著了]|打開|打[了著]|關[上掉]|按[下著了]|遞|揮|擦|摀|抓|握|抱[住著起了]|拍[了著拍打]|敲|翻|穿[上著好]|脫[下掉了]|戴[上著]|收[拾好起到]|喝|吃|咬|接[起過]|掛[上斷掉著]|滑[著手]|靠[近在著]|端|提[著起]|背[著起]|摔|跌|震動|亮起|響起|停[下住]|對看|^把|出現|消失|離開`);
+  const VERB = new RegExp(`${STEP.source}|低[著下]?頭|抬[著起]?頭|仰[著起]頭|歪[著了]頭|探頭|探出頭|轉[頭身過開]|回頭|點頭|點了?點頭|搖頭|搖了?搖頭|皺[起著了]?眉|聳了?聳?肩|揮了?揮手|湊[過近上]|頭[也都]?[不沒][抬回]|微笑|笑了|苦笑|嘆|鬆了?一?口氣|愣|沉默|看[著了向]|望[著向]|盯|瞪|瞄|拿(?![大鐵破坡])|放[下回在到進了]|伸手|[站坐走跑蹲躺趴跪]|推[開門了]|拉[開上著了]|打開|打[了著]|關[上掉]|按[下著了]|遞|揮|擦|摀|抓|握|抱[住著起了]|拍[了著拍打]|敲|翻|穿[上著好]|脫[下掉了]|戴[上著]|收[拾好起到]|喝|吃|咬|接[起過]|掛[上斷掉著]|滑[著手]|靠[近在著]|端|提[著起]|背[著起]|摔|跌|震動|亮起|響起|停[下住]|對看|^把|出現|消失|離開`);
+  /* 「阿強搖頭說」的阿強是名字，「又轉頭說」「低聲說」的不是 */
+  const NAMELESS = /^(?:又|再|才|就|便|卻|還|並|而|但|也|都|邊|一邊|一面|一臉|然後|接著|隨[後即]|最後|後來|過了|停了|頓了|想了|愣了|等了|立刻|馬上|連忙|趕緊|趕快|突然|忽然|於是|終於|只好|慢慢|輕輕|小聲|大聲|低聲|輕聲|語氣|聲音|嘴|眼|手|臉|心|第|這|那|對(?!方)|把|被|從|在|用|朝|往|向)/;
+  /* 沒打冒號、沒用引號，可是真的是在講話：「F001說欸你今天怎麼沒來」「F001大喊救命」。「F001說他喝太多」是轉述，「F001說你好的時候」是在講時間，「說什麼都不肯」是不肯，都不算。回傳 [怎麼講, 講什麼] */
+  const HELLO = "各位|大家[好早晚]|早安|午安|晚安|哈囉|嗨|不好意思|對不起|抱歉|謝謝|多謝|拜託|沒關係|沒事|沒有啊|哪有|才沒|才不|不要|不行|不用|不是|等一下|等等|救命|走吧|快[走點來跑]|好(?=[啊喔吧的了呀，,。！!]|$)|是[啊喔]|對[啊喔]|真的[嗎假]?|什麼(?![也都])|怎麼|為什麼|再見|掰掰|拜拜|加油|閉嘴|滾|小心|開始|停(?=[！!]|$)|卡(?=[！!]|$)";
+  const TELL = new RegExp(`^([^，,。！？!?：:「『“]{0,12}?)(?:(?:說|問|回(?=[，,\\s])|回答|回說)[，,\\s]*((?:[我你妳您咱]|欸|誒|喂|嘿|蛤|哇|唉|${HELLO}).*)|([大尖]?[喊叫吼])[，,\\s]*((?:${HELLO}).*))$`);
+  /* 「沒說我要去」沒講；「聽F019說我要走了」講的是F019。「拍拍F019說你還好嗎」是他自己講的 */
+  const NOTSAY = /(?:沒有?|不|別|想|敢|肯|差點|來不及|要|會|能|可以|應該|可能|聽|據說?|如果|只是|是|的|誰)$|(?:聽[到見]?|等(?![了一])|叫(?!住)|讓|要|請|看[到見])[^，,]{1,8}$|^(?:他|她|[FMＦＭ]\s?[\d０-９]+)$/i;
+  const telling = (x) => {
+    const mind = /^([^。！？!?：:「『“]{0,16}?(?:心想|心裡想|暗想|暗自想))(?!事成|著|到)[，,\s]*(.{2,})$/.exec(x); if (mind) return [mind[1], mind[2]];
+    const m = !/的時候|之後|以後|之前/.test(x) && !/^\s*的/.test(x) && TELL.exec(x); if (!m || NOTSAY.test(m[1].trim())) return null;
+    const how = (m[1] + (m[3] || "")).trim().replace(/[地得著]$/, ""), w = TONES.find((y) => y.length > 1 && how.length > y.length + 1 && how.endsWith(y));      /* 「愣住小聲說」：動作和語氣中間沒有逗號 */
+    return [w ? `${how.slice(0, -w.length)}，${w}` : how, m[2] || m[4]];
+  };
+  /* 選角板上沒有的人：後面直接接動作、語氣的，要看得出名字到哪裡。NOUN 裡的「站」「吃」「指揮」不是動作 */
+  const NOUN = /快遞|指揮|翻譯|小吃|吃[貨店]|加油站|車站|捷運站|站[長務員]|跑[者腿堂]|[路慢夜]跑|坐[墊台]|[極高]端|急[診救]/g, VERBS = new RegExp(VERB.source, "g"), TONES = R.how.flatMap((x) => x.words).concat("笑", "哭", "急", "嘀咕", "嘟囔", "喃喃", "自言", "低語", "耳語");
+  const PERSON = /^(?:[阿小老大](?![聲心步手腳時的力口半家概約叫喊笑哭吼事段片塊圈小大字圖街門樓雨風是早晚少多都])[\u4e00-\u9fff]|[\u4e00-\u9fffA-Za-z]{0,8}(?:先生|小姐|太太|女士|老師|醫師|醫生|護士|護理師|店員|店長|老闆娘?|經理|主任|主管|課長|組長|部長|總監|處長|校長|教練|學員|學生|同學|同事|記者|攝影師|導播|導演|助理|助播|製作人|製片|化妝師|造型師|場務|場記|燈光師|音控|成音|收音|主播|主持人|來賓|觀眾|警衛|保全|警察|司機|客人|顧客|行員|櫃員|專員|業務|房東|鄰居|路人|民眾|阿[伯姨嬤公嬸]|大[哥姐姊叔嬸伯]|小[弟妹]|媽媽?|爸爸?|爺爺?|奶奶?|姑姑|舅舅|叔叔|伯伯|哥哥?|姐姐?|姊姊?|弟弟?|妹妹?|老[公婆]|[男女]友|[男女]朋友|[男女][子人生]|經紀人|歌手|演員|藝人|模特兒?|直播主|實況主|網紅|粉絲|評審|選手|房客|律師|法官|檢察官|牧師|工讀生|服務生|快遞員?|外送員?|清潔工|志工|老人|小孩|女孩|男孩|員工|工作人員|眾人|大家|所有人|的人|有人))[甲乙丙丁ABC\d]?$/;
+  /* 小說裡的名字：台灣常見的姓開頭，後面一兩個字。NOBODY 是長得像名字、其實不是人的 */
+  const SURNAME = /^[陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓阮馬董溫唐藍石蔣古紀姚連馮歐程湯田康姜白汪鄒尤巫鐘黎涂龔嚴韓袁金童陸夏柳邵錢倪駱熊聶]/;
+  /* 名字第三個字如果是這些，多半是動作或副詞的開頭：「王導沒有抬頭」「林安走進來」 */
+  const MOVES = /[沒不把對在停想看走說笑背站坐跑蹲跪低抬仰歪點搖皺嘆愣沉望盯瞪瞄拿放伸轉回推拉開打關按遞揮擦摀捂抓握抱拍敲翻穿脫戴收喝吃咬接掛滑靠端提摔跌離忍突忽終慢輕默偷悄隨已仍繼頭先用指攤舉搔撥掏塞扶摸踢踩吐吸哭喊叫罵問答又也都就才便卻還再只一很更最急趕試聳湊探壓咳喘閉睜眨瞇搓朝往被讓使給的了著過和跟與小大輕有連嘟嘀喃尖悶冷微氣哈哼呆驚苦猛狠死用力、，。]/;
+  const ADVERB = /(?:很|更|最|非常|有[點些]|一[邊面臉]|又|也|都|就|才|便|卻|還|再|只[好是能]?|連忙|趕[緊快]|急忙|突然|忽然|終於|忍不住|忍住|不禁|慢慢|輕輕|默默|偷偷|悄悄|立刻|馬上|隨即|已經|仍然?|依然|繼續|接著|然後|頭也|沒有?|不|緩緩|用力|直接|故意|假裝|試著|開始|勉強)+[地的]?$/;
+  const NOBODY = /^(?:[他她它我你妳您咱]|車|電梯|捷運|列車|火車|咖啡|雨[水聲]|風聲|太陽|月亮|陽光|[貓狗鳥]|大家|兩人|兩個|三個|眾人|所有|全[場部班]|有人|對方|彼此|自己|雙方|其他|旁人|高[興大跟處中聲]|白[天色板粥飯眼]|方[向才便法]|金[屬色錢]|石[頭階]|馬[上路桶]|湯[匙碗]|葉[子片]|夏天|溫[度水柔和]|藍[色天]|黃[色昏]|洪水|程[式度]|歐洲|許[多久]|曾經|連[忙續]|何時|張[開貼大]|江[邊湖]|周末|周[一二三四五六日]|童話|夏[日季]|田野|高鐵|白[紙開]|唐裝|石膏|何[必況處人]|嚴[肅重格]|顏色|老[舊化]|施工|童年|孫子|簡[單訊直]|古[代早]|紀[錄念]|董事|唐突|周[圍遭]|歐式|沈[默重]|莊重|康復|林[子中]|王子|李子|丁字|杜絕|柳樹)/;
+  const ALIVE = /^(?:又|也|就|才|便|再|只|還|正|連忙|趕緊|突然|忽然|終於|慢慢|輕輕|默默|一邊)*(?:低|抬|仰|歪|點了?點?頭|搖|皺|笑|微笑|苦笑|嘆|愣|沉默|看|望|盯|瞪|瞄|拿|伸手|站|坐|走|跑|蹲|跪|(?:打|推|拉)開(?!了?$)|轉[頭身]|回頭|聳|揮|湊|鬆了|咬|喝|吃|說|問|喊|頭|把|對著)/;
+  const KIN = /[媽爸爺奶哥姐姊弟妹姨嬸叔伯他她]/, GADGET = /^(?:手機|電話|螢幕)$/, THING = /^(?:手機|電話|螢幕|電視|門|燈|音樂|廣播|鬧鐘|警報|鈴聲|窗|外面|後面|旁邊|桌上|地上|牆上)/;
+  const LEAD = /^(?:(?:這時候?|此時|這個時候|突然間?|忽然間?|然後|接著|隨後|隨即|最後|後來|於是|而|但)[，,\s]*)+/, ONCE = /了?[一兩幾][聲句]$/, LEADS = /(?:這時候?|突然|忽然|然後|接著|隨後|隨即|結果|於是|而且?|[，,、\s])+$/, SILENT = /(?:無聲|沒出聲|不出聲|沒有聲音|嘴型|唇語|口型|默[念唸])[^，。]{0,6}$/;
+  /* 引號前面是這些字，裡面就不是話：寫著、螢幕上的、那句、名叫 */
+  const LABELED = /(?:的|上|裡|中|叫做?|名為|所謂|[這那]句|字樣?|標題|歌|寫[著道到了]?|顯示|印著|貼著|標示著?)$/;
   /* 拍片的人講的大小，這裡沒有叫這個名字的機位，就找拍起來最像的。真的沒有就空著，寫戲那頁會講 */
   const SIZES = [[/特寫|近景|半身|胸上|CU$|CLOSE/i, /半身/], [/全景|遠景|全身|空鏡|建立|LS$|WS$/i, /全景|整間/], [/過肩|反打|OTS/i, /反打|肩後/], [/側/, /側/], [/俯/, /往下看/]];
   const sized = (x, cams) => {
@@ -283,14 +376,14 @@
       return hit ? [...hit, s.slice(hit[1].length)] : null;
     };
     /* 「他」「她」是最近提到的那一位 */
-    const lately = (sex) => {
-      for (let i = out.length - 1; i >= 0; i--) {
-        const l = people.filter((p) => (p.sex || "F") === sex).map((p) => [p, Math.max(-1, ...called(p).map((n) => out[i].lastIndexOf(n)))]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]);
+    const lately = (sex, near = "") => {
+      for (const x of [near, ...out.slice().reverse()]) {
+        const l = people.filter((p) => (p.sex || "F") === sex).map((p) => [p, Math.max(-1, ...called(p).map((n) => x.lastIndexOf(n)))]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]);
         if (l.length) return l[0][0];
       }
       return null;
     };
-    const subject = (s) => { const o = opens(s), g = /^([他她])(?!們)(.*)$/.exec(s), p = !o && g && lately(g[1] === "她" ? "F" : "M"); return o ? (/^\s*的/.test(o[2]) ? null : o) : p ? [p, p.name, g[2]] : null; };
+    const subject = (s, near) => { const o = opens(s), g = /^([他她])(?!們)(.*)$/.exec(s), p = !o && g && lately(g[1] === "她" ? "F" : "M", near); return o ? (/^\s*的/.test(o[2]) ? null : o) : p ? [p, p.name, g[2]] : null; };
     /* 沒寫是誰的台詞：剛剛在畫面裡做事的，不然就是剛剛在講話的，不然整份只有一個人 */
     const whose = () => {
       for (let i = out.length - 1; i >= 0 && !/^鏡頭/.test(out[i]); i--) if (/^△/.test(out[i])) { const o = opens(out[i].replace(/^△\s*/, "")); if (o && !/^\s*的/.test(o[2])) return o[1]; } else if (last) break;
@@ -333,6 +426,7 @@
     const inner = (x, p) => {
       const r = later(x), m = /^([^：:]{1,8}?)\s*[：:]\s*(.+)$/.exec(x), kind = m && kindOf(m[1].trim()), who = opens(x) || others.filter((n) => x.startsWith(n)).map((n) => ["", n, x.slice(n.length)])[0];
       if (r) return { keep: `（停 ${r} 秒）` };
+      if ((m && !kind && !SIGN.test(m[1]) && (whom(m[1].trim()) || others.includes(m[1].trim()) || PERSON.test(m[1].trim()))) || (/[「『“]/.test(x) && tellers(segs(x)).some((y) => y.who))) return { row: () => one(x) };
       if (kind === "aside") return { row: () => skip(m[1].trim(), m[2]) };
       if (kind === "fx" || (NOISE.test(x) && !BREATH.test(x) && !opens(x))) return { row: () => put("音效：" + (kind === "fx" ? m[2] : x)) };
       return !who || !VERB.test(who[2]) ? { keep: `（${x}）` } : who[0] && who[0] === p ? { keep: `（${who[2].trim()}）` } : { row: () => act(x) };
@@ -356,51 +450,178 @@
       for (const x of parts) { if (x.row) { flush(); x.row(); } else buf += x.keep; }
       flush(); said = true;
     };
-    /* 冒號前面那段是誰、怎麼講：「F001小聲地說」「F001 OS」「F001、M010」。不是人就回 null */
-    const voices = (label) => {
+    /* ----- 誰在做事、誰在講話 ----- */
+    /* 選角板上沒有的人，名字到哪裡為止：「阿強搖頭」「小美很小聲地」回傳動作、語氣從第幾個字開始。「捷運站長」「隔壁坐的人」整個是名字，回傳 -1 */
+    const upto = (x, spoke) => {
+      if (/的.{0,6}$/.test(x)) return -1;
+      const y = x.replace(NOUN, (w) => "＿".repeat(w.length)), z = y.replace(/[地得]$/, ""), l = [...y.matchAll(VERBS)].map((m) => m.index);
+      if (spoke) for (const m of y.matchAll(/把|對著|朝著?|往|從|在|向|將/g)) if (m.index > 1) l.push(m.index);      /* 「男人把水放下，問」的是男人 */
+      for (const w of TONES) { const n = spoke ? y.indexOf(w) : w.length > 1 && z.endsWith(w) ? z.length - w.length : -1; if (n >= 0) l.push(n); }
+      return l.length ? Math.min(...l) : -1;
+    };
+    const bare = (x) => (x || "").trim().replace(/[，,：:。.\s]+$/, ""), tag = (x) => SAYS.test(bare(x)) || SHOUT.test(bare(x)) || THINK.test(bare(x)), plainly = (x) => { const y = x.replace(ADVERB, "").trim(); return y.length > 1 ? y : x.replace(/[很更最非常有點]+$/, "").trim(); };
+    /* 一小句的開頭是誰 [哪一位, 劇本怎麼叫他, 後面剩什麼]。選角板上沒有的，要在別的地方講過話，或本來就是人的叫法（阿強、助理、客人乙） */
+    const stranger = (y) => {
+      const n = opens(y) ? "" : others.filter((x) => !GADGET.test(x) && y.startsWith(x)).sort((a, b) => b.length - a.length)[0]; if (n) return [null, n, y.slice(n.length)];
+      const x = y.replace(SAYS, ""), k = upto(x, x !== y || SHOUT.test(y)), name = plainly(k < 0 ? x : x.slice(0, k));
+      return (k > 0 || x !== y) && !opens(y) && PERSON.test(name) ? [null, name, y.slice(name.length)] : null;
+    };
+    const doer = (y, near) => subject(y, near) || stranger(y);
+    const clauses = (t) => [...t.matchAll(/[^。！？!?，,、；;：:]+[。！？!?，,、；;：:]*/g)].map((m) => { const lead = LEAD.exec(m[0]); return [m.index + (lead ? lead[0].length : 0), m[0].slice(lead ? lead[0].length : 0).replace(/[。！？!?，,、；;：:\s]+$/, "").trim()]; });
+    /* 一段敘述裡依序是誰在做事 [從第幾個字開始, 哪一位]。「F001抬頭，她說」的她就是F001。near：這一段前面還寫了什麼 */
+    const doers = (t, near = "") => {
+      const l = [];
+      for (const [i, y] of clauses(t)) {
+        const o = doer(y, near + t.slice(0, i)), was = l.length && l[l.length - 1][1];
+        if (o && !(was && /^[他她](?!們)/.test(y) && (!was[0] || (was[0].sex || "F") === (y[0] === "她" ? "F" : "M")))) l.push([i, o]);
+      }
+      return l;
+    };
+    const actor = (t, back, near) => {
+      const l = doers(t, near); if (l.length) return l[back ? l.length - 1 : 0][1];
+      if (!tag(t) && !/[：:]\s*$/.test(t)) return null;
+      const x = ((clauses(t).filter((y) => y[1]).pop() || [])[1] || "").replace(SAYS, ""), k = upto(x, tag(t)), n = plainly((k < 0 ? x : x.slice(0, k)).replace(/[地得]$/, ""));
+      return n.length > 1 && n.length < 7 && !NAMELESS.test(n) && !SIGN.test(n) && !kindOf(n) && !HEAD.test(n) && !/[\s（(]/.test(n) ? [null, n, x.slice(n.length)] : null;
+    };
+    /* 「F001走進來，F019站起來說」：前面那段是別人在做事，或是門開了、電話響了，自己一行。回傳 [前面, 講話的那個人那段] */
+    const halves = (t, near) => { const l = doers(t, near), at = l.length ? l[l.length - 1][0] : 0; return at ? [bare(t.slice(0, at)).replace(LEAD, "").replace(/(?:這時候?|突然|忽然|然後|接著)$/, "").replace(/[，,、\s]+$/, ""), t.slice(at)] : ["", t]; };
+    const scenic = (x) => { if (!x) return; if (only(WHEN).test(x)) hush(x); else if ((SOUND.test(bare(x)) || NOISE.test(bare(x))) && !opens(x) && !BREATH.test(x)) put("音效：" + bare(x)); else act(x); };
+
+    /* 冒號前面那段是誰、怎麼講：「F001小聲地說」「F001 OS」「F001、M010」。不是人就回 null，是在講話可是看不出是誰就回 [] */
+    const crowd = (label) => { const l = label.replace(SAYS, "").replace(/(?:同時|一起|異口同聲地?|齊聲)$/, "").split(/\s*(?:[、，,&＆＋+／/]|和|跟|與|及)\s*/).filter(Boolean); return l.length > 1 && l.every(whom) ? l : null; };
+    const voices = (label, quoted, near) => {
       if (!label || SIGN.test(label)) return null;
-      const many = label.split(/\s*(?:[、，,&＆＋+／/]|和|跟|與|及)\s*/).filter(Boolean);
-      if (many.length > 1 && many.every(whom)) return many.map((x, i) => [x, whom(x), i ? "搶著" : ""]);
+      const many = crowd(label);
+      if (many) return many.map((x, i) => [x, whom(x), i ? "搶著" : ""]);
       if (whom(label)) return [[label, whom(label), ""]];
-      const o = subject(label);
+      const say = label.replace(SAYS, "").trim(), afar = VOICE.test(say) ? say : AWAY.map((re) => re.exec(say)).filter(Boolean).map((m) => m[1].trim())[0]; if (afar) return [[(opens(afar) || [])[1] || afar, whom(afar) || (opens(afar) || [])[0] || null, "畫面外"]];
+      const o = subject(label, near);
       if (o) {
-        const rest = o[2].trim(), toward = (x, to) => (/鏡頭|觀眾/.test(to) || !(opens(to) || /^[他她]|大家|對方|旁邊/.test(to)) ? x : "");
-        return [[o[1], o[0], rest.replace(/^[\s，,、]+/, "").replace(SAYS, "").replace(/(?:轉頭|轉身)?(?:對著?|跟|向|朝|朝著)\s*([^，,]{1,8})$/, toward).replace(/[，,\s]+$/, "").replace(/[地得]$/, "")]];
+        const rest = o[2].replace(/([，,、]\s*)[他她](?!們)/g, "$1").trim(), toward = (x, to) => (opens(to) ? `，對${opens(to)[1]}` : /鏡頭|觀眾/.test(to) || !/^[他她]|大家|對方|旁邊/.test(to) ? x : "");
+        return [[o[1], o[0], rest.replace(/^[\s，,、]+/, "").replace(SAYS, "").replace(/(?:轉頭|轉身|轉)?(?:對著?|跟|向|朝|朝著)\s*([^，,]{1,8})$/, toward).replace(ONCE, "").replace(/^[，,\s]+|[，,\s]+$/g, "").replace(/[地得]$/, "")]];
       }
       if (opens(label)) return label.length < 13 ? [[label, null, ""]] : null;      /* 「F001的媽媽」是另一個人 */
       const os = /^(.{1,8}?)\s*((?:旁白|內心|心裡)?\s*(?:OS|O\.S\.?|VO|V\.O\.?)|內心|心聲)$/i.exec(label);
       if (os) return [[os[1].trim(), null, os[2].trim()]];
-      const says = SAYS.exec(label), way = says ? label.slice(0, says.index) : SHOUT.test(label) ? label : "", cut = way && R.how.flatMap((x) => x.words).concat("笑", "哭", "急", "嘀咕", "嘟囔", "喃喃", "自言", "低語", "耳語").map((w) => way.indexOf(w)).concat(way.search(STEP)).filter((n) => n > 0).sort((a, b) => a - b)[0];
-      if (way && way.length < 13 && (says || cut)) return [[cut ? way.slice(0, cut).replace(/[很更最非常有點]+$/, "") : way, null, cut ? way.slice(cut).replace(/[地得]$/, "") : ""]];
-      return label.length < 13 ? [[label, null, ""]] : null;
+      const spoke = tag(label), way = label.replace(SAYS, "").trim(), known = others.filter((n) => way.startsWith(n)).sort((a, b) => b.length - a.length)[0], k = known ? known.length : upto(way, spoke), name = plainly(k < 0 ? way : way.slice(0, k)), rest = k < 0 ? "" : way.slice(k).replace(ONCE, "").replace(/^[，,、\s]+|[，,、\s]+$/g, "").replace(/[地得]$/, "");
+      /* 「笑著說：」「拿起手機：「喂？」」沒寫名字的，是剛剛那個人 */
+      if ((spoke || quoted) && (!name || NAMELESS.test(name))) { const w = whose(); return w ? [[w, whom(w), way.replace(/[地得]$/, "")]] : spoke ? [] : null; }
+      if (rest && (spoke || (rest.length > 1 && (name.length > 1 || KIN.test(name)))) && name.length < 13) return [[name, null, rest]];
+      return (spoke ? way : label).length < 13 ? [[spoke ? way : label, null, ""]] : null;
     };
     const talk = (label, hint, body, row) => {
-      const l = voices(label); if (!l) return false;
+      const [before, mine] = crowd(label) ? ["", label] : halves(label), l = voices(before ? mine : label, !!QUOTE[body[0]], before); if (!l) return false;
+      if (!l.length) { skip(LOST, unquote(body)); return true; }
+      scenic(before);
       for (const [call, p, way] of l) speak(call, p, [way, hint].filter(Boolean).join("，"), body, l.length === 1 && !way && call === label ? row : "");
       return true;
     };
-    /* 小說那樣寫的：「又是他？」M010拉了張椅子坐下。F001抬起頭，說：「好。」引號裡是話，外面是動作或怎麼講 */
-    const tale = (s) => {
-      const l = s.replace(/"([^"]*)"/g, "「$1」").split(/([「『“][^」』”]*[」』”])/).filter((x) => x.trim()), quoted = (x) => !!x && !!QUOTE[x[0]] && x.length > 2, bare = (x) => (x || "").trim().replace(/[，,：:。.\s]+$/, ""), tag = (x) => SAYS.test(bare(x)) || SHOUT.test(bare(x));
-      /* 裡面有標點收尾，或外面寫了「說」「問」的才是話。「寫著「停播」的紙條」不是 */
-      const talks = l.map((x, i) => quoted(x) && (/[。！？!?…，,～~—]$/.test(x.slice(1, -1)) || (/[：:]\s*$/.test(l[i - 1] || "") && /^$|^[，,。（(\s]/.test(l[i + 1] || "")) || tag(l[i - 1]) || tag(l[i + 1]))), seg = [];
+    /* 小說那樣寫的：「又是他？」M010拉了張椅子坐下。F001抬起頭，說：「好。」引號裡是話，外面是動作或怎麼講。
+       先切成一段一段 { q: 是不是話, t }。裡面有標點收尾，或外面寫了「說」「問」的才是話。「寫著「停播」的紙條」不是，只動嘴巴沒出聲的也不是 */
+    const segs = (s) => {
+      const l = s.replace(/"([^"]*)"/g, "「$1」").split(/([「『“][^」』”]*[」』”])/).filter((x) => x.trim()), quoted = (x) => !!x && !!QUOTE[x[0]] && x.length > 2, seg = [];
+      const talks = l.map((x, i) => quoted(x) && !SIGN.test(bare(l[i - 1])) && !SILENT.test(l[i - 1] || "") && ((/[。！？!?…，,～~—]$/.test(x.slice(1, -1)) && !LABELED.test(l[i - 1] || "")) || (/[：:]\s*$/.test(l[i - 1] || "") && /^$|^[，,。（(\s]/.test(l[i + 1] || "")) || tag(l[i - 1]) || tag(l[i + 1])));
       l.forEach((x, i) => { const p = seg[seg.length - 1]; if (!talks[i] && p && !p.q) p.t += x; else seg.push({ q: talks[i], t: x }); });
-      const i = seg.findIndex((x) => x.q); if (i < 0) return false;
-      const find = (x, back) => { const c = ((x || {}).t || "").split(/[。！？!?，,、；;：:]/).map((y) => subject(y.trim().replace(/^(?:這時|突然|忽然|然後|接著)/, ""))).filter(Boolean); return back ? c.pop() : c[0]; };
-      const near = seg[i - 1] && (/[：:，,]\s*$/.test(seg[i - 1].t) || tag(seg[i - 1].t)) && find(seg[i - 1], true), who = near || find(seg[i + 1]) || find(seg[i - 1], true) || (voices(bare((seg[i + 1] && tag(seg[i + 1].t) ? seg[i + 1] : seg[i - 1] || {}).t)) || []).map((x) => [x[1], x[0]])[0];
-      if (!who) return false;
-      let buf = "", how = [];
-      const flush = () => { if (buf) speak(who[1], who[0], how.filter(Boolean).join("，"), buf, ""); buf = ""; how = []; };
+      return seg;
+    };
+    /* 每一句是誰講的：前面寫「F019說：」；不然後面寫「F019問。」；不然是前面最後在做事的那個人；都沒有就是同一個人接著講。
+       引號接著引號、中間沒有字，是換人講：看後面接著是誰在動，不然就是剛剛跟他講話的那一位。a：從前面那段看出來的 */
+    const tellers = (seg) => {
+      const used = new Set(), l = [], colon = /[：:]\s*$/; let last = null, mate = null, near = "";
+      seg.forEach((x, i) => {
+        if (!x.q) { near += x.t; return; }
+        const a = seg[i - 1] && !seg[i - 1].q ? seg[i - 1].t : "", b = seg[i + 1] && !seg[i + 1].q ? seg[i + 1].t : "", next = (/^[^。！？!?]*[。！？!?]?/.exec(b.replace(/^[，,。、\s]+/, "")) || [""])[0], up = near.slice(0, near.length - a.length);
+        const led = a && (colon.test(a) || (!used.has(i - 1) && (/[，,]\s*$/.test(a) || (tag(a) && !/[。！？!?]\s*$/.test(a))))), closed = led && !colon.test(a) && !tag(a) && tag(next) && !/[，,：:]\s*$/.test(next) ? actor(next, false, near) : null;      /* 「F001看著窗外，「……」F019說。」：後面寫明是誰說的，聽後面的 */
+        const front = led && !closed ? actor(a, true, up) : null, back = closed || (!front && !colon.test(a) && !colon.test(next) && tag(next) ? actor(next, false, near) : null);
+        if (back) used.add(i + 1);
+        const beat = !front && !back && a ? actor(a, true, up) : null, turn = !a && i > 0 && !!last, then = !front && !back && !beat && b && (turn || !last) && !a && (!colon.test(next) || doers(next, near).length > 1) ? actor(next, false, near) : null;
+        const who = front || back || beat || (then && !(turn && same(then, last)) ? then : null) || (turn && mate) || last;
+        l.push({ i, who, a: !!(front || beat) }); if (who && last && !same(who, last)) mate = last; last = who;
+      });
+      return l;
+    };
+    const same = (a, b) => a[1] === b[1] || (!!a[0] && a[0] === b[0]);
+    /* 「坐在主播台前面，說各位觀眾晚安」：前面是動作，從「說」開始是話。回傳 [前面的動作, 怎麼講, 講什麼] */
+    const uttered = (x) => {
+      const t = telling(x); if (t) return ["", ...t];
+      for (const [i, y] of clauses(x).slice(1)) { if (doer(y)) return null; const m = telling(x.slice(i)); if (m) return [x.slice(0, i).replace(LEADS, "").replace(/[，,、\s]+$/, ""), ...m]; }
+      return null;
+    };
+    const named = new Set(people.flatMap(called).map((x) => x[0]));
+    /* 沒有冒號也沒有引號、一長串講下來的：每換一個人做事就切開。看著誰、對著誰的那個「誰」不算 */
+    const runs = (s) => {
+      const at = [];
+      for (let i = 2; i < s.length; i++) {
+        if (!/[FMＦＭfm]/.test(s[i]) && !named.has(s[i])) continue;      /* 不是誰的名字的第一個字就不用看 */
+        const o = opens(s.slice(i)), was = s.slice(0, i); if (!o || /^\s*的/.test(o[2])) continue;
+        if (/[，,。！？!?；;]\s*$/.test(was) || (!/(?:[對跟向給看叫把被和與到找問等的拉推抱拍幫讓像是在著往朝比陪帶扶牽打罵喊有請瞪盯聽]|[看瞪瞄打抱拍推拉踢親罵叫問]了)\s*$/.test(was) && (VERB.test(o[2].slice(0, 8)) || telling(o[2])))) at.push(i);
+      }
+      const cut = [0, ...new Set(at)].sort((a, b) => a - b), l = cut.map((x, k) => s.slice(x, cut[k + 1]).replace(LEADS, "").replace(/[，,、\s]+$/, "").trim()).filter(Boolean);
+      return l.length > 1 && l.some((x) => { const o = opens(x); return o && uttered(o[2]); }) ? l : [s];
+    };
+    /* 同一行好幾個人講話：一個人一行，不然後面那個人的話會變成前面那個人講的 */
+    /* 「F019 小聲對 F001 說：」裡面的空格收起來，不然只剩最後那個「說」像名字。前面要是一句話的結尾，「他聽到 F019 說：」是在轉述 */
+    const byName = people.flatMap((p) => [p.name, p.alias]).filter((x) => (x || "").length > 1).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).concat("[FfMm]\\d{1,4}").join("|"), SPOKE = new RegExp(`(?<=^|[。！？!?…~～／/｜|；;）)」』”]) *(?:${byName})[^。！？!?…：:「『“"（(]{0,18}?(?:[說問喊答講回叫吼罵嗆道]|[聲句])(?=[：:])`, "g");
+    const apart = (raw) => { const s = raw.replace(SPOKE, (x) => x.replace(/(\S) +/g, "$1")), l = apart1(s); return l.length > 1 ? l : [raw]; };
+    /* 「F019（小聲）說：你也好。」括號後面又接「說」的，換成「F019（小聲）：你也好。」；後面有引號的、寫「她」的，只把括號拿掉，照小說的讀法。「。（小聲）說：」前面沒有名字，是同一個人換語氣 */
+    const NOTED = /(^[△▲]?\s*|[。！？!?…~～／/｜|；;」』”]\s*)([^：:（(，,、。！？!?…「『“」』”\s／/｜|；;△▲]{0,12}?)\s*[（(]([^（）()]*)[）)]\s*([^：:，,。！？!?…「『“（(\s]{0,8}?)(?:說道?|問道?|喊道?|回答道?|答道?|講|回道?|[大尖]?叫道?|吼道?|罵道?|嗆)\s*([：:，,])\s*/g;
+    const unbox = (s, others) => s.replace(NOTED, (all, lead, name, hint, x, colon, at, str) => {
+      const rest = str.slice(at + all.length), start = !at, word = all.slice(all.indexOf(hint) + hint.length + 1).trim();
+      if (!rest || !hint.trim()) return all;
+      if (!name) return start || !/[：:]/.test(colon) ? all : `${lead}（${[hint, x].filter(Boolean).join("，")}）`;
+      if (kindOf(name) || HEAD.test(name) || !(start || whom(name) || others.includes(name) || PERSON.test(name))) return all;
+      return /[△▲]/.test(lead) || /^[「『“"]/.test(rest) || /^[她他]/.test(name) || !/[：:]/.test(colon) ? `${lead}${name}${hint}${word}` : `${lead}${name}（${[hint, x].filter(Boolean).join("，")}）：`;
+    });
+    const apart1 = (s) => {
+      const box = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s); if (box && /[「『“].*[「『“]/.test(box[1])) { const l = apart(box[1]); return l.length > 1 ? l : [s]; }
+      const lab = /^([^：:（(「『“"]{1,30}?)\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*(.*)$/.exec(s), quotes = (s.match(/[「『“]|"[^"]*"/g) || []).length, clock = lab && /\d$/.test(lab[1]) && /^\d{2}(?!\d)/.test(lab[2]);
+      if (quotes > 1 && (!lab || clock || /^[「『“"]/.test(lab[2]))) {
+        const seg = segs(s.replace(/^[△▲]\s*/, "")), l = tellers(seg), rows = [""], start = new Map();
+        l.forEach((x, k) => {
+          const was = k && l[k - 1].who, now = x.who; if (!was || !now || same(was, now)) return;
+          /* 中間那段，從後面這個人開始做事的那一小句切開。「F019走進來，F001抬頭：」先進來的那句留給前面 */
+          const mid = seg[x.i - 1].q ? "" : seg[x.i - 1].t, hit = x.a ? doers(mid).filter((c) => same(c[1], now)).pop() : null;
+          start.set(mid ? x.i - 1 : x.i, mid ? (hit ? hit[0] : x.a ? 0 : mid.length) : 0);
+        });
+        if (!start.size) return [s];
+        seg.forEach((x, k) => { const at = start.get(k); if (at === undefined) rows[rows.length - 1] += x.t; else { rows[rows.length - 1] += x.t.slice(0, at); rows.push(x.t.slice(at)); } });
+        return rows.map((x) => x.replace(/^[，,、\s]+|[，,、\s]+$/g, "")).filter(Boolean);
+      }
+      if (quotes || /^[△▲（(]/.test(s)) return [s];
+      /* 「F001 你好。F019 你也好。」名字空一格就接話，後面又一個名字空一格 */
+      if (!lab && opens(s)) { const l = [...s.matchAll(new RegExp(`(?<=[。！？!?…~～])\\s*(${byName})\\s+(?=\\S)`, "g"))].filter((m) => whom(m[1])).map((m) => m.index); if (l.length) return [0, ...l].map((x, k, all) => s.slice(x, all[k + 1]).trim()); }
+      if (!lab || clock) return runs(s);
+      const cut = [0];
+      if (!clock && !kindOf(lab[1].trim()) && !HEAD.test(lab[1].trim())) {
+        const l = [...s.matchAll(/(?<=[。！？!?…~～\s／/｜|；;）)])([^\s。！？!?…~～：:（）()，,、／/｜|；;]{1,12})\s*(?:[（(][^）)]*[）)])?\s*[：:]/g)].filter((m) => m.index > s.search(/[：:]/) && !kindOf(m[1]) && !HEAD.test(m[1]) && !/^第|^\d+$/.test(m[1]) && !(/\d$/.test(m[1]) && /^\d{2}(?!\d)/.test(s.slice(m.index + m[0].length)))), names = [lab[1].trim(), ...l.map((m) => m[1])], round = names.some((x, i) => names.indexOf(x) < i);      /* 有人講了兩次，整行就是一來一往的對話 */
+        for (const m of l) { const y = /([^\s。！？!?…~～：:（()）／/｜|；;]{1,12})\s+$/.exec(s.slice(0, m.index)), own = y && whom(y[1]) && /[。！？!?…~～／/｜|；;）)]\s*$/.test(s.slice(0, y.index)); if (own || whom(m[1]) || others.includes(m[1]) || PERSON.test(m[1]) || (tag(m[1]) && doer(m[1])) || (round && m[1].length < 7)) cut.push(y && whom(y[1]) ? y.index : m.index); }      /* 「F001 主播：」是同一個人的名字，不要從中間切開 */
+      }
+      return cut.length < 2 ? [s] : cut.map((x, k) => s.slice(x, cut[k + 1]).replace(/[，,、；;／/｜|\s]+$/, "").trim()).filter(Boolean);
+    };
+    const tale = (s) => {
+      const seg = segs(s); if (!seg.some((x) => x.q)) return false;
+      const who = (tellers(seg).find((x) => x.who) || {}).who; if (!who) return false;
+      let buf = "", how = [], near = "";
+      const flush = () => { if (buf) { speak(who[1], who[0], how.filter(Boolean).join("，"), buf, ""); how = []; } buf = ""; };
       /* 「F001抬起頭，小聲地說」去掉名字和「說」，剩下怎麼講 */
-      const manner = (x) => { const c = x.split(/(?<=[，,、])/), n = c.findIndex((y) => subject(y.trim())); if (n >= 0) c.splice(0, n + 1, subject(c[n].trim())[2]); return c.join("").replace(/[（(]([^）)]*)[）)]/g, "，$1，").replace(SAYS, "").replace(/^[，,、\s]+|[，,、\s]+$/g, "").replace(/[，,]{2,}/g, "，").replace(/[地得]$/, ""); };
+      const manner = (x) => { const c = x.split(/(?<=[，,、])/).map((y) => y.trim().replace(LEAD, "")), n = c.findIndex((y) => doer(y, near) || y.startsWith(who[1])); if (n >= 0) c.splice(0, n + 1, (doer(c[n], near) || ["", "", c[n].slice(who[1].length)])[2]); return c.join("").replace(/[（(]([^）)]*)[）)]/g, "，$1，").replace(SAYS, "").replace(ONCE, "").replace(/^[，,、\s]+|[，,、\s]+$/g, "").replace(/[，,]{2,}/g, "，").replace(/[地得]$/, ""); };
       seg.forEach((x, k) => {
         if (x.q) { buf += x.t.slice(1, -1); return; }
         const c = x.t.replace(/^[，,。、\s]+/, "").split(/(?<=[。！？!?])/).map((y) => y.trim()).filter(Boolean);
         c.forEach((y, n) => {
-          const o = subject(y), left = o && o[2].replace(/[（(][^）)]*[）)]/g, "").trim();
+          const o = subject(y, near), left = o && o[2].replace(/[（(][^）)]*[）)]/g, "").trim();
           if (o && !left) { how.push(o[2].replace(/[（）()]/g, "").trim()); return; }      /* 「F001（小聲）「便當到了沒？」」：只有名字和語氣 */
-          if ((n === c.length - 1 && seg[k + 1] && (/[，,：:]$/.test(y) || tag(y))) || (!n && k && tag(y))) { how.push(voices(bare(y)) && !subject(bare(y)) && !find({ t: y }) ? (voices(bare(y))[0] || [])[2] : manner(bare(y))); return; }
-          flush(); act(subject(y) || find({ t: y }) ? y : who[1] + y);
+          const led = n === c.length - 1 && !!seg[k + 1] && (/[，,：:]$/.test(y) || tag(y)), late = !n && k > 0 && tag(y);
+          const other = led && !tag(y) && !/[：:]$/.test(y) && actor(y, true, near);
+          if (other && !same(other, who)) { flush(); near += y; scenic(bare(y)); return; }      /* 「F001看著窗外，「……」F019說。」：看窗外的不是講話的那位 */
+          if (led && !tag(y) && !/[：:]$/.test(y) && !actor(y, true, near) && upto(y.replace(LEAD, ""), true) < 0) { flush(); near += y; scenic(bare(y)); return; }      /* 「白天的攝影棚很安靜，「早。」F001說。」：講的是地方，不是她怎麼講 */
+          if (led || late) {
+            const [before, mine] = halves(y, near), h = manner(bare(mine)); near += y;
+            if (late && !(led && /[：:]$/.test(y))) { how.push(h); if (before) { flush(); scenic(before); } return; }      /* 「……」F001小聲地說，「……」：前後兩句都是這樣講 */
+            if (before || h) flush();                        /* 講到一半去關門，再小聲講下一句：前面那句不是小聲的 */
+            scenic(before); how.push(h); return;
+          }
+          flush(); const z = y.replace(LEAD, ""), they = actor(y, false, near); near += y; scenic(they && /^[他她](?!們)/.test(z) ? they[1] + z.slice(1) : they || THING.test(z) || !VERB.test(z) ? z : who[1] + z);
         });
       });
       flush(); return true;
@@ -412,6 +633,9 @@
       /* 本來就照這裡寫的 */
       if (/^[△▲]/.test(s)) {
         const x = s.replace(/^[△▲]\s*/, "").replace(/^[（(](.*)[）)]$/, "$1"), r = restOf(x), to = HOP.exec(x);
+        const told = /^([^：:「『“"]{1,30}?)\s*[：:]\s*\S/.exec(x);
+        if (/[「『“]/.test(x) && tale(x)) return;                  /* 「△ F001拿起手機說：「喂？」」：話要唸出來，剩下的才是動作 */
+        if (told && tag(told[1]) && !SIGN.test(told[1]) && !SILENT.test(told[1])) return one(x, gap);
         return r ? put(`（停 ${r} 秒）`) : to && lensy(to[1]) ? lens([to[1]]) : put(s);
       }
       const cam = /^(?:鏡頭|機位|鏡位)\s*[：:]\s*(.*)$/.exec(s), doer = cam && opens(cam[1]);
@@ -439,7 +663,7 @@
         const x = alone[1].trim(), r = later(x), m = /^([^：:]{1,8}?)\s*[：:]\s*(.+)$/.exec(x);
         if (r || x === "安靜") return put(`（停 ${r || 2} 秒）`);
         if (kindOf(x) === "size") return lens([zoom(x, ahead())]);
-        if (m && kindOf(m[1])) return one(x, gap);
+        if ((m && kindOf(m[1])) || (/[「『“]/.test(x) && tale(x))) return m && kindOf(m[1]) ? one(x, gap) : undefined;
         return (NOISE.test(x) || /[笑哭叫喊泣]聲$/.test(x)) && !BREATH.test(x) && !opens(x) ? put("音效：" + x) : put(s);
       }
       /* 「（近景）F001看著稿子」「（OS）他怎麼還不回我」「（F001）各位觀眾」 */
@@ -453,7 +677,7 @@
       if (clock) return act(s);                             /* 「晚上 10:30，攝影棚裡只剩F001」 */
       if (m) {
         const [, a, hint = "", body] = m, label = a.trim(), kind = whom(label) ? "" : kindOf(label), w = /^(?:mind|line)$/.test(kind) ? whose() : "", from = /^(?:told|mind)$/.test(kind) && whom(hint.trim());
-        if (HEAD.test(label) || /^\d+$/.test(label)) return void add(s);
+        if (HEAD.test(label)) return void add(s);
         if (kind === "note" || (kind && NONE.test(body))) { said = kind === "note" && said; if (!NONE.test(body)) hush(s); return; }
         if (kind === "aside") { said = false; return skip(label, body); }
         if (kind === "fx") return put("音效：" + (hint ? hint + "，" : "") + body);
@@ -464,7 +688,7 @@
         if (kind === "mind") return speak(w || "旁白", w ? whom(w) : null, [w && "OS", hint].filter(Boolean).join("，"), body, "");
         if (kind === "act") return one(/^[△▲（(]/.test(body) || (/^[^：:]{1,16}[：:]/.test(body) && opens(body)) ? body : "△ " + body, gap);
         if (kind === "line") return /^[^：:「」『』“”"，。]{1,16}[：:]/.test(body) ? one(body, gap) : w ? speak(w, whom(w), hint, body, "") : skip(LOST, unquote(body));
-        if (SIGN.test(label)) return act(s);
+        if (SIGN.test(label) || SILENT.test(label)) return act(s);
         if (body && talk(label, hint, body, s)) return;
         if (label.length < 13) return put(s, !!body);
       }
@@ -476,8 +700,16 @@
       if (kindOf(word) === "size") return lens([zoom(word, ahead())]);
       if (size && kindOf(size[1]) === "size") return shot(s);
       if (size && /^(?:aside|fx)$/.test(kindOf(size[1])) && /^\s/.test(s.slice(size[1].length))) return one(`${size[1]}：${size[2]}`, gap);
+      const by = who || stranger(s) || (/^([^，,。！？!?]{2,8}?)(?=說|問|回答|回說|[大尖]?[喊叫吼])/.exec(s) || []).filter((x) => PERSON.test(x)).map((x) => [null, x, s.slice(x.length)])[0], tell = by && uttered(by[2]);
+      if (tell) {      /* 「F001說謝謝，然後走了」：走了不用唸 */
+        if (tell[0]) act(by[1] + tell[0]);
+        const l = tell[2].split(/(?<=[，,。！？!?])/), n = l.findIndex((x, i) => i > 0 && /^\s*(?:然後|接著|隨後|隨即|就|便|又|再|並且?|說完|轉身|起身|一?邊)/.test(x) && VERB.test(x)), rest = n > 0 ? l.slice(n).join("").replace(LEAD, "").replace(/^(?:就|便|又|再|並且?)/, "") : "";
+        const ok = talk(`${by[1]}${tell[1]}說`, "", (n > 0 ? l.slice(0, n) : l).join("").replace(/[，,]$/, ""), ""); if (rest) act(by[1] + rest); return ok;
+      }
       if (bar || (chat && speechy(chat[1]))) return talk(who[1], "", (bar || chat)[1], "");
       if (/^[「『“]/.test(s) && unquote(s) !== s) { said = false; return skip(LOST, unquote(s)); }
+      const left = /[「『“]/.test(s) ? segs(s) : [];
+      if (left.some((x) => x.q)) { for (const x of left) { if (x.q) skip(LOST, unquote(x.t)); else scenic(x.t.replace(/^[，,、。\s]+|[，,：:。.\s]+$/g, "")); } said = false; return; }      /* 「她走到門口，「吃飯了。」」：看不出她是誰，話列出來問，不要不見 */
       /* 台詞下面、開頭是某個人在做什麼的：是動作，不要接在台詞後面唸出來。整份沒用 △ 的，空一行才寫的也是動作 */
       const doing = said && !/[你妳我您咱][們]?|[？?]|[嗎吧呢啊喔啦]/.test(s) && (() => { const x = who ? who[2] : (others.filter((n) => s.startsWith(n)).map((n) => s.slice(n.length))[0] || (/^(?:兩人|兩個人|眾人|所有人|鏡頭|畫面)(.*)$/.exec(s) || [])[1]); return !!x && !/^[，,、。！!]/.test(x) && (/^的/.test(x) ? /響|震|亮|掉|倒|[開關]了/ : VERB).test(x.slice(0, 14)); })();
       return spoke && (!said || doing || (gap && !marked)) ? act(s) : put(s, said);
@@ -501,9 +733,14 @@
         if (t && (times > 1 || /[-–—~～至到]/.test(t[0]) || /^[（(\[【]/.test(s) || /^[△▲]/.test(rest) || opens(rest))) s = rest;
         if (!k && /^[>#＃*]/.test(s)) strip();                      /* 「- ### 第二場」「> - **某某**：…」：剝掉一層，裡面還有一層 */
       }
+      if (rule()) return;
       if (s) rows.push({ s, gap, row, head, dot });
       gap = false;
     });
+
+    /* 「1：近景，F001坐著」「2：……」一路往下數、後面寫的是鏡頭或動作：是編號，拿掉。不然就是有人這樣叫角色，「找人演」那裡會問 */
+    const nums = rows.map((r) => [r, /^(\d{1,3})\s*[：:]\s*(?!\d{2}(?!\d))(\S.*)$/.exec(r.s)]).filter((x) => x[1]);
+    if (nums.every(([, m], i) => !i || +m[1] > +nums[i - 1][1][1]) && nums.some(([, m]) => { const o = opens(m[2]); return (o && VERB.test(o[2])) || /^[△▲]|^[^：:「]{1,12}[：:]/.test(m[2]) || lensy(m[2].split(/[，,。：:\s]/)[0]); })) nums.forEach(([r, m]) => { r.s = m[2]; });
 
     /* ----- 表格（分鏡表）：第一列寫每一欄是什麼，照欄位拆成一行一行 ----- */
     const cellsOf = (s) => (/^\|.*\|?$/.test(s) ? s.replace(/^\||\|$/g, "").split("|") : s.split("\t").length > 2 ? s.split("\t") : null);
@@ -526,7 +763,24 @@
 
     /* ----- 一行一行讀 ----- */
     /* 劇本裡別的地方講過話、選角板上沒有的人（助理、導播）：看到「助理衝進來」就知道是在講他 */
-    const others = [...new Set(flat.map((r) => (/^([^：:（(「，。\s]{2,6})\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*\S/.exec(r.s) || [])[1]).filter((x) => x && !kindOf(x) && !HEAD.test(x) && !opens(x)).concat("有人", "工作人員", "助理", "導播", "攝影師", "手機", "電話", "螢幕"))];
+    for (const r of flat) if (r.s) r.s = unbox(r.s, []);
+    /* 小說的寫法名字後面沒有冒號：有引號的那幾行，哪一小句的開頭是「名字＋動作」「名字＋說」就記下來是個人。姓氏開頭的、英文名字一次就算，其他的要看到兩次 */
+    const folk = new Map(), story = flat.map((r) => r.s || "").join("\n"), told = (x) => story.split(x).length - 1;
+    /* 一小句的開頭是不是人名：英文名字、「許經理」「阿哲」這種叫法、常見的姓加一兩個字（第三個字像動作的，要整份都這樣寫才算名字） */
+    const nameAt = (y) => {
+      const en = /^[A-Z][A-Za-z]{1,11}(?![A-Za-z])/.exec(y); if (en) return en[0];
+      if (NOBODY.test(y)) return "";
+      for (let n = 2; n < (SURNAME.test(y[0]) ? 6 : 9) && n <= y.length; n++) if (PERSON.test(y.slice(0, n)) && upto(y.slice(0, n)) < 1) { while (n < y.length && PERSON.test(y.slice(0, n + 1))) n++; return upto(y.slice(0, n)) === 0 ? "" : y.slice(0, n); }
+      const a = y.slice(0, 2), b = y.slice(0, 3); return !SURNAME.test(y[0]) || !/^[\u4e00-\u9fff]{2}/.test(y) ? "" : /^[\u4e00-\u9fff]{3}$/.test(b) && (!MOVES.test(b[2]) || (told(b) > 1 && told(b) === told(a))) ? b : MOVES.test(a[1]) && told(a) < 2 ? "" : a;
+    };
+    if (/[「『“]/.test(story)) for (const r of flat) if (r.s && (/^[^：:「『“]{1,12}(?:說|[，,][^：:「『“]*)[：:]/.test(r.s) || !/^[^：:「『“]{1,12}[：:]/.test(r.s))) for (const [, y] of clauses(r.s.replace(/[「『“][^」』”]*[」』”]?/g, "。"))) {
+      const x = (y || "").replace(SAYS, ""), spoke = x !== y || SHOUT.test(x); if (!x || opens(x)) continue;
+      const sure = nameAt(x), k = sure ? sure.length : upto(x.replace(/[和跟與](?=.)/g, "把"), true), n = sure || plainly(k < 0 ? (spoke ? x : "") : x.slice(0, k));
+      if (!sure && (!/^[\u4e00-\u9fff]{2,4}$/.test(n) || /的|[地得]$/.test(n) || NOBODY.test(n))) continue;
+      if (NAMELESS.test(n) || SIGN.test(n) || THING.test(n) || kindOf(n) || HEAD.test(n)) continue;
+      folk.set(n, (folk.get(n) || 0) + (sure || (ALIVE.test(x.slice(n.length) || y.slice(n.length)) && told(n) > 1) ? 2 : 1));
+    }
+    const others = [...new Set(flat.map((r) => { const z = (/^([^：:（(「，。\s]{2,10})\s*(?:[（(][^）)]*[）)])?\s*[：:]\s*\S/.exec(r.s) || [])[1] || "", x = z.replace(SAYS, ""), sure = /[「『“]/.test(r.s) && x && !opens(x) ? nameAt(x) : "", k = sure && MOVES.test(x[sure.length] || "") ? sure.length : upto(x, tag(z)); return k < 0 ? x : plainly(x.slice(0, k)); }).filter((x) => x.length > 1 && !kindOf(x) && !HEAD.test(x) && !opens(x) && !NAMELESS.test(x) && !/^\d+$/.test(x)).concat([...folk].filter(([, v]) => v > 1).map(([n]) => n), "有人", "工作人員", "助理", "導播", "攝影師", "手機", "電話", "螢幕"))].filter((x, i, l) => !l.some((n) => n !== x && x.startsWith(n) && MOVES.test(x[n.length])));
     const wrapped = (r) => /^[（(][^（）()]*[）)]$/.test(r.s), plain = (r) => r && r.s && !r.gap && !r.head && !/^[△▲【\[]/.test(r.s) && !wrapped(r) && !whom(r.s) && !/^[^：:「」，。]{1,16}[：:]/.test(r.s);
     /* 「22:31 F019 你在哪」：名字空一格就接話的那種。整份都這樣寫才算，不然「F001 坐在主播台」是動作 */
     const bold = (x) => /^[你妳我您欸誒喂嘿蛤]|[？?！!]$|[嗎吧呢啊喔啦欸耶]$|什麼|怎麼/.test(x), after = flat.map((r) => (/[：:]/.test(r.s) ? null : /^\s+(\S.*)$/.exec((opens(r.s) || [])[2] || ""))).filter(Boolean).map((x) => x[1]), chatty = after.length > 2 && after.filter(bold).length * 2 >= after.length;
@@ -539,6 +793,8 @@
     const nth = (x) => { const m = SCENE.exec(x); return m ? x.slice(0, x.length - m[1].length).replace(/[\s：:，,。.、／/｜|\-–—]/g, "") : ""; };
     let block = "", notes = 0;                              /* 「登場人物：」下面一條一條的介紹，不是台詞 */
     for (at = 0; at < flat.length; at++) {
+      if (flat[at].s && !flat[at].one) flat[at].s = unbox(flat[at].s, others);
+      const l = flat[at].s && !flat[at].one ? apart(flat[at].s) : []; if (l.length > 1) flat.splice(at, 1, ...l.map((s, i) => ({ ...flat[at], s, gap: flat[at].gap || i > 0, one: true })));
       const r = flat[at], s = r.s; top = !!r.head;
       if (r.done) continue;
       if (r.rule) { block = ""; continue; }
@@ -595,17 +851,29 @@
   };
   /* 寫戲那頁打一個字，同一份要問好幾次：算過的先記著 */
   const kept = new Map();
+  /* 引號裡還有引號（「這就是你說的「專業」？」）：讀的時候裡面那層先收起來，不要從中間切開，讀完放回去 */
+  const nest = (text) => String(text).replace(/^.*「[^」\n]*[「『].*$/gm, (s) => { let d = 0, bad = false; const x = [...s].map((c) => (/[「『]/.test(c) ? (d++ ? (c === "「" ? "\ue000" : "\ue002") : c) : /[」』]/.test(c) ? (--d > 0 ? (c === "」" ? "\ue001" : "\ue003") : ((bad = bad || d < 0), c)) : c)).join(""); return d || bad ? s : x; });
+  const back = (x) => (typeof x === "string" ? x.replace(/[\ue000-\ue003]/g, (c) => "「」『』"[c.charCodeAt(0) - 0xe000]) : Array.isArray(x) ? x.map(back) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, back(v)])) : x);
+  const unnest = (x) => (/[\ue000-\ue003]/.test(x.text + JSON.stringify([x.aside, x.parts])) ? back(x) : x);
   SD.tidy = (text, people = [], cams = []) => {
     const key = [text || "", ...people.map((p) => [p.id, p.name, p.alias, p.sex].join()), "", ...cams.map((c) => c.id + c.name)].join("\u0001");
-    if (!kept.has(key)) { if (kept.size > 7) kept.clear(); kept.set(key, tidy(text, people, cams)); }
+    if (!kept.has(key)) { if (kept.size > 7) kept.clear(); kept.set(key, unnest(tidy(nest(plainCode(text)), people, cams))); }
     return kept.get(key);
   };
 
+  /* 找人演的清單：「1號」「十九號」「女一」「3」同號的排最前面，少滑一點。選誰還是他選 */
+  SD.likely = (name, people) => {
+    const m = /^([男女])?(?:主?角)?([\d０-９]{1,3}|[一二三四五六七八九十]{1,3})號?([男女])?生?$/.exec(name), n = m ? numeral(m[2]) : 0, sex = m && { 男: "M", 女: "F" }[m[1] || m[3]];
+    const hit = (p) => n > 0 && +SD.codeOf(p.name).slice(1) === n && (!sex || (p.sex || "F") === sex);
+    return [...people.filter(hit), ...people.filter((p) => !hit(p))];
+  };
   /* 「小美」找 F001 來演：冒號前面、動作、括號裡的名字換掉。講出口的話不動，別人還是叫她小美。
      others 是劇本裡別的名字：換「助理」的時候，「助理導播」不要跟著變 */
+  const squeeze = (x) => x.replace(/\s+/g, "");
   SD.castAs = (text, name, to, others = []) => {
-    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp([...others.filter((x) => x !== name && x.includes(name)), name].map(esc).join("|"), "g");
-    const swap = (s) => s.split(/([「『“][^」』”]*[」』”])/).map((x, i) => (i % 2 ? x : x.replace(re, (y) => (y === name ? to : y)))).join("");
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), front = /^[\d０-９]/.test(name) ? "(?<![\\d０-９])" : "", back = /號$/.test(name) ? "(?!窗|櫃|月台|出口|線|車|房|機|桌|門|樓|店|棚|球|倉|電梯|床|包廂|隧道)" : "", re = new RegExp([...others.filter((x) => x !== name && x.includes(name)).map(esc), front + (NICK.test(name) && !name.replace(NICK, "") ? [...name.replace(/\s+/g, "")].map(esc).join("\\s*") : esc(name)) + back].join("|"), "g");
+    if (/^[\d０-９]+$/.test(name)) return String(text || "").replace(new RegExp(`^([\\s*#>•·\\-]*)${name}(?=\\s*(?:[（(][^）)]*[）)])?[\\s*]*[：:](?!\\d{2}(?!\\d)))`, "gm"), (x, a) => a + to);
+    const swap = (s) => s.split(/([「『“][^」』”]*[」』”])/).map((x, i) => (i % 2 ? x : x.replace(re, (y) => (squeeze(y) === squeeze(name) ? to : y)))).join("");
     const long = name.length > 1, row = (s) => {      /* 只有一個字的（媽、爸）只換冒號前面，不然「媽媽」會變成怪字 */
       const m = /^([^：:「『“]{0,40}[^\d\s：:「『“]\s*[：:])(.*)$/.exec(s); if (!m) return long ? swap(s) : s;
       const label = m[1].replace(/[（(].*$|[\s*#>•·\-【】[\]：:]/g, ""), kind = kindOf(label), shown = /^[△▲]/.test(label) || /^(?:鏡頭|機位|鏡位)$/.test(label) || label === "人物" || /^(?:act|size|lens|fx|note)$/.test(kind) || (kind === "line" && /^[^：:「『“]{1,20}[：:]/.test(m[2]));
@@ -633,10 +901,10 @@
   };
 
   SD.parseScript = (text, people = [], cams = []) => {
-    const out = [], rows = SD.tidy(text, people, cams).text.split("\n").map((x) => x.trim()).filter(Boolean), mend = callsIn(people);
+    const out = [], rows = SD.tidy(text, people, cams).text.split("\n").map((x) => x.trim()).filter(Boolean), call = callsIn(people), mend = (x) => snug(call(x));
     for (const s of rows) {
       const lens = /^[△▲]?\s*(?:鏡頭|機位|鏡位)\s*[：:]\s*(.+)$/.exec(s), noise = /^音效\s*[：:]\s*(.+)$/.exec(s);
-      if (lens) { const { keep, ...it } = lensOf(lens[1], cams); out.push({ ...it, ...(keep ? { cam: (out.filter((x) => x.type === "cam").pop() || {}).cam || "" } : {}), note: mend(it.note) }); continue; }
+      if (lens) { const { keep, ...it } = lensOf(lens[1], cams); out.push({ ...it, ...(keep ? { cam: (out.filter((x) => x.type === "cam").pop() || {}).cam || "" } : {}), note: call(it.note) }); continue; }
       if (noise) { out.push({ type: "line", kind: "fx", who: "", name: "", how: "chat", face: "", text: noise[1].replace(/[。.]$/, "") }); continue; }
       if (/^[△▲]/.test(s)) { out.push({ type: "act", text: mend(s.replace(/^[△▲]\s*/, "")) }); continue; }
       const only = /^[（(]([^（）()]*)[）)][。.]?$/.exec(s);
@@ -648,29 +916,39 @@
         continue;
       }
       const m = /^([^：:（(]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(.*)$/.exec(s);
-      if (m && !HEAD.test(m[1].trim()) && !/^\d+$/.test(m[1].trim())) {
-        const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, m[1].trim()), hint = [!p && /^(?:旁白|口白|畫外音)$/.test(m[1].trim()) && "旁白", m[2]].filter(Boolean).join("，");
-        const say = (body, inner, first) => {
+      if (m && !HEAD.test(m[1].trim())) {
+        const p = whoIs(m[1].trim(), people), who = p ? p.id : "", name = nameFor(p, NICK.test(m[1].trim()) && !m[1].trim().replace(NICK, "") ? squeeze(m[1]) : m[1].trim()), hint = [!p && /^(?:旁白|口白|畫外音)$/.test(m[1].trim()) && "旁白", m[2]].filter(Boolean).join("，");
+        const to = (x) => toward(mend(x), people, who), act1 = (x) => deed(x) || (!!to(x) && deed(to(x)[1]));
+        const say = (body, inner, first, late = []) => {
           /* 走動的那幾個字不拿來看方向：「走到她旁邊」不是轉頭看旁邊 */
-          const all = hint + inner, mine = first ? all : inner, b = mine.match(BREATH), face = faceOf(bits(all).filter((x) => !STEP.test(x)).join("，")), away = /^off[lr]/.test(face), does = MUTE.test(body) && !away ? [] : bits(mine).filter((x) => (away ? STEP : { test: deed }).test(x) && !pauseOf(x));
+          const all = told + inner, mine = first ? all : inner, b = mine.match(BREATH), l = bits(all), them = l.map(to).filter(Boolean).pop(), who2 = them ? (them[0] ? them[0].id : them[2]) : (!people.some((q) => q.id !== who && q.name && body.includes(q.name)) && bits(mine).map((x) => atWhom(mend(x), people, who)).filter(Boolean).map((q) => q.id).pop()) || "", face = faceOf(l.filter((x) => !STEP.test(x) && !to(x)).join("，")) || (them ? "mate" : ""), away = /^off[lr]/.test(face), does = MUTE.test(body) && !away ? [] : bits(mine).filter((x) => (away ? STEP : { test: act1 }).test(x) && !pauseOf(x));
           const act = does.length > 0 && { type: "act", text: mend(name + does.join("，")), by: who || name };
           if (act && !away) out.push(act);
           if (b) out.push({ type: "line", kind: "breath", who, name, how: "chat", face, text: { 嘆: "嘆氣", 咳: "咳嗽" }[b[0]] || b[0] });
           if (MUTE.test(body)) { if (!b) out.push(mute(name, all)); }
-          else if (body) { const how = howOf(all, "chat"), mood = moodOf(all, how); out.push({ type: "line", kind: "say", who, name, how, ...(mood ? { mood } : {}), face, text: body, ...(first && OVER.test(all) ? { over: true } : {}) }); }
+          else if (body) {
+            const plain = bits(all.replace(/停(頓|了|個)?\s*[\d.半一兩二三四五六七八九十]+\s*秒/g, "，")).map((x) => (to(x) && !deed(x) ? (deed(to(x)[1]) || !to(x)[1].replace(FILL, "") ? "" : to(x)[1]) : whoIs(call(x), people, true) || PERSON.test(x) || NICK.test(x) && !x.replace(NICK, "") ? "" : x)).filter(Boolean).join("，"), near = howOf(inner, ""), over = howOf(plain, "chat"), how = over === "anchor" && near ? near : over, mood = moodOf(plain, how);      /* 前面寫播報、這裡寫小聲：聽最近的 */
+            out.push({ type: "line", kind: "say", who, name, how, ...(mood ? { mood } : {}), face, ...(who2 && (!face || face === "mate") ? { to: who2 } : {}), text: body, ...(first && OVER.test(all) ? { over: true } : {}) });
+          }
           else if (first && !act && !b) { const l = bits(inner).filter((x) => !pauseOf(x) && (!howOf(x, "") || /笑|哭|淚|臉紅|發抖|顫抖/.test(x))); if (l.length) out.push({ type: "act", text: mend(name + l.join("，")), by: who || name }); }      /* 「F001：（笑）」：沒講話，就是笑一下 */
           if (act && away) out.push(act);                /* 「畫面外左邊，走進畫面」：先聽到聲音，人才進來 */
+          if (late.length) out.push({ type: "act", text: mend(name + late.join("，")), by: who || name });
         };
-        /* 括號裡的不唸。台詞中間寫了（停 1 秒）就真的停在那裡，前後變成同一個人的兩句 */
-        let body = "", inner = "", first = true;
+        /* 括號裡的不唸。台詞中間寫了（停 1 秒）就真的停在那裡，前後變成同一個人的兩句；講到一半換語氣也是：「北部有雨。（小聲）等一下，那是什麼？（播報）抱歉」 */
+        let body = "", inner = "", first = true, told = hint;
+        const bit = m[3].split(/([（(][^）)]*[）)])/), voiced = (x) => /[\p{L}\p{N}]/u.test(x), late = [];
+        const next = (note) => { say(body.trim(), inner, first); told = carry([told, inner].filter((x) => x.trim()).join("，"), note, bits(note).some(to)); body = ""; inner = " " + note; first = false; };
         if (pauseOf(hint)) out.push({ type: "wait", sec: pauseOf(hint) });
-        for (const x of m[3].split(/([（(][^）)]*[）)])/)) {
-          const note = /^[（(]([^）)]*)[）)]$/.exec(x), wait = note && pauseOf(note[1]);
-          if (wait) { say(body.trim(), inner, first); out.push({ type: "wait", sec: wait }); body = ""; inner = " " + note[1]; first = false; }
-          else if (note) inner += " " + note[1];
-          else body += x;
-        }
-        say(body.trim(), inner, first);
+        bit.forEach((x, i) => {
+          const note = (/^[（(]([^）)]*)[）)]$/.exec(x) || [])[1], more = bit.slice(i + 1).some((y) => !/^[（(]/.test(y) && voiced(y));
+          if (note === undefined) { body += x; return; }
+          if (pauseOf(note)) { next(note); out.push({ type: "wait", sec: pauseOf(note) }); return; }
+          if (more && voiced(body) && turns(note, body, howOf(told + inner, ""), bits(note).some(to))) { next(note); return; }
+          /* 「我先走了。（轉身離開）」：講完才走。「（衝進來）」要先進來才講得到話，「（指著稿子）」是邊講邊指 */
+          const done = more || !voiced(body) ? [] : bits(note).filter((y) => act1(y) && !COMES.test(y) && !/著|^一?邊/.test(y)); late.push(...done);
+          inner += " " + bits(note).filter((y) => !done.includes(y)).join("，");
+        });
+        say(body.trim(), inner, first, late);
         continue;
       }
       if (m) continue;                                   // 場景、時間這種抬頭，不進時間軸
@@ -712,7 +990,7 @@
       const dur = SD.lineSec(it), was = items.slice(0, i).filter((x) => x.kind !== "fx").pop(), prev = was && was.type === "line" && lines.filter((l) => l.kind !== "fx").pop();
       if (it.over && prev) t = Math.max(prev.at + 0.4, prev.at + prev.dur - 0.35);      /* 搶話：前一句的尾巴還沒講完 */
       said.push(it.name);
-      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, ...(it.mood ? { mood: it.mood } : {}), face: it.face, at: r2(t), dur, src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) });
+      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, ...(it.mood ? { mood: it.mood } : {}), face: it.face, ...(it.to && it.face === "mate" ? { to: it.to } : {}), at: r2(t), dur, src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) });
       if (it.kind === "fx") return;                      /* 音效跟後面那件事一起響，不另外佔時間。位置在「聽聲音」拖 */
       end = t + dur;
       t = end + (it.kind === "breath" ? 0.1 : /[。！？!?]$/.test(it.text) ? 0.4 : 0.25);
@@ -779,7 +1057,7 @@
     scene.lines = plan.lines;
     scene.built = SD.hash(scene.script);                  /* 記下是照哪一版劇本排的，之後劇本又改過才看得出來 */
     scene.cuts = spans.map(([a, b], i) => {
-      const act = plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text).join(" ");
+      const act = chain(plan.acts.filter((x) => { const m = x.at + x.dur / 2; return m >= a && m < b; }).map((x) => x.text));
       const who = [...new Set(SD.linesIn(plan.lines, a, b).filter((l) => l.who && !/^off[lr]/.test(l.face)).map((l) => l.who))], v = at(a), was = i && at(spans[i - 1][0]);
       return SD.newCut(id(), a, b, { act, who, link: i && (v || {}).cam === (was || {}).cam ? "still" : "none", ...(v ? { cam: v.cam, move: v.move || "still", note: v.note } : {}) });
     });
@@ -853,7 +1131,7 @@
     const a = scene.cuts[i], b = scene.cuts[i + 1];
     if (!a || !b) return;
     a.out = b.out; a.last = b.last;
-    a.act = [a.act, b.act].filter(Boolean).join(" ");
+    a.act = chain([a.act, b.act]);
     a.who = [...new Set([...a.who, ...b.who])];
     if (a.block && b.block) a.block.last = b.block.last;
     scene.gone = [...(scene.gone || []), b.id];
@@ -916,7 +1194,7 @@
     const c = scene.cuts[i], f = SD.firstOf(scene, i), fr = (t) => String(Math.round(t * L.fps));
     const bag = [film.ratio, (film.look || {}).note || "", c.route, c.lock === false ? "free" : c.hear ? "hear" : "lock", c.cam, c.move, c.act, c.note, c.link, f.id || "", c.last || "",
       ...R.refs.map((r) => (c.refs || {})[r.key] || ""), ...c.who, fr(c.out - c.in), where(scene) + suits(scene, c), blockText(c)];
-    for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", SD.saidText(l), SD.tellOf(l), l.face, l.audio || "", fr(l.at - c.in), fr(l.dur));
+    for (const l of SD.linesIn(scene.lines, c.in, c.out)) bag.push(l.kind, l.who || "", SD.saidText(l), SD.tellOf(l), l.face + (l.to ? ">" + l.to : ""), l.audio || "", fr(l.at - c.in), fr(l.dur));
     return SD.hash(bag.join("\u0001"));
   };
 

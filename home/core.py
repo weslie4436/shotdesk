@@ -43,6 +43,16 @@ def garb(text):
     return [x for x in (y.strip() for y in re.split("[；;，,、。.\n]", text or "")) if GARB.search(x) and not WORN.search(x)]
 
 
+DEEDS = {k: re.compile(v, re.I) for k, v in R["deeds"].items()}
+
+
+def deed(x):
+    """劇本括號裡的這一小段是動作（走進來、點點頭、把門關上），不是怎麼講。跟網頁的 SD.deed 一樣，字的表在 rules.js。"""
+    hand = lambda t: DEEDS["hand"].search(t) and t != "低頭"
+    return bool(not DEEDS["not"].search(x) and not re.search("^[低垂][下著了]?頭$", x)
+                and (DEEDS["move"].search(x) or DEEDS["body"].search(x) or hand(x) or hand(re.sub("^[^，]{1,4}?[著地]", "", x, count=1))))
+
+
 def studio():
     """攝影棚和更衣室的尺寸、機位、站位。網頁的灰模看同一份。"""
     return js_json(os.path.join(ROOT, "specs", "studio.js"))
@@ -151,6 +161,16 @@ def called(text, people):
     for p in sorted(also, key=lambda p: -len(p["alias"])):
         out = re.sub(re.escape(p["alias"]) + "(?!室|辦公|椅|桌|車|家|台|的位子)", lambda m, n=p["name"]: n, out)
     return out
+
+
+# 後面接得了人的字：「走到 F019 旁邊」「看著 F019」。中間那個空格只是排版
+ONTO = r"([到對看向給跟和與及朝往在把將從讓叫陪幫被找等瞪望拉推抱拍碰靠牽扶問訴遞離過住的同像比搶追攔擋請是見聽學繞盯喊罵捏踢抓拿用換]|[看對拉抱跟牽扶靠瞪盯望指追陪守圍等抓推摟摸]著)\s+(?=[A-Za-z0-9])|(?<=[\u3400-\u9fff])\s+(?=[A-Za-z0-9]+\s*(?:的|一[眼下把]|旁|身[邊旁上]|面前|耳|肩)|(?!%s)[A-Za-z0-9])"
+
+
+def apart(text, people=()):
+    """一個 cut 的動作拆成一句一句。網頁把好幾件事用空格接成一串（「F001坐下 F019走進來」）；他自己在分鏡頁打的，名字前後也會空一格，那種不能拆。空格後面不是人名的（「在播 F1」「過了 2 秒」）也不拆。"""
+    names = "|".join([re.escape(p["name"]) for p in people if re.match("[A-Za-z0-9]", p.get("name") or "")] + [r"[FM]\d{3}(?!\d)"])
+    return [x.strip() for x in re.split(r"(?<=[。；！？!?;\n])|(?<=[\u3400-\u9fff）」])\s+", re.sub(ONTO % ("(?:%s)" % names), lambda m: m.group(1) or "", text or "")) if x.strip()]
 
 
 def who_is(name, people, whole=False):
@@ -294,7 +314,7 @@ def fingerprint(film, scene, i):
     bag += [refs.get(r["key"]) or "" for r in R["refs"]] + list(c.get("who") or [])
     bag += [fr(c["out"] - c["in"]), _where(scene) + _suits(scene, c), _block_text(c)]
     for l in lines_in(scene.get("lines"), c["in"], c["out"]):
-        bag += [l["kind"], l.get("who") or "", said_text(l), tell_of(l), l.get("face") or "",
+        bag += [l["kind"], l.get("who") or "", said_text(l), tell_of(l), (l.get("face") or "") + (">" + l["to"] if l.get("to") else ""),
                 l.get("audio") or "", fr(l["at"] - c["in"]), fr(l["dur"])]
     return hash16("\x01".join(bag))
 

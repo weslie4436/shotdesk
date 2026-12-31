@@ -188,6 +188,30 @@ class Check(unittest.TestCase):
         w = self.go("鏡頭：正面主鏡，不動。\n△ 女主播在主播位，看著手機。\n女主播（難過）：他怎麼還不回我。", "不該問到這裡")
         self.assertIn("女主播（OS，難過）：他怎麼還不回我。", w.script("", CAST, place=self.place(), now="女主播（OS）：他怎麼還不回我。"))
 
+    def test_a_line_that_changes_halfway(self):
+        """他一句話講到一半換語氣，格式規定一行一個括號，副導不是漏掉就是拆成三行。漏掉的補回去；拆開、中間沒插別的事就放回他那一句；插了動作就讓它拆著，語氣照他的。都不算改他的台詞。"""
+        his = "女主播（播報）：北部明天有雨。（小聲）等一下，那是什麼？（播報）抱歉，我們繼續。"
+        for got in ("女主播（播報）：北部明天有雨。等一下，那是什麼？抱歉，我們繼續。", "女主播（播報）：北部明天有雨。\n女主播（小聲）：等一下，那是什麼？\n女主播（播報）：抱歉，我們繼續。", "女主播：北部明天有雨。\n女主播：等一下，那是什麼？抱歉，我們繼續。", his):
+            self.assertEqual(writer.kept("鏡頭：正面主鏡，不動。\n" + got + "\n小安：好。", his), "鏡頭：正面主鏡，不動。\n" + his + "\n小安：好。")
+        split = writer.kept("女主播（播報）：北部明天有雨。\n△ 女主播轉頭看向門口。\n女主播（疑惑）：等一下，那是什麼？\n女主播：抱歉，我們繼續。", his)
+        self.assertEqual(split, "女主播（播報）：北部明天有雨。\n△ 女主播轉頭看向門口。\n女主播（小聲）：等一下，那是什麼？\n女主播（播報）：抱歉，我們繼續。")
+        lost = lambda got: [x for n, x in writer.faults(got, his, writer.Place(), CAST, his) if n == 4]
+        self.assertEqual([len(lost(split)), len(lost(split.replace("那是什麼", "那什麼"))), len(lost(split.replace("女主播（小聲）", "小安（小聲）")))], [0, 1, 1], "字少了、換人講了，還是要叫它重寫")
+
+    def test_done_after_the_line_only_once(self):
+        """他在句尾寫「（轉身離開）」，副導在下一行又寫了一次 △：留一次就好，不然人走了又走一次。"""
+        his = "小安：我先走了。（轉身離開）"
+        self.assertEqual(writer.kept("小安：我先走了。\n△ 小安轉身離開，順手關燈。\n女主播：慢走。", his), "小安：我先走了。\n△ 小安轉身離開，順手關燈。\n女主播：慢走。")
+        self.assertEqual(writer.kept("小安：我先走了。\n女主播：慢走。\n△ 小安轉身離開。", his), his + "\n女主播：慢走。\n△ 小安轉身離開。", "別人講完才走的是另一次")
+        self.assertEqual(writer.kept("小安：我先走了。\n△ 女主播抬頭。", his), his + "\n△ 女主播抬頭。")
+
+    def test_what_he_does_is_not_a_tone(self):
+        """減語氣的時候，「（點點頭）」「（對小安）」是動作和方向，要留著。"""
+        raw = "\n".join(["女主播（點點頭）：一。", "女主播（對小安）：二。", "女主播（後退，生氣）：三。", "小安（疲累）：四。", "小安（無奈）：五。", "小安（開心）：六。", "小安（把門關上）：七。"])
+        out = writer.calm(raw)
+        self.assertEqual([x for x in ("（點點頭）", "（對小安）", "後退", "（把門關上）") if x not in out], [])
+        self.assertEqual(writer.calm(raw.replace("（無奈）", "（無奈）")), raw, "七句才四句有語氣，不用減")
+
     def test_place_that_reads_like_a_person(self):
         """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""
         bank = core.set_of("SET21")

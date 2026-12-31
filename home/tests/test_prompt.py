@@ -408,6 +408,12 @@ class PromptTest(unittest.TestCase):
         self.assertNotIn("跑出畫面", s.still("last")[0])
         self.assertIn("leaves the frame before the shot ends.", s.text())
 
+    def test_a_gap_around_a_serial_number(self):
+        """「F001 走到 F019 旁邊」名字前後空一格只是排版，不能從那裡拆成兩件事。網頁用空格接起來的好幾件事才要拆，拆完接回去要斷得開。"""
+        for act, want in (("F001 走到 F019 旁邊，小聲說話", ["F001 走到F019 旁邊，小聲說話"]), ("F001 看著 F019 走開", ["F001 看著F019 走開"]), ("F001 拍了 F019 的肩膀 M010 離開", ["F001 拍了F019 的肩膀", "M010 離開"]),
+                          ("F001坐下 F019走進來", ["F001坐下", "F019走進來"]), ("F001坐著 F019走進來。", ["F001坐著", "F019走進來。"]), ("F001拿 iPad 走過來", ["F001拿iPad 走過來"]), ("F001低頭。F019進來！ 坐下", ["F001低頭。", "F019進來！", "坐下"]), ("F001坐下 電視在播 F1", ["F001坐下", "電視在播F1"]), ("F001坐下 Amy走進來", ["F001坐下", "Amy走進來"]), ("過了 2 秒 F001 抬頭", ["過了2 秒", "F001 抬頭"]), ("", []), (None, [])):
+            self.assertEqual(core.apart(act, [{"name": "F001"}, {"name": "Amy"}, {"name": "小安"}, {}]), want)
+
     def test_serial_numbers_in_the_action(self):
         """演員叫 F001、M001：動作裡寫 f1、寫別名，都要對到同一個人。首幀寫到還沒進來的那個人就停；別人的號碼長得像，不能當成他。"""
         a, b = who(1, name="F001", alias="早班主播"), who(20, name="M001", alias="值班店長", sex="M")
@@ -662,6 +668,14 @@ class WhereTest(unittest.TestCase):
         self.assertIn("into the studio camera, which is outside the frame, and says", side.text())
         busy = self.shot(two, [at(1, 0.3, pose="sit_write"), at(2, 0.7)], [("ACT01", "放那邊就好。"), ("ACT02", "好。")], last=[at(1, 0.3, pose="sit_write"), at(2, 0.7)])
         self.assertNotIn("The woman looks at", busy.still("first")[0] + busy.text(), "低頭寫字的人，眼睛在紙上")
+
+    def test_said_to_someone_he_named(self):
+        """劇本寫了「（對某某）」：看著他，不是看上一個講話的人。他不在這個 cut 裡、或不在選角板上，就是看畫面外，不能看成別人。"""
+        three, here = [who(1), who(2, sex="M"), who(3, sex="M", height=185)], [at(1, 0.5), at(2, 0.2), at(3, 0.8)]
+        look = lambda to, seen=here, cast=three: re.search(r"The woman (looks [^.]*)\.", self.shot(cast, seen, [("ACT02", "要開會了嗎？"), ("ACT01", "你先走。", *([("to", to)] if to else []))], lib=three).still("first")[0]).group(1)
+        self.assertEqual([look(x) for x in ("", "ACT02", "ACT03", "助理")], ["looks at the man on the left", "looks at the man on the left", "looks at the man on the right", "looks at someone outside the frame"])
+        self.assertEqual(look("ACT03", here[:2], three[:2]), "looks at someone outside the frame")
+        self.assertIn("The woman (S2) looks at the man on the right and says", self.shot(three, here, [("ACT02", "要開會了嗎？"), ("ACT01", "你先走。", ("to", "ACT03"))]).text())
 
     def test_room_in_words(self):
         """沒有空景照片給它看的時候，這是什麼地方、什麼光要寫；有真的房間可以看就不寫。九個場景、每個機位、三種燈都講得出來。"""
