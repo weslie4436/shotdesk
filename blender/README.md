@@ -46,7 +46,7 @@
 3. python sets.py --set SET21 --stuff 材質資料夾 --raw 光 --out 成品     蓋起來、每個機位拍三種時段、洗成手機照片
 ```
 
-`sets.py` 要用裝了 `bpy` 的 Python 跑。`--cams A,B`、`--lights L1` 只拍幾張，`--wide 360 --samples 10` 試拍快很多。
+`sets.py` 要用裝了 `bpy` 的 Python 跑。`--cams A,B`、`--lights L1` 只拍幾張，`--wide 360 --samples 10` 試拍快很多。正式的用 `--big --samples 8`；又暗又隔著玻璃的那幾張（主管室晚上、男廁傍晚）用 `--samples 32`，不然亮著的窗戶會糊掉。
 只改曝光、色溫、噪點：改 `sets.py` 最上面的 `LOOK`，不帶 `--stuff` 再跑一次，不用重拍。
 `成品` 裡的檔名開頭是場景編號，旁邊有一張 `cams.json`，所以整個資料夾可以直接拖到 `setup/匯入空景.cmd` 上。要給手機放的，加 `--jpg`，檔案小很多。
 
