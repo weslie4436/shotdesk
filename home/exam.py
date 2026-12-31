@@ -152,7 +152,7 @@ class Sitting:
         """一張成品搬到這一輪的資料夾，記下分數。"""
         to = name + os.path.splitext(m["path"])[1]
         shutil.copyfile(self.store.media_path(m["id"]), os.path.join(self.folder, to))
-        return {"pic": to, "like": m.get("like") or {}, **{k: m[k] for k in ("why", "drawn", "moved", "smooth") if m.get(k)}, **({"back": self.shot(name + "b", back)} if back else {})}
+        return {"pic": to, "like": m.get("like") or {}, **{k: m[k] for k in ("why", "drawn", "moved", "smooth", "used") if m.get(k)}, **({"back": self.shot(name + "b", back)} if back else {})}
 
     def redo(self, q, row):
         """以前考的，用現在的 heads.py 重比、重貼。機器畫的不動，出圖的模型修過的那張（頭重畫過、貼完修順）也是，只重新量。本來有分數、現在卻比不成，就丟 RuntimeError。"""
@@ -172,12 +172,12 @@ class Sitting:
             elif name in back:
                 path, b = back[name]
                 os.replace(path, os.path.join(self.folder, name + "b.png"))
-                s["back"] = {"pic": name + "b.png", "like": b["like"], **{k: b[k] for k in ("why", "moved") if b.get(k)}}
+                s["back"] = {"pic": name + "b.png", "like": b["like"], **{k: b[k] for k in ("why", "moved", "used") if b.get(k)}}
         self.gauge(job, [x for s in row["shots"] for x in (s, s.get("back")) if x])
 
     def gauge(self, job, shots):
-        """臉圓了多少，順便把臉切大張，比的時候才看得清楚。"""
-        got = self.crew.heads.measure([os.path.join(self.folder, s["pic"]) for s in shots], *self.crew.faces(job)) or []
+        """臉圓了多少，順便把臉切大張，比的時候才看得清楚。貼上去的那張核准照片不算分，跟挑圖那頁的分數才會一樣。"""
+        got = self.crew.heads.measure([os.path.join(self.folder, s["pic"]) for s in shots], *self.crew.faces(job), [s.get("used") for s in shots]) or []
         for s, g in zip(shots, got):
             s["round"], s["faces"] = {n: x["round"] for n, x in g.items()}, {}
             if s.get("drawn") or s.get("smooth"):

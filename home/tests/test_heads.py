@@ -247,7 +247,7 @@ class Back(unittest.TestCase):
         pic = self.eye.draw(self.at("貼好.png"), {"box": (160, 150, 90, 112), "mark": "甲", "seem": (0.5, 0.1, 0.8)}, size=(520, 760))
         was = {"pic": "face_front", "turn": 0, "tilt": 0, "look": 0.5, "lips": "closed", "smile": False, **was}
         h = heads.carve(self.eye, {"pic": pic, "cut": self.at("裁"), "ids": {}, "from": {"甲": was}}, [a])[0]
-        self.assertEqual((h["id"], h["from"]), ("甲", "face_front"))
+        self.assertEqual((h["id"], h["from"], h["used"]), ("甲", "face_front", "face_front"))
 
         def settle(name, new, **after):
             heads.write(h["new"], new)
@@ -371,6 +371,14 @@ class Back(unittest.TestCase):
                 self.assertEqual((got["turn"], got["box"]), (turn, [150, 120, wide, 127]))
                 self.assertAlmostEqual(got["round"], want, delta=1)
 
+    def test_pasted_photo_does_not_count(self):
+        """量修好的那張：拿哪張核准照片貼的，那張不算分，不然是自己跟自己比。"""
+        a = self.person("甲", face_front={"mark": None, "seem": (1, 0, 0)}, face_3q={"mark": None, "seem": (0.6, 0.8, 0), "turn": 30})
+        pic = self.eye.draw(self.at("貼好.png"), {"box": (150, 120, 100, 124), "seem": (1, 0, 0)})
+        for used, want in ((None, 0.8), ({"甲": "face_front"}, 0.6), ({"甲": "face_front" + heads.FLIP}, 0.6), ({"乙": "face_front"}, 0.8)):
+            with self.subTest(used=used):
+                self.assertAlmostEqual(heads.gauge(self.eye, {"pic": pic, "used": used}, [a])["甲"]["like"], want, 2)
+
 
 class Look:
     """只會認人的眼睛：臉和像不像直接給。"""
@@ -474,7 +482,7 @@ class Host(unittest.TestCase):
         """貼不了的，請模型把頭放大重畫一次；手擋住臉的不重畫，會把手畫掉。引擎中途死掉，貼好的那張照樣有。"""
         self.stock()
         near, hand, front = "沒有這個角度的核准照片", "臉前面有東西擋住", {"pic": "face_front", "turn": 0, "look": 0.5}
-        cut = lambda k: {"id": "ACT02", "base": "b", "new": os.path.join(self.tmp.name, "new%d.png" % k)}
+        cut = lambda k: {"id": "ACT02", "base": "b", "used": "expr_2", "new": os.path.join(self.tmp.name, "new%d.png" % k)}
 
         def run(first, draw):
             told, made = [], self.made(len(first))
@@ -496,7 +504,7 @@ class Host(unittest.TestCase):
                 f.write(b"head")
             return self.media_path("out")
         told, more = run([{"like": {"ACT01": 0.5, "ACT02": 0.4}, "now": {"ACT01": 0.7}, "why": {"ACT02": near}, "from": {"ACT01": front}, "moved": ["ACT01"]}, {"like": {"ACT02": 0.5}, "now": {}, "why": {"ACT02": near}}, {"like": {"ACT02": 0.5}, "now": {}, "why": {"ACT02": hand}}], draw)
-        self.assertEqual([n for _, _, n in more], [{"like": {"ACT01": 0.7, "ACT02": 0.72}, "face": "s0", "drawn": ["ACT02"], "moved": ["ACT01", "ACT02"]}, {"like": {"ACT02": 0.72}, "face": "s1", "drawn": ["ACT02"], "moved": ["ACT02"]}])
+        self.assertEqual([n for _, _, n in more], [{"like": {"ACT01": 0.7, "ACT02": 0.72}, "face": "s0", "drawn": ["ACT02"], "moved": ["ACT01", "ACT02"], "used": {"ACT01": "face_front", "ACT02": "expr_2"}}, {"like": {"ACT02": 0.72}, "face": "s1", "drawn": ["ACT02"], "moved": ["ACT02"], "used": {"ACT02": "expr_2"}}], "拿哪張照片貼的、墊底的要記著，以後重量才不會算到它")
         self.assertEqual([(j["ids"], j["from"]) for j in told[1]], [({"ACT02": near}, {"ACT01": front}), ({"ACT02": near}, {})], "貼好的輕輕修一遍；手擋住的那張不重畫")
         self.assertEqual([os.path.basename(j["pic"]) for j in told[1]], ["0.png", "s1.png"], "前面貼好的人要留著，從貼好的那張接著裁")
 
@@ -519,6 +527,7 @@ class Host(unittest.TestCase):
         self.stock()
         self.heads.ask = lambda jobs, who, order: (jobs, [w["id"] for w in who], order)
         self.assertEqual(self.heads.measure(["a.png", "b.png"], self.people, ["ACT01"]), ([{"pic": "a.png"}, {"pic": "b.png"}], ["ACT01"], ["ACT01"]))
+        self.assertEqual(self.heads.measure(["a.png", "b.png"], self.people, None, [None, {"ACT01": "face_front"}])[0], [{"pic": "a.png"}, {"pic": "b.png", "used": {"ACT01": "face_front"}}])
         self.assertIsNone(self.heads.measure([], self.people))
         self.assertIsNone(self.heads.measure(["a.png"], self.people[1:]), "沒有核准的臉可以比")
 

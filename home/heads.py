@@ -11,6 +11,7 @@
   主機這頭   Heads：出完靜圖叫它一次
   另一頭     python heads.py，JSON 從標準輸入進、從標準輸出出
 """
+import itertools
 import json
 import os
 import shutil
@@ -81,13 +82,14 @@ class Heads:
                         one = new()
                         to = os.path.join(os.path.dirname(path), one + ".png")
                         os.replace(job["to"], to)
-                        more.append((one, to, {"like": {**got["like"], **got["now"]}, "face": mid, **{k: got[k] for k in ("why", "drawn", "moved", "smooth") if got.get(k)}}))
+                        got["used"] = {n: x for n, x in {**{n: x["pic"] for n, x in (got.get("from") or {}).items()}, **(got.get("used") or {})}.items() if n in got["now"]}
+                        more.append((one, to, {"like": {**got["like"], **got["now"]}, "face": mid, **{k: got[k] for k in ("why", "drawn", "moved", "smooth", "used") if got.get(k)}}))
         except Exception:
             traceback.print_exc()
         return more
 
     def again(self, jobs, seen, known, order, draw, tmp):
-        """貼好的，輕輕修一遍；貼完表情變了的、貼不了照片的，把那顆頭放大重畫。修好才算，算進 seen：分數放 now，誰的頭是重畫的放 drawn，只修順的放 smooth，誰的眼神變了放 moved。做到一半出事，前面貼好的照樣算。"""
+        """貼好的，輕輕修一遍；貼完表情變了的、貼不了照片的，把那顆頭放大重畫。修好才算，算進 seen：分數放 now，誰的頭是重畫的放 drawn，只修順的放 smooth，誰的眼神變了放 moved，拿哪張照片墊底的放 used。做到一半出事，前面貼好的照樣算。"""
         try:
             todo = []
             for k, (job, got) in enumerate(zip(jobs, seen)):
@@ -104,6 +106,7 @@ class Heads:
                 got["now"] = {**(got.get("now") or {}), **res["now"]}
                 got["why"] = {n: v + ("，放大重畫也沒有比較像" if n in tried else "") for n, v in got["why"].items() if n not in res["now"]}
                 got["drawn"], got["smooth"], got["moved"] = res["drawn"], res["smooth"], [n for n in got.get("moved") or [] if n not in res["now"]] + res["moved"]
+                got["used"] = {h["id"]: h["used"] for h in one["put"] if h.get("used") and h["id"] in res["now"]}
         except Exception:
             traceback.print_exc()
 
@@ -111,10 +114,11 @@ class Heads:
         """引擎畫好的圖先收起來，下一張單子會清掉它的資料夾。"""
         return bool(pic and shutil.move(pic, to))
 
-    def measure(self, pics, people, order=None):
-        """只量不貼，對照組打分數用（exam.py）：每張圖上每個人像幾分、臉比本人圓了百分之幾、頭轉了幾度、在哪裡。[{角色: {like, round, turn, box}}]，量不成就是 None。"""
+    def measure(self, pics, people, order=None, used=()):
+        """只量不貼，對照組打分數用（exam.py）：每張圖上每個人像幾分、臉比本人圓了百分之幾、頭轉了幾度、在哪裡。[{角色: {like, round, turn, box}}]，量不成就是 None。
+        used 跟 pics 一樣長：那張圖上誰的臉是拿哪張核准照片貼的，那張照片就不算，不然是自己跟自己比。"""
         who = self.known(people)
-        return None if not pics or not who or self.lost() else self.ask([{"pic": x} for x in pics], who, order)
+        return None if not pics or not who or self.lost() else self.ask([{"pic": x, **({"used": u} if u else {})} for x, u in itertools.zip_longest(pics, used)], who, order)
 
     def ask(self, jobs, who, order=None):
         """叫另一頭做。它出了什麼問題都回 None，圖照樣給你挑，只是沒比過。"""
@@ -501,12 +505,12 @@ def carve(eye, job, people, order=None):
         at = lambda what: os.path.join(job["cut"], "%s_%s.png" % (n, what))
         p = eye.mesh(im, f)
         now, (x, y, s), src = pose(p), frame(p, WIDE), im
-        light = bool(told) and strayed(eye, told, now) <= 1
+        light, used = bool(told) and strayed(eye, told, now) <= 1, told and told["pic"]
         got = graft(eye, im, f, person, True) if job["ids"].get(n) in BASE else ""
         if got == HAND:
             continue
         if not isinstance(got, str):
-            src = got[0]
+            src, used = got[:2]
         if s > min(im.shape[:2]):                          # 臉本來就很大，裁不出一塊正方形：整張照原來的大小重畫，縮小再放大會糊
             x, y, k, base = 0.0, 0.0, 1.0, src
         else:                                              # 靠邊的頭往裡面挪，不要補假的邊
@@ -532,7 +536,7 @@ def carve(eye, job, people, order=None):
                 m = HEAD / max(cut.shape[:2])
                 refs[name] = at(str(len(refs) + 1))
                 write(refs[name], cv.resize(cut, None, fx=m, fy=m, interpolation=cv.INTER_AREA if m < 1 else cv.INTER_CUBIC))
-        out.append({"id": n, **(now if light or not told else {k: told[k] for k in now}), "from": told and told["pic"], "light": light, "box": [x, y, k], "size": list(base.shape[1::-1]), "refs": list(refs.values()), **{w: at(w) for w in ("base", "mask", "soft", "new")}})
+        out.append({"id": n, **(now if light or not told else {k: told[k] for k in now}), "from": told and told["pic"], "used": used, "light": light, "box": [x, y, k], "size": list(base.shape[1::-1]), "refs": list(refs.values()), **{w: at(w) for w in ("base", "mask", "soft", "new")}})
     return out
 
 
@@ -542,7 +546,7 @@ def settle(eye, job, people, order=None):
     cv, im, now, drawn, smooth, moved = eye.cv, read(job["pic"]), {}, [], [], []
     seen = match(eye, im, people, order)
     for d in job["put"]:
-        f, codes = seen[d["id"]][0], next(p for p in people if p.id == d["id"]).rest(d["from"])
+        f, codes = seen[d["id"]][0], next(p for p in people if p.id == d["id"]).rest(d["used"])
         new, soft, (x, y, k) = read(d["new"]), read(d["soft"])[..., 0], d["box"]
         if k > 1.25:                                       # 縮很多，先糊一點才不會有鋸齒
             new = cv.GaussianBlur(new, (0, 0), 0.45 * k)
@@ -587,10 +591,13 @@ def beside(faces, f):
 
 
 def gauge(eye, job, people, order=None):
-    """一張靜圖只量不貼。"""
-    im, out = read(job["pic"]), {}
+    """一張靜圖只量不貼。job["used"] 是誰的臉用到哪一張核准照片，那張不算分。"""
+    im, out, used = read(job["pic"]), {}, job.get("used") or {}
     for n, (f, like) in match(eye, im, people, order).items():
-        p, own = eye.mesh(im, f), next(x.round for x in people if x.id == n)
+        who = next(x for x in people if x.id == n)
+        p, own = eye.mesh(im, f), who.round
+        if n in used:
+            like = eye.like(eye.code(im, f), who.rest(used[n]))
         turn = turned(p)[0]
         near = min(abs(t - turn) for t, _ in own) + 6              # 頭側一點，量起來就窄一點，所以只跟角度最接近的那幾張核准照片比
         out[n] = {"like": round(like, 3), "round": round(100 * (chubby(p) / float(np.mean([v for t, v in own if abs(t - turn) <= near])) - 1), 1), "turn": round(turn), "box": [round(float(v)) for v in f[:4]]}
