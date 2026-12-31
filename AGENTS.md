@@ -24,7 +24,7 @@
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
 | **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
-| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
+| **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
 | **總管** | 其他的：網頁、主機、安裝、聲音、副導、自動檢查；三組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
 - 大家都會碰的（`index.html` 的版本號、`app/data.js`、`home/prompt.py`、這一份）：改之前先 `git pull --rebase`，測過馬上推，不要放著。版本號撞到了，後推的人再往前一號。
@@ -65,7 +65,7 @@
 | 資料夾 | 內容 |
 |---|---|
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表（進階設定的預設值叫 `tune`，副導的規則叫 `taste`），`core.js` 是算法，`stage.js` 照劇本的走位擺人 |
-| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
+| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，把參考圖推成這個人的身材 `body.py`（推多少要跟 `app/previz.js` 的 `PV.body` 一致），自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格（`studio.js`）、攝影棚以外八個場景的規格（`sets.js`）、驗證階梯的標準 |
 | `blender/` | 照規格蓋攝影棚和其他場景、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |

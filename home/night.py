@@ -16,6 +16,7 @@ import traceback
 
 from PIL import Image
 
+import body
 import core
 import engine as eng
 import fix
@@ -462,6 +463,10 @@ class Night:
         self.engine.start()
         began = time.time()
         refs = [self.picture(x, "s%d.png" % k) for k, x in enumerate(pics)]
+        copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]                       # 模型照圖抄身材：衣服圖、雲端的全身照先推成這個人的
+        done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head} for r, x in copied])
+        slack = list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
+        more = {**more, **({"slack": slack} if slack else {})}
         seed = int(hashlib.sha1(j["id"].encode()).hexdigest()[:8], 16)
         os.makedirs(folder, exist_ok=True)
         order, size = graph.still(use, {"prompt": text, "size": size, "refs": refs, "seed": seed, "count": max(1, min(8, j.get("count") or 4)), "prefix": "still", "room": self.room(j, size, use)})

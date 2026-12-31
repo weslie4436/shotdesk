@@ -48,10 +48,14 @@
   SD.faceSay = (m, all) => {
     const name = (id) => (A.lib.people.find((x) => x.id === id) || { name: id }).name, ids = Object.keys(m.like || {}), was = m.face && (twin(m, all) || {}).like, mark = (v) => Math.round(v * 100) + " 分";
     const drew = m.drawn || [], stuck = m.face ? ids.filter((id) => !drew.includes(id) && !(was && was[id] === m.like[id])) : [], whose = (id) => (ids.length > 1 ? name(id) + "的" : "");
-    return [...stuck.map((id) => `${whose(id)}臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。`), ...drew.map((id) => `${whose(id)}頭是照核准的照片放大重畫的，身體和衣服沒有動。`), ...(m.moved || []).map((id) => `${whose(id)}眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。`), ...Object.entries(m.why || {}).map(([id, t]) => `${name(id)}的臉不像，修不了：${t}。`),
+    return [...(m.slack || []).map((id) => `${name(id)}的身材沒推成：參考圖上認不出人站在哪裡，這張的身材不準。`), ...stuck.map((id) => `${whose(id)}臉是從核准的照片貼回去的，身體、頭髮、衣服是機器畫的。`), ...drew.map((id) => `${whose(id)}頭是照核准的照片放大重畫的，身體和衣服沒有動。`), ...(m.moved || []).map((id) => `${whose(id)}眼神、嘴巴或頭的方向跟原本那張不一樣，看一下合不合。`), ...Object.entries(m.why || {}).map(([id, t]) => `${name(id)}的臉不像，修不了：${t}。`),
       ids.length > 0 && "跟核准的臉比，" + ids.map((id) => `${ids.length > 1 ? name(id) + " " : ""}${mark(m.like[id])}${was && was[id] !== undefined && was[id] !== m.like[id] ? `（原本 ${mark(was[id])}）` : ""}`).join("，") + "。"].filter(Boolean).join("");
   };
-  const order = async (p, view, text = "") => { SD.addJob("still", { person: p.id, view, count: 4, ...(text ? { text } : {}), ...(view.startsWith("view_") ? { layout: await SD.bodyPicture(p, view) } : {}) }); A.ui.view = view; };
+  /* 出全身、換一整套衣服都附灰模：站法和大小照它。只寫一句的衣服狀態不能附，會把灰模一起畫進去（考過） */
+  const order = async (p, view, text = "", wear = "") => {
+    const layout = view.startsWith("view_") ? view : wear && "view_front";
+    SD.addJob("still", { person: p.id, view, count: 4, ...(text ? { text } : {}), ...(wear ? { wear } : {}), ...(layout ? { layout: await SD.bodyPicture(p, layout) } : {}) }); A.ui.view = view;
+  };
   const told = () => SD.say(SD.home && SD.home.on() ? "排進去了，出好會放在下面讓你挑" : "記下來了，電腦接上後會先出 4 張給你挑");
   const ask = (p, v) => {
     if (!headOf(p)) return SD.say("先放頭部錨點，不然出來會是另一個人");
@@ -110,7 +114,7 @@
   const dress = (p, w) => {
     if (!p.local) { put("換衣服", (x) => { x.dress = w.id; x.wear = w.text || w.name; }, "", p.id); return SD.say(`${p.name}換成「${w.name}」，出全身的時候會穿這套`, { label: "復原", run: SD.undo }); }
     if (!p.img.view_front) return SD.say("先有全身正面，才換得了衣服");
-    SD.addJob("still", { person: p.id, view: "outfit", count: 4, wear: w.id }); A.ui.view = "outfit"; told();
+    SD.guard(order(p, "outfit", "", w.id).then(told));
   };
   const rack = (list, on, pick) => h("div", { class: "views tall" }, list.map((w) => h("button", { type: "button", key: w.id, class: "slot", "aria-pressed": String(on === w.id), title: w.name, onclick: () => pick(w) }, SD.pic(w.img ? SD.url(w.img, 400) : null, { alt: w.name, none: "沒有圖" }), h("span", { class: "sm" }, w.name))));
   /* 挑一套：選角挑他平常穿的，分鏡挑這一場穿的。at 是先開哪一類 */
@@ -163,6 +167,11 @@
       h("p", { class: "dim" }, "誰都能挑去穿。出圖的時候只抄衣服，不抄圖上那個人的身材。自己加圖的話，裁到脖子以下，臉才不會混進去。"),
       list.length ? rack(list, now && now.id, (w) => SD.go({ wear: w.id, sheet: SD.small() })) : h("p", null, ward().length ? "這一類還沒有衣服。" : "還沒有衣服。加幾張照片，或等電腦接上後跟角色一起匯入。")));
   };
+  /* 圖上那個人是什麼身材：機器照圖抄身材，所以換到別人身上之前會先推（home/body.py），要知道從哪裡推起。沒寫就是一般身材 */
+  const onPic = (w) => {
+    const l = R.bodies.filter((t) => t.sex === (w.sex || "F")), b = w.build || {}, has = Object.values(b).some(Boolean), at = l.find((t) => Object.keys({ ...t.build, ...b }).every((k) => Math.abs((t.build[k] || 0) - (b[k] || 0)) < 0.01));
+    return SD.pickOne(has ? (at || {}).key : "-", [{ key: "-", label: "一般身材" }, ...l], (v) => putWear("改圖上那個人的身材", (x) => { if (v === "-") delete x.build; else x.build = { ...l.find((t) => t.key === v).build }; }, "", w.id), has && !at ? { none: "照表格寫的" } : {});
+  };
   const pieceSide = () => {
     const w = piece(), users = w ? A.lib.people.filter((p) => p.dress === w.id) : [];
     if (!w) return h("div", { class: "insp" });
@@ -172,7 +181,8 @@
       SD.field("名字", SD.text(w.name, (v) => putWear("改衣服名字", (x) => { x.name = v; }, "wname", w.id))),
       SD.field("長什麼樣子", SD.text(w.text, (v) => putWear("改衣服說明", (x) => { x.text = v; }, "wtext", w.id), { area: 3, place: "例：淺藍西裝外套、同色窄裙到膝蓋、膚色高跟鞋" }), "提示詞照這段寫。顏色、長短、布料、鞋子寫清楚會比較準。"),
       h("div", { class: "pair" }, SD.field("男裝女裝", SD.pickOne(w.sex, [{ key: "F", label: "女裝" }, { key: "M", label: "男裝" }], (v) => putWear("改男裝女裝", (x) => { x.sex = v; }, "", w.id), { none: "都可以" })),
-        SD.field("分類", SD.text(w.group, (v) => putWear("改衣服分類", (x) => { x.group = v.trim(); }, "wgroup", w.id), { place: "例：制服", more: { list: "kinds" } }))), h("datalist", { id: "kinds" }, SD.groups().map((g) => h("option", { key: g, value: g }))));
+        SD.field("分類", SD.text(w.group, (v) => putWear("改衣服分類", (x) => { x.group = v.trim(); }, "wgroup", w.id), { place: "例：制服", more: { list: "kinds" } }))), h("datalist", { id: "kinds" }, SD.groups().map((g) => h("option", { key: g, value: g }))),
+      w.img && SD.field("圖上那個人的身材", onPic(w), "換到別人身上，會先把圖推成他的身材再出圖。圖上的人特別胖或特別瘦才要選，不然會胖兩次、瘦兩次。"));
   };
 
   const outfits = (p) => h("div", { class: "col" }, h("h3", null, "衣服狀態"), h("p", { class: "dim sm" }, "同一套衣服的每種狀態各放一張（外套穿著、脫到一半、只剩襯衫、袖子捲起來）。衣服有變化的 cut 會拿這裡的圖當參考，不讓模型自己想。"),

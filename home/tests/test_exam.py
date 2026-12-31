@@ -108,12 +108,12 @@ class ExamTest(unittest.TestCase):
         self.assertEqual(self.cfg["models"]["still"], "klein4", "考歸考，用哪一顆還是你選的那顆")
         seeds = [[x["inputs"]["noise_seed"] for g in e.sheets for x in g.values() if x["class_type"] == "RandomNoise"] for e in self.engines]
         self.assertEqual(seeds[0], seeds[1], "同一題每次用同一組亂數，才比得出是模型的差別")
-        self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.engines[0].sheets], [5, 6, 4], "第三題最多給 4 張")
+        self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.engines[0].sheets], [6, 6, 4], "第三題最多給 4 張")
         row = got[0]["rows"][0]
         self.assertEqual([(s["pic"], s["like"], "back" in s) for s in row["shots"]], [("A-1.png", {"ACT01": 0.8}, False), ("A-2.png", {"ACT01": 0.5}, True)])
         self.assertEqual((row["shots"][1]["back"]["pic"], row["shots"][1]["back"]["like"], row["raw"]), ("A-2b.png", {"ACT01": 0.72}, False))
         self.assertEqual((row["shots"][1]["back"]["used"], len(self.used)), ({"ACT01": "face_front"}, 6), "貼的是哪張照片要記著，量的時候那張不算分")
-        self.assertEqual([len(r["pics"]) for r in got[0]["rows"]], [5, 6, 4])
+        self.assertEqual([len(r["pics"]) for r in got[0]["rows"]], [6, 6, 4])
         d = os.path.join(self.top, got[0]["at"])
         self.assertTrue(all(os.path.isfile(os.path.join(d, x)) for x in ("A-1.png", "A-2b.png", "A-2b-face1.jpg", "C-1-face1.jpg", exam.SCORE)))
         self.assertFalse(os.path.exists(os.path.join(d, "tmp")), "暫存要清掉")

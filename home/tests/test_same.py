@@ -100,6 +100,19 @@ class Same(unittest.TestCase):
         self.assertNotIn("sigh", without)
         self.assertIn("lets out a long sigh, then starts speaking", said())
 
+    def test_body_sizes(self):
+        """給模型看的照片推多寬（home/body.py），跟分鏡桌的灰模（PV.body）是同一套尺寸。"""
+        import body
+        rng = random.Random(11)
+        q = [{"sex": rng.choice("FM"), "height": rng.randint(150, 192), "build": {k: round(rng.uniform(-2.4, 2.4), 1) for k in ("shoulder", "frame", "waist", "hip", "legs", "bust", "bust_shape", "stoop") if rng.random() < .8}} for _ in range(200)] + [{}, {"sex": "M"}]
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);
+console.log(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).map((p) => SD.PV.body(p))));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT], input=json.dumps(q), capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        for p, web in zip(q, json.loads(out.stdout)):
+            for k, v in body.shape(p).items():
+                self.assertAlmostEqual(v * (1 if k == "perk" else web["H"]), web[k], places=9, msg="%s %s" % (k, p))
+
     def test_every_pose_and_place_can_be_described(self):
         """網頁上選得到的站位和姿勢，主機都要講得出英文；更衣室裡不能講成主播桌。"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);

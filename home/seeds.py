@@ -131,15 +131,20 @@ def looks(text):
     return next(((k, True) for k, words in LOOKS if re.search(words, text or "")), (None, False))
 
 
-def person(row):
-    """表格的一列 → 選角資料。體型欄位填 -2（少）到 2（多），0 或空白是一般。「身材類型」先給一組，有填數字的那幾條照數字。"""
-    man = row.get("sex", "") in ("男", "M", "m")
-    who = {"id": row["id"], "name": row.get("name") or row["id"], "sex": "M" if man else "F"}
+def figure(row, who):
+    """表格上的身材：每一條填 -2（少）到 2（多），0 或空白是一般。「身材類型」先給一組，有填數字的那幾條照數字。"""
     kind = next((b["build"] for b in core.R["bodies"] if b["sex"] == who["sex"] and row.get("body") in (b["key"], b["label"])), {})
     given = {b["key"]: _num(row.get(b["key"])) for b in core.build_of(who)}
+    return {k: max(-2.0, min(2.0, v if v is not None else kind.get(k, 0.0))) for k, v in given.items()}
+
+
+def person(row):
+    """表格的一列 → 選角資料。"""
+    man = row.get("sex", "") in ("男", "M", "m")
+    who = {"id": row["id"], "name": row.get("name") or row["id"], "sex": "M" if man else "F"}
     return {**who, "age": years(row.get("age"))[0], "height": _num(row.get("height")),
             "hair": HAIR.get(row.get("hair", "")) or looks((row.get("marks") or "") + "，" + who["name"])[0] or ("short" if man else "long"),
-            "build": {k: max(-2.0, min(2.0, v if v is not None else kind.get(k, 0.0))) for k, v in given.items()},
+            "build": figure(row, who),
             "marks": row.get("marks", ""), "keep": row.get("keep", ""), "wear": row.get("wear", ""), "dress": row.get("dress", ""), "note": row.get("note", ""), "img": {}, "outfits": [], "voice": {}, "local": False,
             "done": row.get("done", "") in ("是", "定案", "y", "Y", "yes", "1", "v", "V")}
 
@@ -257,7 +262,8 @@ WARD = ("服裝庫", "服裝", "wardrobe")
 
 
 def scan_clothes(folder):
-    """服裝庫：一件一張圖，只有衣服、沒有臉。旁邊的「服裝.csv」寫每張叫什麼、男裝還是女裝、長什麼樣子、哪一類（制服、女僕裝）。沒有表格就用檔名當名字。"""
+    """服裝庫：一件一張圖，只有衣服、沒有臉。旁邊的「服裝.csv」寫每張叫什麼、男裝還是女裝、長什麼樣子、哪一類（制服、女僕裝）。沒有表格就用檔名當名字。
+    圖上那個人不是一般身材的，表格也要寫，欄位跟角色的一樣（身材類型，或一條一條填）：機器的身材是照圖抄的，換到別人身上之前會先推，胖的沒寫會胖兩次。"""
     d = next((os.path.join(r, x) for r in roots(folder) for x in sorted(os.listdir(r)) if x.lower() in WARD and os.path.isdir(os.path.join(r, x))), None)
     if not d:
         return [], []
@@ -273,8 +279,9 @@ def scan_clothes(folder):
         if not w:
             problems.append(("擋", "服裝庫的「%s」打不開或不是圖片。" % f))
             continue
-        out.append({"seed": bare(f), "file": full, "name": (r.get("名稱") or bare(f)).strip(), "text": (r.get("說明") or "").strip(),
-                    "sex": {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), ""), "from": (r.get("原本誰穿") or "").strip(), "group": (r.get("分類") or "").strip()})
+        sex = {"男": "M", "女": "F"}.get((r.get("性別") or "").strip(), "")
+        out.append({"seed": bare(f), "file": full, "name": (r.get("名稱") or bare(f)).strip(), "text": (r.get("說明") or "").strip(), "sex": sex,
+                    "build": {k: v for k, v in figure({COLS[k]: v.strip() for k, v in r.items() if k in COLS}, {"sex": sex or "F"}).items() if v}, "from": (r.get("原本誰穿") or "").strip(), "group": (r.get("分類") or "").strip()})
     lost = [r["圖檔"].strip() for k, r in rows.items() if k and r.get("名稱") and k not in {bare(os.path.basename(c["file"])) for c in out}]
     if lost:
         problems.append(("提醒", "服裝庫的表格寫了、但是沒有圖：%s。" % "、".join(lost)))
@@ -319,7 +326,7 @@ def bring_in_clothes(store, lib, clothes):
     ward = lib.setdefault("wardrobe", []) if clothes else lib.get("wardrobe") or []
     came, top = {w["seed"]: w for w in ward if w.get("seed")}, max([0] + [int(i[1:]) for i in [w["id"] for w in ward] + list(lib.get("gone") or []) if re.match(r"^W\d+$", i)])
     for c in clothes:
-        now, w = {k: c.get(k) or "" for k in ("name", "text", "sex", "from", "group")}, came.get(c["seed"])
+        now, w = {**{k: c.get(k) or "" for k in ("name", "text", "sex", "from", "group")}, **({"build": c["build"]} if c.get("build") else {})}, came.get(c["seed"])
         if not w:
             top += 1
             w = {"id": "W%02d" % top, "seed": c["seed"], "img": "", **now}

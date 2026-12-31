@@ -462,9 +462,16 @@ class SeedTest(unittest.TestCase):
             self.assertEqual(lib["words"], {"灰背心": "a grey vest", "紅背心": "a red vest", "黃背心": "a yellow vest"})
         with open(os.path.join(d, "服裝_補2套.csv"), "a", encoding="utf-8") as f:
             f.write("x-9,,,,,新的一類\nm-1,,,,,新的一類\n沒有這件,,,,,新的一類\n")
+        with open(os.path.join(d, "服裝_補身材.csv"), "w", encoding="utf-8-sig") as f:          # 圖上那個人不是一般身材
+            f.write("圖檔,身材類型,腰\nx-9,豐滿,\nm-1,,1.2\n")
         self.assertEqual(seeds.scan_clothes(self.dir)[1], [], "只改分類的那幾列，沒有圖也不用講")
         self.assertEqual([(w["id"], w["name"], w["text"], w["group"]) for w in bring()[1]["wardrobe"][:3]],
                          [("W01", "他改的名字", "灰背心", "新的一類"), ("W02", "第二套", "藍背心", "新的一類"), ("W03", "第三套", "紅背心", "工作服")], "補的表只寫分類，其他格照舊")
+        lib = s.library()[1]
+        self.assertEqual([w.get("build") for w in lib["wardrobe"][:3]], [next(b["build"] for b in core.R["bodies"] if b["sex"] == "F" and b["key"] == "full"), {"waist": 1.2}, None])
+        lib["wardrobe"][0].pop("build")
+        s.save_library(lib, s.library()[0])
+        self.assertNotIn("build", bring()[1]["wardrobe"][0], "他在網頁上改回一般身材，再匯入一次也不會變回去")
         s.db.close()
 
     def test_more_than_a_hundred_clothes(self):

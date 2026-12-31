@@ -669,7 +669,7 @@ class NightTest(unittest.TestCase):
         self.assertTrue(self.s.media_path("ACT01_S01").startswith(self.s.path("library", "ACT01")))
         self.assertTrue({"ACT01_S01", "ACT02_S04"} <= {m["id"] for m in self.s.changes("F002", 0)["media"]})      # 開著別支片的手機也拿得到
         pics = [sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets]
-        self.assertEqual(pics, [1, 1, 2])             # 全身正面不給它看雲端的全身照；衣服狀態才拿正面去改
+        self.assertEqual(pics, [2, 2, 2])             # 他的全身照和頭。雲端那張先推成他的身材才給（下面那條）
         self.s.add_job("", "voice", "v1", person="ACT02", count=3)
         self.s.add_job("", "voice", "v2", person="ACT09", count=3)
         self.go()
@@ -692,6 +692,40 @@ class NightTest(unittest.TestCase):
         self.assertEqual((self.s.jobs(), self.w.asked), ([], ["左臉有痣"]))
         self.assertEqual([sum(x["class_type"] == "LoadImage" for x in g.values()) for g in self.e.sheets], [2, 3])
         self.assertEqual([(m["view"], m["label"], m.get("wear")) for m in self.s.media("ACT") if "_S" in m["id"]], [("view_front", "", None), ("outfit", "藍套裝", "W01")])
+
+    def test_pictures_to_copy_are_made_theirs_first(self):
+        """模型照圖抄身材，所以雲端的全身照和衣服圖要先推成這個人的，才放進引擎。素材本身不動；定案的人那張全身照也不動。"""
+        import test_body
+        if not test_body.READY:
+            self.skipTest("這台沒有 numpy、cv2")
+        import cv2
+        full = test_body.KIND["full"]
+        self.film(self.cut(1, first=None, last=None, takes=1, on=False))
+        self.cast(*({"id": "ACT0%d" % n, "name": "甲", "sex": "F", "age": 30, "height": 165, "build": full, "img": {"anchor_head": "ACT0%d_anchor_head" % n, "view_front": "ACT0%d_view_front" % n}, "local": n == 2} for n in (1, 2)))
+        os.makedirs(self.s.path("library", "W01"))
+        cut = int(test_body.FOOT - test_body.TALL * .87)
+        old = {"ACT01_view_front": test_body.front(), "ACT02_view_front": test_body.front(), "W01_pic": test_body.front(head=False)[cut:]}
+        for mid, im in old.items():
+            to = self.s.media_path(mid) or self.s.path("library", "W01", "W01_pic.png")
+            cv2.imencode(".png", im)[1].tofile(to)
+            self.s.add_media(mid, "still", to, type="image/png")
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍色西裝", "sex": "F", "img": "W01_pic"}]}, rev)
+        self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
+        wide = lambda path, t=.5, top=0: test_body.wide(cv2.copyMakeBorder(cv2.imread(path), top, 0, 0, 0, cv2.BORDER_CONSTANT), t, test_body.BODY)      # noqa: E731
+        for n, moved in ((1, True), (2, False)):
+            self.s.add_job("", "still", "p%d" % n, person="ACT0%d" % n, view="outfit", wear="W01", count=1)
+            self.go()
+            own, suit = [os.path.join(self.e.work, "input", "s%d.png" % k) for k in (0, 2)]
+            self.assertEqual(wide(own) > wide(self.s.media_path("ACT0%d_view_front" % n)) + 15, moved)
+            self.assertGreater(wide(suit, top=cut), wide(self.s.media_path("W01_pic"), top=cut) + 15)
+            self.assertNotIn("slack", self.s.media("ACT0%d_S" % n)[0])
+        for mid, im in old.items():
+            self.assertTrue((cv2.imread(self.s.media_path(mid)) == im).all(), "素材不能被改到")
+        cv2.imencode(".png", test_body.room())[1].tofile(self.s.media_path("W01_pic"))                        # 認不出人站在哪裡：圖照出，但是要講
+        self.s.add_job("", "still", "p3", person="ACT02", view="outfit", wear="W01", count=1)
+        self.go()
+        self.assertEqual([m.get("slack") for m in self.s.media("ACT02_S")], [None, ["ACT02"]])
 
     def test_face_put_back(self):
         """臉不像的多放一張換回本人的，原本那張留著，哪個 cut、穿哪一套都一樣記。背面沒有臉，不比。"""

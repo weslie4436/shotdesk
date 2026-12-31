@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """提示詞：誰的圖拿來用、誰的不行，特徵和衣服有沒有帶進去。"""
+import json
 import os
 import sys
 import unittest
@@ -72,7 +73,7 @@ class PromptTest(unittest.TestCase):
         self.assertNotIn("the empty room", bare[0])
         self.assertEqual(self.cut([a]).still("last", before="FIRST")[1], ["FIRST", "ACT01_anchor_head"], "首幀上已經有的人照首幀")
         suit = CLOTHES[0]
-        self.assertEqual(prompt.cast(a, "view_front", layout="G1", wear=suit)[1], ["G1", "ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W03_pic"])
+        self.assertEqual(prompt.cast(a, "view_front", layout="G1", wear=suit)[1], ["ACT01_view_front", "G1", "ACT01_anchor_head", "ACT01_face_front", "ACT01_face_3q", "W03_pic"], "剛好六張")
         self.assertEqual(prompt.cast(a, "face_front")[1], ["ACT01_anchor_face", "ACT01_anchor_head", "ACT01_face_3q"], "正在重出正面，不能拿舊的正面去抄")
         self.assertNotIn("ACT01_face_front", prompt.cast({**a, "local": True}, "view_back", layout="G1")[1], "背面看不到臉")
 
@@ -90,20 +91,22 @@ class PromptTest(unittest.TestCase):
             self.assertIn("珍珠項鍊不可移除", text)
             self.assertNotIn("深藍西裝", text)
             self.assertNotIn("紅裙", text)
-        self.assertIn("深藍西裝", prompt.cast({**a, "wear": ""}, "view_front")[0])
+        self.assertIn("深藍西裝", prompt.cast({**a, "wear": "", "img": {"anchor_head": "ACT01_anchor_head"}}, "view_front")[0])
+        self.assertNotIn("深藍西裝", prompt.cast({**a, "wear": ""}, "view_front")[0], "有全身照就照那身穿，不用再講")
         table = {"左臉頰小痣；深藍西裝": "A small mole on the left cheek; a navy suit."}      # 英文對照是整句對整句，先查到再拿掉
         text = prompt.cast(a, "view_front", say=lambda t: table.get(t, t))[0]
         self.assertIn("Distinctive marks: A small mole on the left cheek.", text)
         self.assertNotIn("navy", text)
 
     def test_clothes_from_the_wardrobe(self):
-        """服裝庫的圖只抄衣服。還沒定案的人穿著它出全身；定案的人照自己的身材換上去。"""
+        """服裝庫的圖只抄衣服。沒定案、定案的都是照自己的身材換上去。"""
         a = who(1, dress="W03", wear="")
         lib = {"people": [a], "wardrobe": CLOTHES}
         suit = prompt.outfit_of(lib, a)
         text, pics = prompt.cast(a, "view_front", layout="ACT01_G1", wear=suit)
-        self.assertEqual(pics, ["ACT01_G1", "ACT01_anchor_head", "W03_pic"])
-        self.assertIn("Image 3 is only for the clothes", text)
+        self.assertEqual(pics, ["ACT01_view_front", "ACT01_G1", "ACT01_anchor_head", "W03_pic"])
+        self.assertIn("take off these clothes and dress the person", text)
+        self.assertIn("Image 4 is only for the clothes", text)
         self.assertIn("淺藍西裝外套和窄裙", text)
         self.assertIn("W03_pic", self.cut([a]).still("first")[1])
         done = who(2, local=True, dress="W03")
@@ -114,7 +117,36 @@ class PromptTest(unittest.TestCase):
         self.assertIn("take off these clothes and dress the person", text)
         text, pics = prompt.cast(done, "outfit", "外套脫到一半")
         self.assertIn("the same clothes except for the change described below", text)
-        self.assertEqual(prompt.cast(a, "view_front", wear=CLOTHES[1])[1], ["ACT01_anchor_head"], "沒有圖就只用寫的")
+        self.assertIn("The same framing and pose as Image 1", text)
+        text, pics = prompt.cast(done, "outfit", wear=suit, layout="G1")                      # 換一整套：給灰模，畫面裡才不會多一個人
+        self.assertEqual(pics, ["ACT02_view_front", "G1", "ACT02_anchor_head", "W03_pic"])
+        self.assertNotIn("as Image 1", text)
+        self.assertEqual(prompt.cast(a, "view_front", wear=CLOTHES[1])[1], ["ACT01_view_front", "ACT01_anchor_head"], "沒有圖就只用寫的")
+
+    def test_copied_bodies_are_made_theirs_first(self):
+        """模型的身材是照圖抄的：衣服圖上的人、雲端的全身照都是一般身材，要先推成他的（home/body.py）。在本地定案的那張本來就對，不推。"""
+        asks = lambda pics: {str(x): (x.who["id"], x.head) for x in pics if getattr(x, "who", None)}                 # noqa: E731
+        a, b = who(1, dress="W03", build={"waist": 1}), who(2, local=True, dress="W05", build={"hip": 1})
+        suit = CLOTHES[0]
+        self.assertEqual(asks(prompt.cast(a, "view_front", layout="G1", wear=suit)[1]), {"ACT01_view_front": ("ACT01", True), "W03_pic": ("ACT01", False)})
+        self.assertEqual(asks(prompt.cast(b, "outfit", layout="G1", wear=suit)[1]), {"W03_pic": ("ACT02", False)})
+        self.assertEqual(asks(prompt.cast(b, "view_side", layout="G1", wear=suit)[1]), {}, "側面照定案的正面那身穿")
+        self.assertEqual(asks(prompt.cast(a, "face_front")[1]), {})
+        self.assertEqual(asks(self.cut([a]).still("first", layout="G1", real=True, room=True)[1]), {"W03_pic": ("ACT01", False)})
+        self.assertEqual(asks(self.suited([a, b], {"ACT01": "W05", "ACT02": "W03"}).still("first")[1]), {"W05_pic": ("ACT01", False), "W03_pic": ("ACT02", False)}, "誰穿就推成誰的")
+        self.assertEqual(json.loads(json.dumps(prompt.cast(a, "view_front", wear=suit)[1]))[0], "ACT01_view_front", "存起來就是一般的編號")
+        self.assertEqual([x.base for x in prompt.cast(a, "view_front", wear={**suit, "sex": "F"})[1] if isinstance(x, prompt.Fit)], [{}, {"sex": "F"}])
+        fat = prompt.cast(b, "outfit", wear={**suit, "sex": "M", "build": {"waist": 2}})[1][-1]
+        self.assertEqual((fat, fat.base), ("W03_pic", {"sex": "M", "build": {"waist": 2}}), "圖上的人本來就胖，就從那裡推起，才不會胖兩次")
+
+    def test_two_people_in_the_same_suit(self):
+        """兩個人穿同一套制服：一人一張，各推成自己的身材，也講清楚哪一張是誰的。圖放不下的那個人，衣服改用寫的。"""
+        a, b = who(1, dress="W03", build={"waist": 1}), who(2, dress="W03", build={"waist": -1})
+        text, pics = self.cut([a, b]).still("first")
+        self.assertEqual([x.who["id"] for x in pics if x == "W03_pic"], ["ACT01", "ACT02"])
+        self.assertEqual(text.count("is only for the clothes of"), 2)
+        text, pics = self.cut([a, b]).still("first", most=3)
+        self.assertEqual(([x.who["id"] for x in pics if x == "W03_pic"], text.count("wears <%s>" % CLOTHES[0]["text"])), (["ACT01"], 1), text)
 
     def test_reads_like_one_sentence(self):
         for said, want in (("a white shirt", "The woman wears a white shirt."), ("T-shirt", "The woman wears T-shirt."), ("ID card", "The woman wears ID card.")):
