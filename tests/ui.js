@@ -547,6 +547,10 @@ step("寫戲：別的地方寫好的整份貼進來：列出哪些不拍不唸�
   await p.locator(".idea button", { hasText: "把下面這份補齊" }).click(); await waitDraw(p); const j = await app(p, () => SD.app.jobs.find((x) => x.kind === "write").text); assert.match(j, /場景：第二場：咖啡店[^]*店員：小姐/); assert.match(j, /備註：希望這份劇本/);
   await app(p, () => { const x = SD.app.jobs.find((y) => y.kind === "write"); x.state = "done"; x.result = "鏡頭：靠牆的位子，不動。\n△ F001坐在靠牆的皮長椅，看著窗外。\n店員：小姐，要不要幫您換一杯熱的？\nF001：不用了，謝謝。\nF001：明天會更好的。"; SD.app.jobRev++; SD.draw(); }); await see(p, ".draft");
   await p.click("text=換掉原本的"); await waitDraw(p); assert.equal(await script(), "場景：第二場：咖啡店／白天／內\n鏡頭：靠牆的位子，不動。\n△ F001坐在靠牆的皮長椅，看著窗外。\n店員：小姐，要不要幫您換一杯熱的？\nF001：不用了，謝謝。\nF001：明天會更好的。\n備註：希望這份劇本符合您的需求！");
+  /* 貼錯格：整份貼到「想法」會講，按一下搬到劇本；寫大綱的不會被當成劇本 */
+  const box = ".idea textarea", warn = (n) => p.waitForFunction((n) => document.querySelectorAll(".idea .whole").length === n, n), had = await script();
+  await p.fill(box, "開頭：F001上播\n衝突：稿子拿反了\n結尾：她硬撐著笑"); await waitDraw(p); await warn(0); await p.fill(box, "小美：你來了。\n\n阿強：對。\n\n小美：坐。"); await warn(1);
+  await p.click("text=接到下面的劇本後面"); await waitDraw(p); assert.deepEqual([await script(), await p.inputValue(box)], [had + "\n\n小美：你來了。\n\n阿強：對。\n\n小美：坐。", ""]); await warn(0); await p.click(".toast button"); await waitDraw(p); assert.equal(await script(), had); await warn(1);
   await app(p, async ([film, people]) => { const gone = SD.app.film.id; await SD.open(film); await SD.dropFilm(gone); SD.editLib("收尾", (l) => { l.people = JSON.parse(people); }); }, was); await waitDraw(p);
 });
 step("聽聲音：選單上沒有的語氣自己補一句；劇本括號裡寫的也留著；語氣改了，機器唸的那段標「舊的語氣」", async (p) => {

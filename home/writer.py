@@ -75,6 +75,7 @@ SIZE = re.compile(r"(?:(?:臉部|手部|面部|局部|桌面)?大?特寫|中?近
 SIZES = (("特寫|近景|半身|胸上|CU$|CLOSE", "半身"), ("全景|遠景|全身|空鏡|建立|LS$|WS$", "全景|整間"), ("過肩|反打|OTS", "反打|肩後"), ("側", "側"), ("俯", "往下看"))
 
 CLOSE = re.compile(r"\s*(?:大?特寫|E?CU|CLOSE[- ]?UP)(?=$|[，,。\s])", re.I)      # 只寫「特寫」：臉還是手，看後面寫什麼
+NOHAND = re.compile("手持|對手(?![機上裡])|[歌助選新高水兇殺幫]手(?![機上裡])|分手|住手|手忙腳亂|手足無措|指[導責示望揮]|桌[前邊旁]|包[圍容括含]")      # 有「手」「桌」，可是不是在拍手和東西
 HAND, FACE = re.compile("手|指|稿|紙|桌|筆|杯|鍵盤|螢幕|信封|錢|證件|袋|盒|包"), re.compile("臉|表情|眼|嘴|淚|眉|笑|哭|抬頭|低頭|看|盯|瞪|愣|[：:]")
 
 
@@ -99,7 +100,7 @@ class Place:
         """劇本寫的機位是哪一個。寬鬆的程度跟網頁一樣（app/core.js 的 lensOf）。after 是這個鏡頭接下來那幾行。"""
         big = CLOSE.match(text)
         if big:
-            hand, face = (w.search(text[big.end():] + after) for w in (HAND, FACE))
+            hand, face = (w.search(NOHAND.sub("", text[big.end():] + after)) for w in (HAND, FACE))
             if not hand or (face and face.start() < hand.start()):
                 text = "臉部特寫" + text[big.end():]
         parts, rest, moved = [x.strip() for x in re.split("[，,、；;]", text.strip().split("。")[0]) if x.strip()], [], False

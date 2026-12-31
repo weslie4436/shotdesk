@@ -303,6 +303,7 @@
     /* 特寫的是臉還是手：看這一格寫了什麼。沒寫到手和東西的就是臉 */
     const zoom = (x, what) => {
       if (!/^(?:大?特寫|E?CU|CLOSE[- ]?UP)$/i.test(x)) return x;
+      what = what.replace(/手持|對手(?![機上裡])|[歌助選新高水兇殺幫]手(?![機上裡])|分手|住手|手忙腳亂|手足無措|指[導責示望揮]|桌[前邊旁]|包[圍容括含]/g, "");      /* 有「手」「桌」，可是不是在拍手和東西 */
       const hand = what.search(/手|指|稿|紙|桌|筆|杯|鍵盤|螢幕|信封|錢|證件|袋|盒|包/), face = what.search(/臉|表情|眼|嘴|淚|眉|笑|哭|抬頭|低頭|看|盯|瞪|愣|[：:]/);
       return hand >= 0 && (face < 0 || hand < face) ? x : "臉部特寫";
     };
@@ -322,7 +323,7 @@
       while (l.length && (!bare(l[0]) || lensy(bare(l[0])))) { const x = bare(l.shift()); if (x) got.push(x); }
       let rest = l.join("").trim();
       if (got.length && rest && (all || (!VERB.test(rest) && !/[：:「『“"（(]/.test(rest)))) { got.push(bare(rest)); rest = ""; }      /* 「特寫：F001的手」：在講拍哪裡，不是動作 */
-      if (got.length) lens(got.map((x) => zoom(x, got.slice(1).join() + rest || ahead())), all || got.every(move));
+      if (got.length) lens(got.map((x) => zoom(x, got.slice(1).join() + (rest || " " + ahead()))), all || got.every(move));
       else if (rest && (all || (top && !VERB.test(rest) && !/[。！？!?：:「]/.test(rest)))) { skip(all ? "運鏡" : "標題", rest); rest = ""; }
       if (rest) one(rest, true);
     };

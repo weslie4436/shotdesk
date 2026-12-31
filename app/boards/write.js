@@ -155,15 +155,23 @@
     for (const j of A.jobs.filter((x) => x.kind === "write" && x.scene === s.id)) SD.dropJob(j.id);
     SD.addJob("write", { scene: s.id, idea: named(idea), ...SD.seesOf(s), ...(t ? { text: give } : {}) }); SD.say(on() ? "副導開始寫了" : "記下來了，電腦接上後副導會先做這件");
   };
+  /* 補齊的時候台詞該照抄。模型偶爾會動到，動了哪幾句要講 */
+  const bare = (x) => x.replace(/[^\u3400-\u9fffA-Za-z0-9]/g, ""), says = (s, text) => SD.parseScript(text, A.lib.people, SD.camsOf(s)).filter((x) => x.type === "line" && x.kind === "say" && bare(x.text)).map((x) => ({ text: x.text, key: (x.who || x.name || "") + "：" + bare(x.text) }));
+  /* 整份劇本貼到「想法」那格：副導會當成想法重寫，台詞就不是他寫的了。有鏡頭、名單上的人講了兩句、或同一個人講了兩次，才算劇本；「開頭：…結尾：…」是大綱 */
+  const whole = (s) => {
+    const x = s.idea || ""; if ((x.match(/\n/g) || []).length < 2) return false;
+    const l = SD.parseScript(x, A.lib.people, SD.camsOf(s)), say = l.filter((r) => r.type === "line" && r.kind === "say"), by = say.map((r) => r.who || r.name).filter(Boolean);
+    return say.length > 1 && (l.some((r) => r.type === "cam") || say.filter((r) => r.who).length > 1 || new Set(by).size < by.length);
+  };
+  const down = (s) => { edit("搬到劇本", (sc) => { sc.script = (sc.script.trim() ? sc.script.replace(/\s+$/, "") + "\n\n" : "") + sc.idea.trim(); sc.idea = ""; }); SD.say("搬到下面的劇本了", { label: "復原", run: SD.undo }); };
   const idea = (s) => {
     const j = draft(s), busy = j && (j.state === "queued" || j.state === "running" || j.state === "wait"), had = !!s.script.trim();
     return h("div", { class: "idea", key: "idea" }, where(s), SD.text(s.idea, (v) => edit("改想法", (sc) => { sc.idea = v; }, "idea" + s.id), { area: SD.small() ? 3 : 2, label: "一句想法", place: "一句想法就好，其他的副導補。例：主播播到一半，發現稿子拿反了，她硬撐著笑，助理衝進來要換稿子。" }),
+      whole(s) && h("p", { class: "sm warn whole", key: "whole" }, "這看起來是整份劇本。留在這格，副導會重寫，台詞會變。", SD.btn(had ? "接到下面的劇本後面" : "搬到下面的劇本", () => down(s), { txt: true })),
       h("div", { class: "row wrap" }, busy ? [h("span", { class: "sm grow" }, j.state === "running" ? "副導正在寫，寫好會出現在這裡" : on() ? "排給副導了" : "等電腦接上，副導會先寫這場"), j.state !== "running" && SD.btn("不要了", () => SD.dropJob(j.id), { txt: true })]
         : [SD.btn(had ? "照想法寫一份新的" : "交給副導", () => ask(s), { title: "用你電腦裡的本地模型，把想法補成一整場：鏡頭、走位、動作、台詞" }), had && SD.btn("把下面這份補齊", () => ask(s, s.script), { title: "你寫好的台詞照抄，缺的鏡頭、走位、動作、停頓幫你補" }),
           j && j.state === "failed" ? h("span", { class: "sm bad grow" }, "副導沒寫成：" + (j.say || "沒說原因")) : h("span", { class: "sm dim3" }, "它照", SD.btn("你的規則", () => SD.go({ board: "setup" }), { txt: true, title: "固定鏡位、有人衝進來、擋鏡頭這些，在進階設定改" }), "補，寫好先給你看，不會蓋掉你寫的。")]));
   };
-  /* 補齊的時候台詞該照抄。模型偶爾會動到，動了哪幾句要講 */
-  const bare = (x) => x.replace(/[^\u3400-\u9fffA-Za-z0-9]/g, ""), says = (s, text) => SD.parseScript(text, A.lib.people, SD.camsOf(s)).filter((x) => x.type === "line" && x.kind === "say" && bare(x.text)).map((x) => ({ text: x.text, key: (x.who || x.name || "") + "：" + bare(x.text) }));
   const written = (s) => {
     const j = draft(s), had = s.script.trim();
     if (!j || j.state !== "done") return null;
