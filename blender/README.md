@@ -61,11 +61,11 @@
 
 ```
 1. python get.py --to 材質資料夾                             攝影棚的材質，這裡也會用到
-2. python get.py --to 材質資料夾 --list stuff_sets.json      再加 55 MB
+2. python get.py --to 材質資料夾 --list stuff_sets.json      再加 59 MB。在雲端對話裡要先問他，看 knowledge/scenes.md 的「接手」
 3. python sets.py --set SET21 --stuff 材質資料夾 --raw 光 --out 成品     蓋起來、每個機位拍三種時段、洗成手機照片
 ```
 
-`sets.py` 要用裝了 `bpy` 的 Python 跑。`--cams A,B`、`--lights L1` 只拍幾張，`--wide 360 --samples 10` 試拍快很多。正式的用 `--big --samples 8`；又暗又隔著玻璃的那幾張（主管室晚上、男廁傍晚）用 `--samples 32`，不然亮著的窗戶會糊掉。
+`sets.py` 要用裝了 `bpy` 的 Python 跑。`--cams A,B`、`--lights L1` 只拍幾張，`--wide 360 --samples 10` 試拍快很多。正式的用 `--big --samples 8`；又暗又隔著玻璃的那幾張（主管室晚上、男廁傍晚）用 `--samples 32`，不然亮著的窗戶會糊掉。小吃店整間都要高一點，數字在 `knowledge/scenes.md` 的「接手」。
 只改曝光、色溫、噪點：改 `sets.py` 最上面的 `LOOK`，不帶 `--stuff` 再跑一次，不用重拍。
 `成品` 裡的檔名開頭是場景編號，旁邊有一張 `cams.json`，所以整個資料夾可以直接拖到 `setup/匯入空景.cmd` 上。要給手機放的，加 `--jpg`，檔案小很多。
 

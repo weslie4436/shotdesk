@@ -118,6 +118,24 @@ class Stuff(unittest.TestCase):
         old = {j[1]: j[3] for j in get.listing()}
         self.assertEqual([j[1] for j in jobs if old.get(j[1], j[3]) != j[3]], [])
 
+    def test_used(self):
+        """程式用到的現成物件和材質都要在下載清單裡。店到店的手推車漏過：手上早就有那個檔，換一台機器才會停下來。"""
+        have = {j[1].split("/")[0] for j in get.listing() + get.listing(os.path.join(HERE, "stuff_sets.json"))}
+        where = {"place": 0, "asset": 0, "image": 0, "leak": 1, "leafmat": 1, "surface": 2, "S": 2, "cloth_mat": 2, "glass": 3}      # 名字是第幾個參數
+        used = {}
+        for f in sorted(f for f in os.listdir(HERE) if f.endswith(".py")):
+            for n in ast.walk(code(f)):
+                if not isinstance(n, ast.Call):
+                    continue
+                i = where.get(getattr(n.func, "attr", getattr(n.func, "id", "")))
+                names = [n.args[i]] if i is not None and len(n.args) > i else []
+                names += [k.value.elts[0] for k in n.keywords if k.arg in ("smudge", "scratch") and isinstance(k.value, ast.Tuple)]
+                for a in names:
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                        used.setdefault(a.value, f)
+        self.assertGreater(len(used), 40)
+        self.assertEqual({k: f for k, f in used.items() if k not in have}, {}, "程式有用到，下載清單沒有")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 {
  "checked": "2026-12-30",
  "license": "CC0",
- "note": "學校、銀行、辦公室多用到的現成物件和材質。全部是 CC0：可以商用，不用標出處。格式跟 stuff.json 一樣，版本固定，每個檔案都有檢查碼。",
+ "note": "攝影棚以外的場景多用到的現成物件和材質。全部是 CC0：可以商用，不用標出處。格式跟 stuff.json 一樣，版本固定，每個檔案都有檢查碼。",
  "from": "https://raw.githubusercontent.com/zuujis-cc0/{repo}/{commit}/{path}",
  "commits": {
   "ambientcg-atlases": "1e7b01d26d85826f562a70e8de57afcf7142a4fb",
@@ -16,6 +16,7 @@
   "polyhaven-models-containers-and-storage": "d89e0a55fbf5f46f4991ac72221ac9cef963e1aa",
   "polyhaven-models-electronics-and-appliances": "95bfc12e621076280c23c01a852cec6b6af43b9e",
   "polyhaven-models-food-and-kitchen": "33cd0a1a44cb29ec77ebee0b752dbea59383dbcc",
+  "polyhaven-models-furniture": "fd6b632966e74fc85721a912077fdd70d070fc04",
   "polyhaven-models-industrial-and-infrastructure": "776f9d5712af8b4dd8244cf9b6006f5d42157de8",
   "polyhaven-models-leisure": "f5dc817da202ce07aefe32d51ee96921c0daa909",
   "polyhaven-models-nature-3": "954e2f5d40b12fe0221e61f7bf066b8403bca296",
@@ -272,6 +273,42 @@
      "as": "textures/plunger_nor_gl_1k.jpg",
      "bytes": 496565,
      "sha256": "bef4a6ed90847669cf6253c4910ed94e366d25e889a97dacd448eccce3a490c4"
+    }
+   ]
+  },
+  {
+   "name": "hand_truck",
+   "repo": "polyhaven-models-furniture",
+   "files": [
+    {
+     "path": "hand_truck/1k/hand_truck.bin",
+     "as": "hand_truck.bin",
+     "bytes": 535704,
+     "sha256": "2a7ca50cdfac207defa68f71600f37e7cdd05d35bc94139df5269ea7d8b7a214"
+    },
+    {
+     "path": "hand_truck/1k/hand_truck_1k.gltf",
+     "as": "hand_truck_1k.gltf",
+     "bytes": 2754,
+     "sha256": "303029ba829f2975ebed80f6f36e38d57cec87379e7214fcfb7d8e6e921c8e58"
+    },
+    {
+     "path": "hand_truck/1k/textures/hand_truck_arm_1k.jpg",
+     "as": "textures/hand_truck_arm_1k.jpg",
+     "bytes": 894412,
+     "sha256": "30ceadb1fa303f36dc0372a5681203e69715546219838e1bc0634c274407204c"
+    },
+    {
+     "path": "hand_truck/1k/textures/hand_truck_diff_1k.jpg",
+     "as": "textures/hand_truck_diff_1k.jpg",
+     "bytes": 802329,
+     "sha256": "a1c528e0c88a03a96b89215eab228083f9dd66a502174936bccc0fe427ce345a"
+    },
+    {
+     "path": "hand_truck/1k/textures/hand_truck_nor_gl_1k.jpg",
+     "as": "textures/hand_truck_nor_gl_1k.jpg",
+     "bytes": 944148,
+     "sha256": "8674bbaa5562c24efceef0ab77f374ffe32fa583ef5dc2a44846305aa0fd8f79"
     }
    ]
   },
