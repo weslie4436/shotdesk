@@ -171,7 +171,7 @@ class Sitting:
         job, n = {"id": "exam-" + q["key"], **q["job"]}, itertools.count()
         made = [(os.path.splitext(s["pic"])[0], os.path.join(self.folder, s["pic"]), {}) for s in row["shots"]]
         own = self.crew.own(self.crew.sheet(job)[1][0]) if locked(q, row) else None
-        back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)), own=own)}
+        back = {m["face"]: (path, m) for _, path, m in self.crew.heads.after(made, lambda: self.crew.faces(job), lambda: "%s-again%d" % (q["key"], next(n)), own=own, calm=bool(job.get("person")))}
         if any(s["like"] and not m.get("like") for s, (_, _, m) in zip(row["shots"], made)):
             raise RuntimeError("臉比不成")
         for s, (name, _, m) in zip(row["shots"], made):

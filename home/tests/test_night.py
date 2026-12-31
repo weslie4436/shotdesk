@@ -175,7 +175,7 @@ class NightTest(unittest.TestCase):
         self.film(self.cut(1, first=None, on=False))
         self.cast({"id": "ACT01", "name": "甲", "sex": "F", "age": 30, "height": 160, "img": {"anchor_head": "ACT01_anchor_head"}, "local": False})
         self.see.at, self.see.away, looked = datetime.datetime(2026, 12, 30, 15, 0), 0, []
-        self.n.heads.after = lambda made, *_: looked.append(len(made)) or []
+        self.n.heads.after = lambda made, *a: looked.append((len(made), a[-1])) or []
         use = {k: models.names(self.cfg, seat=k)["still"]["model"] for k in models.STILLS}
         self.assertNotEqual(use["rough"], use["still"])
         self.s.add_job("F001", "still", "s1", scene="SC01", cut="C010", which="first", count=2)
@@ -184,7 +184,7 @@ class NightTest(unittest.TestCase):
         self.go()
         drawn = [(use["rough"] in str(g), sum(x["class_type"] == "SaveImage" for x in g.values())) for g in self.e.sheets]
         self.assertEqual(drawn, [(True, 3), (False, 2), (False, 1)], "看構圖的先出")
-        self.assertEqual(looked, [2, 1])
+        self.assertEqual(looked, [(2, False), (1, True)], "定裝照的表情不用跟原本一樣")
         pics = self.s.media("F001_SC01_C010_S")
         self.assertEqual([(m.get("rough", False), m["model"]) for m in pics], [(True, use["rough"])] * 3 + [(False, use["still"])] * 2)
         self.assertFalse(any(m.get("rough") for m in self.s.media("ACT01_S")))
@@ -791,7 +791,7 @@ class NightTest(unittest.TestCase):
         self.s.save_library({**lib, "wardrobe": [{"id": "W01", "name": "藍套裝", "text": "藍色西裝", "sex": "F", "img": "W01_pic"}]}, rev)
         self.see.at, self.see.away = datetime.datetime(2026, 12, 30, 15, 0), 0
         owns, real = [], self.n.heads.after                                      # 臉是他自己照片上的那幾張，比臉要拿那張照片當底，不能再貼
-        self.n.heads.after = lambda made, who, new, draw=None, own=None: (owns.append(own and os.path.basename(own)), real(made, who, new, draw, own))[1]
+        self.n.heads.after = lambda made, who, new, draw=None, own=None, calm=False: (owns.append(own and os.path.basename(own)), self.assertTrue(calm, "定裝照"), real(made, who, new, draw, own, calm))[2]
         wide = lambda path, t=.5, top=0: test_body.wide(cv2.copyMakeBorder(cv2.imread(path), top, 0, 0, 0, cv2.BORDER_CONSTANT), t, test_body.BODY)      # noqa: E731
         for n, moved in ((1, True), (2, False)):
             self.s.add_job("", "still", "p%d" % n, person="ACT0%d" % n, view="outfit", wear="W01", count=1)
@@ -859,7 +859,7 @@ class NightTest(unittest.TestCase):
         self.see.at, self.see.away, self.cfg["models"]["still"] = datetime.datetime(2026, 12, 30, 15, 0), 0, "qwen25"
         fakes.stock(self.cfg)
         owns, real = [], self.n.heads.after
-        self.n.heads.after = lambda made, who, new, draw=None, own=None: (owns.append(own), real(made, who, new, draw, own))[1]
+        self.n.heads.after = lambda made, who, new, draw=None, own=None, calm=False: (owns.append(own), real(made, who, new, draw, own, calm))[1]
         for k, more in enumerate(({"view": "outfit", "wear": "W01"}, {"view": "outfit", "text": "外套滑到手肘"})):
             self.s.add_job("", "still", "p%d" % k, person="ACT01", count=1, **more)
             self.go()
