@@ -486,7 +486,14 @@ class Night:
         self.engine.start()
         began = time.time()
         refs, slack = self.copies(pics)
-        area = self.room(j, size, use)
+        first = next((x for x in pics[:1] if j.get("which") == "last" and x != j.get("layout")), None)      # 尾幀改的是挑好的那張首幀
+        lines = any(isinstance(x, prompt.Lines) for x in pics)
+        area = self.room(j, size, use, first, lines)
+        if lines and not area:                        # 站位圖跟空景對不起來，骨架線沒地方畫：退回去看灰色假人，整張畫
+            text, pics, size, owner, folder, more = self.sheet({**j, "grey": True})
+            refs, slack = self.copies(pics)
+        if area and area.get("look"):                 # 給它看的站位圖換成骨架線那張；人太小、放大那一塊來畫的，站位圖和首幀都換成同一塊
+            refs = [area["look"] if x == j["layout"] else area.get("first", r) if x == first else r for r, x in zip(refs, pics)]
         if more.get("kept"):                          # 選角換衣服：從他自己的照片開始畫，只放開下巴以下
             area, lost = self.change(pics, refs, size, use)
             slack += [x for x in lost if x not in slack]
@@ -522,9 +529,12 @@ class Night:
     def copies(self, pics, name="s"):
         """要給模型看的圖放進引擎。模型照圖抄身材，所以衣服圖和他的全身照先推成這個人的身材；認臉的近照先裁到只剩頭。回傳 (檔名, 誰的沒推成)。"""
         refs = [self.picture(x, "%s%d.png" % (name, k)) for k, x in enumerate(pics)]
+        suits = [(r, self.picture(x.suit, "suit_" + r), x.suit) for r, x in zip(refs, pics) if isinstance(x, prompt.Both)]      # 一個人一張的：頭和衣服各自弄好，最後才拼
         self.heads.only([os.path.join(self.engine.work, "input", r) for r, x in zip(refs, pics) if isinstance(x, prompt.Head)])
-        copied = [(r, x) for r, x in zip(refs, pics) if getattr(x, "who", None)]
+        copied = [(r, x) for r, x in [*zip(refs, pics), *(s[1:] for s in suits)] if getattr(x, "who", None)]
         done = body.fit([{"pic": os.path.join(self.engine.work, "input", r), "who": x.who, "base": x.base, "head": x.head, "view": x.view} for r, x in copied])
+        for head, suit, _ in suits:
+            room.beside(*(os.path.join(self.engine.work, "input", r) for r in (head, suit)))
         return refs, list(dict.fromkeys(x.who["id"] for (_, x), ok in zip(copied, done) if ok is False))
 
     def change(self, pics, refs, size, use):
@@ -575,11 +585,13 @@ class Night:
         m = next((m for m in self.store.media(mid) if m["id"] == mid), {}) if mid else {}
         return mid if m.get("rough") and m.get("layout") and m["layout"] == j.get("layout") and self.store.media_path(mid) else None
 
-    def room(self, j, size, use):
+    def room(self, j, size, use, first=None, lines=False):
         """只畫人站的地方要用的那幾張圖。不能這樣畫就回 None。會自己改照片的那幾顆，人那一塊從雜訊畫起（fresh），從灰模開始它會把假人留在圖上；有他挑好的構圖就從那張開始。"""
         plate, kind = self.plate(j), graph.STILL[use["still"]["like"]]
         draft = self.draft(j) if plate else None
-        made = plate and room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, kind["step"]), os.path.join(self.engine.work, "input"), draft and self.store.media_path(draft))
+        there = sorted(self.seen(j["layout"]) or [], key=lambda r: -(r.get("far") or 0)) if lines else []
+        bones, front = [r["bones"] for r in there if r.get("bones")], [b for r in there for b in r.get("front") or []]      # 給它看骨架線，不給灰色假人
+        made = plate and room.make(self.store.media_path(j["layout"]), self.store.media_path(plate), graph.canvas(size, kind["step"]), os.path.join(self.engine.work, "input"), draft and self.store.media_path(draft), kind.get("small", 0), first and self.store.media_path(first), bones, front)
         return {**made, "fresh": bool(kind.get("edit") and not draft)} if made else None
 
     def seen(self, mid):
@@ -614,10 +626,13 @@ class Night:
         return self.kind(seat).get("most", 6)
 
     def crowded(self, j, who):
-        """有的靜圖模型一次只畫得對一個人（graph.STILL 的 alone）。這一格有兩個以上就不要白畫，講清楚讓他選。"""
+        """有的靜圖模型看灰色假人的時候，一次只畫得對一個人（graph.STILL 的 alone）。這一格有兩個以上就不要白畫，講清楚怎麼辦。看骨架線的不會走到這裡。"""
         seat = self.which_still(j)
         if len(who) > 1 and self.kind(seat).get("alone"):
-            raise Broken("這一格有 %d 個人，%s 一次只畫得對一個人（考過），所以沒有畫。到進階設定把「%s」換一顆再出，或拆成一個人一個 cut" % (len(who), models.pick(self.cfg, seat)["name"], models.role(models.table(), seat)["name"]))
+            name = models.pick(self.cfg, seat)["name"]
+            if self.plate(j) and not j.get("grey"):
+                raise Broken("這一格有 %d 個人，站位圖是舊的，沒有記手腳在哪，%s 會畫錯人，所以沒有畫。把網頁重新整理，這一格再出一次就好" % (len(who), name))
+            raise Broken("這一格有 %d 個人，%s 一次只畫得對一個人（考過），所以沒有畫。到進階設定把「%s」換一顆再出，或拆成一個人一個 cut" % (len(who), name, models.role(models.table(), seat)["name"]))
 
     def sheet(self, j):
         """一張出圖的單子要寫什麼字、給哪幾張圖看、多大、放哪裡。那個 cut 或那個人已經不在就回 None。"""
@@ -635,10 +650,10 @@ class Night:
         before, at = before if before and self.store.media_path(before) else None, self.seen(j.get("layout"))
         s = prompt.Script(film, sc, i, lib, graph.clip(sc, i), say=self.words, seen={**({"first": self.seen(before)} if before else {}), **({which: at} if at else {})})
         there = s.on("first") if before else []                                    # 尾幀是改挑好的那張首幀，人本來就在上面，不算
-        if any(w not in there for w in s.shown(which)):
-            self.crowded(j, s.shown(which))
         kept = was.get("suit") or {} if before else None
-        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)), edit=self.kind(self.which_still(j)).get("edit"), draft=self.draft(j), kept=kept)
+        text, pics = s.still(which, layout=j.get("layout"), before=before, real=bool(j.get("real")), most=self.most(self.which_still(j)), room=bool(self.plate(j)), edit=self.kind(self.which_still(j)).get("edit"), draft=self.draft(j), kept=kept, grey=bool(j.get("grey")))
+        if any(w not in there for w in s.shown(which)) and not any(isinstance(x, prompt.Lines) for x in pics):      # 看骨架線的，兩個人也畫得對
+            self.crowded(j, s.shown(which))
         w, h = core.R["sizes"][film.get("ratio") or "9:16"]
         return text, pics, (800, 1440) if h > w else (1440, 800), core.full(film, sc, sc["cuts"][i]), self.store.scene_dir(film["id"], sc["id"], "stills"), {"which": which, "suit": s.worn(which, kept), "place": sc.get("place") or "SET01", **({"seen": at} if at else {}), **({"layout": j["layout"]} if j.get("layout") else {})}      # 照哪張站位圖畫的：之後要照這張構圖出正式的，才知道站位有沒有改過
 

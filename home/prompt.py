@@ -72,7 +72,22 @@ def near(p):
     return mid and Head(mid)
 
 
-HANDS = " Do not copy the pose of that body: the arms and hands are exactly where the mannequin has them."      # 會自己改照片的那幾顆連衣服圖的姿勢也抄（實測過：西裝那張手交握在前面，畫出來就交握放在桌上）
+HANDS = " Do not copy the pose of that body: the arms and hands are exactly where the %s has them."      # 會自己改照片的那幾顆連衣服圖的姿勢也抄（實測過：西裝那張手交握在前面，畫出來就交握放在桌上）
+
+
+class Lines(str):
+    """站位圖的編號。給模型看之前要換掉：不是灰色假人那張，是空的房間上畫骨架線（night.room、room.figure）。"""
+
+
+class Both(Head):
+    """一個人一張：左邊是裁到只剩頭的近照，右邊是衣服，或他穿著這一套的全身照（night.copies 拼的）。一次只看得懂三張的那顆，兩個人同框的時候，
+    站位圖加兩張臉就滿了，衣服只剩用寫的，畫出來就不是他給的那套。suit 是右邊那張。"""
+    suit = None
+
+
+BOTH = ("@ shows %s twice, side by side on a plain background: the head up close on the left, %s on the right. Keep this exact face, age, skin%s"
+        " Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. The body on the right already has the right height and build, so keep its proportions."
+        " Copy nothing else from it: not the plain background, not the pose, not anything held in the hands. Draw this person only once.")
 
 
 class Fit(str):
@@ -151,14 +166,21 @@ EDIT = ("@ is the photo of %s to edit%s. %s Keep the same person: %s. "
         "Keep the body, height, build, hands, pose, direction, size and place in the frame, the background and the light exactly as in that photo.")
 KEEP = "Keep the room, the furniture, the objects, the light, the camera angle and the framing exactly as they are."
 PLAIN = R["look"]["still"].replace(" and small blemishes", "")          # 會自己改照片的那幾顆：寫了瑕疵、寫了痣，它會畫過頭，變成一片黑點（實測過）。臉上有什麼照照片就好
+TIDY = PLAIN.replace(" ordinary clutter in the room,", "")            # 房間已經是照片了，再講「房間有點雜物」，它會自己加東西（實測過：桌上憑空多一盤點心）
 GARMENT = "@ is only for the clothes%s. Copy the garments, their colours, fabric, length and shoes, and whatever is worn on the head or neck. The body in that picture already has the right height and build, so keep its proportions. Copy nothing else from it: not the hair, not anything held in the hands, not the person."      # 衣服圖給它看之前推成這個人的身材了（garment），所以身材也照它
 
 ENDS = {"mid": "the shoulders", "bob": "the chin"}      # 頭髮到哪裡為止。衣服圖上那個人是長髮，2511 會照著抄，這句擋不住（實測過）；真的有用的是不給它看那張。留著是多講一次
 
 
-def stand_in(n, faces, wear):
+def stand_in(n, faces, wear, lines=False):
     """會自己改照片的那幾顆，站位圖講成「要改的那張照片」：假人整個換掉，一樣一樣點名，不然它會留一半。
-    faces 是每個人的臉都看得到；看不到的不能講眼睛嘴巴，講了會把人轉過來。wear 是衣服照哪裡：下面寫的，還是首幀那張。"""
+    faces 是每個人的臉都看得到；看不到的不能講眼睛嘴巴，講了會把人轉過來。wear 是衣服照哪裡：下面寫的，還是首幀那張。
+    lines 是站位圖上畫的是骨架線（room.figure），不是假人：灰色假人只有坐主播桌那種又大又正面的換得掉，站著的、站遠的它原封不動留著（實測過）。"""
+    if lines:
+        a, it, each = ("coloured stick figures drawn on it that mark where the people are", "every stick figure", "") if n > 1 else ("a coloured stick figure drawn on it that marks where the person is", "the stick figure", "")
+        return ("@ is the photo to edit. It shows the real room, with %s. Replace %s with the real living person described below, at exactly the same position, size, pose and direction as the stick figure: that person's own %shair and skin, "
+                "%sreal hands, and real clothes on the upper body and on the legs, the clothes %s, with natural contact shadows. None of the coloured lines and dots may be left. %s"
+                % (a, it, "face, " if faces else "", "a real face with eyes and a mouth, " if faces else "real hair, ", wear, KEEP))
     a, all_, it, each = ("grey mannequins", "every mannequin", "the mannequins", "Every person is at exactly the same position, size, pose and direction as the mannequin there") if n > 1 else (
         "a grey mannequin", "the whole mannequin", "the mannequin", "The person is at exactly the same position, size, pose and direction as the mannequin")
     return ("@ is the photo to edit. It shows the real room with %s in it. Replace %s with the real living person described below: that person's own %shair and skin, wearing the clothes %s. "
@@ -166,15 +188,17 @@ def stand_in(n, faces, wear):
             % (a, all_, "face, " if faces else "", wear, it, "a real face with eyes and a mouth, " if faces else "real hair, ", each, KEEP))
 
 
-def moves(n, gone):
+def moves(n, gone, lines=False):
     """會自己改照片的那幾顆出尾幀：要改的是挑好的首幀，只換姿勢；站位圖只拿來看姿勢（下面那句）。反過來把站位圖當要改的那張，它會把假人的灰褲子抄下來（實測過）。
     gone 是首幀上有、這張已經不在的人。"""
-    who, move, its = ("people", "every person moves", "the grey mannequin of that person") if n > 1 else ("person", "the person moves", "the grey mannequin")
-    return ("@ is the photo to edit. It is the opening frame of this same shot. Keep the same %s: the same face, hair, body and every garment with its colour. %s Change only the pose: %s into the pose of %s in Image 2, at exactly the same position and size as the mannequin.%s"
-            % (who, KEEP, move, its, " Take %s out of the picture." % join(gone) if gone else ""))
+    doll = "coloured stick figure" if lines else "grey mannequin"
+    who, move, its = ("people", "every person moves", "the %s of that person" % doll) if n > 1 else ("person", "the person moves", "the " + doll)
+    return ("@ is the photo to edit. It is the opening frame of this same shot. Keep the same %s: the same face, hair, body and every garment with its colour. %s Change only the pose: %s into the pose of %s in Image 2, at exactly the same position and size as the %s.%s"
+            % (who, KEEP, move, its, doll.split(" ", 1)[1], " Take %s out of the picture." % join(gone) if gone else ""))
 
 
 GUIDE = "@ is only a guide for the pose. Copy nothing else from it: not the grey colour, not the smooth surface."
+TRACE = "@ is the same room, empty, with the pose drawn on it as coloured lines. It is only a guide for the pose. None of the coloured lines and dots may be left in the photo."
 
 
 class Script:
@@ -582,13 +606,13 @@ class Script:
             "non_diegetic_music: N/A"])
 
     # ------------------------------------------------------------ 出首尾幀靜圖
-    def still(self, which, layout=None, before=None, real=False, most=6, room=False, edit=False, draft=None, kept=None):
+    def still(self, which, layout=None, before=None, real=False, most=6, room=False, edit=False, draft=None, kept=None, grey=False):
         """靜圖的提示詞和要給它看的圖。回傳 (提示詞, [圖的編號])。most 是那顆模型一次看得懂幾張，多的從最不要緊的開始拿掉，改用寫的。
         layout 是站位灰模（只抄構圖、站哪裡、多高、什麼姿勢）；real 是那張圖的背景已經是攝影棚的空景圖，只有人是灰模；before 是這個 cut 已經選好的首幀，出尾幀時照著它改，衣服和場景才不會跑。
         room 是只畫人站的地方、背景蓋回空景原圖（home/room.py），空景就不用再給它看一次。
         edit 是這顆會自己改照片（graph.STILL）：第一張就講成「要改的照片」、要改什麼先講清楚，不然它會把灰色假人照抄下來（實測過）。
         draft 是他挑好的構圖（看構圖的那顆畫的）：寫了 draft 的那幾顆照它改，只把人換成本人，不看站位灰模。
-        kept 是首幀上記的：誰穿哪一套（worn 寫的）。"""
+        kept 是首幀上記的：誰穿哪一套（worn 寫的）。grey 是骨架線畫不出來，退回去給它看灰色假人。"""
         c, lead = self.cut, (self.cut.get("who") or [None])[0]
         who = self.here = self.shown(which)
         side = sides_of([(w, self.view(which).get(w) or {}) for w in who])
@@ -604,13 +628,14 @@ class Script:
         there = self.on("first") if before else []
         moved = bool(edit and before and base and layout and not draft and who and all(w in there for w in who))
         was = sides_of([(w, self.view("first").get(w) or {}) for w in there])
-        add(0, before, moves(len(who), [" ".join(["the", self.noun(w), *was.get(w, [])[:1]]) for w in there if w not in who]) if moved else "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
+        lines = bool(edit and base and room and layout and not (draft or grey) and who and all((self.view(which).get(w) or {}).get("bones") for w in who))      # 站位圖有帶關節：給它看骨架線，不給假人
+        add(0, before, moves(len(who), [" ".join(["the", self.noun(w), *was.get(w, [])[:1]]) for w in there if w not in who], lines) if moved else "@ is the opening frame of this same shot. Keep the same people, faces, hair, clothes, room, furniture, light, lens and camera position.")
         if moved:
-            add(0, layout, GUIDE + self.spare(which))
+            add(0, Lines(layout) if lines else layout, (TRACE if lines else GUIDE) + self.spare(which, lines))
         elif who and edit and base and not draft:
             same = [w in self.on("first") for w in who] if before else [False]          # 尾幀：首幀上就有的人，衣服照首幀，下面不會再寫一次
-            add(0, layout, stand_in(len(who), all(self.face_seen(which, w) and (self.view(which).get(w) or {}).get("pose") not in COVERED for w in who),
-                                    "of the opening frame" if all(same) else "of the opening frame or, for whoever is not in it, the clothes described below" if any(same) else "described below") + self.spare(which))
+            add(0, Lines(layout) if lines else layout, stand_in(len(who), all(self.face_seen(which, w) and (self.view(which).get(w) or {}).get("pose") not in COVERED for w in who),
+                                    "of the opening frame" if all(same) else "of the opening frame or, for whoever is not in it, the clothes described below" if any(same) else "described below", lines) + self.spare(which, lines))
         elif who and not draft:
             add(0, layout, "@ is the real room with grey mannequins standing in for the people. Keep the room, its furniture, its light and the camera angle exactly as they are. Replace every mannequin with the real person described below, "
                         "at the same position, size, pose and direction, standing or sitting naturally in the room with correct contact shadows." + self.spare(which) if base else
@@ -618,7 +643,7 @@ class Script:
         elif not who:
             add(0, layout, "@ is the real room, empty. Keep the room, its furniture, its light and the camera angle exactly as they are." if base else
                 "@ is a grey model of the empty room. Copy its camera angle and framing, and turn every grey surface into the real room.")
-        about, bodies, face, had = [], {}, {}, there      # had：首幀上已經有的人，照那張抄就好。中間才走進來的，首幀上沒有他，身體和衣服要另外給
+        about, bodies, face, two, had = [], {}, {}, {}, there      # had：首幀上已經有的人，照那張抄就好。中間才走進來的，首幀上沒有他，身體和衣服要另外給
         for w in who:
             p, r = self.people.get(w) or {}, self.view(which).get(w) or {}                    # 你指定的臉和全身是主角的，別人用自己的
             mine = refs.get("face") if w == lead else None
@@ -628,26 +653,36 @@ class Script:
                 add(1, face[w], "@ shows the head of %s, whose face is hidden behind the hands here. Use it only for the hair, the ears and the skin. Do not uncover the face." % name[w])
             elif self.face_seen(which, w):
                 bare = edit and w not in had and self.unhatted(w)
-                add(1, face[w], "@ shows the face of %s. Keep this exact face, age, skin%s" % (name[w], " and every other detail of the face, but nothing that is worn on the head there." + bare_head(p) if bare else " and hair."))
+                same = " and every other detail of the face, but nothing that is worn on the head there." + bare_head(p) if bare else " and hair."
+                add(1, face[w], "@ shows the face of %s. Keep this exact face, age, skin%s" % (name[w], same))
+                two[w] = [len(some) - 1, same]
                 for k, (mid, words) in enumerate(sides(p, name[w]) if w not in had and not edit else ()):      # 位子不夠就先拿掉這兩張。首幀上有的人照首幀，不再多給
                     add(5 + k, mid, words)
             elif not headless(r):                    # 背對鏡頭：臉給了它就會把人轉過來。只拿來看頭髮
                 add(4, face[w], "@ shows the head of %s, who is seen from behind here. Use it only for the hair and the skin. Do not turn the face to the camera." % name[w])
             if w not in had and body and not own:
                 add(3, body, "@ shows the body and clothes of %s. Keep this build and these clothes." % name[w])
+                two[w] = two.get(w, []) + [len(some) - 1, "the whole body in these clothes"]
             elif w not in had:                       # 身材還沒定案：不拿雲端那張身體來湊，照你調的體型和挑的衣服寫。定案了、這場換一套的：全身照只看身材
                 add(4, None if room else body, "@ shows the body of %s. Keep this build and height, but not these clothes." % name[w])      # 只畫人站的地方是從灰模開始畫的，體型已經在裡面。再給身材照，他身上那件的袖長、顏色會跑到這場的衣服上（實測過：西裝變短袖）
-                add(3, garment(own, p), GARMENT % (" of " + name[w]) + (HANDS if edit and layout and not draft else ""))      # 照構圖畫的也要給：構圖上衣服的小圖案本來就糊，沒有原圖對照會畫成別的（實測過：圍裙上的標誌變成不認得的圖）
+                add(3, garment(own, p), GARMENT % (" of " + name[w]) + (HANDS % ("stick figure" if lines else "mannequin") if edit and layout and not draft else ""))      # 照構圖畫的也要給：構圖上衣服的小圖案本來就糊，沒有原圖對照會畫成別的（實測過：圍裙上的標誌變成不認得的圖）
+                two[w] = two.get(w, []) + [len(some) - 1, "the clothes"]
             bodies[w] = (p, body, own)
         if not before and not room and not draft:        # 站位灰模的背景如果已經是真的那個房間，空景圖最不要緊，位子不夠先拿掉它，留給臉
             add(7 if layout and base else 2, refs.get("plate"), "@ is the empty room. Keep its walls, furniture, objects and light.")
+        if edit and sum(bool(m) and rank <= 3 for rank, m, _ in some) > most:                # 臉和衣服擺不下：一個人的頭和衣服拼成一張，兩樣才都看得到
+            for w, l in two.items():
+                if len(l) == 4 and some[l[0]][1] and some[l[2]][1]:
+                    pair = Both(some[l[0]][1])
+                    pair.suit, some[l[2]] = some[l[2]][1], (9, None, "")
+                    some[l[0]] = (1, pair, BOTH % (name[w], l[3], l[1]) + (HANDS % ("stick figure" if lines else "mannequin") if layout and not draft else ""))
         pics, say = fewer(some, most)
         for w, (p, body, own) in bodies.items():
             mark = "" if headless(self.view(which).get(w) or {}) or edit and face[w] in pics else traits(p, self.en, w in had or body in pics or own or self.wears(w), not self.face_seen(which, w))
             if mark:
                 about.append("%s: %s" % (cap(self.short(w)), mark))
             if edit and w not in had and p.get("hair") in ENDS and not headless(self.view(which).get(w) or {}):
-                about.append("The hair of %s ends at %s%s." % (self.short(w), ENDS[p["hair"]], "" if draft else ", exactly as long as the hair of the mannequin"))
+                about.append("The hair of %s ends at %s%s." % (self.short(w), ENDS[p["hair"]], "" if draft or lines else ", exactly as long as the hair of the mannequin"))
             if w not in had and shape(p):                # 全身照、衣服圖都是他的身材了，身高和體型還是要一起寫（他 2026-12-31 講的：全身參考加數字一起餵，不要只餵臉）
                 about.append("%s: %s." % (cap(self.short(w)), shape(p)))
             still_on = self.wore(w, kept) if moved else None
@@ -671,9 +706,9 @@ class Script:
         nobody = "Nobody %sis in the picture." % ("else " if who else "") if not who or len(who) < len(c.get("who") or []) and len(self.on(which)) == len(who) else ""
         note = self.en((self.film.get("look") or {}).get("note"))
         where = "" if before or draft or layout and base or refs.get("plate") in pics else self.setting()
-        roll = self.roll(which, who, side, {w: pics.index(m) + 1 for w, m in face.items() if m in pics and self.face_seen(which, w)}, "The person %s in Image 1" if draft else "The mannequin %s" if layout and layout in pics else "")
+        roll = self.roll(which, who, side, {w: pics.index(m) + 1 for w, m in face.items() if m in pics and self.face_seen(which, w)}, "The person %s in Image 1" if draft else ("The stick figure %s" if lines else "The mannequin %s") if layout and layout in pics else "")
         self.here = self.tag = None
-        look = [PLAIN if edit else R["look"]["still"]] + ([note + "."] if note else [])
+        look = [(TIDY if base or before or draft else PLAIN) if edit else R["look"]["still"]] + ([note + "."] if note else [])
         rest = say + roll + ([nobody] if nobody else []) + ([where] if where else []) + about + pose + [x for x in (open_desk(c, not self.hall, self.sits(which)),) if x] + ["Screens, papers and signs are blank."]
         return " ".join(rest + look if edit else look + rest), pics                          # 會自己改照片的那幾顆，要改什麼放最前面
 
@@ -768,13 +803,16 @@ class Script:
         l = [self.view(which).get(w) or {} for w in self.shown(which)]
         return any((r.get("pose") or "sit").startswith("sit") for r in l)
 
-    def spare(self, which):
+    def spare(self, which, lines=False):
         """副位的椅子不在空景圖裡，圖上那張是灰模，也要講。沒特別擺的話，第二個人就是坐副位（跟 app/data.js 的 SD.fitPeople 一樣）。更衣室沒有副位。"""
         cam, at = self.cut.get("cam") or "A", (self.cut.get("block") or {}).get(which)
         if not self.hall or CAMS.get(cam, {}).get("room"):
             return ""
         sat = len(self.cut.get("who") or []) > 1 if at is None else any(b.get("mark") == "seat2" and (b.get("pose") or "").startswith("sit") for b in at)
-        return " The plain grey chair under the second mannequin is a stand-in as well: make it the same black mesh office chair as the one at the desk." if sat and not self.photo else ""
+        if not sat or self.photo:
+            return ""
+        return " The person on the second seat sits on the same black mesh office chair as the one at the desk; that chair is not in the photo yet." if lines else (
+            " The plain grey chair under the second mannequin is a stand-in as well: make it the same black mesh office chair as the one at the desk.")
 
     def places(self):
         """看參考圖的拍法沒有首幀可以照，站位要寫進去。"""

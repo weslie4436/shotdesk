@@ -18,7 +18,7 @@
 
   /* ---------- 形狀：每個頂點 [x,y,z,nx,ny,nz]，三個一組，附一個深淺 ---------- */
   class Mesh {
-    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：0 是棚本來就有的，1、2、3 是第幾個人，255 是人帶來的椅子
+    constructor() { this.v = []; this.tone = []; this.flat = []; this.zone = []; this.own = []; this.things = []; this.z = 0; this.o = 0; }   // z：現在畫的東西在哪一間，0 是棚，1 是更衣室，打的燈不一樣。o：0 是棚本來就有的，1、2、3 是第幾個人，255 是人帶來的椅子
     tri(a, b, c, tone, flat = 0) { this.v.push(a, b, c); this.tone.push(tone); this.flat.push(flat); this.zone.push(this.z); this.own.push(this.o); }
     quad(a, b, c, d, tone, flat) { this.tri(a, b, c, tone, flat); this.tri(a, c, d, tone, flat); }
     /* 一圈一圈接起來的管子；rings: [{c 中心, x 橫向量, y 縱向量}]，向量長度就是半徑。
@@ -93,6 +93,7 @@
       }
     }
     box(at, size, tone, turn = 0, flat = 0) {
+      if (!this.o) this.things.push({ at, size, tall: size[2], turn });
       const c = Math.cos(turn * D), s = Math.sin(turn * D), [w, d, h] = size.map((n) => n / 2);
       const p = (x, y, z) => [at[0] + x * c - y * s, at[1] + x * s + y * c, at[2] + z];
       const F = [[[-w, -d, -h], [w, -d, -h], [w, -d, h], [-w, -d, h], [0, -1, 0]], [[w, d, -h], [-w, d, -h], [-w, d, h], [w, d, h], [0, 1, 0]],
@@ -106,6 +107,7 @@
     }
     /* neck：瓶子才有，[從多高開始收, 收到剩幾成寬]。不收的話，人站在瓶子後面會多一塊方方的缺口 */
     can(at, size, tone, neck) {
+      if (!this.o) for (const [lo, hi, k] of neck ? [[0, mix(neck[0], 1, 0.35), 1], [mix(neck[0], 1, 0.35), 1, mix(neck[1], 1, 0.25)]] : [[0, 1, 1]]) this.things.push({ at: [at[0], at[1], at[2] + size[2] * ((lo + hi) / 2 - 0.5)], size: [size[0] * k, size[1] * k, size[2] * (hi - lo)], tall: size[2], turn: 0, round: true });
       const [w, , h] = size, up = (t, k = 1) => ({ c: [at[0], at[1], at[2] + h * (t - 0.5)], x: [(w / 2) * k, 0, 0], y: [0, (w / 2) * k, 0] });
       this.loft(neck ? [up(0), up(neck[0]), up(mix(neck[0], 1, 0.6), neck[1]), up(1, neck[1])] : [up(0), up(1)], tone, 14);
     }
@@ -310,6 +312,9 @@
       if (who.hair === "bun") mesh.ball(add(add(hc, hf, -hd * 1.12), hu, h * 0.12), sv(hr, h * 0.16), sv(hf, h * 0.15), sv(hu, h * 0.16), hair, 10);
       if (who.hair === "cap") mesh.ball(add(add(hc, hu, h * 0.3), hf, hd * 0.75), sv(hr, hw * 0.95), sv(hf, h * 0.24), sv(hu, h * 0.025), hair, 12);
 
+      /* 關節在哪，照骨架圖通用的 18 點順序：鼻子、脖子、右肩肘腕、左肩肘腕、右髖膝踝、左髖膝踝、右眼、左眼、右耳、左耳。會自己改照片的靜圖模型看這個擺姿勢，不看灰色假人（home/room.py 的 figure） */
+      const J = (spot.bones = [add(add(hc, hf, hd * 1.05), hu, -h * 0.09), neck]), joint = (at, l) => l.forEach((q, k) => { J[at + k] = q; });
+      joint(14, [...[1, -1].map((s) => add(add(add(hc, hf, hd * 0.9), hr, s * hw * 0.41), hu, h * 0.03)), ...[1, -1].map((s) => add(add(hc, hr, s * hw), hu, -h * 0.03))]);
       /* 手 */
       const deskZ = ((set || {}).desk || { top: 0.74 }).top + 0.03;
       for (const s of [-1, 1]) {
@@ -320,6 +325,7 @@
         const [E, hand] = bend(S, T, 0.168 * H, 0.152 * H, add(add([0, 0, -1], rt, s * (pose.el ? pose.el[0] : mix(0.22, 0.6, Math.max(sit, pose.desk)))), fw, pose.el ? pose.el[1] : -0.6));      // el：手肘往旁邊、往前面彎多少，抱胸才用得到
         mesh.limb(S, b.arm * 1.16, E, b.arm * 0.96, body);
         mesh.limb(E, b.arm * 0.94, hand, b.arm * 0.68, who.top === "rolled" ? skin : body);
+        joint(s > 0 ? 2 : 5, [S, E, hand]);
         const dv = unit(sub(hand, E));
         spot.hands.push(add(hand, dv, 0.03 * H));
         mesh.limb(add(hand, dv, 0.004 * H), b.arm * 0.6, add(hand, dv, 0.045 * H), b.arm * 0.5, skin, 8);
@@ -329,6 +335,7 @@
         const A = add(add(pel, rt, s * b.hips * 0.52), [0, 0, -1], 0.012 * H), st2 = pose.step * (s < 0 ? 1 : -1), up = s > 0 ? pose.lift : 0;
         const F = W(mix(s * b.hips * 0.55, b.m ? s * b.hips * 0.75 : s * 0.03 * H + 0.035 * H, sit), mix(0.17 * st2 * H, 0.225 * H, sit), 0.045 * H + Math.max(0, -st2) * 0.03 * H + up * H);
         const ll = ((b.hip - 0.057 * H) / 2) * 1.004, [K, foot] = bend(A, F, ll, ll, add(fw, [0, 0, 1], 0.3));
+        joint(s > 0 ? 8 : 11, [A, K, foot]);
         mesh.limb(A, b.leg, K, b.leg * 0.7, dark); mesh.limb(add(K, sub(foot, K), 0.02), b.leg * 0.665, foot, b.leg * 0.44, dark);
         const toe = add([foot[0], foot[1], (0.022 + up) * H], fw, 0.105 * H);
         mesh.limb([foot[0], foot[1], (0.024 + up) * H], 0.024 * H, toe, 0.018 * H, 0.14, 8);
@@ -519,7 +526,7 @@
       }
       for (let j = 1; j + 1 < C.length; j++) draw(C[0], C[j], C[j + 1], M.own[t]);
     }
-    if (opt.ids) return { w: W, h: Hh, own };
+    if (opt.ids) return { w: W, h: Hh, own, zb };
     /* 縫隙變暗（看得出東西有貼在一起），邊緣加細線（縮圖也看得清楚） */
     const out = new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = new Float32Array(w * h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -569,19 +576,49 @@
     return { x: two(on ? head.x / W : (X / n + 0.5) / W), y: two(on ? head.y / H : (Y / n + 0.5) / H), size: three(n / own.length), head: two(seen), ...(out ? { out } : {}), torso: !!chest && mine(chest.x, chest.y), on };
   };
   const fit = (w, h) => { const k = 320 / Math.max(w, h); return [Math.round(w * k), Math.round(h * k)]; };
+  /* 關節在畫面的哪裡（0 到 1），看不到的是 null，跟真的從照片抓出來的骨架一樣。pts 是 18 個 { x, y, z }，z 愈大愈遠。
+     被桌子擋住一截的手腳，末端看得到就整條留著，線才接得起來；超出畫面的，接著它的那個關節看得到就留著，線才會一路畫到邊（數字會小於 0 或大於 1）；
+     背對鏡頭的不留臉上的點，側面的不留遠的那隻耳朵 */
+  const CHAINS = [[2, 3, 4], [5, 6, 7], [8, 9, 10], [11, 12, 13]], NEXT = [[1], [0, 2, 5, 8, 11], [1, 3], [2, 4], [3], [1, 6], [5, 7], [6], [1, 9], [8, 10], [9], [1, 12], [11, 13], [12], [0], [0], [14], [15]];
+  const lines = (pts, own, W, H, i) => {
+    const mine = (q) => q.z > 0.1 && [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => { const x = Math.floor(q.x) + a, y = Math.floor(q.y) + b; return x >= 0 && y >= 0 && x < W && y < H && own[y * W + x] === i + 1; }));
+    const ok = pts.map(mine), [n, r, l] = [pts[0].z, pts[16].z, pts[17].z];
+    for (const c of CHAINS) c.forEach((j, k) => { if (c.slice(k).some((e) => ok[e])) ok[j] = true; });
+    const off = pts.map((q, j) => q.z > 0.1 && (q.x < 0 || q.y < 0 || q.x >= W || q.y >= H) && Math.abs(q.x / W - 0.5) < 2.5 && Math.abs(q.y / H - 0.5) < 2.5 && NEXT[j].some((k) => ok[k]));
+    off.forEach((v, j) => { if (v) ok[j] = true; });
+    if (n > (r + l) / 2) ok[0] = ok[14] = ok[15] = false; else { if (r > l + 0.06) ok[16] = false; if (l > r + 0.06) ok[17] = false; }
+    return pts.map((q, j) => (ok[j] ? [three(q.x / W), three(q.y / H)] : null));
+  };
+  /* 擺在這個人前面的小東西（杯子、瓶子、桌腳、螢幕架）在畫面的哪一塊：[左, 上, 右, 下]，0 到 1。家裡畫人的時候那幾塊不准動，不然杯子會被多畫一個（home/room.py）。
+     平放的紙和手機不算，手會壓在上面；桌面、牆、櫃子太大，也不算。zb 是每一點離鏡頭多遠的倒數 */
+  const ahead = (M, cam, W, H, own, zb, i) => {
+    const near = H * 0.05, cap = (v) => three(Math.min(1, Math.max(0, v))), out = [];
+    for (const { at, size, tall, turn, round } of M.things) {
+      if (tall < 0.05 || Math.min(size[0], size[1]) > 0.1 || Math.max(size[0], size[1]) > 0.7) continue;
+      const c = Math.cos(turn * D) / 2, s = Math.sin(turn * D) / 2, z = PV.project(cam, W, H, at).z, foot = round ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [Math.cos(k * 45 * D), Math.sin(k * 45 * D)]) : [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      const l = foot.flatMap(([a, b]) => [-0.5, 0.5].map((e) => PV.project(cam, W, H, [at[0] + a * size[0] * c - b * size[1] * s, at[1] + a * size[0] * s + b * size[1] * c, at[2] + e * size[2]])));
+      if (l.some((q) => q.z < 0.1)) continue;
+      const [x0, x1, y0, y1] = [Math.min(...l.map((q) => q.x)), Math.max(...l.map((q) => q.x)), Math.min(...l.map((q) => q.y)), Math.max(...l.map((q) => q.y))];
+      let n = 0, back = 0;
+      for (let y = Math.max(0, Math.floor(y0 - near)); y < Math.min(H, y1 + near); y++) for (let x = Math.max(0, Math.floor(x0 - near)); x < Math.min(W, x1 + near); x++) if (own[y * W + x] === i + 1) { n++; if (1 / zb[y * W + x] > z + 0.03) back++; }
+      if (n > 3 && back > n * 0.6) out.push([x0 / W, y0 / H, x1 / W, y1 / H].map(cap));
+    }
+    const big = (b) => (b[2] - b[0]) * (b[3] - b[1]);
+    return out.filter((b) => big(b) > 0).sort((a, b) => big(b) - big(a)).slice(0, 8);
+  };
   PV.seen = (M, cam, w, h) => {
-    const [W, H] = fit(w, h), { own } = PV.render(M, cam, W, H, { ss: 1, ids: true }), B = PV.basis(cam), F = PV.scale(cam, W, H), front = (q) => q.z > 0.1 && q;
+    const [W, H] = fit(w, h), { own, zb } = PV.render(M, cam, W, H, { ss: 1, ids: true }), B = PV.basis(cam), F = PV.scale(cam, W, H), front = (q) => q.z > 0.1 && q;
     return M.spots.map((s, i) => {
       const at = PV.project(cam, W, H, s.head), got = find(own, W, H, i, front(at), front(PV.project(cam, W, H, s.chest)), (s.big * F) / Math.max(at.z, 0.05));
       if (!got) return null;
-      const { on, ...q } = got, far = dot(sub(on ? s.head : s.chest, B.pos), B.f); return { ...q, far: two(far), m: three(F / far / H), body: PV.toward(cam, s.chest, s.yaw), look: PV.toward(cam, s.head, s.look) };
+      const { on, ...q } = got, far = dot(sub(on ? s.head : s.chest, B.pos), B.f); return { ...q, far: two(far), m: three(F / far / H), body: PV.toward(cam, s.chest, s.yaw), look: PV.toward(cam, s.head, s.look), bones: lines(s.bones.map((p) => PV.project(cam, W, H, p)), own, W, H, i), front: ahead(M, cam, W, H, own, zb, i) };
     });
   };
   /* 自己拍的照片：人是照你拖的位置和大小貼上去的，大的（比較近的）在前面，跟 app/data.js 的 compose 一樣。people 一人一個 { who, pose, yaw, x, y, m } */
   PV.seenOn = (people, w, h) => {
     const [W, H] = fit(w, h), own = new Uint8Array(W * H), l = people.map((p, i) => ({ p, i, s: PV.solo(p.who, p, W, H) })), px = (q) => ({ x: q.x * W, y: q.y * H }), turn = (a) => ((((a - 180) % 360) + 540) % 360) - 180;
     for (const { i, s } of [...l].sort((a, b) => a.p.m - b.p.m)) { const { data } = s.draw(1); for (let j = 0; j < own.length; j++) if (data[j * 4 + 3] > 127) own[j] = i + 1; }
-    return l.map(({ p, i, s }) => { const got = find(own, W, H, i, px(s.head), px(s.chest), s.big * p.m * H); if (!got) return null; const { on, ...q } = got; return { ...q, far: two(1 / p.m), m: three(p.m), body: turn(p.yaw), look: turn(s.look) }; });
+    return l.map(({ p, i, s }) => { const got = find(own, W, H, i, px(s.head), px(s.chest), s.big * p.m * H); if (!got) return null; const { on, ...q } = got; return { ...q, far: two(1 / p.m), m: three(p.m), body: turn(p.yaw), look: turn(s.look), bones: lines(s.bones.map((b) => ({ ...px(b), z: b.z })), own, W, H, i) }; });
   };
   /* 站在 at、朝 yaw 的人，從這個機位看是朝哪邊（說明見上面的 body、look）。home/prompt.py 的 toward 要一樣 */
   PV.toward = (cam, at, yaw) => {
@@ -616,11 +653,11 @@
     return PV.render(M, cam, w, h, { ss: 2, light: "L1", clear: true });
   };
   /* 一個人單獨畫，背景透明，貼到你自己拍的空景上。q：腳踩在畫面的 (x, y)，一公尺佔畫面高的 m 倍，朝 yaw。
-     head、chest、hands 是臉、胸口、手的位置，也換算成畫面的 0 到 1；big 是頭有幾公尺高，look 是臉朝哪邊 */
+     head、chest、hands、bones 是臉、胸口、手、每個關節的位置，也換算成畫面的 0 到 1；big 是頭有幾公尺高，look 是臉朝哪邊 */
   PV.solo = (who, q, w, h) => {
     const M = new Mesh(), X = ((0.5 - q.x) * w) / (h * q.m), Z = (q.y - 0.5) / q.m, cam = { pos: [X, -60, Z], look: [X, 0, Z], mm: (36 * 60 * h * q.m) / Math.max(w, h) };
     const s = PV.figure(M, who, POSE[q.pose] || POSE.stand, [0, 0], q.yaw, null), at = (p) => ({ x: q.x + (p[0] * q.m * h) / w, y: q.y - p[2] * q.m });
-    return { head: at(s.head), chest: at(s.chest), big: s.big, look: s.look, hands: s.hands.map(at), draw: (ss = 1) => PV.render(M, cam, w, h, { ss, light: "L1", clear: true }) };
+    return { head: at(s.head), chest: at(s.chest), big: s.big, look: s.look, hands: s.hands.map(at), bones: s.bones.map((p) => ({ ...at(p), z: 60 + p[1] })), draw: (ss = 1) => PV.render(M, cam, w, h, { ss, light: "L1", clear: true }) };
   };
   PV.Mesh = Mesh;
 })();

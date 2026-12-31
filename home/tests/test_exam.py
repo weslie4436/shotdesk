@@ -112,6 +112,21 @@ class ExamTest(unittest.TestCase):
         self.assertEqual((got["klein4"]["pics"][0], got["qwen25"]["pics"][0]), ("F001_SC01_C010_G1", "F001_SC01_C010_S90"))
         self.assertEqual(("mannequin" in got["klein4"]["text"], "mannequin" in got["qwen25"]["text"]), (True, False))
 
+    def test_what_was_written_beside_the_pictures(self):
+        """站位圖旁邊記的（誰在哪、關節在哪）、首幀上誰穿哪一套，跟著題目一起擺進去，考的才是平常那一套。沒寫的跟以前一樣。"""
+        seen = [{"who": "ACT01", "pose": "sit_read", "x": 0.5, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 0, "look": 0, "bones": [[0.5, 0.4]] + [None] * 17}]
+        self.say["more"], first = {"F001_SC01_C010_G1": {"seen": seen}, "F001_SC01_C010_S90": {"suit": {"ACT01": "W01"}}}, "F001_SC01_C010_S90"
+        Image.new("RGB", (60, 90), "green").save(os.path.join(self.pack, "圖", first + ".png"))
+        for draft in (None, first):
+            self.say["asks"][1]["draft"] = draft
+            self.write(self.pack)
+            store = exam.Store(os.path.join(self.tmp.name, "擺進去", str(draft)))
+            exam.lay(store, exam.pack(self.pack))
+            got = {m["id"]: m for m in store.media()}
+            store.db.close()
+            self.assertEqual((got["F001_SC01_C010_G1"]["seen"], got[first]["suit"], got[first].get("rough"), got[first]["w"]), (seen, {"ACT01": "W01"}, True if draft else None, 60))
+            self.assertNotIn("seen", got["ACT01_G1"])
+
     def test_two_people_are_still_asked(self):
         """一次只畫得對一個人的那顆，平常兩個人的格子不畫。考試照畫，才看得出它現在行不行。"""
         fakes.stock(self.cfg, "qwen25")

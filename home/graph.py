@@ -104,11 +104,12 @@ def video(names, shot):
 # last 貼好照片之後輕輕修一遍，只畫最後四分之一，前面跳過幾步
 # edit 這顆本來就會改照片：選角換衣服整張照片直接給它，不先塗底圖、不鎖臉；首尾幀把站位圖講成「要改的那張照片」。塗了、從灰模開始，它連糊的、灰的都照抄（knowledge/casting.md「大顆的會照抄」）。沒考過的不寫，照小顆那一套
 # draft 這顆可以照他挑好的構圖出正式的，只把人換成本人。一樣考過才寫；2511 考過四種畫法都沒過（同一份筆記），所以沒寫，正式的照站位圖畫
-# alone 這顆一次只畫得對一個人：兩個人以上的首幀不要白畫，講清楚讓他選（night.crowded）。考過畫得對就拿掉
+# small 人佔畫面不到這麼多，這顆就不換，灰色假人原封不動（實測過）：那一塊先放大來畫，再縮小貼回去（room.make）
+# alone 這顆看灰色假人的時候，一次只畫得對一個人：兩個人以上的首幀不要白畫，講清楚讓他選（night.crowded）。站位圖帶了關節、給它看骨架線的不算，兩個人畫得對（實測過）
 STILL = {
     "flux2": {"clip": "flux2", "most": 6, "name": "Image %d", "base": 1, "step": 16, "skip": 1, "last": 3},
     "flux3": {"clip": "flux3", "most": 6, "name": "<ref_image_%d>", "base": 0, "step": 16, "skip": 2, "last": 12},
-    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16, "skip": 1, "last": 3, "edit": True, "alone": True},
+    "qwen25": {"clip": "qwen_image", "most": 3, "name": "Picture %d", "base": 1, "step": 16, "skip": 1, "last": 3, "edit": True, "small": 0.12, "alone": True},
     "qwen21": {"clip": "qwen_image", "most": 6, "name": "<image%d>", "base": 1, "step": 32, "skip": 2, "last": 6},
 }
 
@@ -138,14 +139,16 @@ def still(names, shot):
         model = g.add("DifferentialDiffusion", model=model, strength=1.0)            # 可以畫的地方，愈外圈愈晚放開，跟旁邊才接得起來
         sigmas = [g.add("SplitSigmas", sigmas=sigmas, step=0 if room.get("fresh") else kind["last" if shot.get("light") else "skip"])[0], 1]
         empty = g.add("SetLatentNoiseMask", samples=g.add("VAEEncode", pixels=g.add("LoadImage", image=room["base"]), vae=vae), mask=g.add("LoadImageMask", image=room["mask"], channel="red"))
-        bare, soft = g.add("LoadImage", image=room["room"]), g.add("LoadImageMask", image=room["soft"], channel="red")
+        x, y, *there = room.get("near") or (0, 0)                                    # 放大那一塊來畫的：縮回原來的大小，貼回整張空景的原位
+        bare, soft = g.add("LoadImage", image=room["whole" if there else "room"]), g.add("LoadImageMask", image=room["soft"], channel="red")
     guide = g.add("CFGGuider", model=model, positive=pos, negative=neg, cfg=1.0)
     sampler = g.add("KSamplerSelect", sampler_name="euler")
     for k in range(shot.get("count", 4)):
         out = g.add("SamplerCustomAdvanced", noise=g.add("RandomNoise", noise_seed=shot["seed"] + k), guider=guide, sampler=sampler, sigmas=sigmas, latent_image=empty)
         pic = g.add("VAEDecode", samples=out, vae=vae)
         if room:
-            pic = g.add("ImageCompositeMasked", destination=bare, source=pic, x=0, y=0, resize_source=False, mask=soft)
+            pic = g.add("ImageScale", image=pic, upscale_method="lanczos", width=there[0], height=there[1], crop="disabled") if there else pic
+            pic = g.add("ImageCompositeMasked", destination=bare, source=pic, x=x, y=y, resize_source=False, mask=soft)
         g.add("SaveImage", images=pic, filename_prefix="%s_%d" % (shot.get("prefix", "still"), k + 1))
     return g, (w, h)
 

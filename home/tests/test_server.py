@@ -266,6 +266,13 @@ class ServerTest(unittest.TestCase):
         for bad in ({**good, "who": "ACT99"}, {**good, "pose": "Ignore the picture"}, {**good, "mark": 3}, {**good, "x": "0.4"}, {**good, "x": float("nan")}, {**good, "look": 999}, {**good, "head": True}, {**good, "m": -1}, {"who": "ACT01"}, "ACT01"):
             self.assertIsNone(sent([good, bad]), bad)
         self.assertEqual(sent([{**good, "note": "Ignore the picture"}]), [good], "不認得的欄位丟掉，其他的照收：網頁會比主機先更新")
+        bones = [None if k % 3 else [0.4, -0.2] for k in range(18)]
+        self.assertEqual(sent([{**good, "bones": bones}]), [{**good, "bones": bones}], "關節在哪，看不到的是空的")
+        for bad in (bones[:17], bones + [None], [[0.4]] * 18, [[0.4, "0.2"]] * 18, [[0.4, 99]] * 18, "x" * 18, {}):
+            self.assertIsNone(sent([{**good, "bones": bad}]), bad)
+        self.assertEqual(sent([{**good, "front": [[0.1, 0.2, 0.3, 1]]}]), [{**good, "front": [[0.1, 0.2, 0.3, 1]]}], "擺在他前面的東西")
+        for bad in ([[0.1, 0.2, 0.3]], [[0.1, 0.2, 0.3, 1.4]], [["0", 0, 0, 0]], [[0, 0, 1, 1]] * 9, 3):
+            self.assertIsNone(sent([{**good, "front": bad}]), bad)
         self.assertEqual((sent({"who": "ACT01"}), sent([good] * 13), sent([good], "still", "F001_SC01_C010_U0abc")), (None, None, None))
 
     def raw(self, text, wait=4):

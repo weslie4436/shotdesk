@@ -26,6 +26,7 @@ import core  # noqa: E402
 import graph  # noqa: E402
 import models  # noqa: E402
 import prompt  # noqa: E402
+import room  # noqa: E402
 from store import Store  # noqa: E402
 
 if READY:
@@ -902,6 +903,84 @@ class NightTest(unittest.TestCase):
         size = graph.canvas((880, 1184), graph.STILL["qwen25"]["step"])
         self.assertAlmostEqual(w / h, size[0] / size[1], 2, "跟畫布一樣的形狀，人才會留在原本的大小和位置")
 
+    def test_two_people_get_one_sheet_each(self):
+        """兩個人同框、一次只看得懂三張的那顆：頭和衣服拼成一張再給它，三張裡兩個人的臉和衣服都在。拼的是引擎資料夾裡的，原本的圖不動。"""
+        self.film(self.cut(1, who=["ACT01", "ACT02"], first=None, last=None, takes=1, on=False))
+        self.cast(*({"id": "ACT0%d" % k, "name": "甲乙"[k - 1], "sex": "F", "age": 30, "height": 160 + k, "build": {}, "dress": "W0%d" % k, "img": {"face_front": "ACT0%d_face_front" % k}, "local": True} for k in (1, 2)))
+        for k, tone in ((1, (200, 60, 60)), (2, (60, 200, 60))):
+            for mid, size, c in (("ACT0%d_face_front" % k, (300, 320), tone), ("W0%d_pic" % k, (320, 800), tuple(v // 2 for v in tone))):
+                to = self.s.media_path(mid) or self.s.path("library", mid + ".png")
+                Image.new("RGB", size, c).save(to, format="PNG")
+                self.s.add_media(mid, "still", to, type="image/png")
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "wardrobe": [{"id": "W0%d" % k, "name": "第%d套" % k, "text": "第%d套制服" % k, "sex": "F", "img": "W0%d_pic" % k} for k in (1, 2)]}, rev)
+        pic = self.s.path("library", "G01.png")
+        Image.new("RGB", (480, 864), (90, 90, 90)).save(pic)
+        self.s.add_media("F001_SC01_C010_G01", "layout", pic, type="image/png")
+        self.see.at, self.see.away, self.cfg["models"]["still"] = datetime.datetime(2026, 12, 30, 15, 0), 0, "qwen25"
+        flag = mock.patch.dict(graph.STILL["qwen25"], {"alone": False})
+        flag.start()
+        self.addCleanup(flag.stop)
+        fakes.stock(self.cfg)
+        cut = []
+        self.n.heads.only = lambda pics: cut.append([os.path.basename(x) for x in pics])
+        self.s.add_job("F001", "still", "p1", scene="SC01", cut="C010", which="first", count=1, layout="F001_SC01_C010_G01", real=True)
+        self.go()
+        shown = [x["inputs"]["image"] for x in self.e.sheets[-1].values() if x["class_type"] == "LoadImage"]
+        self.assertEqual(([x for x in shown if x.startswith("s")], cut), (["s0.png", "s1.png", "s2.png"], [["s1.png", "s2.png"]]))
+        for k, tone in ((1, (200, 60, 60)), (2, (60, 200, 60))):
+            im = Image.open(os.path.join(self.e.work, "input", "s%d.png" % k)).convert("RGB")
+            self.assertEqual((im.height, im.getpixel((im.width // 4, 60)), im.getpixel((im.width - 60, 600))), (1200, tone, tuple(v // 2 for v in tone)), "左邊是他的頭，右邊是他的衣服")
+            with Image.open(self.s.media_path("ACT0%d_face_front" % k)) as own:
+                self.assertEqual(own.size, (300, 320))
+
+    def test_lines_go_in_place_of_the_grey_staging(self):
+        """站位圖帶了關節在哪：給它看的是空的房間加骨架線，灰色假人那張不能進去，兩個人也畫。骨架線沒地方畫（站位圖跟空景對不起來）就退回去照舊的講法，兩個人的照樣不白畫。"""
+        def pic(mid, *box, tone=(150, 140, 128), **more):
+            im = Image.new("RGB", (480, 864), tone)
+            for b, c in box:
+                im.paste(c, b)
+            p = self.s.path("library", mid + ".png")
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            im.save(p)
+            self.s.add_media(mid, "layout", p, type="image/png", **more)
+        desk = ((20, 500, 470, 540), (170, 124, 84))
+        at = lambda w, x: {"who": w, "pose": "stand", "mark": "seat", "x": x, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 0, "look": 0, "bones": [[x, 0.3 + k / 60] for k in range(18)]}      # noqa: E731
+        pic("SET01_A_L1", desk)
+        pic("F001_SC01_C010_G01", desk, ((80, 200, 200, 500), (90, 90, 90)), ((300, 200, 420, 500), (90, 90, 90)), seen=[at("ACT01", 0.29), at("ACT02", 0.75)])
+        pic("F001_SC01_C010_G02", ((0, 0, 480, 800), (20, 24, 40)), ((80, 200, 200, 500), (90, 90, 90)), seen=[at("ACT01", 0.29)])
+        self.cast(*({"id": "ACT0%d" % k, "name": "甲乙"[k - 1], "sex": "F", "age": 30, "height": 160 + k, "build": {}, "img": {"face_front": "ACT0%d_face_front" % k}, "local": True} for k in (1, 2)))
+        for k in (1, 2):
+            to = self.s.path("library", "ACT0%d_face_front.png" % k)
+            Image.new("RGB", (300, 320), (200, 60, 60)).save(to)
+            self.s.add_media("ACT0%d_face_front" % k, "still", to, type="image/png")
+        rev, lib = self.s.library()
+        self.s.save_library({**lib, "places": [{"id": "SET01", "name": "攝影棚", "img": {"A_L1": "SET01_A_L1"}}]}, rev)
+        self.see.at, self.see.away, self.cfg["models"]["still"] = datetime.datetime(2026, 12, 30, 15, 0), 0, "qwen25"
+        self.n.heads.only = lambda pics: None
+        fakes.stock(self.cfg)
+
+        def shoot(n, layout, who):
+            self.film(self.cut(1, who=who, first=None, last=None, takes=1, on=False))
+            self.s.add_job("F001", "still", n, scene="SC01", cut="C010", which="first", count=1, layout=layout, real=True)
+            had = len(self.e.sheets)
+            self.go()
+            g = self.e.sheets[-1] if len(self.e.sheets) > had else {}
+            return [x["inputs"]["image"] for x in g.values() if x["class_type"] == "LoadImage" and not x["inputs"]["image"].startswith(("room_base", "room_room", "room_whole"))], " ".join(str(v) for x in g.values() for v in x["inputs"].values() if isinstance(v, str) and len(v) > 60)
+        shown, words = shoot("s1", "F001_SC01_C010_G01", ["ACT01", "ACT02"])
+        self.assertEqual((shown[0].startswith("room_look"), "s0.png" in shown, "Replace every stick figure" in words, "mannequin" in words), (True, False, True, False), (shown, words[:300]))
+        look = Image.open(os.path.join(self.e.work, "input", shown[0])).convert("RGB")
+        self.assertTrue(all(abs(a - b) < 12 for a, b in zip(look.getpixel((round(look.width * 0.21), round(look.height * 0.45))), (150, 140, 128))), "灰色假人不能在上面")
+        shown, words = shoot("s2", "F001_SC01_C010_G02", ["ACT01"])
+        self.assertEqual((shown[0], "a grey mannequin in it" in words, "stick figure" in words), ("s0.png", True, False), shown)
+        pic("F001_SC01_C010_G03", desk, ((80, 200, 200, 500), (90, 90, 90)), ((300, 200, 420, 500), (90, 90, 90)), seen=[{k: v for k, v in at(*a).items() if k != "bones"} for a in (("ACT01", 0.29), ("ACT02", 0.75))])
+        pic("F001_SC01_C010_G04", ((0, 0, 480, 800), (20, 24, 40)), seen=[at("ACT01", 0.29), at("ACT02", 0.75)])
+        for n, layout, say in (("s3", "F001_SC01_C010_G03", "把網頁重新整理"), ("s4", "F001_SC01_C010_G04", "拆成一個人一個 cut")):      # 舊網頁排的，重新整理就好；對不起來的，重新整理也沒有用
+            self.assertEqual(shoot(n, layout, ["ACT01", "ACT02"])[0], [], "不要白畫")
+            (j,) = self.s.jobs()
+            self.assertIn(say, j["say"])
+            self.s.drop_job(n)
+
     def test_face_put_back(self):
         """臉不像的多放一張換回本人的，原本那張留著，哪個 cut、穿哪一套都一樣記。背面沒有臉，不比。"""
         self.film(self.cut(1, who=["ACT01"], first=None, last=None, takes=1, on=False))
@@ -1016,6 +1095,22 @@ class NightTest(unittest.TestCase):
         self.assertIn("SetLatentNoiseMask", kinds(shoot("last", act="站著聽")))
         for why, more in (("尾幀有人去拿東西", {"which": "last", "act": "伸手拿杯子"}), ("背景不是空景", {"real": False}), ("排好站位才換燈光", {"light": "L2"}), ("沒有這個機位的空景", {"cam": "B"})):
             self.assertNotIn("SetLatentNoiseMask", kinds(shoot(**{"act": "站著", "cam": "A", **more})), why)
+        pic("F001_SC01_C010_G01", desk, ((400, 330, 440, 450), (90, 90, 90)))                    # 站得遠，人很小
+        self.assertNotIn("ImageScale", kinds(shoot(act="站著", cam="A")), "人小也換得掉的那幾顆，整張畫")
+        like = models.names(self.cfg, seat="still")["still"]["like"]
+        with mock.patch.dict(graph.STILL[like], {"small": 0.12}):
+            g = shoot(act="站著", cam="A")
+            back = next(x["inputs"] for x in g.values() if x["class_type"] == "ImageCompositeMasked")
+            shrunk, whole = g[back["source"][0]]["inputs"], g[back["destination"][0]]["inputs"]["image"]
+            self.assertTrue(whole.startswith("room_whole") and shrunk["height"] < 400 and back["x"] > 300 and back["y"] > 300, (whole, shrunk, back["x"], back["y"]))
+            self.assertTrue(any(str(x["inputs"].get("image", "")).startswith("room_look") for x in g.values() if x["class_type"] == "LoadImage"), "給它看的站位圖也是放大的那一塊")
+            shown = lambda g: sorted(str(x["inputs"]["image"])[:10] for x in g.values() if x["class_type"] == "LoadImage")      # noqa: E731
+            self.assertNotIn("room_first", shown(g))
+            pic("F001_SC01_C010_S80", desk, ((60, 330, 100, 450), (200, 40, 40)))              # 首幀：人站在另一頭
+            g = shoot("last", act="站著聽", first="F001_SC01_C010_S80")
+            self.assertIn("room_first", shown(g), "尾幀改的是首幀，也換成同一塊")
+            x, y, w, h = room.make(*(self.s.media_path(m) for m in ("F001_SC01_C010_G01", "SET01_A_L1")), (768, 1376), os.path.join(self.tmp.name, "看"), None, 0.12, self.s.media_path("F001_SC01_C010_S80"))["near"]
+            self.assertTrue(x < 60 * 1.6 and x + w > 440 * 1.6, "他原本站的地方也要框進來")
 
     def test_formal_follows_his_draft(self):
         """會自己改照片的那幾顆，人那一塊從雜訊畫起、站位圖講成要改的那張照片，不然它會把灰色假人照抄下來。

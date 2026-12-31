@@ -534,6 +534,27 @@ const tests = {
     assert(f2 - f0 > 0.04 && b2 - b0 < 0.02, `要往前凸，不是往後：前面多 ${(f2 - f0).toFixed(3)}，後面多 ${(b2 - b0).toFixed(3)}`);
     assert(f1 > f0 + 0.015 && f1 < f2, "發福的介在中間");
     assert.equal(PV.body({ height: 160, sex: "M", build: { waist: -1 } }).gut + PV.body({ height: 160, sex: "F", build: {} }).gut, 0, "沒有肚子的人不能多出來");
+  },
+  "骨架線：18 個關節在畫面的哪裡，左右不能顛倒；背對鏡頭的沒有臉上的點，側面的只留近的那隻耳朵，被擋住的不畫，超出畫面的線要畫到邊": () => {
+    const who = { height: 165, sex: "F", hair: "long", build: {} }, see = (cam, mark, pose) => { const c = S.cams.find((x) => x.id === cam), r = PV.seen(PV.scene(S, [{ who, mark, pose }], c, "L1"), c, 480, 864)[0]; return r && r.bones; }, has = (b) => b.map((q, i) => (q ? i : "")).filter((x) => x !== "").join(" ");
+    const front = see("A", "seat", "sit"), back = see("D", "seat", "sit"), walk = see("C", "deskL", "stand"), near = see("A", "front", "stand");
+    assert.equal(front.length, 18); assert(front[1][1] < front[8][1] && front[8][1] < front[10][1], "由上到下是脖子、屁股、腳");
+    for (const [r, l] of [[2, 5], [14, 15], [16, 17]]) assert(front[r][0] < front[l][0], "面對鏡頭的人，他的右邊在畫面左邊");
+    assert(front[9] && front[10], "坐在桌子後面，腳在桌子底下看得到，整條腿都要留著"); assert.deepEqual([front[4], front[7]], [null, null], "手放在腿上，被桌面擋住");
+    assert(back[2][0] > back[5][0], "背對的反過來"); assert.deepEqual([0, 14, 15].map((i) => back[i]), [null, null, null], "背對鏡頭看不到臉"); assert(back[1] && back[16] && back[17]);
+    assert.deepEqual([see("C", "seat", "sit"), see("A2", "deskL", "stand")].map((b) => [!!b[16], !!b[17]]), [[false, true], [true, false]], "側面只有近的那隻耳朵");
+    assert(walk[8] && walk[11]); assert.deepEqual([9, 10, 12, 13].map((i) => walk[i]), [null, null, null, null], "站在桌子後面，腳看不到就不畫");
+    assert(near[1] && near[1][1] < 0 && near[8] && !near[0], `站太近、頭在畫面外：脖子要留著，身體的線才會畫到邊。${has(near)}`);
+    let n = 0; for (const c of S.cams) for (const m of PV.marksOf(S, c.id)) for (const p of PV.posesAt(m)) { const b = see(c.id, m.id, p.key); if (b) { n++; assert(b.length === 18 && b.every((q) => !q || (q.length === 2 && q.every((v) => Number.isFinite(v) && Math.abs(v) < 9))), `${c.id} ${m.id} ${p.key} ${has(b)}`); } }
+    assert(n > 200, `只看了 ${n} 種`);
+  },
+  "擺在人前面的小東西（杯子、瓶子）在畫面的哪一塊：站在人後面的、平放的紙、桌面和牆不算": () => {
+    const who = { height: 165, sex: "F", hair: "long", build: {} }, look = (cam, mark, pose) => { const c = S.cams.find((x) => x.id === cam); return [PV.seen(PV.scene(S, [{ who, mark, pose }], c, "L1"), c, 480, 864)[0].front, (n) => { const q = PV.project(c, 480, 864, S.parts.find((p) => p.name === n).at); return [q.x / 480, q.y / 864]; }]; };
+    const on = (l, [x, y]) => l.filter((b) => b[0] < x && x < b[2] && b[1] < y && y < b[3]).length, [l, at] = look("C", "deskL", "stand");
+    assert.deepEqual([on(l, at("馬克杯")), on(l, at("水瓶"))], [1, 1], JSON.stringify(l)); assert.deepEqual([on(l, at("稿紙")), on(l, at("手機"))], [0, 0], "手會壓在上面的不算");
+    assert(l.every((b) => b.length === 4 && b.every((v) => v >= 0 && v <= 1) && (b[2] - b[0]) * (b[3] - b[1]) < 0.02), `桌子、牆太大不算：${JSON.stringify(l)}`);
+    const [r, by] = look("C", "deskR", "stand"); assert.equal(on(r, by("水瓶")), 0, "人站在瓶子前面，瓶子不能蓋住他");
+    assert.deepEqual(look("A", "seat", "sit_read")[0], [], "離他遠的不用管");
   }
 };
 let bad = 0;

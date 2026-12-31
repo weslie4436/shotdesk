@@ -103,7 +103,8 @@ class PromptTest(unittest.TestCase):
         text, pics = big(self.cut([a]))
         self.assertEqual(pics, ["G1", "ACT01_anchor_head", "W03_pic"])
         self.assertRegex(text, "^Image 1 is the photo to edit\\. It shows the real room with a grey mannequin in it\\. Replace the whole mannequin .*Nothing of the mannequin may be left: a real face with eyes and a mouth, real hands")
-        self.assertEqual([x in text for x in ("痣", "blemishes", "standing in for the people")], [False] * 3, text)
+        self.assertEqual([x in text for x in ("痣", "blemishes", "standing in for the people", "clutter")], [False] * 4, "房間是照片，不能再說有雜物，它會自己放一盤點心：" + text)
+        self.assertIn("clutter", self.cut([a]).still("first", layout="G1", edit=True)[0], "房間還是灰模的，要它自己畫，照講")
         self.assertIn("the arms and hands are exactly where the mannequin has them", text, "衣服圖上那個人的手勢不要抄")
         text = big(self.cut([a, b]))[0]
         self.assertRegex(text, "It shows the real room with grey mannequins in it\\. Replace every mannequin .*make it the same black mesh office chair")
@@ -115,7 +116,40 @@ class PromptTest(unittest.TestCase):
         text = big(behind)[0]
         self.assertEqual([x in text for x in ("eyes and a mouth", "Keep this exact face", "Do not uncover the face")], [False, False, True], "手摀著臉的也不能講，講了手會放下來")
         text = self.cut([a]).still("first", layout="G1", real=True, room=True)[0]
-        self.assertEqual(("standing in for the people" in text, "where the mannequin has them" in text), (True, False), text)
+        self.assertEqual(("standing in for the people" in text, "where the mannequin has them" in text, "ordinary clutter" in text), (True, False, True), text)
+
+    def test_big_models_see_lines_not_a_mannequin(self):
+        """會自己改照片的那幾顆會把灰色假人當成照片的一部分留著，真人畫在旁邊（實測過）。站位圖帶了關節在哪，就改看骨架線：句子裡不能再有假人，要換的那張標得出來。
+        沒帶關節的舊站位圖、骨架線畫不出來的、小顆的，照舊講假人。"""
+        a, b = who(1, dress="W03"), who(2, dress="W05")
+        at = lambda *l, **more: [{"who": w, "pose": "sit", "x": x, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 0, "look": 0, "bones": [[x, 0.4]] * 18, **more} for w, x in l]      # noqa: E731
+
+        def shoot(people, seen, which="first", **more):
+            s = self.cut(people)
+            s.seen = seen
+            text, pics = s.still(which, layout="G1", real=True, **{"room": True, "edit": True, "most": 3, **more})
+            return text, pics, [str(x) for x in pics if isinstance(x, prompt.Lines)]
+        one, two = at(("ACT01", 0.5)), at(("ACT01", 0.3), ("ACT02", 0.7))
+        text, pics, lines = shoot([a], {"first": one})
+        self.assertEqual((pics, lines), (["G1", "ACT01_anchor_head", "W03_pic"], ["G1"]))
+        self.assertRegex(text, "^Image 1 is the photo to edit\\. It shows the real room, with a coloured stick figure drawn on it that marks where the person is\\. .*None of the coloured lines and dots may be left\\. ")
+        self.assertIn("the arms and hands are exactly where the stick figure has them", text)
+        self.assertNotIn("mannequin", text)
+        text, pics, lines = shoot([a, b], {"first": two})
+        self.assertEqual((lines, [str(x.suit) for x in pics[1:]]), (["G1"], ["W03_pic", "W05_pic"]))
+        self.assertRegex(text, "with coloured stick figures drawn on it .*Replace every stick figure .*The stick figure on the left is the woman in Image 2, .*The stick figure on the right is the woman in Image 3, ")
+        self.assertIn("sits on the same black mesh office chair as the one at the desk", text, "副位的椅子不在空景裡，圖上也沒有，要講")
+        self.assertNotIn("mannequin", text)
+        text, pics, lines = shoot([a], {"first": one, "last": one}, "last", before="S1", kept={"ACT01": "W03"})
+        self.assertEqual((pics, lines), (["S1", "G1", "ACT01_anchor_head"], ["G1"]))
+        self.assertRegex(text, "the person moves into the pose of the coloured stick figure in Image 2, at exactly the same position and size as the stick figure\\. .*None of the coloured lines and dots may be left in the photo\\.")
+        self.assertNotIn("mannequin", text)
+        hidden = shoot([a], {"first": at(("ACT01", 0.5), body=180, look=180)})[0]
+        self.assertEqual(("eyes and a mouth" in hidden, "stick figure" in hidden), (False, True), "背對鏡頭的不能講眼睛嘴巴")
+        old = [{k: v for k, v in r.items() if k != "bones"} for r in two]
+        for why, (text, pics, lines) in (("舊的站位圖", shoot([a, b], {"first": old})), ("有一個人沒帶", shoot([a, b], {"first": [two[0], old[1]]})), ("骨架線畫不出來", shoot([a], {"first": one}, grey=True)),
+                                         ("整張重畫的", shoot([a], {"first": one}, room=False)), ("小顆的", shoot([a], {"first": one}, edit=False))):
+            self.assertEqual((lines, "stick figure" in text, "mannequin" in text), ([], False, True), why)
 
     def test_big_models_see_the_face_from_the_front_and_nothing_else(self):
         """會自己改照片的那幾顆，給它看什麼就抄什麼：頭部錨點側著往上看，頭就跟著轉；正面近照拍得到衣服，衣服就跟著換。所以認臉看正面近照，而且只留頭（heads.only 會裁）。小顆的照舊。"""
@@ -128,6 +162,26 @@ class PromptTest(unittest.TestCase):
         self.assertEqual(heads(big(refs={"face": "ACT01_mine"})), ["ACT01_mine"], "這個 cut 指定了哪張臉就照他的，一樣只留頭")
         self.assertEqual(heads(big(people=[who(1)])), ["ACT01_anchor_head"], "沒有近照的才看頭部錨點")
         self.assertEqual(big(people=[a, who(2, dress="W05")], most=3), ["G1", "ACT01_face_front", "ACT02_anchor_head"])
+
+    def test_two_people_and_only_three_pictures(self):
+        """一次只看得懂三張的那顆，兩個人同框：站位圖加兩張臉就滿了，衣服只剩用寫的，畫出來不是他給的那套。所以一個人一張，左邊頭、右邊衣服。擺得下的、小顆的不拼。"""
+        a, b = who(1, dress="W03"), who(2, dress="W05")
+        def shoot(*l, most=3, edit=True, wear=None):
+            s = self.cut(list(l))
+            s.scene["wear"], s.seen = wear or {}, {"first": [{"who": p["id"], "pose": "sit", "x": x, "y": 0.4, "far": 3, "size": 0.2, "head": 1, "body": 0, "look": 0} for p, x in zip(l, (0.3, 0.7))]}
+            return s.still("first", layout="G1", real=True, room=True, edit=edit, most=most)
+        text, pics = shoot(a, b)
+        self.assertEqual([(str(x), str(getattr(x, "suit", "")), (getattr(getattr(x, "suit", None), "who", None) or {}).get("id")) for x in pics],
+                         [("G1", "", None), ("ACT01_anchor_head", "W03_pic", "ACT01"), ("ACT02_anchor_head", "W05_pic", "ACT02")])
+        self.assertRegex(text, "Image 2 shows .* twice, side by side on a plain background: the head up close on the left, the clothes on the right\\. .*Image 3 shows .* twice, side by side")
+        self.assertRegex(text, "The mannequin on the left is the woman in Image 2, .*The mannequin on the right is the woman in Image 3, ")
+        self.assertIn(" wears <淺藍西裝外套和窄裙>.", text, "衣服再寫一次，兩個人才不會穿反")
+        for why, (text, pics) in (("一個人擺得下", shoot(a)), ("六張都擺得下", shoot(a, b, most=6)), ("小顆的", shoot(a, b, edit=False))):
+            self.assertEqual(("side by side" in text, any(isinstance(x, prompt.Both) for x in pics)), (False, False), why)
+        b["outfits"] = [{"id": "ACT02_X1", "name": "行員制服", "wear": "W05"}]
+        text, pics = shoot(a, b, wear={"ACT02": "W05"})
+        self.assertEqual([str(x.suit) for x in pics[1:]], ["W03_pic", "ACT02_X1"], "出過這套定裝照的，右邊放他自己那張")
+        self.assertIn("the head up close on the left, the whole body in these clothes on the right", text)
 
     def test_a_cap_on_the_approved_photo_does_not_come_along(self):
         """核准的近照戴著帽子，這場換穿沒有帽子的那套：講明白頭上什麼都沒有，額頭和頭髮是什麼樣子。還穿原本那套的、小顆的，句子不變。"""

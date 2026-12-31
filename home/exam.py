@@ -10,6 +10,7 @@
   題目/題目.json   name 這包叫什麼、note 看成績的人要知道的事、library 人和衣服（跟選角的資料同一個寫法）、films 要用到的戲、asks 每一題：
                    key 代號、title 考什麼、keep 要守住什麼、job 平常送去出靜圖的那張單子、most 最多給幾張圖看（不寫就看那顆模型）、fixed 固定的那一組才寫，寫這題在看什麼、
                    own 照平常換衣服那樣從他自己的照片開始畫（不寫就整張從頭畫）、answer 標準答案 [{file, say, row}]，row：all 跟全身那排放、bad 以前畫錯的樣子（失敗分類用的，也跟全身那排放）、face 跟臉放、more 再下一排
+                   more 圖旁邊記的事 {圖的編號: {seen 誰在畫面的哪裡、關節在哪（網頁排站位圖時記的那份）、suit 首幀上誰穿哪一套}}。站位圖沒帶 seen，大顆的只看得到灰色假人
   題目/圖/         檔名就是圖的編號
   日期-時間-模型/   那一輪出的圖和 成績.json
   成績.html        全部放在一起比
@@ -95,7 +96,7 @@ def lay(store, d):
         to = store.path("library", os.path.basename(src))
         shutil.copyfile(src, to)
         w, h = seeds.picture_size(to)
-        store.add_media(mid, "layout" if "_G" in mid else "still", to, w=w, h=h)
+        store.add_media(mid, "layout" if "_G" in mid else "still", to, w=w, h=h, **(d.get("more") or {}).get(mid, {}))
     store.save_library(d["library"], 0)
     films = copy.deepcopy(d.get("films") or [])
     for q in d["asks"]:                      # 首尾幀的題目可以附一張挑好的構圖（draft）：能照構圖畫的那幾顆（graph.STILL 的 draft），正式的是照它畫的。每一顆都看同一張，才比得出是模型的差別
@@ -104,7 +105,7 @@ def lay(store, d):
             sc, i = core.find(film, j["scene"], j["cut"])
             sc["cuts"][i]["last" if j.get("which") == "last" else "first"] = q["draft"]
             m = next(m for m in store.media(q["draft"]) if m["id"] == q["draft"])
-            store.add_media(q["draft"], "still", store.media_path(q["draft"]), w=m["w"], h=m["h"], rough=True, layout=j.get("layout"))
+            store.add_media(q["draft"], "still", store.media_path(q["draft"]), **{**(d.get("more") or {}).get(q["draft"], {}), "w": m["w"], "h": m["h"], "rough": True, "layout": j.get("layout")})
     for film in films:
         store.save_film(film, 0)
 

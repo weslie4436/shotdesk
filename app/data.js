@@ -370,7 +370,7 @@
     const K = SD.kit(SD.placeOf(spec)), S = K.S, cam = S.cams.find((c) => c.id === spec.cam) || S.cams[0], [w, h] = R.sizes[spec.ratio] || R.sizes["9:16"], cast = (spec.people || []).map((p) => ({ ...p, who: body(p.who) }));
     const real = SD.realOf(spec), light = spec.light || "L1", set = real && { cam, light, kit: K }, pic = real || spec.pic;
     if (real) try { await plate(real); } catch (e) { lost.set(real, Date.now() + 60000); return SD.grayPicture(owner, spec); }      /* 空景圖拿不到，就送灰模 */
-    const id = owner + "_G" + SD.hash(JSON.stringify([3, ...(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])])).slice(0, 8);      /* 3：這張有帶 seen，裡面有 m。以前存的沒有，要重做一張 */
+    const id = owner + "_G" + SD.hash(JSON.stringify([4, ...(set || spec.photo ? [pic, real && { cam, light }, cast, w, h] : [S.ver, cam, light, cast, w, h])])).slice(0, 8);      /* 4：這張有帶 seen，裡面有 m 和 bones（關節在哪）。以前存的沒有，要重做一張 */
     if (A.media.has(id)) return id;
     const blob = await (set || spec.photo ? compose(pic, cast, w, h, set).then((c) => toFile(c, "image/jpeg")) : toFile(paint(K.render(cast, cam, light, w, h, 1)), "image/png"));
     return SD.putMedia({ id, kind: "layout", w, h, seen: whereAll(K, spec, cast, cam, light, w, h), ...(set ? { real: true } : {}) }, blob);
