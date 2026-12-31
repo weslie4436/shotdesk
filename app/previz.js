@@ -261,6 +261,15 @@
       if (who.hair === "thin") mesh.ball(add(add(hc, hu, h * 0.0), hf, -h * 0.03), ...big, hair + 0.22, 18, (u) => u[1] < 0.35 && u[2] > -0.6 && u[2] < (u[1] < -0.3 ? 0.6 : 0.3));      // 頭頂沒有，兩邊和後面剩一點
       if (who.hair === "tail") mesh.limb(add(add(hc, hf, -hd * 1.12), hu, -h * 0.22), h * 0.12, add(add(hc, hf, -hd * 1.3), hu, -h * 0.95), h * 0.05, hair, 10);
       if (who.hair === "tails") for (const s of [-1, 1]) mesh.limb(add(add(add(hc, hr, s * hw * 0.98), hf, -h * 0.2), hu, -h * 0.3), h * 0.1, add(add(add(hc, hr, s * hw * 1.28), hf, -h * 0.16), hu, -h * 0.68), h * 0.05, hair, 10);
+      if (who.hair === "braid") {                             // 一條麻花辮：從右耳後面繞過肩膀，垂到胸口。一節一節左右交錯，遠遠看也知道是辮子
+        const on = (up, x, d) => add(add(add(chest, dirOf(hi), up * H), rs, b.sho * x), fwd(hi), d), way = [add(add(add(hc, hr, hw * 0.74), hf, -hd * 0.7), hu, -h * 0.28), on(0.112, 0.56, b.dep * 0.35), on(0.07, 0.6, b.dep * 1.0 + b.bust * 0.3), on(-0.03, 0.56, b.dep * 1.08 + b.bust * 0.95)];
+        const legs = [0, 1, 2].map((i) => sub(way[i + 1], way[i])), far = legs.map(len), all = far[0] + far[1] + far[2], n = Math.round(all / (h * 0.1));
+        for (let i = 0; i <= n; i++) {
+          let d = (all * i) / n, j = 0; while (j < 2 && d > far[j]) d -= far[j++];
+          const r = h * mix(0.105, 0.075, i / n); mesh.ball(add(add(way[j], unit(legs[j]), d), hr, (i % 2 ? 1 : -1) * r * 0.4), sv(hr, r * 0.86), sv(hf, r * 0.86), [0, 0, r], hair, 8);
+        }
+        mesh.limb(way[3], h * 0.045, add(way[3], [0, 0, -1], h * 0.2), h * 0.065, hair, 8);      // 髮圈以下散開的那一小撮
+      }
       if (who.hair !== "bald" && who.hair !== "mask" && who.hair !== "thin")
         mesh.ball(add(add(hc, hu, h * 0.02), hf, -h * 0.035), ...big, hair, 18, (u) => u[2] > 0.62 || (u[1] < 0.5 && u[2] > 0.1) || (u[1] < 0.18 && u[2] > -0.3) || (u[1] < -0.2 && u[2] > -0.7));
       if (who.hair === "long") mesh.loft([[0.15, 1.08, 0.72], [-0.3, 1.2, 0.66], [-0.7, 1.14, 0.46], [-0.95, 0.85, 0.24]].map(([z, x, y]) => ({ c: add(add(hc, hf, -h * 0.26), [0, 0, 1], h * z), x: sv(hr, hw * x), y: sv(hf, hd * y) })), hair, 14, 2.4);

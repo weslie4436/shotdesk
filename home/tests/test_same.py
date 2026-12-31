@@ -138,6 +138,22 @@ console.log(JSON.stringify(JSON.parse(require("fs").readFileSync(0, "utf8")).map
             for k, v in body.shape(p).items():
                 self.assertAlmostEqual(v * (1 if k == "perk" else web["H"]), web[k], places=9, msg="%s %s" % (k, p))
 
+    def test_every_hairstyle_is_known_everywhere(self):
+        """選角頁選得到的每一種髮型：句子講得出來、匯入的表認得、灰模畫得出來，而且每一種看起來都不一樣。"""
+        import seeds
+        js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);
+const o = {}; for (const hair of Object.keys(SD_RULES.hair)) o[hair] = [180, 270].map((yaw) => require("crypto").createHash("md5").update(SD.PV.lineup([{ height: 160, sex: "F", hair, build: {} }], 120, 240, { yaw }).data).digest("hex")); console.log(JSON.stringify(o));"""
+        out = subprocess.run(["node", "-e", js, core.ROOT], capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        drawn = json.loads(out.stdout)
+        self.assertEqual(len({x[1] for x in drawn.values()}), len(drawn), "側面看，有兩種髮型畫成一樣的")
+        with open(os.path.join(core.ROOT, "app", "boards", "people.js"), encoding="utf-8") as f:
+            picks = re.search(r'SD\.field\("頭髮", SD\.pickOne\(p\.hair, \[(.*?)\]\.map', f.read())
+        self.assertEqual(sorted(re.findall(r'\["(\w+)", "[^"]+"\]', picks[1])), sorted(drawn))
+        self.assertEqual(sorted(seeds.HAIR.values()), sorted(drawn))
+        for text, key in (("深棕色長髮編成一條麻花辮、垂在右邊肩膀前面", "braid"), ("兩條麻花辮", "tails"), ("雙馬尾、齊瀏海", "tails"), ("低馬尾", "tail"), ("黑長直髮", "long")):
+            self.assertEqual(seeds.looks(text), (key, True), text)
+
     def test_every_pose_and_place_can_be_described(self):
         """網頁上選得到的站位和姿勢，主機都要講得出英文；更衣室裡不能講成主播桌。"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "app/previz.js"]) require(process.argv[1] + "/" + f);
