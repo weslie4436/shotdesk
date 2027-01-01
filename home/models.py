@@ -188,8 +188,20 @@ def stranger(t, name):
     return "看不出 %s 是哪一家的靜圖模型。接得上的有 %s，用它們改出來的也可以" % (name, "、".join(s["name"] for s in t["sets"] if fits(t, "still", s["key"])))
 
 
+def borrow(cfg):
+    """這台沒有顯示卡、跑不動本地副導的時候，借 Claude 來寫：這台自己的 home/config.json 寫 "writer": {"borrow": "claude"}。
+    沒這樣設定回空字串（照平常用本地模型）；有設定就回 claude 那支程式在哪，找不到回 None。
+    規矩、技巧、檢查都還是這個專案的同一套，只有寫的人換了。用的是 Claude Code 的登入，算他帳號的用量。"""
+    w = cfg.get("writer") or {}
+    if w.get("borrow") != "claude":
+        return ""
+    return next((p for p in (w.get("claude"), shutil.which("claude"), os.path.expanduser("~/.local/bin/claude")) if p and os.path.isfile(p)), None)
+
+
 def trouble(cfg, key, t=None):
     """這個位子現在能不能用。能用回空字串，不能用就講少什麼、去哪裡弄。"""
+    if key == "writer" and borrow(cfg) != "":
+        return "" if borrow(cfg) else "副導：這台設定成借用 Claude，可是找不到 claude 這支程式。先裝好 Claude Code 並登入"
     t = t or table()
     p, name = pick(cfg, key, t), role(t, key)["name"]
     if p["bad"]:
@@ -256,6 +268,8 @@ def options(cfg):
         note = ""
         if not now["set"] and key not in STILLS and r["own"] == "file" and now["files"] and there(cfg, now["files"][0]) and key not in kinds(where(cfg, now["files"][0]), t):
             note = "這個檔看起來不像 H3 的%s，引擎可能不收。先用「試跑」試一次" % ("文字讀取器" if key == "encoder" else "影片模型")
+        if key == "writer" and borrow(cfg) != "":
+            note = "這台沒有顯示卡，副導借用 Claude 來寫，算你 Claude 帳號的用量。下面選的那一顆，要等有顯示卡的電腦才會用到"
         out.append({"key": key, "name": r["name"], "why": r["why"], "own": r["own"], "to": cfg.path("models", r["to"]) if r.get("to") else "", "now": now["value"], "say": trouble(cfg, key, t), "note": note, "list": rows})
     at = cfg.path("models")
     while not os.path.isdir(at) and os.path.dirname(at) != at:

@@ -7,9 +7,11 @@
 它跟影片模型搶同一張顯示卡，所以整晚的翻譯一次做完就卸掉，再開始拍。
 """
 import hashlib
+import json
 import math
 import os
 import re
+import subprocess
 
 import core
 import craft
@@ -391,10 +393,37 @@ class Writer:
                 pass
         self.server.stop()
 
+    def lent(self, exe, system, user, wait=600, images=None):
+        """借 Claude 寫（models.borrow）。不給它任何工具、不讓它讀這台的設定和檔案，只收一段話、回一段字。
+        冷熱（warm）它不收，照它自己的。看影片要傳圖，這條路不做，留給家裡那顆。"""
+        if images:
+            raise proc.Dead("看影片要有顯示卡的那台電腦，用本地副導看。借用 Claude 的時候先不做")
+        at = self.cfg.path("work", "lent")
+        os.makedirs(at, exist_ok=True)      # 空資料夾：它不會順手讀到這個專案或他的東西
+        cmd = [exe, "-p", "--system-prompt", system, "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "",
+               "--output-format", "json", "--model", (self.cfg.get("writer") or {}).get("borrow_model") or "sonnet"]
+        try:
+            p = subprocess.run(cmd, input=user.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=at, timeout=wait, creationflags=proc.HIDE)
+        except subprocess.TimeoutExpired:
+            raise proc.Dead("Claude 等了 %d 秒沒有回來" % wait) from None
+        except OSError as e:
+            raise proc.Dead("叫不動 Claude：%s" % e) from None
+        try:
+            r = json.loads(p.stdout.decode("utf-8", "replace"))
+        except ValueError:
+            r = {}
+        if p.returncode or r.get("is_error") or not isinstance(r.get("result"), str):
+            why = r.get("result") if isinstance(r.get("result"), str) else (p.stderr or p.stdout).decode("utf-8", "replace")
+            raise proc.Dead("Claude 沒有寫成：%s" % (" ".join(why.split())[:200] or "沒說原因"))
+        return r["result"].strip()
+
     def ask(self, system, user, warm=0.3, wait=600, images=None, most=1600):
         gone = models.trouble(self.cfg, "writer")
         if gone:
             raise proc.Dead(gone)
+        lend = models.borrow(self.cfg)
+        if lend:
+            return self.lent(lend, system, user, wait, images)
         model = self.model
         if self.using and self.using != model:       # 換過人：舊的先請出去，兩顆一起放不下
             self.stop()

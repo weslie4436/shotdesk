@@ -65,6 +65,36 @@ class Check(unittest.TestCase):
         w.script("", now=GOOD, world=world)
         self.assertIn("世界觀", w.user)
 
+    def test_a_machine_without_a_card_borrows_claude(self):
+        """沒有顯示卡的那台：設定寫了借用 Claude，副導就不開本地模型，把同一份規矩和同一段話交給 claude 那支程式，只拿它回的字。
+        不給它工具、不讓它讀設定；它說不行就照實講；要傳圖的（看影片）這條路不做。沒這樣設定就照舊。"""
+        import json, subprocess, sys, types
+        import models, proc
+        cfg = config.load()
+        cfg["writer"] = {"port": cfg["writer"]["port"]}
+        self.assertEqual(models.borrow(cfg), "")
+        cfg["writer"] = {"port": cfg["writer"]["port"], "borrow": "claude", "claude": os.path.join(self.box.name, "nobody")}
+        if not models.borrow(cfg):      # 這台剛好有裝 claude 就找得到，沒裝才會說找不到
+            self.assertIn("找不到 claude", models.trouble(cfg, "writer"))
+        cfg["writer"]["claude"] = sys.executable
+        self.assertEqual((models.borrow(cfg), models.trouble(cfg, "writer")), (sys.executable, ""))
+        w = writer.Writer(cfg, Store(self.box.name))
+        self.addCleanup(w.store.db.close)
+        seen, answer = [], {"returncode": 0, "stdout": json.dumps({"is_error": False, "result": " 寫好了 \n"}).encode(), "stderr": b""}
+        real = writer.subprocess.run
+        writer.subprocess.run = lambda cmd, **k: seen.append((cmd, k)) or types.SimpleNamespace(**answer)
+        self.addCleanup(setattr, writer.subprocess, "run", real)
+        self.assertEqual(w.ask("規矩", "導演說：稿子反了"), "寫好了")
+        cmd, k = seen[0]
+        self.assertEqual((cmd[0], cmd[cmd.index("--system-prompt") + 1], cmd[cmd.index("--tools") + 1], cmd[cmd.index("--setting-sources") + 1], k["input"].decode()), (sys.executable, "規矩", "", "", "導演說：稿子反了"))
+        self.assertTrue(os.path.isdir(k["cwd"]) and not os.listdir(k["cwd"]), "在空資料夾裡跑，它讀不到別的東西")
+        self.assertFalse(w.loaded(), "沒有開本地模型")
+        answer["stdout"] = json.dumps({"is_error": True, "result": "用量滿了"}).encode()
+        with self.assertRaisesRegex(proc.Dead, "用量滿了"):
+            w.ask("規矩", "話")
+        with self.assertRaisesRegex(proc.Dead, "看影片"):
+            w.ask("規矩", "話", images=["x"])
+
     def test_first_good_one_is_used(self):
         w = self.go(GOOD, "不該問到這裡")
         self.assertEqual((w.script("稿子拿反"), w.asked), (GOOD, 1))
