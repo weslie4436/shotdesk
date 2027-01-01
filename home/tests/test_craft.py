@@ -178,6 +178,14 @@ class Faults(unittest.TestCase):
         rows = "△ M002 推開茶水櫃門進來，把公文包放在地上。\n△ F001 打開冰箱拿牛奶。\n△ M001 從櫃檯後面走出來。\n△ M001 推開門進來。"
         self.assertEqual([i for i, x in craft.faults(rows) if "走不出人" in x], [0])
 
+    def test_like_that_clip_is_not_something_to_act(self):
+        """「照哪一段的感覺」是拍法，不是要演出來的事。引號裡講的話、真的在做的事不能跟著不見。"""
+        self.assertEqual(craft.events("兩個同事搶一個紙箱，被推的那個突然反撲。照「雪地打鬥」的感覺。"), ["兩個同事搶一個紙箱", "被推的那個突然反撲"])
+        for x in ("照「雪地打鬥」的感覺", "像「打架那段」那樣", "學「雨中」的剪法", "這場要像「追車」那段", "參考「推一把」那段的節奏", "像昨天那支影片的感覺"):
+            self.assertEqual(craft.events("她把門關上。" + x), ["她把門關上"], x)
+        for x in ("照著稿子念「早安各位」", "她像瘋了一樣拍桌子", "他學她講「不要動」", "有人在拍門"):
+            self.assertEqual(craft.events(x), [x])
+
     def test_who_she_is(self):
         """「她」是誰程式先算好再講給它聽。看不準的不講。"""
         for idea, want in {"整場沒有人講話。一個女生在咖啡店等人，等的人來了，她把東西推過去就走。": {3: 1},

@@ -319,7 +319,7 @@ class Writer:
         self.server = proc.Server("本地副導", [cfg.path("tools", "ollama", "ollama.exe" if proc.WIN else "ollama"), "serve"], cfg.path("logs", "writer.log"),
                                   ready=lambda: proc.call(self.at + "/api/version", wait=5),
                                   env={**machine.gpu_env(cfg["device"]["name"]), "OLLAMA_HOST": self.at[7:], "OLLAMA_MODELS": cfg.path("models", "ollama"), "OLLAMA_NUM_PARALLEL": "1",
-                                       "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NOPRUNE": "1"}, wait=60)
+                                       "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_NOPRUNE": "1", "LLAMA_ARG_IMAGE_MIN_TOKENS": "280"}, wait=60)      # 最後那個：看影片的時候一張圖看細一點。不寫的話 Gemma 只用七十幾格看，會把袖子看成毛巾
 
     @property
     def model(self):

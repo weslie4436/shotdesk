@@ -413,10 +413,13 @@ def leaver(must, names):
     return ""
 
 
+LIKE = re.compile("^(?:這場|整場|想要|希望|要|就)*(?:照|像|學|參考|有)著?(?:.{1,30}(?:感覺|節奏|味道|調調|拍法|剪法|拍)|「[^」]+」(?:那段|那樣|那支|一樣)*)的?$")      # 照「雪地打鬥」的感覺
+
+
 def events(idea):
-    """導演講的每一件事，一件一行。只講要幾分鐘的那一句不算。"""
+    """導演講的每一件事，一件一行。只講要幾分鐘、要像哪一段影片的那一句不算，那是拍法，不是劇情。"""
     idea = re.sub(r"^[^，。：:]{0,8}分(?:鐘|半)[^，。：:]{0,8}[：:]", "", idea or "")
-    return [x.strip() for x in re.split("[，。！？；,;!?\\n]", idea) if len(bare(x)) > 3 and not (len(bare(x)) < 14 and minutes(x))][:8]
+    return [x.strip() for x in re.split("[，。！？；,;!?\\n]", idea) if len(bare(x)) > 3 and not (len(bare(x)) < 14 and minutes(x)) and not LIKE.match(x.strip())][:8]
 
 
 def steps(plan):
