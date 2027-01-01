@@ -51,6 +51,7 @@ HAND_WAIT = 8 * 60                                    # 秒：背景那個 Claud
 AGAIN = 150                                           # 秒：雲端還沒錄好，隔多久再看一次（看了 4 次還沒有，之後隔兩倍）
 KEEP = 5                                              # work/post 裡留最近幾趟的包，再舊的清掉
 PAUSE = 3                                             # 秒：/clear 和交代之間隔一下
+GONE = "找不到那一場雲端工作階段（被刪掉了，或號碼寫錯）"
 STALE = 3 * 3600                                      # 秒：交出去這麼久、又不在現在這一趟裡的單子，就是回不來了
 ID = re.compile(r"^\d{8}_\d{6}$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
@@ -198,7 +199,8 @@ class Hand:
         """傳一句話給雲端那一場，傳到就回來，不等它做完。傳不到丟 proc.Dead，講原因。"""
         rc, out, err = self.call("--cloud", room, "-p", text, wait=90)
         if rc or "Sent to cloud session" not in out:
-            raise proc.Dead(" ".join(ANSI.sub("", err + " " + out).split())[:200] or "沒說原因")
+            why = " ".join(ANSI.sub("", err + " " + out).split()).split(room + ":", 1)[-1].replace(room, "").strip(" :")      # 只留原因，號碼不用再唸一次
+            raise proc.Dead(GONE if why.lower() == "session not found" else why[:200] or "沒說原因")
 
     def alive(self, sid):
         """還在做事嗎。問不到就當作還在，下一圈再問，不因為一次沒問到就當它死了。"""

@@ -512,7 +512,8 @@ case "$1" in
   --bg) if [ -f "%s/untrusted" ]; then echo "Workspace not trusted. Run claude in this directory once" >&2; exit 1; fi
         echo "Starting background service…" >&2; echo "backgrounded · 2555a40b · $3"; echo "  claude agents             list sessions";;
   agents) cat "%s/agents.json";;
-  --cloud) if [ "$2" = "cse_GONE" ]; then echo "Error: session not found" >&2; exit 1; fi
+  --cloud) if [ "$2" = "cse_GONE" ]; then echo "Error: failed to send message to cloud session $2: Session not found: $2" >&2; exit 1; fi
+           if [ "$2" = "cse_ODD" ]; then echo "Error: failed to send message to cloud session $2: rate limited, try later" >&2; exit 1; fi
            echo "Sent to cloud session."; echo "Session ID: $2";;
   logs) printf '\\033[1mAPI Error\\033[0m: usage limit reached\\n';;
   stop) echo "stopped $2";;
@@ -562,9 +563,10 @@ esac
         self.hand.tell("cse_ROOM", "/clear")
         self.hand.tell("cse_ROOM", "照 setup/lend_cloud.md 錄")
         self.assertEqual([c[4] for c in self.calls()], ["--cloud cse_ROOM -p /clear", "--cloud cse_ROOM -p 照 setup/lend_cloud.md 錄"], "傳到就回來，不等它做完")
-        with self.assertRaises(proc.Dead) as e:
-            self.hand.tell("cse_GONE", "/clear")
-        self.assertIn("session not found", str(e.exception))
+        for room, why in (("cse_GONE", post.GONE), ("cse_ODD", "rate limited, try later")):      # 2027-01-01 實測：不存在的號碼，claude 結束碼 1，印的就是這個格式
+            with self.assertRaises(proc.Dead) as e:
+                self.hand.tell(room, "/clear")
+            self.assertEqual(str(e.exception), why, "只講原因，號碼不用再唸一次")
 
     def test_says_why_it_cannot_start(self):
         open(os.path.join(self.tmp.name, "untrusted"), "w").close()
