@@ -37,6 +37,15 @@ class StoreTest(unittest.TestCase):
         self.s.db.close()
         self.tmp.cleanup()
 
+    def test_many_jobs_at_once(self):
+        """一口氣排很多張：就算在同一毫秒、亂數也剛好一樣，一張都不能少，順序照排的。同一張重送還是只有一張。"""
+        with mock.patch("store.now", return_value=1798766054000), mock.patch("store.os.urandom", side_effect=lambda n: b"\0" * n):
+            for n in range(300):
+                self.s.add_job("F001", "video", n=n)
+            self.s.add_job("F001", "still", "w1", n=300)
+            self.s.add_job("F001", "still", "w1", n=301)
+        self.assertEqual([j["n"] for j in self.s.jobs()], [*range(300), 300])
+
     def test_old_version_cannot_overwrite(self):
         self.assertEqual(self.s.save_film({"id": "F001", "title": "甲"}, 0), 1)
         with self.assertRaises(Conflict):

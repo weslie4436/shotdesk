@@ -189,6 +189,7 @@
   /* ---------- 圖、聲音、影片 ---------- */
   const urls = new Map(), asked = new Set(), away = new Set();      /* away：這台沒有存、只有家裡有的。網址每次現算，通道換了才跟得上 */
   const rand = () => Math.random().toString(36).slice(2, 6).padEnd(4, "0");
+  const fresh = (head) => { let id = head + rand(); while (A.media.has(id)) id += "0"; return id; };      /* 撞到用過的號碼，舊的那張會被蓋掉 */
   SD.putMedia = async (rec, blob) => {
     rec.made = rec.made || Date.now();
     if (A.film.demo) rec.demo = true;
@@ -209,12 +210,12 @@
   SD.addPicture = async (owner, file, more = {}) => {
     const url = URL.createObjectURL(file);
     const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("這個檔案不是圖片，或瀏覽器打不開")); i.src = url; }).finally(() => setTimeout(() => URL.revokeObjectURL(url), 500));
-    return SD.putMedia({ id: owner + "_U" + rand(), kind: "still", w: im.naturalWidth, h: im.naturalHeight, name: file.name || "", ...more }, accepts(file.type) ? file : await toJpg(im));
+    return SD.putMedia({ id: fresh(owner + "_U"), kind: "still", w: im.naturalWidth, h: im.naturalHeight, name: file.name || "", ...more }, accepts(file.type) ? file : await toJpg(im));
   };
   SD.addSound = async (owner, blob, more = {}) => {
     const buf = await SD.sound.decode(await blob.arrayBuffer());
     if (!accepts(blob.type) || !/^audio/.test(blob.type)) blob = SD.sound.wav(buf);       /* 家裡不收的格式，聽得到就轉成 wav */
-    return { id: await SD.putMedia({ id: owner + "_R" + rand(), kind: "voice", dur: SD.r2(buf.duration), ...more }, blob), dur: SD.r2(buf.duration) };
+    return { id: await SD.putMedia({ id: fresh(owner + "_R"), kind: "voice", dur: SD.r2(buf.duration), ...more }, blob), dur: SD.r2(buf.duration) };
   };
   /* 拿得到就回網址，拿不到先回空的，載好會自己重畫 */
   SD.url = (id, size = 0) => {
@@ -430,7 +431,8 @@
   };
 
   /* ---------- 判定和工作單：先在這台記下，再送回家 ---------- */
-  const mark = SD.mark = () => Date.now().toString(36) + rand();
+  let then = 0, nth = 0;      /* 一口氣編很多個（整場出圖），同一毫秒也不能撞號：撞到的話後面那張會不見 */
+  const mark = SD.mark = () => { const t = Date.now(); nth = t === then ? nth + 1 : 0; then = t; return t.toString(36) + rand() + (nth ? nth.toString(36) : ""); };
   SD.queue = async (op) => { op.key = mark(); A.out.push(op); await box.put("out", op.key, op); };
   const putOut = async (op, always) => {
     if (A.film.demo && !always) return;

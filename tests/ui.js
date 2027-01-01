@@ -313,6 +313,16 @@ step("整場出圖：只排還沒有圖的那幾格，有構圖的正式還是�
   await wipe(false); await app(p, (id) => { delete SD.app.media.get(id).rough; SD.draw(); }, at.id); await waitDraw(p); await last.click(); await p.waitForFunction(() => SD.app.toast && /電腦接上後/.test(SD.app.toast.text)); assert(!/首幀還沒挑/.test(await app(p, () => SD.app.toast.text)));
   await wipe(true); await app(p, (o) => { SD.go({ scene: o.scene, cut: o.cut, which: "first" }); SD.edit("測試", (f) => { f.scenes = f.scenes.filter((x) => x.id !== "SC77"); }); SD.app.media.delete(o.id); SD.app.media.delete(o.any); }, { ...was, ...at }); await waitDraw(p); assert.deepEqual(await app(p, () => [SD.scene().id, SD.app.jobs.length]), [was.scene, was.jobs]);
 });
+step("一口氣排很多張、連放兩張圖：同一毫秒、亂數剛好一樣也不會撞號，後面那張不會不見", async (p) => {
+  const got = await app(p, async () => {
+    const t = Date.now(), was = [Date.now, Math.random], blob = await new Promise((ok) => { const c = document.createElement("canvas"); c.width = c.height = 32; c.toBlob(ok); }), ids = []; let marks;
+    Date.now = () => t; Math.random = () => 0.5;
+    try { marks = Array.from({ length: 300 }, () => SD.mark()); for (let i = 0; i < 3; i++) ids.push(await SD.addPicture("F000_SC01_C010", blob)); } finally { [Date.now, Math.random] = was; }
+    const there = await Promise.all(ids.map((id) => SD.box.get("blob", id))); for (const id of ids) { SD.app.media.delete(id); await SD.box.del("media", id); await SD.box.del("blob", id); }
+    return { marks: new Set(marks).size, ok: marks.every((x) => /^[a-z0-9]{6,30}$/.test(x)), ids, there: there.filter(Boolean).length };
+  });
+  assert.deepEqual([got.marks, got.ok, new Set(got.ids).size, got.there], [300, true, 3, 3], JSON.stringify(got));
+});
 step("拍過的 cut 號碼不再用：合併、切開、重排，都不會接到舊的片和判定", async (p) => {
   await nav(p, "分鏡"); const id = await app(p, () => { const s = SD.scene(), id = s.cuts[1].id, A = SD.app; A.takes.push({ id: `${A.film.id}_${s.id}_${id}_T01`, film: A.film.id, scene: s.id, cut: id, n: 1, state: "done", verdict: "pass", frames: 124, made: 1 }); A.takeRev++; SD.go({ cut: s.cuts[0].id }); return id; }); await waitDraw(p);
   await p.click("text=跟下一個合併"); await waitDraw(p); await p.click("text=從中間切開"); await waitDraw(p);

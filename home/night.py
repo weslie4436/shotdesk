@@ -964,6 +964,7 @@ class Night:
 
     def broke(self, j, t, say, fp=""):
         """這支沒拍成。理由寫在 take 上；連 take 都還沒有就寫在工作單上。同一個 cut 沒改過就別再試，會壞在同一個地方。"""
+        print("沒拍成", t["id"] if t else "%s %s" % (j["scene"], j["cut"]), say)
         if t:
             self.store.patch_take(t["id"], state="error", say=say, made=now())
             self.store.drop_job(j["id"])

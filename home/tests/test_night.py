@@ -239,7 +239,9 @@ class NightTest(unittest.TestCase):
 
     def test_whole_night(self):
         self.film(self.cut(1), self.cut(2, link="still", first=None))
-        self.assertEqual(self.go(), ["C010_1", "C020_1", "C010_2", "C020_2"])       # 每個 cut 先都有第 1 支
+        made = self.go()
+        self.assertEqual([(t["id"], t.get("say")) for t in self.s.takes("F001") if t["state"] != "done"], [])       # 哪一支沒拍成、為什麼，要看得到
+        self.assertEqual(made, ["C010_1", "C020_1", "C010_2", "C020_2"])             # 每個 cut 先都有第 1 支
         t = self.s.takes("F001")[0]
         self.assertEqual((t["state"], t["frames"], t["head"]), ("done", 72, 0))
         self.assertEqual(self.s.takes("F001", "SC01", "C020")[0]["head"], 1)         # 接前一張圖，第一格剪掉
