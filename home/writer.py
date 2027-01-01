@@ -481,6 +481,7 @@ class Writer:
                 if before:                                       # 前面那幾段寫過的，不要整段再來一次
                     first, *rest = got.splitlines() or [""]
                     got = "\n".join([first] + craft.again(list(before) + rest)[len(before):]) if LENS.match(first) else "\n".join(craft.again(list(before) + [first] + rest)[len(before):])
+                got = craft.prune(got, craft.faults(got, plan, (), told, mute, example, idea, names, hard), True) if got else got
                 return calm(got) if soft else got
 
             def look(got):

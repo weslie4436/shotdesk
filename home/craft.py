@@ -136,6 +136,12 @@ def alike(a, b):
     return 2 * len(a & b) / (len(a) + len(b)) if a and b else 0.0
 
 
+def inside(a, b):
+    """a 的每個字照順序都在 b 裡：「把報表掃到地上」和「把桌上的報表掃到地上」。"""
+    it = iter(b)
+    return all(c in it for c in a)
+
+
 def run(a, b):
     """兩句話最長有幾個字連著一樣。"""
     a, b, best = bare(a), bare(b), 0
@@ -327,6 +333,9 @@ class Skill:
                     plan["誰"] = got["誰"] if any(n in got.get("誰", "") for n in names) else "、".join(who)
             here = [n for n in names if n in plan.get("誰", "")]
             plan.update({k: v for k, v in got.items() if k in miss and k != "誰" and solid(k, v, told, example) and not (here and any(n in v and n not in here for n in names)) and not (k == "最後" and out and out in v and leaver([v], names) != out)})
+        if "最後" in plan and "最後" not in (had or {}) and not out and not END.search(told):      # 導演沒講要走，它又在後面接一句「然後轉身走掉」：前面已經收完了，那半句不要
+            tail = re.sub("[，。；](?:隨後|然後|接著)?[^，。；「」]{0,6}(?:%s)[^，。；]*[。]?$" % END.pattern, "。", plan["最後"])
+            plan["最後"] = tail if len(bare(tail)) >= 8 else plan["最後"]
         return {k: plan[k] for k in KEYS if k in plan} if len(plan) - ("經過" in plan) >= 5 else {}
 
     def acts(self, ask, told, plan, much, had=None, idea=""):
@@ -556,13 +565,26 @@ def once(rows, names=()):
     return out
 
 
+TOWARD = "(?:對著?|跟|向|朝著?|看著|盯著|指著|問|告訴|罵|叫|推給|遞給)\\s*"
+
+
+def mouth(text, names):
+    """引號前面講到的人裡，是誰在講話：從最靠近引號的那個小句往前找，看那一句是誰在做事。
+    「F001 掃掉報表，對著 F002 說」「F001 推開 F002，大聲說」都是 F001 講的，離引號最近的那個是聽的人、被推的人。"""
+    for part in reversed(re.split("[，。；、！？]", text)):
+        at = [(m.start(), n) for n in names for m in re.finditer(re.escape(n), part) if not re.search(TOWARD + "$", part[:m.start()])]
+        if at:
+            return min(at)[1]
+    return ""
+
+
 def speak(text, plan, names, told=""):
     """台詞掛錯人：想好的表裡寫明是誰講的，就照表；場上只有兩個人，卻掛在沒派到的人名下，就給沒在接話的那個。"""
     here = [n for n in names if n in (plan.get("誰") or "")]
     rows, says = text.splitlines(), {}
     for v in plan.values() if here else ():
         for m in re.finditer("「([^「」]{2,})」", v):
-            who = max((n for n in here if n in v[:m.start()]), key=v[:m.start()].rfind, default="")
+            who = mouth(v[:m.start()], here)
             if who:
                 says.setdefault(bare(m.group(1)), who)
     talk = [(i, s) for i, s in enumerate(map(said, rows)) if s]
@@ -576,9 +598,12 @@ def speak(text, plan, names, told=""):
     return "\n".join(rows)
 
 
-def prune(text, bad):
-    """改了幾輪還是改不掉、本來就講好「不然就刪掉」的那幾行，程式直接刪。"""
-    drop = {i for i, how in bad if re.search("不然就刪掉|換不了就刪掉|已經走了", how)}
+GONE = "這一行刪掉"                                          # 一定要刪、不用再問它的
+
+
+def prune(text, bad, sure=False):
+    """改了幾輪還是改不掉、本來就講好「不然就刪掉」的那幾行，程式直接刪。sure 是只刪一定要刪的。"""
+    drop = {i for i, how in bad if re.search(GONE if sure else "不然就刪掉|換不了就刪掉|已經走了|" + GONE, how)}
     return "\n".join(x for i, x in enumerate(text.splitlines()) if i not in drop)
 
 
@@ -592,9 +617,9 @@ def tidy(text, names=()):
         if x.startswith("鏡頭"):                                  # 參考卡上的「切過去 0.1 秒，聲音就下去」，它會抄在機位後面。那不是機器怎麼擺
             x = re.sub(r"[。，；]?[^。，；：]*(?:[\d.]+\s*秒|聲音)[^。，；]*", "", x).rstrip("。，； ") + "。" if re.search(r"[^：]*：[^。，；]*[。，；].*(?:秒|聲音)", x) else x
         m, s = TOLD.match(x), said(x)
-        who = min((n for n in names if m and n in m.group(1)), key=m.group(1).index, default="") if m else ""
+        who = mouth(m.group(1), names) if m else ""
         if who:
-            act = m.group(1).strip("，。、 ")
+            act = re.sub("[，、]?(?:隨後|然後|接著|轉頭)?%s(?:%s|[他她])$" % (TOWARD, "|".join(map(re.escape, names))), "", m.group(1).strip("，。、 "))
             if len(bare(act.replace(who, ""))) > 2:
                 out.append("△ %s。" % act)
             if bare(m.group(2)) not in heard:
@@ -606,6 +631,10 @@ def tidy(text, names=()):
             out[-1] = max(out[-1], x, key=lambda t: float((re.findall(r"[\d.]+", t) or [1])[0]))
             continue
         out.append(x)
+    for i in range(len(out) - 1, 0, -1):                          # 緊接著的兩行，短的那行每個字都在長的裡面：同一件事寫了兩次，留長的
+        a, b = sorted((out[i - 1], out[i]), key=lambda x: len(bare(x)))
+        if a.startswith("△") and b.startswith("△") and len(bare(a)) > 7 and inside(bare(a), bare(b)) and not re.search("又|再|繼續|第[二兩三]|次", b):
+            out[i - 1:i + 1] = [b]
     stops = [i for i, x in enumerate(out) if x.startswith("（停")]
     for i in sorted(sorted(stops, key=lambda i: (float((re.findall(r"[\d.]+", out[i]) or [1])[0]), -i))[:max(0, len(stops) - 3)], reverse=True):      # 一直停，真正要停的那一下就不重了。留最長的三次
         del out[i]
@@ -787,8 +816,12 @@ def faults(text, plan=None, his=(), told="", mute=False, example=(), idea="", na
             out.append((acts[0], "把「%s」寫進這一行：有人正拿著它、碰到它。" % thing))
         elif not any(shows(thing, x) for x in rows[-4:]) and acts[-1] >= len(rows) - 5:
             out.append((acts[-1], "結尾要再看到「%s」。寫進這一行：它在誰手上、被放到哪裡。" % thing))
-    if plan.get("最後") and last >= 0 and (END.search(rows[last]) or max(alike(x, plan["最後"]) for x in rows[max(0, last - 2):last + 1]) < 0.12):
-        out.append((last, "最後一行照想好的寫：%s" % plan["最後"]))
+    if plan.get("最後") and last >= 0:
+        stock = END.search(rows[last]) and not END.search(told)
+        if stock and max((alike(x, plan["最後"]) for x in rows[max(0, last - 3):last]), default=0) >= 0.3:
+            out.append((last, "前面已經收完了，%s。" % GONE))
+        elif stock or max(alike(x, plan["最後"]) for x in rows[max(0, last - 2):last + 1]) < 0.12:
+            out.append((last, "最後一行照想好的寫：%s" % plan["最後"]))
     for i, x in enumerate(rows) if hard else ():
         m = CLOTH.search(x) if bare(x) not in his and x.startswith(("鏡頭", "△")) else None
         if m and not any(w in told for w in [m.group(0), m.group(1) or m.group(0)]):

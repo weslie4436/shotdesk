@@ -112,6 +112,17 @@ class Think(unittest.TestCase):
         self.assertIn("手掌打在", plan["停"])
         self.assertEqual(craft.lost(["她打電話來", "推車經過", "把水倒掉"], ""), [])      # 有「打」「推」「倒」，可是沒有人動手
 
+    def test_no_extra_walking_away_at_the_end(self):
+        """真的跑過：「掃掉報表，說了一句，然後轉身走向走道」。已經收完了，後面那半句不要；導演自己講要走的不動。"""
+        rows = SHEET.splitlines()[:8] + ["最後：F001 把報表掃到地上，對著 F002 說「這工作你做爛了」，然後轉身走向走道。"]
+        self.assertEqual(craft.Skill().think(ask_of("\n".join(rows)), "兩個人在辦公室講話")["最後"], "F001 把報表掃到地上，對著 F002 說「這工作你做爛了」。")
+        self.assertIn("轉身走向走道", craft.Skill().think(ask_of("\n".join(rows)), "兩個人在辦公室講話，講完轉身走掉")["最後"])
+        plan = {"誰": "F001演女同事，F002演女同事。", "最後": "F001把報表掃到地上，對著F002說「這工作你做爛了」。"}
+        text = "△ F002看著報表。\nF001：這工作你做爛了。\n△ F001把桌上的報表掃到地上。\n△ F001轉身走向走道。"
+        bad = craft.faults(text, plan, told="兩個人在辦公室講話")
+        self.assertEqual(craft.prune(text, bad, True), text.rsplit("\n", 1)[0])
+        self.assertFalse([x for _, x in craft.faults(text, plan, told="講完轉身走掉") if craft.GONE in x])
+
     def test_nothing_usable_means_no_plan(self):
         self.assertEqual(craft.Skill().think(ask_of("好的", "我想想", "沒有"), "她要搬走了"), {})
 
@@ -201,6 +212,23 @@ class Faults(unittest.TestCase):
         got = craft.Skill().brief({}, [c])
         self.assertIn("第 3 個鏡頭，1.8 秒", got)
         self.assertNotIn("模糊", got)
+
+    def test_the_one_being_told_is_not_the_one_talking(self):
+        """真的跑過：表上寫「F001 掃掉報表，對著 F002 說「……」」，程式把那句換給 F002 講，打人的變成被打的在嗆。"""
+        plan = {"誰": "F001演女同事，F002演女同事。", "最後": "F001雙手用力將報表掃落到地，隨後對著F002說「這工作你做爛了」，然後轉身走向走道。"}
+        N = ["F001", "F002", "M001"]
+        self.assertEqual(craft.speak("F001（輕聲）：這工作你做爛了。", plan, N), "F001（輕聲）：這工作你做爛了。")
+        self.assertEqual(craft.speak("F002：這工作你做爛了。", plan, N), "F001：這工作你做爛了。")
+        for x, who in (("F001跟F002說", "F001"), ("F002被打了，F001問F002", "F001"), ("F001看了她一眼，F002說", "F002"), ("F001推開F002，大聲說", "F001"), ("隨後對著F002說", "")):
+            self.assertEqual(craft.mouth(x, N), who, x)
+        got = craft.tidy("△ F001雙手用力將桌上的報表掃落到地。\n△ F001雙手用力將報表掃落到地，對著F002說：「這工作你做爛了。」", N)
+        self.assertEqual(got, "△ F001雙手用力將桌上的報表掃落到地。\n△ F001雙手用力將報表掃落到地。\nF001：這工作你做爛了。".replace("△ F001雙手用力將報表掃落到地。\n", ""))
+
+    def test_the_same_thing_twice_in_a_row(self):
+        N = ["F001", "F002"]
+        self.assertEqual(craft.tidy("△ F001把報表掃到地上。\n△ F001用力把桌上的報表掃到地上。", N), "△ F001用力把桌上的報表掃到地上。")
+        for x in ("△ F001用左手把紙箱往前推。\n△ F001用右手把紙箱往前推。", "△ F001用力推F002的肩膀。\n△ F001又用力推F002的肩膀。", "△ F001坐下。\n△ F001坐下來喝了一口水。"):
+            self.assertEqual(craft.tidy(x, N), x)      # 換一隻手、又一次，都是故意的
 
     def test_pushing_with_a_box_is_pushing(self):
         """真的跑過：它照著補了「把紙箱推向她的肩膀」，程式以為那是在搬東西，補的整段就被丟掉。"""
