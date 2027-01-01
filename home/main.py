@@ -25,8 +25,10 @@ import config                    # noqa: E402
 import core                      # noqa: E402
 import engine                    # noqa: E402
 import exam                      # noqa: E402
+import models                    # noqa: E402
 import night                     # noqa: E402
 import parts as kit              # noqa: E402
+import post                      # noqa: E402
 import proc                      # noqa: E402
 import server                    # noqa: E402
 import trial                     # noqa: E402
@@ -115,6 +117,10 @@ def main(parts=None):
     gate.start()
     check.start()
     crew.start()
+    mail = None
+    if post.on(cfg):                                   # 這台沒有聲音引擎：聲音單子自己送去雲端錄、自己收回來（post.py）。要叫副導的兩件事，副導是借來的才做得到
+        mail = post.Post(cfg, store, parts.get("hand"), make[2](cfg, store) if models.borrow(cfg) else None)
+        mail.start()
     print("好了，http://%s:%d" % (cfg["server"]["host"], cfg["server"]["port"]))
     try:
         while not over.wait(1):
@@ -124,6 +130,8 @@ def main(parts=None):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "收工")
     web.shutdown()
     crew.stop()
+    if mail:
+        mail.stop()
     gate.stop()
     check.stop()
     crew.thread.join(40)                               # 等它把背景的引擎都關好

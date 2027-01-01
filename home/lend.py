@@ -29,6 +29,7 @@ from store import Store  # noqa: E402
 
 WAIT, SENT = "這台沒有聲音引擎，等交給雲端錄", "交給雲端錄了，錄好會送回來"
 PART = 3000000                                        # 回來的一包最多這麼大：私人空間一次拿不了太大的檔
+CHUNK = 3500000                                       # 主機自己收送（home/post.py）的時候，比這個大的檔切成幾塊傳，到了再接回來
 NUM = re.compile(r"^(.+)_([A-Z])(\d+)$")
 
 
@@ -200,6 +201,33 @@ def parcel(keep, oid, to):
     if cur:
         flush()
     return packs
+
+
+# ------------------------------------------------------------ 兩頭都用：太大的檔切塊傳
+def cut(path, most=0):
+    """太大的檔切成幾塊，放在旁邊（檔名後面加 .001、.002 …）。不用切就是它自己。回傳每一塊在哪。"""
+    most = most or CHUNK
+    if os.path.getsize(path) <= most:
+        return [path]
+    out = []
+    with open(path, "rb") as f:
+        for part in iter(lambda: f.read(most), b""):
+            out.append("%s.%03d" % (path, len(out) + 1))
+            with open(out[-1], "wb") as g:
+                g.write(part)
+    return out
+
+
+def glue(parts, to):
+    """幾塊照順序接回一個檔。只有一塊、而且就是它自己，就不動。"""
+    parts = list(parts)
+    if parts != [to]:
+        with open(to + ".part", "wb") as g:
+            for p in parts:
+                with open(p, "rb") as f:
+                    shutil.copyfileobj(f, g)
+        os.replace(to + ".part", to)
+    return to
 
 
 # ------------------------------------------------------------ 這台：收件
