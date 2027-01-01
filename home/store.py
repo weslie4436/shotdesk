@@ -122,7 +122,7 @@ class Store:
 
     def library(self):
         rev, doc = self.doc("library")
-        return rev, doc or {"v": 1, "people": [], "places": []}
+        return rev, core.with_places(doc or {"v": 1, "people": []})
 
     def save_library(self, doc, base_rev):
         return self.save_doc("library", doc, base_rev)

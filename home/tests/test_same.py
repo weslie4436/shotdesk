@@ -245,6 +245,14 @@ console.log(JSON.stringify(out));""")
                 self.assertEqual((len(pose), [x for x in (*pose, said, chair) if "open metal frame" in x or "make-up" in x or "script" in x or "grey chair" in x]), (2, []), sid)
                 self.assertIn("The room: ", said)
 
+    def test_places_on_the_list(self):
+        """選角資料裡沒存過場景、只存過其中幾個的時候，兩邊補出來的清單要一樣。主機少一個，那個場景的戲就會被當成在攝影棚。"""
+        libs = [{}, {"places": []}, {"places": [{"id": "SET21", "name": "小型銀行", "studio": "SET21", "note": "", "img": {"A_L1": "x"}}]},
+                {"places": [{"id": "SET02", "name": "我的房間", "cams": [{"id": "P1", "name": "窗邊", "pic": "x"}]}, {"id": "SET01", "name": "棚", "studio": "SET01", "note": "", "img": {}}]}]
+        web = self.page("w.SD.app.film = { id: 'F001' }; console.log(JSON.stringify(%s.map((d) => { w.SD.adopt({ id: 'library', rev: 1, doc: d }); return w.SD.app.lib.places; })));" % json.dumps(libs))
+        self.assertEqual([core.with_places(d)["places"] for d in libs], web)
+        self.assertEqual({p["id"] for p in web[0]}, {"SET01", *core.sets()})
+
     def test_where_everyone_is(self):
         """站位圖沒帶資料的時候，主機照尺寸表自己算誰在畫面哪裡、臉朝哪邊，要跟網頁在圖上量的差不多；轉頭的姿勢兩邊也要一樣，不然左右會講反。"""
         web = self.page("""const out = []; let n = 0;

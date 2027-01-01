@@ -110,6 +110,14 @@ step("連著改很快：存回家的那一瞬間又改了一筆，不會自己�
   await until(p, async () => { const d = await SD.box.get("doc", "F001"); return !!SD.app.dialog || (!d.dirty && d.doc.look.note === "手機夜拍 3"); }); assert(!(await app(p, () => !!SD.app.dialog)), "明明只有這台在改，卻問要留哪一份");
   assert.equal((await api("GET", "/api/sync?film=F001")).docs.find((d) => d.id === "F001").doc.look.note, "手機夜拍 3");
 });
+step("正在送回家的時候換了場景、馬上交給副導：新的場景先到，工作單才到", async (p) => {
+  await app(p, () => SD.open("F001")); await sent(p); const went = [], look = (r) => { const d = r.postDataJSON && r.method() !== "GET" ? r.postDataJSON() : null; if (!d) return; if (/\/api\/doc\/F001/.test(r.url())) went.push(d.doc.scenes[0].place); else if (/\/api\/op/.test(r.url()) && d.op === "job" && d.job.kind === "write") went.push("交給副導"); };
+  p.on("request", look);
+  /* 送到一半（已經讀好這台的舊版本，還沒送出去）才換場景、按下去 */
+  await app(p, () => { const own = SD.box.all; SD.box.all = async (s) => { const v = await own(s); if (s === "doc") { SD.box.all = own; SD.edit("換場景", (f) => { f.scenes[0].place = "SET11"; }); SD.addJob("write", { scene: "SC01", idea: "老師在上課", ...SD.seesOf(SD.app.film.scenes[0]) }); await new Promise((ok) => setTimeout(ok, 300)); } return v; }; SD.edit("先改別的", (f) => { f.look.note = "先改別的"; }); });
+  await until(p, () => SD.app.jobs.some((j) => j.kind === "write" && j.state === "done")); p.off("request", look); assert.deepEqual(went, ["SET01", "SET11", "交給副導"]);
+  await app(p, () => { for (const j of SD.app.jobs.filter((x) => x.kind === "write")) SD.dropJob(j.id); SD.edit("收尾", (f) => { f.scenes[0].place = "SET01"; }); }); await sent(p);
+});
 /* 下面這項把「讀這台存的資料」故意放慢，讓別的事有機會插進來。平常只差幾毫秒，偶爾才會碰到，所以要逼它發生 */
 const slow = (p, key, ms) => app(p, ([key, ms]) => { const own = SD.box.get; SD.box.get = async (s, k) => { const v = await own(s, k); if (s === "doc" && k === key) await new Promise((ok) => setTimeout(ok, ms)); return v; }; SD.fast = () => { SD.box.get = own; }; }, [key, ms]);
 step("正在存回家、別台剛好送來新的，這時候重新打開片子：號碼不會配錯，別台改的不會被蓋掉", async (p, two) => {

@@ -3,6 +3,7 @@
 
 規則表只有一份：app/rules.js。這裡的算法要和 app/core.js 一樣，tests/test_same.py 會比對。
 """
+import functools
 import json
 import math
 import os
@@ -66,6 +67,24 @@ def sets():
 def kinds():
     """家具的積木表，好幾個場景共用。"""
     return js_json(os.path.join(ROOT, "specs", "sets.js"))["kinds"]
+
+
+@functools.lru_cache(maxsize=1)
+def built():
+    """照尺寸蓋好的場景有哪幾個：[(編號, 名字)]，攝影棚排第一個。"""
+    return [("SET01", "小新聞棚")] + [(k, s["name"]) for k, s in sets().items() if k != "SET01"]
+
+
+def with_places(lib):
+    """照尺寸蓋好的場景本來就在清單裡，跟網頁的 withPlace 一樣。網頁只是補給他看，沒有存回家；主機自己也要補，
+    不然他選了「高中教室」，主機查不到，就默默當成攝影棚，副導寫的機位、整支片的底聲都是錯的。"""
+    l = lib["places"] = lib.get("places") or []
+    have = {p.get("id") for p in l}
+    new = [{"id": k, "name": name, "studio": k, "note": "", "img": {}} for k, name in built() if k not in have]
+    first = new[:1] if new and new[0]["id"] == "SET01" else []
+    l[:0] = first
+    l += new[len(first):]
+    return lib
 
 
 def set_of(place):

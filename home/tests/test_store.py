@@ -945,8 +945,9 @@ class RoomTest(unittest.TestCase):
         self.assertEqual((sorted(plates), problems), (sorted(seeds.plate_list("SET21")), []))
         self.assertEqual(seeds.bring_in_set(self.s, plates, rest, "SET21"), [])
         places = self.s.library()[1]["places"]
-        self.assertEqual([(p["id"], p["name"], len(p["img"])) for p in places], [("SET01", "小新聞棚", 0), ("SET21", "小型銀行", len(plates))])
-        self.assertEqual(places[1]["img"]["B2_L3"], "SET21_B2_L3")
+        one = next(p for p in places if p["id"] == "SET21")
+        self.assertEqual([(p["id"], p["name"], len(p["img"])) for p in places], [(k, name, len(plates) if k == "SET21" else 0) for k, name in core.built()])      # 蓋好的場景本來就都在清單裡，只有這一個有圖
+        self.assertEqual(one["img"]["B2_L3"], "SET21_B2_L3")
         self.assertTrue(self.s.media_path("SET21_B2_L3").endswith("SET21_B2_L3.png"))
         self.assertEqual([k for k, _ in seeds.scan_set(wrong)[2]], ["擋"])
         png(os.path.join(bank, "SET11_A_L1.2000.png"), 200, 96)                             # 別的場景的圖混進來：不能拿來用

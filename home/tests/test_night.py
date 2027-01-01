@@ -700,6 +700,10 @@ class NightTest(unittest.TestCase):
         got = write("SET01", "L2", idea="補妝", sees={"F": ["vanity"], "A": ["seat", "front"], "A2": ["seat", "deskR"]}, half={"A": ["front"]}, tiny={"A2": ["seat"]}, back={"A2": ["deskR"]})
         self.assertEqual((got["place"].tiny["A2"], got["place"].back["A2"], got["place"].clear({"id": "A"})), (["主播位"], ["桌子右邊"], ["主播位"]))
         self.assertEqual((got["taste"], got["place"].name, got["place"].sees["F"], got["place"].half["A"]), (None, "小新聞棚", ["化妝台前"], ["桌子前面"]))      # 沒改過規則就用規則表那份
+        for lib in ({"v": 1, "people": []}, {"v": 1, "people": [], "places": []}):                                    # 選角資料裡還沒有場景清單（網頁只補給他看，沒存回家）：他選了教室就是教室，不能當成攝影棚
+            self.s.save_library(lib, self.s.library()[0])
+            got = write("SET11", "L1", idea="老師在上課", sees={"A": ["teach"]})
+            self.assertEqual((got["place"].name, got["place"].air, got["place"].cams[0]["name"], got["place"].sees["A"]), ("高中教室（含走廊）", False, "從座位看講台", ["講台上"]))
 
     def test_writer_remembers_what_he_changed(self):
         """副導寫的那份，他改了哪一句，下一次寫之前先記下來；改過「想好的」那幾格，就照他的重寫。"""

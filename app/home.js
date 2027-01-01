@@ -58,6 +58,7 @@
   const tried = {};                                          /* 每份資料送出去過、還沒聽到回音的內容 */
   const send = async () => {
     era = await SD.box.get("kv", "era");                   /* 要比版本號先讀 */
+    const due = new Set(A.out.map((x) => x.key));           /* 送到一半又按了什麼，跟著下一趟走：那時候劇本、場景的新版本還沒送，先送工作單，家裡會照舊的做 */
     await SD.flush();                                       /* 劇本先到，才輪到「唸這句」「拍這個」，不然家裡找不到是哪一句 */
     for (const op of A.out.filter((x) => x.op === "dropfilm")) await deliver(op);      /* 只有刪片要最先講，不然會跟後面新開的片搞混 */
     for (const d of (await SD.box.all("doc")).sort((a, b) => (b.id === "library") - (a.id === "library"))) {      /* 選角先送：人的編號可能要換，片子裡寫的是編號 */
@@ -84,7 +85,7 @@
       delete tried[d.id];
     }
     if (A.nightNew) { const keys = A.nightNew, n = changed(); await call("PUT", "/api/night", n, { era }); if (A.nightNew === keys && JSON.stringify(changed()) === JSON.stringify(n)) { A.nightNew = false; await SD.box.del("kv", "nightNew"); } }
-    for (const op of A.out.filter((x) => x.op !== "dropfilm")) await deliver(op);
+    for (const op of A.out.filter((x) => x.op !== "dropfilm" && due.has(x.key))) await deliver(op);
     for (const m of await SD.box.all("media")) if (!m.sent && !m.refused && !m.demo && !m.id.startsWith("F000_")) { try { await up(m); } catch (e) { if (!no(e)) throw e; SD.say(`「${m.name || m.id}」家裡不收：${e.message}`); await mark(m, "refused", e.message); } }
   };
   /* 主機明白說不收的（資料不對），就拿掉並且講出來，不要卡住後面的。片子的檔正在用、暫時拿不掉，就先放著，半分鐘後再試 */
