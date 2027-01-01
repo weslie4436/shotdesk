@@ -234,6 +234,27 @@ class Check(unittest.TestCase):
         self.assertEqual(told("△ F001 站在主管桌前，轉著一支筆。"), [])
         self.assertEqual(p.call("洗手台前"), "洗手台前面?")          # 旁邊是另一個位置，不能混在一起
 
+    def test_a_cut_has_to_change_the_camera(self):
+        """真的跑過：照參考片段快切，連著五行都是「鏡頭：座位，手持。」，同一台切到同一台等於沒切。"""
+        p = writer.Place({"id": "SET31", "name": "辦公室", "cams": [{"id": "A", "name": "座位"}, {"id": "B", "name": "對面的同事"}]})
+        text = "鏡頭：座位，手持。\n△ 甲推乙。\n鏡頭：座位，手持。\n△ 乙退一步。\n鏡頭：座位，推近。左邊有一疊紙箱。\n△ 乙撿起膠台。\n鏡頭：對面的同事，固定。\n△ 甲躲開。"
+        self.assertEqual([x for x in p.turns(text).splitlines() if x.startswith("鏡頭")], ["鏡頭：座位，手持。", "鏡頭：座位，推近。左邊有一疊紙箱。", "鏡頭：對面的同事，固定。"])      # 平常：沒有換就不用再寫，運鏡不一樣的留著
+        self.assertEqual([x[3:8] for x in p.turns(text, p.cams, True).splitlines() if x.startswith("鏡頭")], ["座位，手持", "對面的同事", "座位，推近", "對面的同事"])      # 照參考片段快切：兩台一來一回
+        self.assertEqual(p.turns("△ 甲推乙。\n鏡頭：天花板，固定。\n△ 乙退一步。", p.cams, True), "△ 甲推乙。\n鏡頭：天花板，固定。\n△ 乙退一步。")
+
+    def test_a_fight_needs_arms_reach(self):
+        """真的跑過：搶紙箱、互相推，副導挑了「對面的同事＋座位」，兩個人隔著屏風快兩公尺，手碰不到，網頁也排不出兩個人同框。"""
+        sees = {"C": ["desk1", "aisle", "tea"], "D": ["desk1", "bdoor"], "D2": ["desk2"], "H": ["sofa", "sofa2"], "A2": ["visitor", "gdoor"]}
+        p = writer.Place({"id": "SET31", "name": "小型辦公室"}, core.set_of("SET31"), sees, "", {}, {"A2": ["visitor", "gdoor"]}, {"C": ["desk1", "tea"], "D": ["bdoor"]})
+        self.assertEqual([round(p.gap(*x), 1) for x in (("靠走道的座位", "靠牆的座位"), ("辦公區走道", "靠走道的座位"))], [2.0, 1.4])
+        got = p.menu("兩個女同事在辦公室搶一個紙箱，一直被推的那個突然反撲", 99)
+        self.assertEqual([[c["name"] for c in m[1]] for m in got], [["辦公區全景", "座位"], ["會客沙發"]])      # 一台兩個人都拍得到，再配一台看得到另一張臉的；臉太小的那台不算
+        self.assertEqual(got[0][2], ["辦公區走道", "靠走道的座位"])
+        self.assertTrue(all(p.gap(*m[2][:2]) <= writer.REACH for m in got))
+        calm = [[c["name"] for c in m[1]] for m in p.menu("加班到很晚，她一邊打電話一邊泡麵，同事隔著屏風問她吃了沒", 99)]
+        self.assertIn(["對面的同事", "座位"], calm)                    # 沒有要動手的（打電話不算），照原本的挑
+        self.assertEqual([[c["name"] for c in m[1]] for m in p.menu("他推她一把，用「對面的同事」拍", 99)], [["對面的同事", "座位"]])      # 導演自己講了用哪一台，就照他的
+
     def test_place_that_reads_like_a_person(self):
         """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""
         bank = core.set_of("SET21")

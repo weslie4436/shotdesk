@@ -136,6 +136,41 @@ class Check(unittest.TestCase):
         self.assertEqual(watch.habits(d), ["前面慢、後面快：開頭平均 11.0 秒換一個鏡頭，最後平均 3.7 秒", "開場 31 秒都很平常，才有第一個大動作或很大聲", "中間整個安靜下來 4.5 秒（33 秒的時候），再繼續", "最後一句、最後一下都結束以後，還多留 6 秒才收"])
         self.assertEqual(watch.habits({**d, "shots": d["shots"][:1], "hits": [], "quiet": [], "peaks": []}), ["整支只有 1 個鏡頭，平均 66 秒才換一次", "最後一句、最後一下都結束以後，還多留 58 秒才收"])
 
+    def test_a_whole_film_is_told_in_three_parts(self):
+        """整支的節奏只寫開頭、中間、最後，交給寫戲的也是這三段。一格一格列會有幾十行，還只列得到前面。"""
+        edge = [0, 12, 25, 40, 44, 48, 52, 55, 58, 60]
+        d = {"a": 0, "b": 66, "len": 66, "shots": [{"a": a, "b": b, "rig": "固定"} for a, b in zip(edge, edge[1:] + [66])], "hits": [(1.0, 15), (31.0, 30), (58.2, 25)], "quiet": [(33.0, 37.5), (62.0, 66.0)], "peaks": [(45.0, 3.0)], "still": [], "talk": [(5.0, 8.0, "你來了")], "light": 120, "loud": True}
+        seen = [(t, "左邊的人在畫面左邊，右手伸向地上的果子。") for t in range(2, 66, 5)]
+        text = watch.put(d, "搶果子", "沒有台詞也看得懂", watch.numbers(d), watch.beats(d, seen), {"照著做": "每次快拿到就被別人撞開"})
+        pace = [x for x in text.split("## 節奏")[1].split("## 寫")[0].splitlines() if x]
+        self.assertEqual([x.split("。看到：")[0] for x in pace], ["- 0.0 秒：開頭這段 22 秒，2 個鏡頭，平均 11.0 秒一個；突然很大聲 1 次；講話佔 14%", "- 22.0 秒：中間這段 22 秒，2 個鏡頭，平均 11.0 秒一個；突然很大聲 1 次；最長安靜 4.5 秒；沒有人講話", "- 44.0 秒：最後這段 22 秒，6 個鏡頭，平均 3.7 秒一個；突然很大聲 1 次；最長安靜 4.0 秒；沒有人講話"])
+        self.assertTrue(all(x.count("右手伸向") == 3 for x in pace))      # 每段挑三格，頭、中、尾
+        c = craft.Card(text)
+        self.assertEqual((c.whole, c.fast, c.sec), (True, False, 66.0))      # 平均 6.6 秒切一次，不用兩台輪流
+        got = craft.Skill().brief({}, [c])
+        self.assertIn("「搶果子」整支的味道", got)
+        self.assertIn("最後這段 22 秒，6 個鏡頭", got)
+        self.assertNotIn("第 1 個鏡頭", got)
+        self.assertNotIn("畫面左邊", got)
+        self.assertTrue(craft.Card(text.replace("平均 6.6 秒切一次", "平均 2.3 秒切一次")).fast)
+
+    def test_black_titles_do_not_count(self):
+        """真的跑過：預告片最後九秒是黑底的工作人員名單，量成「最後多留 9 秒才收」。暗的戲會動，不能一起跳掉。"""
+        r = np.random.default_rng(5)
+        g = r.integers(60, 220, (200, 24, 32), np.uint8)              # 50 秒，一秒 4 格
+        card_ = np.full((24, 32), 12, np.uint8)
+        card_[10:12, 8:24] = 240
+        g[:8], g[-36:] = card_, card_
+        self.assertEqual(watch.blank(g, 4), (8, 36))
+        g[:8] = r.integers(0, 26, (8, 24, 32), np.uint8)              # 很暗，可是一直在動
+        self.assertEqual(watch.blank(g, 4), (0, 36))
+        self.assertEqual(watch.blank(np.full((200, 24, 32), 12, np.uint8), 4), (0, 0))      # 整支都黑的：不動它
+        d = {"a": 1.9, "b": 46.5, "len": 55.3, "skip": [1.9, 8.8], "all": True, "shots": [{"a": 0, "b": 44.6, "rig": "固定"}], "hits": [], "quiet": [], "peaks": [], "still": [], "talk": [], "light": 120, "loud": False}
+        text = watch.put(d, "搶果子", "好笑", watch.numbers(d), [], {"照著做": "1. 用手持鏡頭製造臨場感；快拿到的時候有人從旁邊撞進來；營造緊張的氛圍"})
+        self.assertIn("看的是：整支，55 秒。片頭 2 秒、片尾 9 秒是黑底字幕，沒有算，下面的秒數從第 1.9 秒開始數。好笑", text)
+        self.assertIn("開頭這段 15 秒", text)                         # 扣掉以後不到 45 秒，還是當整支看
+        self.assertEqual([x for x in text.split("## 寫")[1].splitlines() if x][-2:], ["- 用手持鏡頭", "- 快拿到的時候有人從旁邊撞進來"])
+
     def test_a_whole_film_is_seen_from_start_to_end(self):
         """二十四個鏡頭、有長有短：中間不能有一大段沒看到。"""
         edge = [0, 11, 17, 37] + [39 + 2 * i for i in range(21)]
@@ -219,7 +254,8 @@ class Check(unittest.TestCase):
             got = s.pick("F001跟F002在門口吵起來，照「推一把 那段」的感覺")
             self.assertEqual(got[1].title, "推一把 那段")           # 他直接講到名字的，排第一
             self.assertIn("推到的那一下切到近的", s.brief({}, got))
-            self.assertIn("- 0.3 秒：到 1.5 秒，左邊的人右手從口袋伸到對方肩膀", s.brief({}, got))
+            self.assertIn("一個人右手從口袋伸到對方肩膀", s.brief({}, got))      # 一個鏡頭一行，不講左邊右邊
+            self.assertIn("第 2 個鏡頭，", s.brief({}, got))
 
     def test_model_that_cannot_see_says_so(self):
         text, _ = watch.card(Eye(blind=True), self.path, "那段")

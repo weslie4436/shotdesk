@@ -7,6 +7,7 @@
 它跟影片模型搶同一張顯示卡，所以整晚的翻譯一次做完就卸掉，再開始拍。
 """
 import hashlib
+import math
 import os
 import re
 
@@ -62,6 +63,7 @@ TAGGED = "PERSON1, PERSON2 and so on stand for people's names. Keep each one exa
 PLAIN = 'Call people "she", "he" or "they", the same way the source does. Never invent a name or a label.'
 
 
+REACH = 1.6      # 兩個人離這麼近（公尺），伸手就碰得到。隔一張桌子、一個櫃檯也算
 ONAIR = re.compile("主播|記者|播報|新聞|連線|開播|播出|攝影棚")
 LIVE = re.compile("播報|連線|開播|播出|攝影棚|唸稿|讀稿")      # 在別的地方：主播去銀行辦事不是在播報，行員更不會用播報的語氣講話
 OFFAIR = re.compile("下播|播完|收播|收工|卸妝|(播報|連線|直播)(結束|完)")      # 新聞播完了，人在攝影棚也是平常講話。真的跑過：下播之後聊收視率，她還用播報腔問「是哪個時段跌最慘的？」
@@ -103,6 +105,9 @@ class Place:
         for m in (spec or {}).get("marks") or []:
             self.marks[m["id"]] = re.split("[，,]", m["name"])[0]
         self.sit = {self.marks[m["id"]] for m in (spec or {}).get("marks") or [] if m.get("sit")}
+        self.at = {}                                # 每個位置在地上的哪裡（公尺）。同一個名字有兩個點的都記
+        for m in (spec or {}).get("marks") or []:
+            self.at.setdefault(self.marks[m["id"]], []).append(m.get("at"))
         self.sees, self.half, self.tiny, self.back = ({c["id"]: list(dict.fromkeys(self.marks[m] for m in (t or {}).get(c["id"]) or [] if m in self.marks)) for c in self.cams} for t in (sees, half, tiny, back))
         if not any(self.sees.values()):              # 換過場景，表對不上了：不講哪裡拍得到，也不挑這個錯
             self.sees = {}
@@ -160,8 +165,32 @@ class Place:
                 continue
             near = 2 * len(words & craft.pairs(" ".join([c["name"] for c in cams] + at))) + len(words & craft.pairs(" ".join(c.get("use") or "" for c in cams)))
             out.append((-near, kind, cams, at, "%s（%s）：%s。人在：%s。" % ("＋".join(c["name"] for c in cams), re.split("[。，]", c.get("use") or "拍兩個人")[0], tip, "、".join(map(self.there, at)))))
-        out = [x for x in out if any(c["name"] in told for c in x[2])] or out      # 導演直接講了機位，就照他的
+        near = (self.close(words) or [x for x in out if self.gap(*x[3][:2]) <= REACH]) if craft.TOUCH.search(craft.CALM.sub("", told)) else []
+        mine = lambda l: [x for x in l if any(c["name"] in told for c in x[2])]      # noqa: E731  導演直接講了機位，就照他的
+        out = mine(near) or mine(out) or near or out
         return [(x[4], x[2], x[3]) for x in sorted(out, key=lambda x: x[:2])][:most]
+
+    def gap(self, a, b):
+        """這兩個位置隔幾公尺。沒有尺寸的（自己拍的空景）當作碰得到。"""
+        return min((math.hypot(p[0] - q[0], p[1] - q[1]) for p in self.at.get(a) or () for q in self.at.get(b) or () if p and q), default=0)
+
+    def close(self, words):
+        """要動手的戲：兩個人站的地方伸手就碰得到，而且有一台機器兩個人都拍得清楚。再配一台看得到另一張臉的，打到那一下才切得過去。格式跟 menu 裡面的一樣。"""
+        out, names = [], list(dict.fromkeys(self.marks.values()))
+        face = lambda c, at: "看得到%s的臉" % "、".join(self.there(n) for n in at if n in self.clear(c))      # noqa: E731
+        for a, b in ((a, b) for i, a in enumerate(names) for b in names[i + 1:] if 0.45 < self.gap(a, b) <= REACH):      # 更近的是同一張椅子，坐不下兩個人
+            both = [c for c in self.cams if {a, b} <= set(self.sees.get(c["id"]) or []) - set(self.tiny[c["id"]]) and {a, b} & set(self.clear(c))]
+            if not both:
+                continue
+            c = max(both, key=lambda c: len({a, b} & set(self.clear(c))))
+            seen = [n for n in (a, b) if n in self.clear(c)]
+            at = seen + [n for n in (a, b) if n not in seen]
+            d = max((d for d in self.cams if d is not c and {a, b} & set(self.clear(d))), key=lambda d: (len({a, b} & set(self.clear(d)) - set(seen)), d in both), default=None)
+            cams = [c, d] if d else [c]
+            near = 2 * len(words & craft.pairs(" ".join([c["name"] for c in cams] + at))) + len(words & craft.pairs(" ".join(c.get("use") or "" for c in cams)))
+            out.append((-near, self.gap(a, b) + (0 if d else 1), cams, at, "%s：兩個人伸手就碰得到。%s兩個人都拍得到，%s%s。人在：%s。" % (
+                "＋".join(c["name"] for c in cams), c["name"], face(c, at), "；%s%s" % (d["name"], face(d, at)) if d else "", "、".join(map(self.there, at)))))
+        return out
 
     @staticmethod
     def picked(text, menu):
@@ -228,6 +257,22 @@ class Place:
         if "打斷" in plan and "打斷" not in had:                # 它會叫人「推開茶水櫃門進來」
             plan["打斷"] = craft.CUPBOARD.sub("從%s走進來" % self.there((self.doors(at) or ["畫面左邊"])[0]), plan["打斷"])
         return plan
+
+    def turns(self, text, cams=(), fast=False):
+        """連著兩行「鏡頭」是同一台機器，等於沒有切。照參考片段快切的，換到想好的另一台；不然後面那行拿掉。運鏡不一樣的（固定變推近）留著。"""
+        out, now = [], None
+        for x in text.splitlines():
+            m = LENS.match(x)
+            c = self.cam(m.group(1)) if m else None
+            if c and now and c["id"] == now[0]["id"]:
+                other = next((k for k in cams if k["id"] != c["id"]), None) if fast else None
+                if other:
+                    x, c = "鏡頭：" + re.sub("^" + re.escape(c["name"]), other["name"], m.group(1)), other
+                elif bare(x) == bare(now[1]) or len(re.split("[，。]", m.group(1).strip("。"))) < 2:
+                    continue
+            out.append(x)
+            now = (c, x) if c else now
+        return "\n".join(out)
 
     def dim(self, cam, name, form="%s"):
         """在這個機位、站在那裡講話，為什麼看不到表情。看得到就是空的。"""
@@ -408,14 +453,18 @@ class Writer:
     def play(self, skill, idea, ask, told, cast, place, make, air, soft, had=None, hard=False):
         """照寫戲的本領寫一場：先想（誰來演、機器架哪、誰瞞著什麼、停在哪裡），再寫，寫完只改有毛病的那幾行。還是不行才整份重寫一次。
         想法裡講了要好幾分鐘的，先分段，一段一段接著寫。hard 是「副導的規則」裡有寫場景少放布。"""
-        cards, names, menu = skill.pick(told), [p["name"] for p in cast], place.menu(told)
-        mute, example = any(map(craft.silent, cards)), [x for y in skill.sheet()[3:] for x in y] + [x for c in cards for x in c.demo]
+        cards, names, menu = skill.pick(told), [p["name"] for p in cast], place.menu(told, 99)
+        fast = any(c.fast for c in cards)                     # 照參考片段快切的，要有兩台才切得起來
+        menu = ([m for m in menu if fast and len(m[1]) > 1] or menu)[:6]
+        mute, example = any(map(craft.silent, cards)), [x for y in skill.sheet()[3:] for x in y] + [x for c in cards for x in c.demo + (c.pace + c.beat().splitlines() + c.write if c.pace else [])]
         plan = skill.think(self.ask, ask, "" if menu else place.spots(), cards, had, [m[0] for m in menu], names, idea, {p["name"]: p.get("sex") for p in cast})      # 有機位可以挑，位子就寫在機位後面，不用再整串列給它看
         pick = place.picked(plan.get("機位"), menu)
         if plan and pick:
             plan["機位"] = "＋".join(c["name"] for c in pick[1])
             plan = place.stay(plan, pick[2], had or ())
         system, brief, much = make(pick), skill.brief(plan, cards, idea), craft.minutes(idea)
+        if fast:
+            system = system.replace("換了才再寫一行「鏡頭」，一個機位至少拍 4 秒", "多久換一次照後面那段參考片段")
         here = "|".join(re.escape(x) + "(?:的位子)?" for x in sorted(place.marks.values(), key=len, reverse=True))
         example += [re.sub(here, "", x) if here else x for x in system.split("都不要抄：\n")[-1].splitlines()]      # 指示最後面那段範例也會被抄。位置的名字本來就要照寫，不算
         acts = skill.acts(self.ask, ask, plan, much, had, idea) if plan and much >= 1.5 else {}
@@ -428,6 +477,7 @@ class Writer:
                 head = LENS.match(got)
                 if got and pick and not (head and place.cam(head.group(1))):      # 第一行漏了機位，或寫了這裡沒有的：放想好的那個
                     got = "鏡頭：%s，不動。\n" % pick[1][0]["name"] + (got.split("\n", 1)[-1] if head else got)
+                got = place.turns(got, pick[1] if pick else (), fast)
                 if before:                                       # 前面那幾段寫過的，不要整段再來一次
                     first, *rest = got.splitlines() or [""]
                     got = "\n".join([first] + craft.again(list(before) + rest)[len(before):]) if LENS.match(first) else "\n".join(craft.again(list(before) + [first] + rest)[len(before):])
@@ -466,9 +516,9 @@ class Writer:
         else:
             done = []
             for i, k in enumerate(acts):
-                end = i == len(acts) - 1
+                end, left = i == len(acts) - 1, max(0.0, much * 60 - craft.lasts("\n".join(done))) / (len(acts) - i)      # 前面寫短了，後面就多寫一點
                 own = {x: plan[x] for x in plan if x != "經過" and (end or x not in ("東西", "最後"))}      # 每一段只管自己那幾件事，收尾的東西只有最後一段才要看到
-                got = write(brief + craft.PART % (len(acts), craft.show(acts), k, "\n前面寫到這裡，接著往下寫，前面的不要再寫一次：\n%s" % "\n".join(done[-8:]) if done else "這是最前面。"), own, acts[k], done).splitlines()
+                got = write(brief + craft.PART % (len(acts), craft.show(acts), k, min(32, max(10, round(left / craft.ROW))), "\n前面寫到這裡，接著往下寫，前面的不要再寫一次：\n%s" % "\n".join(done[-8:]) if done else "這是最前面。"), own, acts[k], done).splitlines()
                 last = next((x for x in reversed(done) if LENS.match(x)), "")
                 if got and LENS.match(got[0]) and place.cam(LENS.match(got[0]).group(1)) is place.cam((LENS.match(last) or [0, ""])[1]):      # 機器沒有換地方，就不用再寫一行鏡頭
                     got = got[1:]

@@ -16,7 +16,8 @@ import re
 
 HOME = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "play")
 KEYS = ("誰", "經過", "機位", "玩法", "平常", "打斷", "秘密", "露餡", "東西", "講話", "停", "最後")
-PARTS = ("第一段", "第二段", "第三段", "第四段", "第五段", "第六段")      # 要寫好幾分鐘的才有：先分段，再一段一段寫
+PARTS = tuple("第%s段" % x for x in "一 二 三 四 五 六 七 八 九 十 十一 十二".split())      # 要寫好幾分鐘的才有：先分段，再一段一段寫
+ROW = 1.7                                                  # 一行平均演幾秒。拿 20 份寫好的戲用網頁排時間量的：1.4 到 2.4 秒
 MARK = "備註：想好的｜"                                    # 想好的那幾格放在劇本最後面，不拍不唸，他看得到、改得到
 HINT = MARK + "改這幾行，再按「照想法寫一份新的」，就照你改的重寫"
 FIXES = "你改過的.txt"                                     # 他自己那個資料夾裡的。一行一個，他可以自己刪
@@ -80,12 +81,20 @@ PART = """
 這齣戲很長，分成 %d 段寫，每一段發生什麼：
 %s
 
-現在只寫「%s」，10 到 18 行，寫到「結束的時候」那件事就停，後面那幾段不要先寫。%s
+現在只寫「%s」，大約 %d 行，寫到「結束的時候」那件事就停，後面那幾段不要先寫。%s
 """
 
 PACE = """
-導演要這場像參考片段「%s」。下面是那段幾秒發生什麼。照它的先後、快慢、在哪裡停；人、地方、東西、台詞都用這場自己的，不要抄：
+導演要這場像參考片段「%s」。下面是那段一個鏡頭一個鏡頭怎麼走：
 %s
+照它的先後、快慢，突然大聲和停下來的地方也照它。一個鏡頭寫一行「鏡頭：」，下面接一、兩行動作。
+每個鏡頭都換成這場的人、拿著這場的東西，做一件作用一樣的事：那段的手伸到地上，這場就寫誰從地上撿起什麼、拿來做什麼。上面的句子不要抄。
+"""
+
+ALL = """
+導演要這場有參考片「%s」整支的味道。那一支分三段走：
+- %s
+照它的比例安排這場：哪一段慢、哪一段快，哪裡不講話，哪裡突然很大聲，最後留多久。人、東西、地方都是這場自己的，那支裡看到的不要搬過來。
 """
 
 MEND = """你是劇本編輯。劇本裡只有前面有編號的那幾行要改，其他的已經定了，不要再寫一次。
@@ -103,6 +112,9 @@ HIT = ("巴掌|耳光|搧|揍|踢|掐|打在|打向", "推倒|推開|用力推|�
 HARSH = re.compile("巴掌|耳光|打|揍|踢|推|扯|搶|摔|砸|丟|撞|掐|掃|翻")      # 想法裡講到要動手
 CALM = re.compile(r"打(電話|開|工|字|掃|招呼|擾|斷|包|烊|算|聽|呵欠|哈欠|瞌睡|卡|針|擊|折|扮|雷|量|破|勾|坐|球|牌|混|發|嗝|噴嚏|鼾|理|造|架嗎)|一打|撞(見|衫|期)|推(門|薦|銷|車|出|遲|測|特|敲|託|過[去來]|給|回|到[^，。；]{0,4}[前邊旁])|把(?!他|她|對方|人家|[A-Z]\d)[^，。；]{1,8}推(?!倒|翻)|拉(鍊|麵|肚子|開|上|下)|倒(水|茶|數|閉|楣|酒|垃圾|帶|貼|是|也)|翻(譯|書|頁|找|桌布|臉)|丟(臉|垃圾|了工作)|搶(購|答|話|眼|先|手)|掃(地|碼|描|墓|興|帚)|摔(角|跤)|踢(球|到鐵板)")      # 有那個字，可是不是在動手
 KINDS = (("巴掌|耳光|搧", "巴掌|耳光|搧|掌|甩|揮"), ("打|揍", "打|揍|拳|掌|揮|搥|捶|甩"), ("踢", "踢|踹|腳"), ("推", "推"), ("扯|搶", "扯|搶|拉|奪|拽|抓"), ("摔|砸|丟", "摔|砸|丟|扔|甩"), ("撞", "撞"), ("掐", "掐|脖子"), ("掃|翻", "掃|翻|倒|散|落"))      # 導演怎麼講，劇本裡怎麼寫都算
+TOUCH = re.compile("巴掌|耳光|[搧揍踢掐扯搶抱摟吻扶餵]|打|推|撞|拉[住開扯著走回]|抓[住著]|牽[手著住]|親(?![自戚友人切手眼生])|拍(?:肩|背|她|他)|壓[住在著]")      # 兩個人要碰得到才演得出來的
+MANY = re.compile("一直|不停|不斷|連續|一再|好幾[次下]|[兩三四五][次下]")      # 導演講了不只一次
+FIGHT = re.compile("反撲|反擊|還手|回手")
 COME = re.compile("衝進|走進|闖進|進來"), re.compile("進來|進門|走進|衝進|衝到|走到|跑到|闖|推門|靠近|過來|出現")
 TOLD = re.compile(r"^△\s*(.*?)[，。、]?\s*(?:(?:小聲|大聲|低聲|輕聲|淡淡|冷冷|一邊|開口)[地的]?)?(?:說聲|說了|說|喊了|喊|問|講|回|叫|唸)[^「，。]{0,6}[：:，]?\s*「([^「」]+)」[。.]?$")      # 動作那一行裡夾了一句話
 SAY = re.compile(r"^([^：:（(△]{1,12}?)\s*(?:[（(]([^）)]*)[）)])?\s*[：:]\s*(\S.*)$")
@@ -156,6 +168,41 @@ def parts(text):
     return out
 
 
+# 只有那支影片才有的：在畫面哪一邊、糊不糊、被誰擋住、往螢幕哪邊移
+ONLY = re.compile("模糊|看不(?:清|到|見)|遮(?:擋|住|蔽)|擋住|露出|重疊$|[在從到]畫面|畫面(?:中|左|右|偏|邊)|面[向朝][左右前]|從[左右]側?[向往到][左右上下]|[往向][左右]邊?移動$")
+SOME = re.compile("(?:[左右前後]邊|[左右]側|中間|[^，。的]{0,4}髮)的(?:那個)?(?:人|[男女][人生子])")
+
+
+def gist(w):
+    """影片裡看到的那一句，只留「人在做什麼」。在畫面哪一邊、糊不糊、被誰擋住，換一個故事用不上，小模型卻會照抄：「右手從模糊狀態向下伸向地面」。"""
+    who = list(dict.fromkeys(SOME.findall(w)))
+    call = lambda m: ("一個人", "另一個人", "第三個人")[min(who.index(m.group(0)), 2)]
+    keep = [x.strip() for x in re.split("[，；。]", re.sub("從[^，。]{1,8}狀態(?:下|中)?|直到重疊", "", w))]
+    out = SOME.sub(call, "，".join(x for x in keep if len(bare(x)) > 3 and not ONLY.search(x)))
+    return "一個人" + out if out and who and not re.search("個人|兩人", out) else out
+
+
+def beat(pace, sec=0.0):
+    """參考片段的時間線 → 一個鏡頭一行：多久、機器怎麼動、在做什麼、哪裡突然大聲、哪裡安靜。他自己改成別的寫法的，照他的。"""
+    rows = [(float(m.group(1)), m.group(2).strip()) for x in pace for m in [re.match(r"^[-•*\s]*([\d.]+)\s*秒\s*[：:]\s*(.+)$", x)] if m]
+    if len(rows) < len(pace) or not any(w.startswith("換鏡頭") for _, w in rows):
+        return [re.sub(r"^[-•*\s]+", "", x) for x in pace]
+    cuts = [0.0] + [t for t, w in rows if w.startswith("換鏡頭")]
+    ends = cuts[1:] + [max([sec] + [t for t, _ in rows] + [float(x) for _, w in rows for x in re.findall(r"^到 ([\d.]+) 秒", w)])]
+    out = []
+    for k, (a, b) in enumerate(zip(cuts, ends)):
+        here = [(t, w) for t, w in rows if a <= t < b or t == a]
+        rig = next((m.group(1) for _, w in here for m in [re.match("換鏡頭（(.+?)）", w)] if m), "")
+        move = [gist(re.sub(r"^到 [\d.]+ 秒[，,]\s*", "", w)) for _, w in here if re.match(r"到 [\d.]+ 秒", w)]
+        move = [x for x in move if x] or [x for x in (gist(w) for _, w in here if not re.match("換鏡頭|突然很大聲|安靜下來|「|到 ", w)) if x][:1]
+        loud = [(t, w) for t, w in here if w.startswith("突然很大聲")]
+        when = "" if not loud else "一切過去就很大聲" if loud[0][0] - a < 0.35 and k else "很大聲就切走" if b - loud[-1][0] < 0.45 else "中間突然很大聲"
+        hush = next((m.group(1) for _, w in here for m in [re.search(r"安靜(?:下來，)? ?([\d.]+) 秒", w)] if m), "")
+        tell = "；".join(filter(None, move + [when, "安靜 %s 秒" % hush if hush else "", "有人講話" if any(w.startswith("「") for _, w in here) else ""]))
+        out.append("第 %d 個鏡頭，%.1f 秒%s%s" % (k + 1, b - a, "，" + ("機器甩得很快" if "太快" in rig else rig.replace("，", "、")) if rig else "", "：" + tell if tell else ""))
+    return out
+
+
 class Card:
     """一種戲的技巧。想：填格子的時候多想什麼；寫：下筆的時候照什麼寫。"""
 
@@ -168,6 +215,20 @@ class Card:
         self.always = "每一場" in self.words
         self.think, self.write, self.demo = p.get("想", []), p.get("寫", []), p.get("例子", [])
         self.pace = p.get("節奏", [])                       # 看影片學來的那種才有
+        self.sec, self.cut = (float(m.group(1)) if m else 0.0 for m in (re.search(x, "".join(p.get("量到的", []))) for x in (r"長度 ([\d.]+) 秒", r"平均 ([\d.]+) 秒切一次")))
+        self.whole = any(re.match("開頭這段", re.sub(r"^[-•*\s]*[\d.]+\s*秒\s*[：:]\s*", "", x)) for x in self.pace)      # 整支的味道，不是一個鏡頭一個鏡頭學
+        self.fast = bool(self.pace) and (0 < self.cut < 4 if self.cut else any("換鏡頭" in x for x in self.pace))      # 切得快，要兩台機器輪流
+
+    def beat(self):
+        """這張卡的節奏，講給寫戲的聽。"""
+        if not self.whole:
+            return PACE % (self.title, "\n".join(beat(self.pace, self.sec)))
+        rows = []
+        for x in self.pace:
+            a, b = (re.sub(r"^[-•*\s]*[\d.]+\s*秒\s*[：:]\s*", "", x).split("。看到：") + [""])[:2]
+            what = [w for w in map(gist, b.split("；")) if w]
+            rows.append(a + ("。在做的事：" + "；".join(what) if what else ""))
+        return ALL % (self.title, "\n- ".join(rows))
 
     def fits(self, told):
         """想法裡講到幾個字是這種戲。"""
@@ -223,6 +284,10 @@ class Skill:
             if any(n in x for n in here) and not any(n in x for n in names if n not in here):
                 rows.setdefault(int(m.group(1)), x)
         does = [rows[i] if i in rows and not lost([x], rows[i]) else x for i, x in enumerate(must, 1)]      # 換掉了導演的意思，就用他原本那句
+        for i, x in enumerate(must[:-1]) if len(here) == 2 else ():      # 「被推的那個突然反撲」：反撲的要是前一件被推的那個，派反了就兩個人對調
+            hurt = struck(does[i], here)[1] if x.startswith("其中一個") and re.search("[被挨]", x) else ""
+            if hurt and struck(does[i + 1], here)[0] not in (hurt, ""):
+                does[i + 1] = re.sub("|".join(map(re.escape, here)), lambda m: here[1 - here.index(m.group(0))], does[i + 1])
         return right({"誰": who, "經過": "；".join("%d. %s" % (i, x.strip("。；; ")) for i, x in enumerate(does, 1))}, idea, sex or {}) if here else {}
 
     def think(self, ask, told, facts="", cards=(), had=None, menu=(), names=(), idea="", sex=None):
@@ -266,10 +331,10 @@ class Skill:
 
     def acts(self, ask, told, plan, much, had=None, idea=""):
         """好幾分鐘的戲先分段：{第一段: 發生什麼}。had 是他留著或改過的，照用。分不出來就是空的，當一場寫。"""
-        n, must = min(len(PARTS), max(2, round(much * 1.1))), steps(plan) or events(idea)
+        n, must = min(len(PARTS), max(2, round(much * 60 / ROW / 20))), steps(plan) or events(idea)      # 一段大約二十行，小模型一次寫得好的就這麼長
         out = {k: v for k, v in (had or {}).items() if k in PARTS}
         for warm in (0.7, 0.8) if not out else ():
-            got = read(ask(ACTS % ("%g" % much, n, "：」「".join(PARTS[:n])), told + "\n已經想好的：\n%s\n" % show(plan), warm, most=1000), PARTS[:n])
+            got = read(ask(ACTS % ("%g" % much, n, "：」「".join(PARTS[:n])), told + "\n已經想好的：\n%s\n" % show(plan), warm, most=600 + 120 * n), PARTS[:n])
             if len(got) > len(out) or len(got) == len(out) and lost(must, show(out)):
                 out = got
             if len(out) == n and not lost(must, show(out)):
@@ -283,7 +348,7 @@ class Skill:
         whole = whole if plan and not any(map(silent, cards)) else []      # 整場沒人講話的，不給它看有台詞的示範
         return (MUST % listed(must) if must else "") + (WRITE.format(plan=show(plan, "經過")) if plan else "\n寫的時候：\n" if tips else "") + "".join(x + "\n" for x in tips) + (
             "\n一整場的示範。這場的秘密是「%s」，從頭到尾沒有人講出來，觀眾自己看得懂。只學怎麼藏、怎麼接，人、東西、台詞都不要抄：\n%s\n" % (read("\n".join(sheet)).get("秘密", ""), "\n".join(whole)) if whole else "") + (
-            "\n幾個小片段的示範，一樣只學寫法：\n%s\n" % "\n".join(demo) if demo else "") + "".join(PACE % (c.title, "\n".join(c.pace)) for c in cards if c.pace) + (
+            "\n幾個小片段的示範，一樣只學寫法：\n%s\n" % "\n".join(demo) if demo else "") + "".join(c.beat() for c in cards if c.pace) + (
             "\n導演以前這樣改你寫的。學他怎麼改，句子不要抄：\n%s\n" % "\n".join("- " + x for x in was) if was else "")
 
     # ------------------------------------------------------------ 記得他改過什麼
@@ -416,10 +481,30 @@ def leaver(must, names):
 LIKE = re.compile("^(?:這場|整場|想要|希望|要|就)*(?:照|像|學|參考|有)著?(?:.{1,30}(?:感覺|節奏|味道|調調|拍法|剪法|拍)|「[^」]+」(?:那段|那樣|那支|一樣)*)的?$")      # 照「雪地打鬥」的感覺
 
 
+ONE = re.compile("^((?:一直|老是|不停|不斷|原本|本來|剛剛|先)*)((?:被|挨|動手|打人|推人|罵人)[^，的]{0,8})的那一?個(?=(?:人|[男女][的生人孩]?|同事|朋友|同學|學生|客人|店員)?(?:突然|忽然|終於|最後|反|就|才|卻|也|沒|不|又|還|開始|先|一把|一拳|把|站|坐|走|跑|哭|笑|轉|衝|拿|撿|爬|倒|打|推|抓|搶|咬|踢|吐|大叫|尖叫|慢慢|直接|默默|回))")
+
+
 def events(idea):
-    """導演講的每一件事，一件一行。只講要幾分鐘、要像哪一段影片的那一句不算，那是拍法，不是劇情。"""
+    """導演講的每一件事，一件一行。只講要幾分鐘、要像哪一段影片的那一句不算，那是拍法，不是劇情。
+    「一直被推的那個突然反撲」是兩件事：有一個一直被推；他突然反撲。黏在一起的話，小模型只拍得到後面那件。"""
     idea = re.sub(r"^[^，。：:]{0,8}分(?:鐘|半)[^，。：:]{0,8}[：:]", "", idea or "")
-    return [x.strip() for x in re.split("[，。！？；,;!?\\n]", idea) if len(bare(x)) > 3 and not (len(bare(x)) < 14 and minutes(x)) and not LIKE.match(x.strip())][:8]
+    rows = [x.strip() for x in re.split("[，。！？；,;!?\\n]", idea) if len(bare(x)) > 3 and not (len(bare(x)) < 14 and minutes(x)) and not LIKE.match(x.strip())]
+    out = []
+    for x in rows:
+        m = ONE.match(x)
+        kind = next((a for a, b in KINDS if m and re.search(a, m.group(2))), None)
+        if m and not (kind and any(re.search(a, y) for y in out for a, b in KINDS if a == kind or "巴掌" in a and kind == "打|揍")):      # 前面已經講了「打了一巴掌」，「被打的那個」就不是另一件事
+            out.append("其中一個" + m.group(1) + m.group(2))
+        out.append(x[len(m.group(1)):] if m else x)
+    return out[:8]
+
+
+def struck(row, names):
+    """（誰動手, 誰被動手）。「F001 推 F002」「F002 一直被 F001 推」「F001 把 F002 推倒」都是 F001 動 F002。看不出來的是空的。"""
+    at = [n for _, n in sorted((row.find(n), n) for n in names if n in row)]
+    if len(at) < 2:
+        return ("", at[0]) if at and re.search(re.escape(at[0]) + "[^，。；]{0,6}[被挨]", row) else (at[0] if at else "", "")
+    return (at[1], at[0]) if re.search(re.escape(at[0]) + "[^，。；]{0,6}[被挨]", row) else (at[0], at[1])
 
 
 def steps(plan):
@@ -431,7 +516,7 @@ def lost(must, text):
     """導演講的這幾件事裡，講了要動手、這裡面卻沒有的。看的是哪一種：講了巴掌，寫「手掌甩過去」也算。"""
     out = []
     for x in must:
-        y = CALM.sub("", x)
+        y = CALM.sub("", re.sub("^[^，]{1,12}的那一?個", "", x))      # 「被推的那個」是在講誰，不是又推了一次
         want = [b for a, b in KINDS if re.search(a, y)][:1]
         if want and not re.search(want[0], CALM.sub("", text or "")) or COME[0].search(x) and not COME[1].search(text or ""):
             out.append(x)
@@ -502,7 +587,7 @@ def tidy(text, names=()):
     text = "\n".join(once(again([re.sub(r"^△\s*(?=(%s)\s*([（(][^）)]*[）)])?\s*[：:])" % "|".join(map(re.escape, names)), "", x) if names else x for x in text.splitlines()]), names))      # 「△ 甲：台詞」
     out, heard = [], {bare(s[2]) for s in map(said, text.splitlines()) if s}
     for x in text.splitlines():
-        if re.match("△?\\s*(結束的時候|第.段)[：:]", x):         # 分段寫的時候，它會把那一段的說明也抄進來
+        if re.match("△?\\s*(結束的時候|第.{1,2}段)[：:]", x):         # 分段寫的時候，它會把那一段的說明也抄進來
             continue
         m, s = TOLD.match(x), said(x)
         who = min((n for n in names if m and n in m.group(1)), key=m.group(1).index, default="") if m else ""
@@ -536,6 +621,20 @@ def minutes(idea):
     if not m:
         return 0
     return ("一二三四五六七八九十".find(m.group(1).replace("兩", "二")) + 1 or float(m.group(1))) + (0.5 if m.group(2) == "半" else 0)
+
+
+def lasts(text):
+    """這一段大約演幾秒。跟網頁排時間的算法差不多（app/core.js 的 speakSec、actSec），拿來算後面還要寫幾行。"""
+    t = 0.0
+    for x in text.splitlines():
+        m, rest = said(x), re.fullmatch(r"\s*[（(]停\s*([\d.]+)\s*秒[）)]\s*", x)
+        if rest:
+            t += float(rest.group(1))
+        elif m:
+            t += max(0.5, len(bare(m[2])) / 4.6 + 0.2 * len(re.findall("[，、；：]", m[2])) + 0.42 * len(re.findall("[。！？!?]|…+", m[2][:-1]))) + 0.35
+        elif x.startswith("△"):
+            t += min(4.0, max(0.9, 0.8 + 0.45 * len(re.findall("[，；。、]", x.strip("。")))))
+    return t
 
 
 def show(plan, but=""):
@@ -625,6 +724,15 @@ def faults(text, plan=None, his=(), told="", mute=False, example=(), idea="", na
         out.append((i, "拆開：導演講的「%s」還沒有拍到。先照抄這一行，後面接著寫%s" % ("」「".join(gone), how)))
         peak = -1
     here = [n for n in names if n in (plan.get("誰") or "")]
+    for x in (steps(plan) or events(idea)) if acts and len(here) == 2 and not gone else ():
+        (doer, hurt), kind = struck(x, here), next((b for a, b in KINDS if re.search(a, CALM.sub("", x))), "")
+        did = [i for i in acts if doer and struck(rows[i], here)[0] == doer and re.search(kind or HARSH.pattern, CALM.sub("", rows[i]))]
+        if FIGHT.search(x) and doer and not did:
+            out.append((acts[min(len(acts) - 1, len(acts) * 2 // 3)], "拆開：導演講的「%s」還沒有拍到。先照抄這一行，後面接著寫三、四行：%s哪隻手、從哪裡過來；碰到對方哪裡、什麼東西先動；對方退到哪裡；（停 2 秒）。" % (x, doer)))
+        elif MANY.search(x) and kind and doer and hurt and len(did) < 2:
+            i = did[0] if did else next((k for a, k in zip([-1] + acts, acts) if struck(rows[k], here)[0] == hurt and HARSH.search(CALM.sub("", rows[k])) and a >= 0), acts[len(acts) // 3])
+            i = i if did else acts[max(0, acts.index(i) - 1)]
+            out.append((i, "拆開：導演講的是「%s」，%s。先照抄這一行，後面接著寫%s：%s%s，寫出哪隻手、碰到%s身上哪裡；%s往後退了幾步、背後撞到什麼東西。" % (x, "這裡只有一次" if did else "還沒有拍到", "兩行" if did else "三行", doer, "又來一次" if did else "先一次，再一次", hurt, hurt)))
     who = leaver(steps(plan) or events(idea), here)
     went = next((i for i in acts if i >= last // 3 and leaver([rows[i]], here) == who), -1) if who else last
     if went < 0 and acts:
@@ -687,7 +795,7 @@ def faults(text, plan=None, his=(), told="", mute=False, example=(), idea="", na
         own = bare(" ".join(example))
         for i in mine:
             if run(rows[i], own) >= 7 and run(rows[i], told) < 7:
-                out.append((i, "「%s」跟示範一樣。這幾個字換成這場才有的東西和動作，其他不用動。" % same(rows[i], own)))
+                out.append((i, "「%s」是照抄的。這幾個字換成這場才有的東西和動作，其他不用動。" % same(rows[i], own)))
     return sorted(set(out))
 
 

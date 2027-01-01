@@ -29,6 +29,9 @@ import proc
 LONG = 45                                              # 超過這麼多秒就當成「看整支的味道」：不拆動作，看快慢怎麼變、多久才出事、最後停多久
 KEYS = ("這段在演", "畫面", "為什麼有感覺", "照著做")
 
+# 「用手持鏡頭製造臨場感」：後半句做不出來，拿掉
+EMPTY = re.compile("[，、]?(?:來|以|好|從而|藉此|進而)?(?:製造|營造|增加|增強|加強|強化|呈現|展現|突顯|凸顯|傳達|表現|帶出|創造)出?[^，；、]{0,12}(?:感|感覺|氣氛|氛圍|張力|效果|情緒|對比|反差|衝擊力?|幽默|滑稽|荒謬)$")
+
 SEE = """你在幫導演看一段參考影片。下面 %(n)d 張圖是同一段影片照時間順序抓的，每張左上角寫著第幾秒。
 一張圖寫一行，格式：「秒數｜看到什麼」。照這個順序寫：人在畫面哪邊、露出多少（全身、半身、只有臉、頭在畫面外）；面向哪裡、眼睛看哪裡；站著、坐著、躺著還是趴著；兩隻手各在哪裡、手上拿著什麼、碰到什麼。有兩個人就兩個都寫，用「左邊的人」「右邊的人」分清楚。換了地方或換了人，先講是什麼地方。
 第二張開始，先寫跟前一張哪裡不一樣（誰靠近了、手換到哪裡、東西舉高了）。
@@ -50,7 +53,7 @@ WHOLE = """你是台灣短片的副導。導演給你一整支參考影片，要
 這段在演：一句話，這支在拍什麼樣的人、在做什麼事。
 畫面：人多半在畫面哪裡、拍多近、機器動不動、亮不亮、前面常常有什麼擋著。
 為什麼有感覺：只講時間和先後，例如一開始慢慢來、到哪裡突然變快、哪裡停下來不講話。
-照著做：寫 3 件拍別的故事也用得上的做法，用「；」隔開。只寫機器怎麼擺、人在做什麼、什麼東西一直出現。幾秒切一次、哪裡大聲，程式已經寫了，不要再寫。不要提到影片裡的人是誰、穿什麼。"""
+照著做：寫 3 件拍別的故事也用得上的做法，用「；」隔開。只寫機器怎麼擺、人在做什麼、什麼事一直重複發生，寫做得出來的，不要寫要製造什麼感覺。幾秒切一次、哪裡大聲，程式已經寫了，不要再寫。不要提到影片裡的人是誰、穿什麼。"""
 
 
 # ---------------------------------------------------------------- 量
@@ -85,6 +88,17 @@ def shift(a, b):
         v = i + (0.5 * (p - r) / d if abs(d) > 1e-9 else 0)
         return v - n if v > n / 2 else v
     return fine(c[y], x), fine(c[:, x], y), float(c.max())
+
+
+def blank(g, fps):
+    """片頭、片尾有幾格是黑底字幕：整個畫面八成是黑的，而且幾乎不動。暗的戲會動，不會算進來。回傳（前面幾格, 後面幾格）。"""
+    dark = (g < 28).mean((1, 2)) > 0.8
+    move = np.r_[0, np.abs(np.diff(g.astype(np.float32), axis=0)).mean((1, 2))]
+    out = []
+    for d, m, most in ((dark, move, 0.15), (dark[::-1], move[::-1], 0.3)):
+        k = int(np.argmin(d)) if not d.all() else 0
+        out.append(k if 0.5 * fps <= k <= most * len(g) and np.median(m[:k]) < 1 else 0)
+    return tuple(out)
 
 
 def rest(a, b, r=12, n=12):
@@ -255,6 +269,12 @@ def look(path, a=None, b=None, models=""):
     sec = b - a
     fps = 12 if sec <= 90 else 6 if sec <= 600 else 3 if sec <= 2400 else 1.5
     fine = grays(path, a, b, fps * 2)                       # 找切點要看細一倍，動作快的才分得出來
+    long = sec > LONG
+    skip = blank(fine, fps * 2) if long else (0, 0)      # 整支的：片頭片尾黑底的字幕不算，不然「最後停多久」量到的是工作人員名單
+    if any(skip):
+        fine = fine[skip[0]:len(fine) - skip[1]]
+        a, b = a + skip[0] / fps / 2, b - skip[1] / fps / 2
+        sec = b - a
     found, g = splits(fine, fps * 2), fine[::2]
     cuts = sorted({-(-i // 2) for i in found})
     act, cam = moves(g, cuts)
@@ -278,7 +298,7 @@ def look(path, a=None, b=None, models=""):
     return {"len": round(total, 1), "a": round(a, 1), "b": round(b, 1), "size": [w, h], "shots": shots,
             "peaks": sorted((round(i / fps, 2), round(float(smooth[i] / (np.median(smooth) + 0.5)), 1)) for i in top),
             "hits": bang[:40], "quiet": [(round(float(s) * 0.05, 1), round(float(t) * 0.05, 1)) for s, t in quiet(e)][:20], "still": rest_[:20],
-            "loud": bool(len(e)) and float(np.percentile(e, 95)) > -60, "talk": talk, "light": float(g.mean())}
+            "loud": bool(len(e)) and float(np.percentile(e, 95)) > -60, "talk": talk, "light": float(g.mean()), "skip": [round(k / fps / 2, 1) for k in skip], "all": long}
 
 
 # ---------------------------------------------------------------- 看
@@ -291,7 +311,7 @@ def moments(d, most=16):
     """要看哪幾格，一組最多四格：[(是不是同一個鏡頭, [幾秒, …])]。最重的那一下前後看細一點，其他照鏡頭長短分，每個鏡頭至少一格。鏡頭比格子多，就平均挑。"""
     end = d["b"] - d["a"] - 0.04
     shots = [(s["a"], min(s["b"], end)) for s in d["shots"] if min(s["b"], end) - s["a"] > 0.12] or [(0.0, end)]
-    if end > LONG:                                       # 看整支的味道：從頭到尾平均抽，短的鏡頭抽中間那一格
+    if taste(d):                                         # 看整支的味道：從頭到尾平均抽，短的鏡頭抽中間那一格
         t = []
         for i in range(most):
             x = end * (i + 0.5) / most
@@ -426,10 +446,30 @@ def flavor(d):
     return out
 
 
+def taste(d):
+    """要看的是整支的味道，不是一個鏡頭一個鏡頭學。扣掉黑底字幕以前就決定好了。"""
+    return d.get("all", d["b"] - d["a"] > LONG)
+
+
+def shape(d, line):
+    """整支怎麼走：開頭、中間、最後三段，每段多久切一次、哪裡突然很大聲、安靜多久、有沒有人講話、看到什麼。一格一格列會有幾十行，誰都記不住。"""
+    sec, out = d["b"] - d["a"], []
+    for k, name in enumerate(("開頭", "中間", "最後")):
+        a, b = sec * k / 3, sec * (k + 1) / 3
+        n = sum(1 for s in d["shots"] if a <= s["a"] < b or s["a"] < a and s["b"] >= b)      # 一顆長鏡頭跨過整段，也算這段有一個
+        loud, hush = sum(1 for t, u in d["hits"] if a <= t < b and u >= 14), max([min(t, b) - max(s, a) for s, t in d["quiet"]] or [0])
+        talk = sum(max(0, min(t, b) - max(s, a)) for s, t, _ in d["talk"])
+        say = ["%d 個鏡頭，平均 %.1f 秒一個" % (n, (b - a) / n) if n > 1 else "幾乎沒有切", "突然很大聲 %d 次" % loud if loud else "", "最長安靜 %.1f 秒" % hush if hush >= 1 else "", "講話佔 %d%%" % round(100 * talk / (b - a)) if talk > 1 else "沒有人講話" if d["talk"] or k == 0 and d["loud"] else ""]
+        seen = [w for t, kind, w in line if kind == "看到" and a <= t < b]
+        seen = [seen[int(round(i * (len(seen) - 1) / 2))] for i in range(3)] if len(seen) > 3 else seen
+        out.append((a, "段落", "%s這段 %.0f 秒，%s%s" % (name, b - a, "；".join(filter(None, say)), "。看到：" + "；".join(w.rstrip("。") for w in seen) if seen else "")))
+    return out
+
+
 def habits(d):
     """量得到的拍法，寫成照著做得出來的話。模型在這裡最會講空話，所以數字的這幾條不讓它寫。"""
     sec, n, out = d["b"] - d["a"], len(d["shots"]), []
-    if sec > LONG:
+    if taste(d):
         return flavor(d)
     cut, long = [s["a"] for s in d["shots"][1:]], [s["b"] - s["a"] for s in d["shots"]]
     if n == 1:
@@ -464,7 +504,7 @@ def card(ask, path, name="", a=None, b=None, want="", models="", say=lambda x: N
     say("正在寫成參考卡")
     got = {}
     for warm in (0.4, 0.7):
-        new = four(ask(WHOLE if d["b"] - d["a"] > LONG else SUM, ("導演要學的是：%s\n\n" % want if want else "") + facts + "\n第一行從「這段在演：」開始寫，總共四行。", warm, most=700))
+        new = four(ask(WHOLE if taste(d) else SUM, ("導演要學的是：%s\n\n" % want if want else "") + facts + "\n第一行從「這段在演：」開始寫，總共四行。", warm, most=700))
         got = {**new, **got}
         if len(got) == len(KEYS):
             break
@@ -502,16 +542,18 @@ def titled(name):
 def put(d, name, want, num, line, got):
     """卡片長這樣。"""
     name = titled(name)
-    whole = d["a"] < 0.1 and d["b"] > d["len"] - 0.1
-    rows = ["# " + name, "用在：" + name, "看的是：%s%s" % ("整支，%.0f 秒。" % d["len"] if whole else "影片的 %.1f 到 %.1f 秒。下面的秒數從這段的開頭算。" % (d["a"], d["b"]), want.strip())]
+    head, tail = d.get("skip") or (0, 0)
+    whole = d["a"] - head < 0.1 and d["b"] + tail > d["len"] - 0.1
+    black = "、".join("%s %.0f 秒" % (k, v) for k, v in (("片頭", head), ("片尾", tail)) if v)
+    rows = ["# " + name, "用在：" + name, "看的是：%s%s" % ("整支，%.0f 秒。" % d["len"] + ("%s是黑底字幕，沒有算%s。" % (black, "，下面的秒數從第 %.1f 秒開始數" % head if head else "") if black else "") if whole else "影片的 %.1f 到 %.1f 秒。下面的秒數從這段的開頭算。" % (d["a"], d["b"]), want.strip())]
     if d.get("blind"):
         got = {k: v for k, v in got.items() if k == "照著做"}
         rows.append("畫面：現在這顆副導看不懂圖片，下面只有量到的數字。換一顆看得懂圖的，再看一次。")
     rows += ["%s：%s" % (k, got[k]) for k in KEYS[:3] if k in got]
     rows += ["", "## 量到的"] + ["- " + x for x in num]
-    rows += ["", "## 節奏"] + ["- %.1f 秒：%s" % (t, w) for t, _, w in thin(line)]
+    rows += ["", "## 節奏"] + ["- %.1f 秒：%s" % (t, w) for t, _, w in (shape(d, line) if taste(d) else thin(line))]
     do = habits(d)
-    do += [x for x in (re.sub(r"^\s*(?:\d+\s*[.、）)]|[-•])\s*", "", x).strip(" 。") for x in re.split("[；;]", got.get("照著做", ""))) if len(x) > 3 and not re.search(r"(鏡頭|畫面).{0,6}(最長|最短|平均|超過|低於)|[\d.]+ ?秒|哪[一裡邊隻]", x)][:min(3, 6 - len(do))]      # 自己編的秒數、照抄問題的，不要
+    do += [x for x in (EMPTY.sub("", re.sub(r"^\s*(?:\d+\s*[.、）)]|[-•])\s*", "", x).strip(" 。")) for x in re.split("[；;]", got.get("照著做", ""))) if len(x) > 3 and not re.search(r"(鏡頭|畫面).{0,6}(最長|最短|平均|超過|低於)|[\d.]+ ?秒|哪[一裡邊隻]", x)][:min(3, 6 - len(do))]      # 自己編的秒數、照抄問題的，不要
     return "\n".join(rows + ["", "## 寫"] + ["- " + x for x in do or ["照上面的節奏。"]]) + "\n"
 
 

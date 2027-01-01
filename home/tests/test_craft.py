@@ -180,11 +180,49 @@ class Faults(unittest.TestCase):
 
     def test_like_that_clip_is_not_something_to_act(self):
         """「照哪一段的感覺」是拍法，不是要演出來的事。引號裡講的話、真的在做的事不能跟著不見。"""
-        self.assertEqual(craft.events("兩個同事搶一個紙箱，被推的那個突然反撲。照「雪地打鬥」的感覺。"), ["兩個同事搶一個紙箱", "被推的那個突然反撲"])
+        self.assertEqual(craft.events("兩個同事搶一個紙箱，被推的那個突然反撲。照「雪地打鬥」的感覺。"), ["兩個同事搶一個紙箱", "其中一個被推", "被推的那個突然反撲"])
         for x in ("照「雪地打鬥」的感覺", "像「打架那段」那樣", "學「雨中」的剪法", "這場要像「追車」那段", "參考「推一把」那段的節奏", "像昨天那支影片的感覺"):
             self.assertEqual(craft.events("她把門關上。" + x), ["她把門關上"], x)
         for x in ("照著稿子念「早安各位」", "她像瘋了一樣拍桌子", "他學她講「不要動」", "有人在拍門"):
             self.assertEqual(craft.events(x), [x])
+
+    def test_rhythm_without_the_picture(self):
+        """真的跑過：卡片上「右手從模糊狀態向下伸向地面」原封不動抄進辦公室那場。交給它的只留做什麼、多久、哪裡大聲。"""
+        for a, b in (("左邊的人從畫面中央向左側移動，右手從模糊狀態向下伸向地面。", "一個人右手向下伸向地面"),
+                     ("左邊的人身體從左側向右方移動，右手從低處舉高，最後被右邊的人頭部遮擋。", "一個人右手從低處舉高"),
+                     ("右邊的人左手從胸前伸向左邊的人胸部，右邊的人身體往左邊移動。", "一個人左手從胸前伸向另一個人胸部"),
+                     ("兩人的臉部從對峙狀態向彼此靠近直到重疊，雙手持續抓著對方的手臂。", "兩人的臉部向彼此靠近，雙手持續抓著對方的手臂"),
+                     ("左邊的人在畫面中央偏左，半身露出，臉部模糊，面向右前方，雙手看不清楚。", "")):
+            self.assertEqual(craft.gist(a), b)
+        pace = ["- 0.3 秒：到 1.7 秒，手部從左側向右上方移動，手指從鬆鬆抓握變成緊握長棍。", "- 0.8 秒：突然很大聲", "- 2.1 秒：換鏡頭（往上抬，手持）", "- 2.2 秒：到 3.0 秒，兩個人同時伸手。", "- 3.2 秒：換鏡頭（動得太快，量不出來）", "- 3.3 秒：突然很大聲，然後安靜 1.5 秒", "- 3.9 秒：右邊的人坐在地上，臉部模糊。"]
+        self.assertEqual(craft.beat(pace, 5.0), ["第 1 個鏡頭，2.1 秒：手指從鬆鬆抓握變成緊握長棍；中間突然很大聲", "第 2 個鏡頭，1.1 秒，往上抬、手持：兩個人同時伸手", "第 3 個鏡頭，1.8 秒，機器甩得很快：一個人坐在地上；一切過去就很大聲；安靜 1.5 秒"])
+        self.assertEqual(craft.beat(["- 先假裝要走，再回頭打", "- 0.8 秒：畫面全黑兩秒"]), ["先假裝要走，再回頭打", "0.8 秒：畫面全黑兩秒"])      # 他自己改過的，一個字都不動
+        c = craft.Card("# 打架\n用在：打架\n\n## 量到的\n- 長度 5.0 秒，3 個鏡頭\n\n## 節奏\n" + "\n".join(pace))
+        got = craft.Skill().brief({}, [c])
+        self.assertIn("第 3 個鏡頭，1.8 秒", got)
+        self.assertNotIn("模糊", got)
+
+    def test_the_one_who_kept_getting_pushed(self):
+        """真的跑過：「一直被推的那個突然反撲」，小模型只拍了反撲，前面一次都沒有被推。"""
+        idea = "兩個女同事在辦公室搶一個紙箱，一直被推的那個突然反撲。"
+        self.assertEqual(craft.events(idea)[1:], ["其中一個一直被推", "被推的那個突然反撲"])
+        for x, n in (("一個打了另一個一巴掌，被打的那個笑了", 2), ("兩個人吵架，先動手的那個哭了", 3), ("她昨天寄給她的那個包裹不見了", 1), ("被摔壞的那個杯子掉在地上", 1), ("兩個人在搶，挨罵的那個女生站起來走出去", 3)):
+            self.assertEqual(len(craft.events(x)), n, x)      # 前面講過的那一下不重複；講的是東西就不拆
+        two = ["F001", "F002"]
+        self.assertEqual([craft.struck(x, two) for x in ("F001 推 F002", "F002 一直被 F001 推", "F001把F002推倒在地上", "F002被推倒在地上", "F001 哭了")], [("F001", "F002")] * 3 + [("", "F002"), ("F001", "")])
+        ask = ask_of("誰：F001 演同事，F002 演同事。\n1. F001 跟 F002 搶紙箱。\n2. F002 一直被 F001 推。\n3. F001 突然反撲，撞開 F002。")
+        plan = craft.Skill().cast(ask, idea, idea, two)
+        self.assertEqual(craft.steps(plan)[1:], ["F002 一直被 F001 推", "F002 突然反撲，撞開 F001"])      # 反撲的是被推的那個，派反了換過來
+        plan["誰"] = "F001 演同事，F002 演同事。"
+        rows = "△ F001 和 F002 同時抓住紙箱。\n%s\n△ F002 把紙箱往前一頂，撞在 F001 胸口。\n△ 紙箱的角凹了一塊。\nF001：……喔。"
+        bad = lambda x: [(i, how) for i, how in craft.faults(rows % x, plan, told=idea, names=two, idea=idea) if "一直" in how or "反撲" in how]
+        self.assertEqual([(i, "這裡只有一次" in how) for i, how in bad("△ F001 推了 F002 肩膀一下。")], [(1, True)])
+        self.assertEqual([(i, "還沒有拍到" in how) for i, how in bad("△ F002 鬆開一隻手。")], [(2, True)])      # 一次都沒有的只講一次，不重複
+        self.assertEqual(bad("△ F001 推了 F002 肩膀一下。\n△ F001 又推，F002 的背撞到櫃子。"), [])
+        rows = "△ F001 和 F002 同時抓住紙箱。\n△ F001 推了 F002 肩膀一下。\n△ F001 又推，F002 退了一步。\n△ F002 抬頭看 F001。\n%s"
+        plan["經過"] = plan["經過"].replace("，撞開 F001", " F001")      # 只寫了「反撲」，沒講怎麼打：要是他動的手才算
+        self.assertIn("F002哪隻手", bad("F001：……喔。")[0][1])
+        self.assertEqual(bad("△ F002 把紙箱往前一頂，撞在 F001 胸口。"), [])
 
     def test_who_she_is(self):
         """「她」是誰程式先算好再講給它聽。看不準的不講。"""
@@ -258,7 +296,7 @@ class Faults(unittest.TestCase):
 
     def test_says_which_words_are_copied(self):
         bad = craft.faults("鏡頭：桌邊，不動。\n△ F002 的掌根拍在 F001 臉上，F001 退一步，腰撞到抽屜把手。", example=["△ 乙的頭偏到右邊，退一步，腰撞到抽屜把手。"])
-        self.assertIn("「退一步，腰撞到抽屜把手」跟示範一樣", " ".join(x for _, x in bad))
+        self.assertIn("「退一步，腰撞到抽屜把手」是照抄的", " ".join(x for _, x in bad))
 
     def test_a_good_script_passes(self):
         self.assertEqual(craft.faults(RUSH, {}, (), "稿子反了"), [])
@@ -394,14 +432,28 @@ class InWriter(unittest.TestCase):
         place = writer.Place({"id": "SET01", "name": "攝影棚"}, SPEC, SEES)
         head = "鏡頭：%s，固定。\n" % place.picked("1", place.menu("主播的稿子還沒寫好"))[1][0]["name"]
         one, two = "△ 女主播在主播位，用筆夾住一疊舊稿紙。\n導播：新的那份呢？\n女主播：在路上。", "△ 女主播把稿紙翻過來，背面是空白的。\n（停 2 秒）\n女主播：那你先放片頭。"
-        w = Fake(self.box.name, ["看不懂", sheet, "第一段：導播來要稿子。結束的時候：她說在路上。\n第二段：她翻稿紙。結束的時候：導播看到是空白的。", head + one, head + one + "\n" + two])
-        got = w.script("兩分鐘的戲，主播的稿子還沒寫好", [{"name": "女主播", "sex": "F"}, {"name": "導播", "sex": "M"}], place=place, skill=craft.Skill())
+        three = "△ 導播走到桌子前面，伸手要拿。\n女主播：這份是舊的。"
+        w = Fake(self.box.name, ["看不懂", sheet, "第一段：導播來要稿子。結束的時候：她說在路上。\n第二段：導播走過來拿。結束的時候：導播手上有稿紙了。\n第三段：她翻稿紙。結束的時候：導播看到是空白的。", head + one, head + one + "\n" + three, head + two])
+        got = w.script("一分半的戲，主播的稿子還沒寫好", [{"name": "女主播", "sex": "F"}, {"name": "導播", "sex": "M"}], place=place, skill=craft.Skill())
         text, plan = craft.split(got)
-        self.assertEqual(text, head + one + "\n" + two)
-        self.assertEqual(plan["第二段"], "她翻稿紙。結束的時候：導播看到是空白的。")
-        self.assertIn("現在只寫「第二段」", w.user)
+        self.assertEqual(text, head + one + "\n" + three + "\n" + two)
+        self.assertEqual(plan["第三段"], "她翻稿紙。結束的時候：導播看到是空白的。")
+        self.assertIn("現在只寫「第三段」", w.user)
         self.assertIn("女主播：在路上。", w.user)               # 看得到前面寫到哪裡
-        self.assertEqual(w.asked, 5)
+        self.assertEqual(w.asked, 6)
+
+    def test_long_plays_come_out_long(self):
+        """以前一段最多 18 行、最多六段，「五分鐘的戲」寫滿只有三分鐘。"""
+        k = craft.Skill()
+        for much, parts in ((1.5, 3), (2, 4), (3, 5), (5, 9), (10, 12)):
+            n = []
+            k.acts(lambda system, user, *_, **__: n.append(int(re.search(r"分成 (\d+) 段", system).group(1))) or "", "", {"誰": "甲"}, much)
+            self.assertEqual(n[0], parts, much)
+            self.assertTrue(much > 6 or 17 <= much * 60 / craft.ROW / parts <= 22)      # 一段大約二十行
+        t = "鏡頭：座位，固定。\n△ F001把杯子放下，看著F002。\n（停 2 秒）\nF001：這個不是我的。\nF002（小聲）：……喔。"
+        self.assertTrue(5 < craft.lasts(t) < 9, craft.lasts(t))
+        for x in ("第一段", "第十二段"):                       # 它把那一段的說明抄進來的，拿掉
+            self.assertEqual(craft.tidy("△ F001把杯子放下。\n%s：F002走進來。\nF001：嗯。" % x, ["F001", "F002"]), "△ F001把杯子放下。\nF001：嗯。")
 
     def test_without_a_plan_it_still_writes(self):
         good = "△ 女主播把稿子對齊，抬頭看鏡頭。\n女主播（播報）：各位觀眾晚安。\n導播（畫面外左邊，急）：稿子反了。"
