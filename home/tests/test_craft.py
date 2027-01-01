@@ -459,11 +459,12 @@ class InWriter(unittest.TestCase):
     def test_whole_way(self):
         good = "△ 女主播在主播位，用筆夾住一疊舊稿紙。\n導播：新的那份呢？\n女主播（尷尬客套）：哈哈，在……在路上。\n△ 女主播把稿紙翻過來，背面是空白的。\n（停 2 秒）\n女主播：那你先放片頭。"
         sheet = "玩法：東西替人講話。稿紙是空白的，她一直用手壓著。\n平常：女主播用筆夾住一疊舊稿紙，低頭對時間。\n打斷：導播從門口喊，要她交新的那份。\n秘密：新的稿子根本還沒有寫。\n露餡：她翻稿紙的時候，背面全部是空白的。\n東西：一疊稿紙。第一次拿來壓著，最後翻過來是空白的。\n講話：導播一直催，女主播一直笑著拖時間。\n停：女主播的手停在空白的那一面，兩秒。\n最後：女主播說：那你先放片頭。"
-        w = Fake(self.box.name, ["誰：女主播演主播，導播演導播。\n1. 女主播壓著一疊空白的稿紙，稿子還沒寫好。", sheet, good])
+        w = Fake(self.box.name, ["誰：女主播演主播，導播演導播。\n1. 女主播壓著一疊空白的稿紙，稿子還沒寫好。", sheet.replace("壓著", "压著").replace("片頭", "片头"), good])      # 12B 想的表裡真的混過「竹篓」
         got = w.script("主播的稿子還沒寫好", [{"name": "女主播", "sex": "F"}, {"name": "導播", "sex": "M"}], skill=craft.Skill())
         text, plan = craft.split(got)
         self.assertEqual(text, good)
-        self.assertEqual(plan["最後"], "女主播說：那你先放片頭。")
+        self.assertEqual(plan["最後"], "女主播說：那你先放片頭。")      # 表他也看得到，簡體字一樣要換掉
+        self.assertIn("一直用手壓著", plan["玩法"])
         self.assertEqual(plan["經過"], "1. 女主播壓著一疊空白的稿紙，稿子還沒寫好")
         self.assertEqual(w.asked, 3)                         # 派人、想、寫。寫得好就不用再改
         self.assertTrue(all(writer.ASIDE.match(x) for x in got.splitlines()[len(good.splitlines()):]))      # 想好的那幾格是備註：不拍也不唸

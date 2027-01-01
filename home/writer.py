@@ -457,7 +457,8 @@ class Writer:
         fast = any(c.fast for c in cards)                     # 照參考片段快切的，要有兩台才切得起來
         menu = ([m for m in menu if fast and len(m[1]) > 1] or menu)[:6]
         mute, example = any(map(craft.silent, cards)), [x for y in skill.sheet()[3:] for x in y] + [x for c in cards for x in c.demo + (c.pace + c.beat().splitlines() + c.write if c.pace else [])]
-        plan = skill.think(self.ask, ask, "" if menu else place.spots(), cards, had, [m[0] for m in menu], names, idea, {p["name"]: p.get("sex") for p in cast})      # 有機位可以挑，位子就寫在機位後面，不用再整串列給它看
+        heard = lambda *a, **k: self.ask(*a, **k).translate(BACK)      # 想好的那幾格他在劇本最後面看得到，漏了簡體字也要換
+        plan = skill.think(heard, ask, "" if menu else place.spots(), cards, had, [m[0] for m in menu], names, idea, {p["name"]: p.get("sex") for p in cast})      # 有機位可以挑，位子就寫在機位後面，不用再整串列給它看
         pick = place.picked(plan.get("機位"), menu)
         if plan and pick:
             plan["機位"] = "＋".join(c["name"] for c in pick[1])
@@ -467,7 +468,7 @@ class Writer:
             system = system.replace("換了才再寫一行「鏡頭」，一個機位至少拍 4 秒", "多久換一次照後面那段參考片段")
         here = "|".join(re.escape(x) + "(?:的位子)?" for x in sorted(place.marks.values(), key=len, reverse=True))
         example += [re.sub(here, "", x) if here else x for x in system.split("都不要抄：\n")[-1].splitlines()]      # 指示最後面那段範例也會被抄。位置的名字本來就要照寫，不算
-        acts = skill.acts(self.ask, ask, plan, much, had, idea) if plan and much >= 1.5 else {}
+        acts = skill.acts(heard, ask, plan, much, had, idea) if plan and much >= 1.5 else {}
 
         def write(brief, plan, idea, before=()):
             """寫一段，挑毛病，改到不能再好。before 是前面幾段已經寫好的。"""

@@ -24,13 +24,13 @@
 
 ## 誰管哪裡（同時有四組在改這個 repo）
 他要各組合作，不要互相打架。改到別組那一塊之前，先傳訊息講好，不要直接改。
-2027-01-01 起總管的對話封存了，只剩副導訓練師在做。總管那一塊要動、要更新線上的網頁，先讀 `knowledge/handover.md`；推完自己把有關的測試跑一遍。
+2027-01-01 起總管和副導訓練師的對話都收尾了，他說接下來請一位在他電腦上的代理接手。做到哪裡、下一步是什麼，都在 `knowledge/handover.md`，先讀完再動；推完自己把有關的測試跑一遍。
 
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
 | **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`tests/photos.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
 | **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/dress.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
-| **副導訓練師** | 副導的本領：先想清楚再寫戲、看他給的影片學節奏；聲音：配音、聽唸錯字（2027-01-01 起） | `skills/`、`home/craft.py`、`home/watch.py`、`home/voice.py`、`home/ear.py`、`knowledge/voice.md`、`home/tests/test_craft.py`、`test_watch.py`、`test_voice.py`。`home/writer.py`、`app/boards/write.js` 跟總管共用，改之前先講 |
+| **副導訓練師** | 副導的本領：先想清楚再寫戲、看他給的影片學節奏；聲音：配音、聽唸錯字（2027-01-01 起） | `skills/`、`home/craft.py`、`home/watch.py`、`home/voice.py`、`home/ear.py`、`knowledge/voice.md`、`home/tests/test_craft.py`、`test_watch.py`、`test_voice.py`、`try_play.py`（和它用的 `plays.md`、`readings.txt`、`places.js`）。`home/writer.py`、`app/boards/write.js` 跟總管共用，改之前先講 |
 | **總管** | 其他的：網頁、主機、安裝、副導怎麼接到網頁和主機、自動檢查；各組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
 - 大家都會碰的（`index.html` 的版本號、`app/data.js`、`home/prompt.py`、這一份）：改之前先 `git pull --rebase`，測過馬上推，不要放著。版本號撞到了，後推的人再往前一號。
@@ -96,6 +96,7 @@ python tests/test_places.py           其他九個場景：尺寸表裡的東西
 node tests/photos.js                  空景打包、照片頁：看、標真假、整包下載（用假照片，約 10 秒）
 python home/tests/test_fix.py         修片：貼字、蓋背景、對齊顏色（約 3 分鐘）
 python -I tests/winfiles.py fix       改過 .ps1、.cmd 一定要跑
+python home/tests/try_play.py slap    副導真的寫一場（不是測試，要模型和顯示卡，先停主機；寫完跟 home/tests/plays.md 對）
 ```
 `test_check.py`、`test_fix.py` 要用引擎自帶的 Python 跑，因為它們要 torch 和 cv2。
 
