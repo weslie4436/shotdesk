@@ -2,10 +2,11 @@
 
     python page.py --out 頁 包                                    每個場景的包都在
     python page.py --out 頁 --old 網頁上那份index.html 包          只給有改的場景，其他照舊
+    python page.py --back --out 包 從網頁讀回來的資料夾            反過來：換了機器，把網頁上的檔變回原本那幾包
 
-「包」是 pack.py 打好的那個資料夾，照片直接從包裡拿，所以網頁上看到的跟他匯入的是同一批。要 Pillow，不用 Blender。
+「包」是 pack.py 打好的那個資料夾。照片原封不動拿出來放，所以他在網頁上看的、存下來的、匯入的都是同一張。要 Pillow，不用 Blender。
 版面和字在 page.html，每次更新記得改「這次」那一條。做好的「頁」整個放上他的私人網頁。
-整包切成 4 MB 以內的小 zip 放在 pack/，他按下載的時候頁面會接成一包。切小是為了拿得回來：Claude 從網頁讀檔，一個檔最多 4 MB。
+網頁上只放照片，不放 zip：claude.ai 的頁面不一定讀得到 zip。他按下載的時候，頁面才把照片包起來，檔名、順序、日期都照原本那一包。
 """
 import argparse
 import io
@@ -15,9 +16,11 @@ import re
 import shutil
 import sys
 import zipfile
+import zlib
 
 from PIL import Image
 
+import pack
 import table
 
 # 場景編號：(分頁上的字, 網址 # 後面的字, 頁面說明裡的全名)。順序就是分頁的順序，最新的放前面
@@ -27,8 +30,8 @@ SETS = {"SET01": ("攝影棚", "studio", "新聞攝影棚"), "SET02": ("更衣�
         "SET12": ("男廁", "restroom", "男生廁所"), "SET13": ("教職員室", "staffroom", "教職員辦公室")}
 SIDE = (("L2", "鏡子的燈亮著", "開播前。六顆燈泡壞了一顆，其他都亮著。"), ("L2_x", "燈亮著，外套還沒穿", "今天要穿的外套裝在霧面套子裡，還掛在衣桿上。"),
         ("L3", "收工", "鏡子的燈關了，只剩天花板那盞。"), ("L3_x", "收工，外套掛回去了", "同一個時段，外套在衣桿上。"))
-PIECE = 4_000_000
-W, H, w, h = 480, 864, 96, 173                                   # 一張一張看的大小、下面一排小圖的大小
+w, h = 96, 173                                                   # 下面一排小圖的大小
+MOST, ROOM = 512, 268_000_000                                    # claude.ai 一個網頁最多幾個檔、多大
 
 
 def places():
@@ -45,42 +48,34 @@ def places():
 
 
 def unpack(folder, side):
-    """讀每一包：照片 {SET71_A_L1: 內容}、包的清單 [(排序用的號碼, 檔名, 路徑, 幾張)]"""
-    pics, packs = {}, []
+    """讀每一包：要放上網頁的檔 {網頁上的檔名: 內容}，和每一包的清單。
+
+    清單照原本的順序記每個檔：[網頁上的檔名, 包裡的檔名, 多大, 檢查碼, 日期]。網頁照著它包回去，跟原本那一包一樣。"""
+    files, packs = {}, []
     for f in sorted(os.listdir(folder)):
         if not f.endswith(".zip"):
             continue
+        rows, sets = [], set()
         with zipfile.ZipFile(os.path.join(folder, f)) as z:
-            got = {}
-            for n in z.namelist():
-                m = re.fullmatch(r"(SET\d\d_)?([A-Z]\d?)_(L\d(?:_x)?)\.960\.jpg", n.split("/")[-1])
+            for i in z.infolist():
+                top, _, n = i.filename.rpartition("/")
+                m = re.fullmatch(r"(SET\d\d_)?([A-Z]\d?)_(L\d(?:_x)?)\.960\.jpg", n)
+                if top != f[:-4] or not (m or n == "cams.json"):
+                    sys.exit("%s 裡面有不認得的檔：%s" % (f, i.filename))
                 if m:                                            # 攝影棚那包的檔名沒有寫場景，更衣室的機位另外算一間
-                    got["%s%s_%s" % (m[1] or ("SET02_" if m[2] in side else "SET01_"), m[2], m[3])] = z.read(n)
-        if not got:
-            sys.exit("%s 裡面沒有空景照片" % f)
-        part = re.search(r"_(\d)_", f)
-        packs.append((min(got)[:5] + ("-" + part[1] if part else ""), f[:-4], os.path.join(folder, f), len(got)))
-        pics.update(got)
-    return pics, packs
-
-
-def cut(path, code, out):
-    """一包切成幾個小 zip，每一個都打得開：[[檔名, 多大]]"""
-    files, now, size = [], None, 0
-    with zipfile.ZipFile(path) as z:
-        for i in sorted(z.infolist(), key=lambda i: (not i.filename.endswith("cams.json"), i.filename)):
-            need = i.file_size + 2 * len(i.filename.encode()) + 100
-            if now is None or size + need > PIECE:
-                if now:
-                    now.close()
-                files.append("pack/%s.%d.zip" % (code, len(files) + 1))
-                now, size = zipfile.ZipFile(os.path.join(out, files[-1]), "w", zipfile.ZIP_STORED), 0
-            new = zipfile.ZipInfo(i.filename, i.date_time)
-            new.external_attr = 0o644 << 16
-            now.writestr(new, z.read(i))
-            size += need
-    now.close()
-    return [[f, os.path.getsize(os.path.join(out, f))] for f in files]
+                    n = "%s%s_%s.jpg" % (m[1] or ("SET02_" if m[2] in side else "SET01_"), m[2], m[3])
+                    sets.add(n[:5])
+                    files[n] = z.read(i)
+                Y, M, D, hh, mm, ss = i.date_time
+                rows.append([n, i.filename[len(top) + 1:], i.file_size, i.CRC, ((Y - 1980) << 9 | M << 5 | D) << 16 | hh << 11 | mm << 5 | ss // 2])
+            if not sets or rows[-1][0] != "cams.json":
+                sys.exit("%s 裡面沒有空景照片，或少了 cams.json" % f)
+            part = re.search(r"_(\d)_", f)
+            k = min(sets) + ("-" + part[1] if part else "")
+            rows[-1][0] = "cams/%s.json" % k                     # 機位資料一包一份
+            files[rows[-1][0]] = z.read(f[:-4] + "/cams.json")
+        packs.append({"k": k, "n": f[:-4], "c": len(rows) - 1, "b": sum(r[2] for r in rows), "f": rows})
+    return files, packs
 
 
 def before(path):
@@ -90,7 +85,25 @@ def before(path):
     with open(path, encoding="utf-8") as f:
         t = f.read()
     look = lambda k: json.loads(re.search(r"^const %s = (.*);$" % k, t, re.M)[1])
+    if any("k" not in p for p in look("P")):
+        sys.exit("網頁上那一份是舊的做法（放 zip 的），這次要每個場景的包都給，不能用 --old")
     return {d["k"]: d for d in look("D")}, look("P")
+
+
+def back(folder, out):
+    """從網頁讀回來的檔（index.html、照片、cams）變回原本那幾包。只讀幾個場景也可以，讀到一半的會停下來講少哪一張"""
+    os.makedirs(out, exist_ok=True)
+    for p in before(os.path.join(folder, "index.html"))[1]:
+        lack = [r[0] for r in p["f"] if not os.path.exists(os.path.join(folder, r[0]))]
+        if len(lack) == len(p["f"]):
+            continue
+        if lack:
+            sys.exit("%s 還少 %d 個檔：%s" % (p["n"], len(lack), "、".join(lack[:8])))
+        rows = [(n, pack.read(os.path.join(folder, f)), (1980 + (d >> 25), d >> 21 & 15, d >> 16 & 31, d >> 11 & 31, d >> 5 & 63, (d & 31) * 2)) for f, n, _, _, d in p["f"]]
+        bad = [f[0] for f, r in zip(p["f"], rows) if zlib.crc32(r[1]) != f[3]]
+        if bad:
+            sys.exit("這幾個讀回來的內容不對，重讀一次：%s" % "、".join(bad[:8]))
+        pack.write(out, p["n"], rows)
 
 
 def number(n):
@@ -101,47 +114,53 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--out", required=True)
     a.add_argument("--old", help="網頁上那一份 index.html")
+    a.add_argument("--back", action="store_true", help="反過來，把網頁上讀回來的檔變回原本那幾包")
     a.add_argument("packs")
     a = a.parse_args()
+    if a.back:
+        return back(a.packs, a.out)
     all_, side = places()
-    pics, packs = unpack(a.packs, side)
-    old, zips = before(a.old)
-    os.makedirs(os.path.join(a.out, "pack"), exist_ok=True)
-    data, lack, new = [], [], {k[:5] for k in pics}
-    zips = [z for z in zips if z["f"][0][0][5:10] not in new]
+    files, packs = unpack(a.packs, side)
+    old, kept = before(a.old)
+    data, lack, new = [], [], {n[:5] for n in files if n.endswith(".jpg")}
+    packs = sorted([p for p in kept if p["k"][:5] not in new] + packs, key=lambda p: (list(SETS).index(p["k"][:5]), p["k"]))
+    strips = {}
     for k, cams, lights in all_:
         if k not in new and k in old:
             data.append(old[k])
             continue
         rows = [("%s_%s_%s" % (k, c, x), "%s %s，%s" % (c, n, t), u, "%s %s" % (c, n)) for x, t, _ in lights for c, n, u in cams]
-        lack += [r[0] for r in rows if r[0] not in pics]
+        lack += [r[0] for r in rows if r[0] + ".jpg" not in files]
         if lack:
             continue
         strip = Image.new("RGB", (w * len(rows), h))
         for i, r in enumerate(rows):
-            im = Image.open(io.BytesIO(pics[r[0]])).convert("RGB").resize((W, H), Image.LANCZOS)
-            im.save(os.path.join(a.out, r[0] + ".jpg"), quality=84, optimize=True, progressive=True)
-            strip.paste(im.resize((w, h), Image.LANCZOS), (w * i, 0))
-        strip.save(os.path.join(a.out, k + ".jpg"), quality=80, optimize=True)
+            strip.paste(Image.open(io.BytesIO(files[r[0] + ".jpg"])).convert("RGB").resize((w, h), Image.LANCZOS), (w * i, 0))
+        strips[k + ".jpg"] = strip
         data.append({"k": k, "h": SETS[k][1], "t": SETS[k][0], "l": lights, "p": [dict(zip("knus", r)) for r in rows]})
     if lack:
         sys.exit("還缺 %d 張：%s。同一個場景的每一包都要給；沒改的場景用 --old 帶過來" % (len(lack), "、".join(lack[:8])))
-    for code, name, path, n in packs:
-        f = cut(path, code, a.out)
-        zips.append({"n": name, "c": n, "b": sum(x[1] for x in f), "f": f})
-    zips.sort(key=lambda z: (list(SETS).index(z["f"][0][0][5:10]), z["f"][0][0]))
+    n, size = sum(len(p["f"]) for p in packs) + len(data) + 2, sum(p["b"] for p in packs) + 2_000_000
+    if n > MOST or size > ROOM:
+        sys.exit("一個網頁放不下：%d 個檔（最多 %d）、%d MB（最多 %d）。把一部分場景移到另一頁" % (n, MOST, size / 1e6, ROOM / 1e6))
+    os.makedirs(os.path.join(a.out, "cams"), exist_ok=True)
+    for f, v in files.items():
+        with open(os.path.join(a.out, f), "wb") as o:
+            o.write(v)
+    for f, v in strips.items():
+        v.save(os.path.join(a.out, f), quality=80, optimize=True)
     with open(os.path.join(table.HERE, "page.html"), encoding="utf-8") as f:
         t = f.read()
     note = lambda v: json.dumps(v, ensure_ascii=False).replace("</", "<\\/")
     for mark, v in (("間", number(len(data))), ("張", str(sum(len(d["p"]) for d in data))), ("機位", str(sum(len({p["k"].split("_")[1] for p in d["p"]}) for d in data))), ("名", "、".join(SETS[d["k"]][2] for d in data)),
-                    ("全部", str(round(sum(z["b"] for z in zips) / 1e6))), ("照片", note(data)), ("整包", note(zips))):
+                    ("全部", str(round(sum(p["b"] for p in packs) / 1e6))), ("照片", note(data)), ("整包", note(packs))):
         t = t.replace("【%s】" % mark, v)
     if "【" in t:
         sys.exit("page.html 還有沒填到的格子：%s" % t[t.index("【"):][:12])
     with open(os.path.join(a.out, "index.html"), "w", encoding="utf-8") as f:
         f.write(t)
     shutil.copyfile(os.path.join(table.HERE, "..", "docs", "doc.css"), os.path.join(a.out, "doc.css"))
-    print("%d 間、%d 包；這次做的是 %s，共 %d 張。放在 %s" % (len(data), len(zips), "、".join(SETS[k][0] for k in SETS if k in new), len(pics), a.out))
+    print("%d 間、%d 包；這次做的是 %s，共 %d 張。整頁 %d 個檔、%d MB，放在 %s" % (len(data), len(packs), "、".join(SETS[k][0] for k in SETS if k in new), sum(f.startswith("SET") for f in files), n, size / 1e6, a.out))
 
 
 if __name__ == "__main__":

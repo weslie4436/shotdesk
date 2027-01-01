@@ -11,7 +11,7 @@ main { max-width: 1120px; } h1 { text-wrap: balance; }
 #tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 18px; } #tabs a { flex: none; display: flex; align-items: center; min-height: 44px; padding: 0 clamp(10px, 2.4vw, 16px); border: 1px solid var(--line2); border-radius: 4px; color: var(--ink); text-decoration: none; } #tabs a[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 #go { display: grid; grid-template-columns: clamp(320px, calc((100vh - 330px) * 5 / 9), 480px) minmax(0, 1fr); gap: 0 36px; align-items: start; margin-top: 14px; }
 #roll { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #111; overscroll-behavior-x: contain; } #roll::-webkit-scrollbar { display: none; }
-#roll img { flex: 0 0 100%; width: 100%; height: auto; aspect-ratio: 5 / 9; scroll-snap-align: center; scroll-snap-stop: always; }
+#roll img { flex: 0 0 100%; width: 100%; height: auto; aspect-ratio: 5 / 9; background-repeat: no-repeat; scroll-snap-align: center; scroll-snap-stop: always; }
 #say { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 0 0 8px; line-height: 1.45; } #say span { grid-column: 1 / -1; font-size: 14px; color: var(--ink2); min-height: 2.9em; } #say i { font-style: normal; color: var(--ink2); font-variant-numeric: tabular-nums; }
 #bar { position: sticky; bottom: 0; background: var(--bg); padding: 6px 0 10px; z-index: 2; } #bar div { display: grid; grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1fr) 48px; } #bar button { min-height: 48px; border-radius: 0; font-size: 16px; } #bar div button + button { margin-left: -1px; } #bar div button:first-child { border-radius: 4px 0 0 4px; } #bar div button:last-child { border-radius: 0 4px 4px 0; }
 button[aria-pressed="true"] { position: relative; background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -45,7 +45,7 @@ button[aria-pressed="true"] { position: relative; background: var(--ink); color:
 <ul>
 <li><b>沒有人。</b>人之後才放進去，所以椅子是空的。</li>
 <li><b>字都留白。</b>螢幕、招牌、佈告欄、時鐘的指針之後再貼上去，AI 自己寫中文會寫錯。</li>
-<li><b>這是拍片時真正用的大小。</b>放大兩倍的也有，用在第一張圖。</li>
+<li><b>這就是正式的大張。</b>跟最下面存下來的是同一張，用在每個鏡頭的第一張圖。拍片的時候會縮成一半，細節比這裡少。</li>
 <li><b>這次多了一間小吃店。</b>攤頭、三張桌子、騎樓、洗碗的地方，還有店裡那間很髒的廁所，十六個機位。咖啡店的員工休息室換了九張：垃圾桶擋到冰箱門、拖鞋擋到置物櫃，都移開了。其他場景沒有動。</li>
 </ul>
 </div>
@@ -92,12 +92,14 @@ const roll = $("roll"), calm = matchMedia("(prefers-reduced-motion: reduce)"), e
 $("tabs").innerHTML = D.map((s) => `<a href="#${s.h}">${s.t}</a>`).join("");
 $("why").innerHTML = WHY.map((w) => `<button type="button">${w}</button>`).join("");
 let btn = [];
+const bit = (i) => `background-image:url(${set.k}.jpg);background-size:${set.p.length * 100}% 100%;background-position:${((i / (set.p.length - 1)) * 100).toFixed(3)}% 0`;      // 長條小圖裡的第 i 格
 const show = () => {
   const p = set.p[at], v = m[p.k] || {};
   $("name").textContent = p.n; $("n").textContent = `${at + 1} / ${set.p.length}`; $("use").textContent = p.u;
   $("ok").setAttribute("aria-pressed", String(v.v === "像真的")); $("no").setAttribute("aria-pressed", String(v.v === "假")); $("why").hidden = v.v !== "假";
   for (const b of $("why").children) b.setAttribute("aria-pressed", String((v.w || []).includes(b.textContent)));
   btn.forEach((b, i) => { const x = (m[set.p[i].k] || {}).v, t = b.lastChild; b.setAttribute("aria-current", String(i === at)); t.textContent = x === "假" ? "假" : x ? "像" : set.p[i].s; t.className = x === "假" ? "no" : x ? "ok" : ""; t.style.fontWeight = x ? "" : 400; });
+  for (const d of [0, 1, 2, -1]) if (roll.children[at + d]) roll.children[at + d].loading = "eager";     // 正在看的先抓，再抓前後幾張，滑過去就有
   const l = every.filter((x) => (m[x.k] || {}).v); if (l.length) $("msg").textContent = `標了 ${l.length} 張，${l.filter((x) => m[x.k].v === "假").length} 張假。`;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch (e) { /* 存不了就算了 */ } show(); };
@@ -106,8 +108,8 @@ const open = () => {
   set = D.find((s) => "#" + s.h === location.hash) || D[0]; at = 0;
   for (const a of $("tabs").children) a.getAttribute("href") === "#" + set.h ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
   const bar = $("tabs"), on = bar.querySelector("[aria-current]"); bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
-  roll.innerHTML = set.p.map((p, i) => `<img src="${p.k}.jpg" width="480" height="864" alt="${p.n}" ${i > 1 ? 'loading="lazy"' : ""}>`).join("");
-  $("all").innerHTML = set.l.map(([l, t, h]) => `<section><h3>${t}<small>${h}</small></h3><div>${set.p.map((p, i) => (p.k.endsWith(l) ? `<button type="button" data-i="${i}" aria-label="${p.n}"><i style="background-image:url(${set.k}.jpg);background-size:${set.p.length * 100}% 100%;background-position:${((i / (set.p.length - 1)) * 100).toFixed(3)}% 0"></i><b></b></button>` : "")).join("")}</div></section>`).join("");
+  roll.innerHTML = set.p.map((p, i) => `<img src="${p.k}.jpg" width="960" height="1728" alt="${p.n}" style="${bit(i)}" ${i ? 'loading="lazy"' : ""}>`).join("");
+  $("all").innerHTML = set.l.map(([l, t, h]) => `<section><h3>${t}<small>${h}</small></h3><div>${set.p.map((p, i) => (p.k.endsWith(l) ? `<button type="button" data-i="${i}" aria-label="${p.n}"><i style="${bit(i)}"></i><b></b></button>` : "")).join("")}</div></section>`).join("");
   btn = [...document.querySelectorAll("#all button")]; roll.scrollTo({ left: 0, behavior: "instant" }); show();
 };
 let still = 0; roll.addEventListener("scroll", () => { clearTimeout(still); still = setTimeout(() => { const i = Math.round(roll.scrollLeft / roll.clientWidth); if (i !== at && set.p[i]) { at = i; show(); } }, 90); });
@@ -127,34 +129,43 @@ $("copy").addEventListener("click", () => {
 });
 open();
 
-// 整包下載：每一包在網頁上切成幾個小 zip。先一個一個抓進來，接成一個，再交給 claude.ai 存成檔案。裡面都沒壓縮過，內容照接，後面的目錄把位置改掉就行。
+// 整包下載：照片就是上面看的那些大張。按了才一張一張抓進來，在這裡包成 zip（照片本來就壓過，不再壓），再交給 claude.ai 存成檔案。
+// 網頁上不放 zip，因為頁面不一定讀得到。檔名、順序、日期照原本那一包，匯入靠日期分新舊。
 const MB = (n) => Math.round(n / 1e6), big = (p) => `${p.c} 張，${(p.b / 1e6).toFixed(1)} MB`;
-const WHY_NOT = { declined: "沒有存。要的話再按一次。", rate_limited: "上一個還在等你回答，先按完那一個。" }, CANT = "這裡存不了檔案，用電腦的瀏覽器打開這一頁再按。";
+const WHY_NOT = { declined: "沒有存。要的話再按一次。", rate_limited: "上一個還在等你回答，先按完那一個。", too_large: "這支手機一次存不了這麼大，改成一包一包存。" }, CANT = "這裡存不了檔案，用電腦的瀏覽器打開這一頁再按。";
 $("list").innerHTML = P.map((p, i) => `<li><span>${p.n.replace("空景_", "").replaceAll("_", " ")}<small role="status">${big(p)}</small></span><button type="button" data-i="${i}" disabled aria-label="下載${p.n}">下載</button></li>`).join("");
-const grab = async (file, size, tick) => {
-  const r = await fetch(file); if (!r.ok) throw new Error("gone");
-  const got = []; let n = 0;
-  for (const w = r.body.getReader(); ; ) { const { done, value } = await w.read(); if (done) break; got.push(value); n += value.length; tick(n); }
-  if (n !== size) throw new Error("fetch");
-  return new Blob(got, { type: "application/zip" });
-};
-const join = async (all) => {
-  const body = [], dir = []; let at = 0, n = 0;
-  for (const b of all) {
-    const end = new DataView(await b.slice(-22).arrayBuffer()), size = end.getUint32(12, true), from = end.getUint32(16, true), d = new Uint8Array(await b.slice(from, from + size).arrayBuffer()), v = new DataView(d.buffer);
-    for (let i = 0; i < size; i += 46 + v.getUint16(i + 28, true) + v.getUint16(i + 30, true) + v.getUint16(i + 32, true)) v.setUint32(i + 42, v.getUint32(i + 42, true) + at, true);
-    body.push(b.slice(0, from)); dir.push(d); at += from; n += end.getUint16(10, true);
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+const check = (b) => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+const had = new Map();                                                        // 抓好的先留著：斷掉再按一次，從斷掉的地方接著抓
+const grab = async ([file, , size, sum]) => {
+  for (let n = 1; ; n++) {
+    try {
+      const r = await fetch(file); if (r.status === 404 || r.status === 415) throw new Error("gone");
+      const b = new Uint8Array(await r.arrayBuffer()); if (!r.ok || b.length !== size || check(b) !== sum) throw new Error("fetch");
+      had.set(file, new Blob([b])); return;
+    } catch (e) { if (e.message === "gone" || n > 2) throw e; await new Promise((k) => setTimeout(k, 800 * n)); }
   }
-  const t = new DataView(new ArrayBuffer(22)); t.setUint32(0, 0x06054b50, true); t.setUint16(8, n, true); t.setUint16(10, n, true); t.setUint32(12, dir.reduce((s, d) => s + d.length, 0), true); t.setUint32(16, at, true);
+};
+const zip = (want) => {
+  const enc = new TextEncoder(), body = [], dir = []; let at = 0, size = 0;
+  for (const p of want) for (const [file, name, bytes, sum, when] of p.f) {
+    const n = enc.encode(p.n + "/" + name), d = new DataView(new ArrayBuffer(46)), head = new Uint8Array(30);      // d 是目錄裡的一筆，head 是照片前面那一小段
+    for (const [k, v] of [[4, 0x0314], [6, 20], [8, 0x0800], [28, n.length]]) d.setUint16(k, v, true);
+    for (const [k, v] of [[0, 0x02014b50], [12, when], [16, sum], [20, bytes], [24, bytes], [38, 0o100644 * 65536], [42, at]]) d.setUint32(k, v, true);
+    head.set([80, 75, 3, 4]); head.set(new Uint8Array(d.buffer, 6, 26), 4); body.push(head, n, had.get(file)); dir.push(d, n); at += 30 + n.length + bytes; size += 46 + n.length;
+  }
+  const t = new DataView(new ArrayBuffer(22)); t.setUint32(0, 0x06054b50, true); t.setUint16(8, dir.length / 2, true); t.setUint16(10, dir.length / 2, true); t.setUint32(12, size, true); t.setUint32(16, at, true);
   return new Blob([...body, ...dir, t], { type: "application/zip" });
 };
 const lock = (on) => { for (const b of document.querySelectorAll("#packs button")) b.disabled = on; };
 const keep = async (save, want, filename, at) => {                            // at：進度和結果寫在按的那一列
-  const say = (t) => { at.textContent = t; }, all = want.reduce((s, p) => s + p.b, 0), got = []; let had = 0; lock(true);
+  const say = (t) => { at.textContent = t; }, all = want.flatMap((p) => p.f), sum = (l) => MB(l.reduce((s, f) => s + f[2], 0)), left = all.filter((f) => !had.has(f[0]));
+  const tick = () => say(`抓到 ${sum(all.filter((f) => had.has(f[0])))} MB，共 ${sum(all)} MB`), work = async () => { for (let f; (f = left.shift()); tick()) try { await grab(f); } catch (e) { left.length = 0; throw e; } };
+  lock(true); tick();
   try {
-    for (const [file, size] of want.flatMap((p) => p.f)) { got.push(await grab(file, size, (n) => say(`抓到 ${MB(had + n)} MB，共 ${MB(all)} MB`))); had += size; }
-    say("抓好了，在跳出來的視窗按存檔（Save file）。"); await save({ filename, data: await join(got) }); say("存好了。");
-  } catch (e) { say(e.message === "gone" ? "這裡拿不到這一包。回對話跟我說，我直接傳給你。" : e.message === "fetch" || e instanceof TypeError ? "沒有抓完，再按一次。" : WHY_NOT[e.code] || CANT); }
+    const bad = (await Promise.allSettled(Array.from({ length: 6 }, work))).find((r) => r.status === "rejected"); if (bad) throw bad.reason;
+    say("抓好了，在跳出來的視窗按存檔（Save file）。"); await save({ filename, data: zip(want) }); say("存好了。"); had.clear();
+  } catch (e) { say(e.message === "gone" ? "這裡拿不到這一包。回對話跟我說，我直接傳給你。" : e.message === "fetch" || e instanceof TypeError ? "斷在中間了，再按一次會接著抓。" : WHY_NOT[e.code] || CANT); }
   lock(false);
 };
 const ready = async () => { for (let i = 0; i < 40 && !(window.claude && claude.use); i++) await new Promise((k) => setTimeout(k, 250)); return window.claude && claude.use ? claude.use("downloads") : null; };
