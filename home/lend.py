@@ -240,7 +240,7 @@ def main(do_="", *more):
         print("包好了，%d 張單子：%s" % (n, path) if path else "沒有要交出去的聲音單子")
     elif do_ == "do" and len(more) == 2:
         try:
-            packs = do(cfg, *more)
+            packs = do(cfg, *more, say=lambda s: print(s, flush=True))      # 放背景跑、印到檔案裡也馬上看得到進度
         except proc.Dead as e:
             print("聲音引擎開不起來，先修好再跑一次（錄好的會留著）：%s" % e)
             return 1

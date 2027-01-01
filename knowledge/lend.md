@@ -17,8 +17,16 @@
 - 引擎開不起來（`proc.Dead`）就整個停，不會把每一張都記成失敗。
 
 ## 錄的那台怎麼裝（Linux x64，沒有顯示卡也可以）
-`python setup/voice_linux.py`：照 `setup/tools.json`、`setup/models.json` 同一版，抓 Linux 的引擎和模型（約 4.6 GB），設定寫 `voice.cpu`。`--list` 只列不抓。
+`python setup/voice_linux.py`：照 `setup/tools.json`、`setup/models.json` 同一版，抓 Linux 的引擎和模型，設定寫 `voice.cpu`。`--list` 只列不抓。
 Python 套件：`numpy pillow sherpa-onnx pypinyin`。
+
+**真的裝過一次**（2027-01-01，雲端的 Ubuntu 24.04、4 核心、15 GB 記憶體、沒有顯示卡、Python 3.13）：
+- 安裝腳本照原樣跑完，沒有改。抓了 4.5 GB（引擎 240 MB、兩顆聲音模型 4.0 GB、耳朵 229 MB），2 分 40 秒。
+- Python 套件：`pip install sherpa-onnx==2.0.4 sherpa-onnx-core==2.0.4 pypinyin==0.56.0`（版本照 `setup/tools.json`）。`numpy`、`pillow` 那台本來就有。
+- 系統套件：`libvulkan1`（表演聲音引擎只出 vulkan 版，程式一開就要找它）、`ffmpeg`。那台兩樣都本來就有，所以「沒有的時候 `apt-get install` 裝不裝得起來」沒有試到。
+- 表演聲音引擎加 `--cpu` 開得起來，吃 3.8 GB 記憶體，四顆核心全滿。
+- 10 張單子（一場戲 10 句，每句兩個版本，共 20 段）錄了 8 分鐘：一張 20 到 79 秒，沒有失敗，包起來 1.4 MB 一包。耳朵也有跑，聽到可能不對的字照常記在那一段（`off`）。
+- 放背景跑要看進度：看 `do` 印的（一張錄完印一行，現在會馬上印出來），或看 `shotdesk-home/logs/voice-acting.log` 有沒有在動。
 
 ## 包怎麼送
 包裡有他的台詞和角色的聲音，**不能進 GitHub**。現在是請 Claude 當郵差：出單那台的 Claude 把 `order_….zip` 放到他私人的頁面（只有他看得到），開一個雲端工作去錄，錄好的 `back_….zip` 放回同一頁，再拿回來 `in`。
