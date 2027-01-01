@@ -575,9 +575,10 @@ def told(off):
 
 def easy(text, off=()):
     """只給表演聲音看的寫法。有些繁體字它換幾次種子都唸成別的音（「民眾」變「林村」，「櫃檯」變「控台」），同一個字寫成簡體就對。
+    一個字兩種唸法、它常挑錯的（「還給我」唸成「孩給我」），換成同音字（ear.py 的 spell）。
 
     LOOK 那幾個一開始就換。其他的，前面被耳朵聽出不對（off）才換那幾個字。稿子和畫面上的字都不動，整句都換怕腔調跑掉。"""
-    return "".join(SIMPLE.get(c, c) if c in LOOK or c in off else c for c in text)
+    return "".join(SIMPLE.get(c, c) if c in LOOK or c in off else c for c in ear.spell(text))
 
 
 def said(l):

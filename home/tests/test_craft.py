@@ -202,6 +202,20 @@ class Faults(unittest.TestCase):
         self.assertIn("第 3 個鏡頭，1.8 秒", got)
         self.assertNotIn("模糊", got)
 
+    def test_pushing_with_a_box_is_pushing(self):
+        """真的跑過：它照著補了「把紙箱推向她的肩膀」，程式以為那是在搬東西，補的整段就被丟掉。"""
+        hit = lambda x: bool(craft.HARSH.search(craft.CALM.sub("", x)))
+        for x in ("F001用雙手把紙箱推向F002的肩膀", "F001把紙箱推進F002懷裡", "甲把紙箱推到乙身上", "F001推開F002"):
+            self.assertTrue(hit(x), x)
+        for x in ("F001把咖啡推到F002面前", "她把杯子推過去", "F001推開玻璃門走進來", "F001把椅子推到桌邊"):
+            self.assertFalse(hit(x), x)
+
+    def test_a_camera_line_is_only_about_the_camera(self):
+        """真的跑過：參考卡上量出來的那句，被抄在機位後面。"""
+        self.assertEqual(craft.tidy("鏡頭：座位，手持，慢慢靠近。切過 0.1 秒，聲音就下去。\n△ 甲抓住紙箱。"), "鏡頭：座位，手持，慢慢靠近。\n△ 甲抓住紙箱。")
+        for x in ("鏡頭：座位，手持。左邊有一疊紙箱擋住。", "鏡頭：對面的同事，固定。", "鏡頭：座位"):
+            self.assertEqual(craft.tidy(x + "\n△ 甲抓住紙箱。"), x + "\n△ 甲抓住紙箱。")
+
     def test_the_one_who_kept_getting_pushed(self):
         """真的跑過：「一直被推的那個突然反撲」，小模型只拍了反撲，前面一次都沒有被推。"""
         idea = "兩個女同事在辦公室搶一個紙箱，一直被推的那個突然反撲。"

@@ -487,7 +487,7 @@ class Writer:
                 """（毛病有多重, 要改的那幾行, 講給它聽的話）"""
                 at, flaws = {}, craft.faults(got, plan, (), told, mute, example, idea, names, hard)
                 bad = faults(got, ask, place, cast, "", air, at) if got else [(1000, "沒有寫出東西。")]
-                return 3 * sum(n for n, _ in bad) + len(flaws), sorted([(at[k], x) for k, (_, x) in enumerate(bad) if k in at] + flaws), [x for _, x in bad] + [x for _, x in flaws]
+                return 3 * sum(n for n, _ in bad) + sum(1 + ("還沒有拍到" in x) for _, x in flaws), sorted([(at[k], x) for k, (_, x) in enumerate(bad) if k in at] + flaws), [x for _, x in bad] + [x for _, x in flaws]
 
             best, least, more = "", 1e9, ""
             for warm in (0.7, 0.6):

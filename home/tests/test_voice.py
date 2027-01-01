@@ -402,6 +402,7 @@ class Takes(unittest.TestCase):
         """有些繁體字表演聲音每次都唸錯，寫成簡體給它看就對。固定那幾個一開始就換，其他的唸錯了才換，稿子上的字不變。"""
         self.assertEqual(voice.easy("提醒民眾到櫃檯，電費調漲。"), "提醒民众到柜台，電費調漲。")
         self.assertEqual(voice.easy("電費調漲。", ["漲"]), "電費調涨。")
+        self.assertEqual(voice.easy("還給我啦。還有，你還沒還錢。"), "環給我啦。還有，你還沒環錢。")
         self.assertEqual(voice.easy("(whispering) 天氣很好。", ["好"]), "(whispering) 天氣很好。")       # 沒有簡體寫法的字、標記都不動
         self.assertTrue(voice.LOOK <= set(voice.SIMPLE) and all(len(k) == len(v) == 1 and k != v for k, v in voice.SIMPLE.items()))
         sent, V = [], voice.Voices
@@ -538,6 +539,16 @@ class Ear(unittest.TestCase):
         self.assertEqual(low("提醒民眾，出門記得帶傘。", "提醒名钟出门记得带伞"), (0, "眾"))
         for text, heard in (("山區要注意豪雨。", "山区要注意好雨"), ("婦人排隊排到馬路上。", "富人排队排到马路上"), ("她把垃圾倒了。", "他把乐色倒了"), ("東西放著就好。", "东西放着就好"), ("姊姊說服我攜帶雨傘。", "姐姐睡服我西带雨伞")):
             self.assertEqual(low(text, heard), (0, ""), text)
+
+    def test_two_readings(self):
+        """他聽出來的：「妳還給我」唸成「妳孩給我」，耳朵說對。還＝孩、環都有人唸，所以先照前後文換成只有一種唸法的字，再拿去唸、拿去對。"""
+        for x in ("妳、妳還給我。|還給我啦……|你錢什麼時候還？|快把東西還我。|你還我錢|還他一個人情|我還他五百|還錢|還不還？|他要還|先還再說|快還來|歸還|他還你了嗎|你什麼時候還，講清楚").split("|"):
+            self.assertEqual(ear.spell(x), x.replace("還", "環"), x)
+        for x in ("妳還特地打電話|還有那個巴掌。妳是在打她，還是在幫她拍化妝水？|他還沒回來|你還在喔|還他是你弟弟呢|還你在說|我還……|我還、還沒講完|交還是不交|還來得及|他還欠我|還你不是說要走").split("|"):
+            self.assertEqual(ear.spell(x), x, x)
+        self.assertEqual(self.off("妳還給我！", "你孩给我"), (1, "還"))                      # 報錯的時候寫的是稿子上的字
+        self.assertEqual(self.off("妳還給我！", "你还给我"), (0, ""))
+        self.assertEqual(self.off("你還沒吃喔？", "你孩没吃"), (0, ""))
 
     def test_what_went_wrong(self):
         self.assertEqual(self.off("你剛剛看到的事，最好忘掉。", "你刚干到的事最好忘掉"), (2, "剛看"))

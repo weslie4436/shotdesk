@@ -24,6 +24,19 @@ FILL = set("啊呃欸诶誒嗯哦喔噢哎唉哈嘿呵嗨哼唔咦耶")
 TAIWAN = {"垃": "le", "圾": "se", "和": "han", "液": "yi", "堤": "ti", "姊": "jie", "攜": "xi", "剎": "cha", "艘": "sao", "酵": "xiao", "蝸": "gua", "說": "shui"}      # 字典沒收的台灣唸法
 
 
+# 一個字兩種唸法，表演聲音常常挑錯的：前後文對得上，就換成只有一種唸法的同音字（他聽出來的：「還給我」唸成「孩給我」）
+READ = [(re.compile(a), b) for a, b in (
+    ("還(?=給|錢|書|債|清|款|車|人情|東西|不還|來(?:$|[。！？啊啦喔吧])|[你妳我他她它]們?(?!們|是|在|有|沒|要|會|能|可以|好|真|不|說|敢|以為|想|知道|覺得|[這那怎]麼|就|行我素))"
+     "|(?<=.)還(?=$|[。！？]|[了啊啦喔嗎吧](?:$|[。，！？…]))|(?<=[要不沒會該再候])還(?=，)|(?<=[歸償退奉討交返生])還(?!是)|(?<=先)還(?=再)", "環"),)]
+
+
+def spell(text):
+    """只給機器唸、給耳朵對的寫法，一個字換一個字。稿子和畫面上的字都不動。"""
+    for a, b in READ:
+        text = a.sub(b, text or "")
+    return text
+
+
 def plain(text):
     """要對的字：標點、英文、語助詞都不算。"""
     return [c for c in re.findall("[\u3400-\u9fff]", text or "") if c not in FILL]
@@ -78,6 +91,7 @@ def match(a, b):
 
 def compare(text, heard):
     """稿子跟聽到的對一遍。miss：第幾個字沒聽到或聽成別的；more：第幾個字後面多唸了東西（-1 是一開頭）；tone：音對，聲調像別的字。"""
+    text = spell(text)                                      # 「還給我」要聽到「環」，聽到「孩」就是唸錯
     miss, more, tone, last, a, b = [], [], [], -1, plain(text), plain(heard)
     for i, j, same in match(sounds(text), sounds(heard)):
         last = last if i is None else i
