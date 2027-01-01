@@ -337,7 +337,7 @@ class Night:
         last, mine = self.store.get(key) or {}, craft.split(sc.get("script"))[1]
         skill.remember(last.get("text"), sc.get("script"), last.get("his"))      # 上次那份你改了哪幾句，先記下來
         text = self.writer.script(idea, lib.get("people") or [], sc.get("title") or "", place=where, taste=lib.get("taste").splitlines() if isinstance(lib.get("taste"), str) else None, now=j.get("text") or "",
-                                  skill=skill, had=craft.keep(mine, last, idea))
+                                  skill=skill, had=craft.keep(mine, last, idea), world=film.get("world") or "")
         self.store.set(key, {"idea": idea, "text": text, "plan": craft.split(text)[1] or last.get("plan") or {}, "his": j.get("text") or ""})
         return text
 

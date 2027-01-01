@@ -47,6 +47,24 @@ class Check(unittest.TestCase):
         self.addCleanup(w.store.db.close)
         return w
 
+    def test_the_world_is_told_first(self):
+        """這部戲的世界觀：每一場都先給副導看，放在想法前面；太長只讀前面那一段；沒寫就完全不提。補齊他寫好的劇本時也一樣給。"""
+        world = "2030 年的台北。  大家只看直播。\n\n每個人頭上都看得到分數。"
+        w = self.go(GOOD)
+        self.assertEqual(w.script("稿子拿反", world=world), GOOD)
+        self.assertTrue(w.user.startswith("這部戲的世界觀（導演寫的）：\n2030 年的台北。 大家只看直播。\n每個人頭上都看得到分數。\n每一場都發生在這個世界裡。"), w.user[:80])
+        self.assertLess(w.user.index("世界觀"), w.user.index("導演說：\n稿子拿反"))
+        w = self.go(GOOD)
+        w.script("稿子拿反", world="甲" * writer.WORLD + "乙乙乙")
+        self.assertTrue("甲" * writer.WORLD in w.user and "乙" not in w.user)
+        for none in ("", "  \n ", None):
+            w = self.go(GOOD)
+            w.script("稿子拿反", world=none)
+            self.assertNotIn("世界觀", w.system + w.user)
+        w = self.go(GOOD)
+        w.script("", now=GOOD, world=world)
+        self.assertIn("世界觀", w.user)
+
     def test_first_good_one_is_used(self):
         w = self.go(GOOD, "不該問到這裡")
         self.assertEqual((w.script("稿子拿反"), w.asked), (GOOD, 1))

@@ -411,6 +411,17 @@ console.log(JSON.stringify(JSON.parse(process.argv[3]).map(SD.bedOf)));"""
         self.assertIn("length > %d &&" % writer.STORY, page)
         self.assertIn("一次讀前 %d 個字" % writer.STORY, page)
 
+    def test_how_much_of_the_world_is_read(self):
+        """寫戲那頁說副導一次讀世界觀的前幾個字，主機真的讀那麼多；夜班有把片子裡的世界觀交給副導。"""
+        import writer
+        with open(os.path.join(core.ROOT, "app", "boards", "write.js"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("length > %d &&" % writer.WORLD, page)
+        self.assertIn("一次讀前 %d 個字" % writer.WORLD, page)
+        self.assertIn("f.world = t", page)
+        with open(os.path.join(core.ROOT, "home", "night.py"), encoding="utf-8") as f:
+            self.assertIn('world=film.get("world")', f.read())
+
     def test_cameras_by_name(self):
         """劇本寫的機位名字，副導挑錯的時候和網頁排分鏡的時候要認成同一個。位置的簡稱也要一樣，不然寫了排不出來。"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js"]) require(process.argv[1] + "/" + f);

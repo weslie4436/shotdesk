@@ -197,6 +197,16 @@
     return h("div", { class: "watched", key: "clip" }, h("p", null, h("b", null, `副導看完「${name}」了`)), rows.map((x, i) => h("p", { class: "sm", key: i }, x)),
       h("div", { class: "row wrap" }, SD.btn("這場照它拍", () => { like(s, name); putAway(j); }), SD.btn("打開來改", () => SD.cardBox(name, j.result, () => putAway(j)), { txt: true }), SD.btn("先收著", () => { putAway(j); SD.say(`「${name}」存在家裡了。想法裡講到這個名字就會用`); }, { txt: true })));
   };
+  /* ---------- 這部戲的世界觀：寫一次，這支片每一場副導都先讀（home/writer.py 的 setting）。存在片子裡，跟著匯出匯入走。每個人自己的事寫在選角的「背景和個性」 ---------- */
+  SD.worldBox = () => {
+    const x = { text: A.film.world || "" }, long = (t) => t.trim().length > 800;
+    const save = () => { const t = x.text.trim(); SD.edit("改世界觀", (f) => { if (t) f.world = t; else delete f.world; }); SD.shut(); SD.say(t ? "世界觀存好了，副導從下一場開始照它寫" : "世界觀清掉了", { label: "復原", run: SD.undo }); };
+    SD.ask(() => [h("h2", null, "這部戲的世界觀"), h("p", { class: "sm dim" }, "這部戲發生在什麼樣的世界：什麼年代、什麼地方、跟現實哪裡不一樣、大家都知道的規矩。寫一次，這支片每一場副導都會先讀。每個人自己的事寫在選角的「背景和個性」。"),
+      SD.text(x.text, (v) => { const was = long(x.text); x.text = v; if (was !== long(v)) SD.draw(); }, { area: 12, label: "這部戲的世界觀", place: "例：2030 年的台北。電視台還在，可是大家只看直播。每個人頭上都看得到別人給的分數，分數太低進不了店。" }),
+      x.text.trim().length > 800 && h("p", { class: "sm warn", key: "long" }, "有點長。副導一次讀前 800 個字，重要的寫前面。"),
+      h("div", { class: "row acts" }, h("span", { class: "grow" }), SD.btn("不改", SD.shut), SD.btn("存起來", save, { pri: true }))]);
+  };
+  const world = () => { const w = (A.film.world || "").trim().replace(/\s+/g, " "); return SD.btn(w ? "世界觀：" + (w.length > 16 ? w.slice(0, 16) + "…" : w) : "寫這部戲的世界觀", SD.worldBox, { txt: true, title: "這部戲發生在什麼樣的世界。寫一次，這支片每一場副導都會先讀" }); };
   const down = (s) => { edit("搬到劇本", (sc) => { sc.script = (sc.script.trim() ? sc.script.replace(/\s+$/, "") + "\n\n" : "") + sc.idea.trim(); sc.idea = ""; }); SD.say("搬到下面的劇本了", { label: "復原", run: SD.undo }); };
   const idea = (s) => {
     const j = draft(s), busy = j && (j.state === "queued" || j.state === "running" || j.state === "wait"), had = !!s.script.trim();
@@ -205,7 +215,8 @@
       h("div", { class: "row wrap" }, busy ? [h("span", { class: "sm grow" }, j.state === "running" ? "副導正在寫，寫好會出現在這裡" : on() ? "排給副導了" : "等電腦接上，副導會先寫這場"), j.state !== "running" && SD.btn("不要了", () => SD.dropJob(j.id), { txt: true })]
         : [SD.btn(had ? "照想法寫一份新的" : "交給副導", () => ask(s), { title: "用你電腦裡的本地模型，把想法補成一整場：鏡頭、走位、動作、台詞" }), had && SD.btn("把下面這份補齊", () => ask(s, s.script), { title: "你寫好的台詞照抄，缺的鏡頭、走位、動作、停頓幫你補" }),
           j && j.state === "failed" ? h("span", { class: "sm bad grow" }, "副導沒寫成：" + (j.say || "沒說原因")) : h("span", { class: "sm dim3" }, "它照", SD.btn("你的規則", () => SD.go({ board: "setup" }), { txt: true, title: "固定鏡位、有人衝進來、擋鏡頭這些，在進階設定改" }), "補，寫好先給你看，不會蓋掉你寫的。")]),
-      watched(s) || h("div", { class: "row", key: "clip" }, SD.btn("給副導看一段影片", () => choose(s), { txt: true, title: "整支，或第幾秒到第幾秒。它看完會記下節奏和拍法，這場可以照著拍" })));
+      watched(s) ? [watched(s), h("div", { class: "row", key: "world" }, world())]
+        : h("div", { class: "row wrap", key: "clip" }, SD.btn("給副導看一段影片", () => choose(s), { txt: true, title: "整支，或第幾秒到第幾秒。它看完會記下節奏和拍法，這場可以照著拍" }), world()));
   };
   const written = (s) => {
     const j = draft(s), had = s.script.trim();

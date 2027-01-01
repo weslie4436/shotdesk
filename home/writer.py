@@ -331,6 +331,7 @@ TONES = """You direct voice actors in Taiwan. In the script the director wrote, 
 
 
 STORY = 600      # 一個人的背景和個性，一次讀前面這麼多字。選角頁超過會提醒，兩邊要一樣
+WORLD = 800      # 這部戲的世界觀，一次讀前面這麼多字。寫戲那頁超過會提醒，兩邊要一樣
 
 
 def stories(cast, told):
@@ -343,6 +344,13 @@ def stories(cast, told):
             about = "".join(x for x in re.findall(r"[^。！？!?]+[。！？!?]?", text[most:]) if any(n in x for n in here))[:120]
             out.append("- %s：%s%s" % (p["name"], text[:most].rstrip("，。、"), "……" + about if len(text) > most else "。"))
     return "\n他們的背景和個性：\n%s\n" % "\n".join(out) if out else ""
+
+
+def setting(world):
+    """導演在寫戲那頁寫的世界觀：這支片每一場都發生在裡面。放在最前面，副導先知道是什麼樣的世界，再看這一場的想法。沒寫就是空的。
+    只講世界長怎樣，不管題材；每個人自己的事在選角的「背景和個性」（stories）。"""
+    text = "\n".join(" ".join(x.split()) for x in (world or "").splitlines() if x.strip())[:WORLD].rstrip()
+    return "這部戲的世界觀（導演寫的）：\n%s\n每一場都發生在這個世界裡。照它寫，當成大家本來就知道的事，不要在劇本裡解釋，也不要寫出跟它衝突的東西。\n\n" % text if text else ""
 
 
 def ways_of(line, man):
@@ -398,10 +406,11 @@ class Writer:
         return re.sub(r"<think>.*?</think>", "", (r.get("message") or {}).get("content") or "", flags=re.S).strip()
 
     # ------------------------------------------------------------ 寫劇本
-    def script(self, idea, people=(), title="", place=None, taste=None, now="", skill=None, had=None):
+    def script(self, idea, people=(), title="", place=None, taste=None, now="", skill=None, had=None, world=""):
         """一句想法補成一整場。now 是你已經寫好的劇本：台詞照抄，只補缺的。
         寫完自己先挑一次錯，有錯就把錯處講給它聽再寫一次，最多三次，留毛病最少的那份。改不掉的不會藏起來，網頁上會標。
-        skill 是寫戲的本領（craft.py）：先想好再寫，寫完只改沒戲的那幾行。had 是你改過的那幾格。想好的會接在劇本最後面。"""
+        skill 是寫戲的本領（craft.py）：先想好再寫，寫完只改沒戲的那幾行。had 是你改過的那幾格。想好的會接在劇本最後面。
+        world 是這部戲的世界觀，整支片共用，每一場都先給它看（setting）。"""
         cast = [p for p in people if p.get("name")]
         place, idea, now = place or Place(), named(idea.strip(), cast), named(now, cast)
         notes, now = [x.strip() for x in now.splitlines() if ASIDE.match(x)], "\n".join(x for x in now.splitlines() if x.strip() and not ASIDE.match(x))      # 抬頭和備註給它參考，不用抄。網頁會照原本的位置放回去
@@ -415,7 +424,7 @@ class Writer:
                                                lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("group") == "情境") + "，", example=place.example(pick),
                                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")
         soft = not any("語氣" in x for x in (R["taste"] if taste is None else taste))      # 「副導的規則」裡你自己寫了語氣怎麼用，就照你的，不幫你減
-        ask = ("導演說：\n%s\n" % idea if idea else "") + ("這場叫「%s」。\n" % title if title else "")
+        ask = setting(world) + ("導演說：\n%s\n" % idea if idea else "") + ("這場叫「%s」。\n" % title if title else "")
         if now:
             ask += "\n現在的劇本：\n%s\n\n這份是導演寫的，把它補齊，不是重寫：缺的鏡頭、走位、動作、停頓補上，動作可以寫得更具體。已經有的台詞一個字都不要改、不要加、不要刪，誰講的、先後順序都不要動。整份寫出來。\n" % now
             says = lines(now)
