@@ -686,7 +686,7 @@
     const used = new Set(JSON.stringify([A.film, A.lib]).match(/"[A-Z]+\d+(?:_[A-Za-z0-9]+)+"/g) || []), media = [];
     let lost = 0;
     for (const m of A.media.values()) {
-      if ((!used.has('"' + m.id + '"') && !m.id.startsWith(A.film.id + "_")) || m.kind === "video") continue;
+      if ((!used.has('"' + m.id + '"') && !m.id.startsWith(A.film.id + "_")) || m.kind === "video" || m.kind === "ref") continue;      /* 拍好的片、給副導看的影片不帶，一支就幾百 MB */
       if (m.gray) { media.push(m); continue; }               /* 灰模不用帶圖，打開的時候會照站位重畫 */
       /* 別台裝置傳的、機器做的，這台沒有存，跟家裡要 */
       const b = await SD.blob(m.id).catch(() => null);

@@ -22,14 +22,15 @@
 - **畫壞的不要逐張修。** 同一種錯記成一類（`app/rules.js` 的 `fails`），留一張原圖、一張出錯圖當考題，換模型的時候看它還犯不犯。第一個是「影子被畫成物體」，寫在 `knowledge/casting.md` 的「失敗分類」。
 - 查外部網站一次一個、慢慢來，不要用他的登入去繞封鎖。
 
-## 誰管哪裡（同時有三組在改這個 repo）
-他要三組合作，不要互相打架。改到別組那一塊之前，先傳訊息講好，不要直接改。
+## 誰管哪裡（同時有四組在改這個 repo）
+他要各組合作，不要互相打架。改到別組那一塊之前，先傳訊息講好，不要直接改。
 
 | 誰 | 管什麼 | 主要的檔案 |
 |---|---|---|
 | **場景組** | 所有場景，包含攝影棚和更衣室（他 2026-12-30 交過去的）；空景照片、照片頁、空景整包 | `blender/`、`specs/studio.js`、`specs/sets.js`、`docs/studio.html`、`docs/sets.html`、`tests/test_studio.py`、`tests/test_places.py`、`tests/sets.js`、`tests/photos.js`、`knowledge/studio.md`、`knowledge/scenes.md` |
 | **角色組** | 演員、衣服、定裝參考；選角頁、角色包；出靜圖怎麼帶臉和衣服；出完比臉、把臉換回本人；比靜圖模型的固定考題 | `app/boards/people.js`、`home/seeds.py`、`home/heads.py`、`home/body.py`、`home/dress.py`、`home/room.py`、`home/exam.py`、`home/prompt.py` 出靜圖那一段、`knowledge/casting.md` |
-| **總管** | 其他的：網頁、主機、安裝、聲音、副導、自動檢查；三組的東西接起來從頭跑一次 | 上面沒寫到的 |
+| **副導訓練師** | 副導的本領：先想清楚再寫戲、看他給的影片學節奏（2027-01-01 起） | `skills/`、`home/craft.py`、`home/watch.py`、`home/tests/test_craft.py`、`home/tests/test_watch.py`。`home/writer.py`、`app/boards/write.js` 跟總管共用，改之前先講 |
+| **總管** | 其他的：網頁、主機、安裝、聲音、副導怎麼接到網頁和主機、自動檢查；各組的東西接起來從頭跑一次 | 上面沒寫到的 |
 
 - 大家都會碰的（`index.html` 的版本號、`app/data.js`、`home/prompt.py`、這一份）：改之前先 `git pull --rebase`，測過馬上推，不要放著。版本號撞到了，後推的人再往前一號。
 - 做好了要別組接手，傳訊息講三件事：做好什麼、在哪一筆、對方要接著做什麼。

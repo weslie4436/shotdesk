@@ -276,6 +276,14 @@ step("匯出再匯入，變成另一支片，圖也在", async (p) => {
   const id = await app(p, async () => { const b = (await SD.exportFilm()).file; await SD.importFilm(new File([b], "x.shotdesk")); const m = SD.scene().cuts[0].last; return { id: SD.app.film.id, m, has: !!(await SD.box.get("blob", m)) }; });
   assert.equal(id.id, "F002"); assert(id.m.startsWith("F002_")); assert(id.has);
 });
+step("給副導看的影片不跟著片子匯出去，一支就幾百 MB；佇列寫得出在看哪一支", async (p) => {
+  const r = await app(p, async () => {
+    const ref = await SD.putMedia({ id: SD.app.film.id + "_Vtry1", kind: "ref", name: "推一把" }, new Blob(["x".repeat(900)], { type: "video/mp4" }));
+    SD.addJob("watch", { scene: SD.scene().id, ref, name: "推一把", want: "" }); return { ref, out: (await (await SD.exportFilm()).file.text()).includes(ref) };
+  });
+  assert.equal(r.out, false); await nav(p, "佇列"); await waitDraw(p); assert.match(await p.locator("tr", { hasText: "看影片" }).innerText(), /給副導看「推一把」/);
+  await app(p, async (id) => { for (const j of SD.app.jobs.filter((x) => x.kind === "watch")) SD.dropJob(j.id); SD.app.media.delete(id); await SD.box.del("media", id); await SD.box.del("blob", id); SD.draw(); }, r.ref);
+});
 step("沒有電腦的時候，交代機器的事會先記著", async (p) => {
   const was = await app(p, () => SD.app.out.length); await nav(p, "挑首尾幀"); await waitDraw(p); await p.locator("text=出正式的").first().click(); await nav(p, "佇列"); await waitDraw(p);
   await see(p, "text=出靜圖"); assert.equal(await app(p, () => SD.app.out.length), was + 1);
