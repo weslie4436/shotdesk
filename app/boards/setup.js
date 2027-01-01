@@ -39,6 +39,15 @@
         edit: SD.text(now, (v) => put(v, "taste"), { area: Math.max(7, list.length + 1), label: "副導的規則，一行一條", place: "一行一條。空白就是不給規則，副導自己決定。" }), hint: "一行一條，手機和電腦看到的是同一份。你在想法裡另外講的優先。" })];
   };
 
+  /* ---------- 副導看過的影片：卡片存在家裡，這裡只有清單 ---------- */
+  let looking = false;
+  const cards = () => {
+    const c = A.cards;
+    if (on() && !looking && (!c || Date.now() - c.at > 20000)) { looking = true; SD.home.call("GET", "/api/cards").then((r) => { A.cards = { ...r, at: Date.now() }; }, () => { A.cards = { cards: [], ...A.cards, at: Date.now() }; }).finally(() => { looking = false; if (A.ui.board === "setup") SD.draw(); }); }
+    if (!on() || !c || !c.cards.length) return null;
+    return [title("副導看過的影片"), row({ key: "cards", name: "想法裡講到名字就會用", say: c.cards.map((x) => x.name).join("、"), edit: h("div", { class: "row wrap" }, c.cards.map((x) => SD.btn(x.name, () => SD.cardBox(x.name, x.text), { key: x.name }))), hint: "在寫戲那頁按「給副導看一段影片」就會多一張。" })];
+  };
+
   /* ---------- 模型：連得到家裡就問家裡，連不到只看得到清單 ---------- */
   let asking = "", tick = 0, typed = {};
   const load = async () => {
@@ -99,7 +108,7 @@
 
   const view = () => [
     h("div", { class: "head" }, h("h2", null, "進階設定"), h("span", { class: "end" }, SD.btn(open() ? "鎖起來" : "解鎖來改", () => { typed = {}; SD.go({ adv: !open() }); }, { icon: open() ? "lock" : "unlock" }))),
-    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), shoot(), rules(), models()))
+    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), shoot(), rules(), cards(), models()))
   ];
   SD.boards.push({ key: "setup", label: "進階設定", icon: "gear", view, count: () => 0 });
 })();

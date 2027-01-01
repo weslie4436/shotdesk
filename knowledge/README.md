@@ -11,7 +11,7 @@
 | [casting.md](casting.md) | 角色匯入、身材、服裝庫、認臉用哪張圖 |
 | [studio.md](studio.md) | 攝影棚、更衣室、空景圖；Blender、布料 |
 | [scenes.md](scenes.md) | 攝影棚以外的場景：機位、站位、玻璃、漏光、晚上怎麼打燈、照真的店擺 |
-| [writer.md](writer.md) | 本地副導：Ollama、Gemma，寫劇本、中翻英 |
+| [writer.md](writer.md) | 本地副導：Ollama，寫劇本、中翻英；小顆模型怎麼寫得出戲、看影片 |
 | [checks.md](checks.md) | 自動檢查片子、對嘴、讓 AI 看圖 |
 | [repair.md](repair.md) | 片子拍完自動修：貼字、蓋回背景、顏色拉回來 |
 | [windows.md](windows.md) | PowerShell 5.1、背景程式、安裝、下載大檔 |

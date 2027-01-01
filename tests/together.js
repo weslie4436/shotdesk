@@ -2,7 +2,7 @@
    網頁放在另一個網址（像 GitHub Pages），主機的網址寫在 config.js，中途還會換一次，跟真的一樣。
    跑法：node tests/together.js（PY=哪一個 python，要有 numpy、Pillow、ffmpeg）。後面加數字只跑前幾項，加「1,2,26」只跑那幾項。替身在 home/tests/rehearse.py。 */
 const { chromium, devices } = require("playwright");
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http"), assert = require("assert");
 const ROOT = path.join(__dirname, ".."), PY = process.env.PY || "python3", SHOT = process.env.SHOTS || "";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shotdesk-")), tell = (x) => fs.writeFileSync(path.join(dir, "say.json"), JSON.stringify(x));
@@ -323,6 +323,16 @@ step("自己拍的房間：放空景照片、把灰模拖到照片上，出首�
   assert(px.sent && Math.abs(px.corner[0] - 60) < 8 && Math.abs(px.corner[2] - 180) < 8, "站位圖的底要是你拍的那張：" + JSON.stringify(px)); await app(p, () => SD.open("F001"));
 });
 
+step("給副導看一段影片：播到那一格按一下就記秒數；看完的卡這場照它拍，進階設定改得到、刪得掉", async (p) => {
+  const f = path.join(dir, "推一把.mp4"); spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=160x120:r=24:d=3", "-f", "lavfi", "-i", "smptebars=s=160x120:r=24:d=3", "-f", "lavfi", "-i", "sine=f=300:d=6", "-filter_complex", "[0][1]concat=n=2:v=1[v]", "-map", "[v]", "-map", "2", "-pix_fmt", "yuv420p", f]);
+  await nav(p, "寫戲"); const was = await app(p, () => SD.scene().idea || ""); const [box] = await Promise.all([p.waitForEvent("filechooser"), p.click("text=給副導看一段影片")]); await box.setFiles(f);
+  await p.waitForSelector("dialog video"); await app(p, () => { document.querySelector("dialog video").currentTime = 1; }); await p.locator(`dialog button:text-is("用現在這一格")`).first().click(); await until(p, () => document.querySelector('dialog input[aria-label="從第幾秒"]').value !== "");
+  await p.fill('dialog textarea[aria-label="要學它的什麼"]', "推之前先停一下"); await shot(p, "7-給副導看影片"); await p.click("dialog >> text=/^給副導看$/"); await until(p, () => /副導看完「推一把」了/.test(document.body.innerText)); await shot(p, "7-副導看完");
+  assert.match(await p.innerText(".watched"), /這段在演：一個人推了另一個人。/); await p.click("text=這場照它拍"); await until(p, () => /照「推一把」的感覺。$/.test(SD.scene().idea)); await until(p, () => !document.querySelector(".watched"));
+  await nav(p, "進階設定"); await p.click("text=解鎖來改"); await until(p, () => /副導看過的影片/.test(document.body.innerText)); await p.locator(".opt", { hasText: "想法裡講到名字就會用" }).locator("button", { hasText: "推一把" }).click();
+  const t = p.locator('dialog textarea[aria-label="參考卡"]'); assert.match(await t.inputValue(), /3 個鏡頭|2 個鏡頭/); await t.fill((await t.inputValue()).replace("用在：推一把", "用在：推一把、吵架")); await p.click("dialog >> text=存起來"); await until(p, () => SD.app.cards.cards.some((c) => c.text.includes("用在：推一把、吵架")));
+  await p.locator(".opt", { hasText: "想法裡講到名字就會用" }).locator("button", { hasText: "推一把" }).click(); await p.click("dialog >> text=刪掉"); await until(p, () => SD.app.cards.cards.length === 0); await p.click("text=鎖起來"); await app(p, (w) => SD.editScene("放回去", (s) => { s.idea = w; }), was); await sent(p);
+});
 step("一句想法補成整場：你改過的規則送得到副導；衝進來的人首幀沒有、尾幀才有；補齊的時候你的台詞照抄；別台看得到同一份規則", async (p, two) => {
   await app(p, async () => { await SD.newFilm("衝進來"); SD.editLib("加助理", (l) => { l.people.push({ ...SD.copy(l.people[0]), id: SD.nextId(l.people, "ACT"), name: "助理", height: 158, img: {}, outfits: [], voice: {}, local: false }); }); }); const open = async () => { await nav(p, "進階設定"); await until(p, () => document.querySelector(".opts")); if (await p.locator("text=解鎖來改").count()) await p.click("text=解鎖來改"); }; await open();
   const box = p.locator('textarea[aria-label="副導的規則，一行一條"]'); await box.press("Control+End"); await box.press("Enter"); await p.keyboard.type("旁邊一直有人路過。"); await p.click("text=鎖起來"); await sent(p, "library"); const lib = async () => (await docs()).library; assert.match((await lib()).taste, /固定鏡位[^]*旁邊一直有人路過。$/); const q = await two(); await pull(q); await until(q, () => SD.app.films.some((f) => f.title === "衝進來")); await app(q, () => SD.open(SD.app.films.find((f) => f.title === "衝進來").id)); await until(q, () => /路過。$/.test(SD.taste(SD.app.lib)));

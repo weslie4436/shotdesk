@@ -5,6 +5,7 @@
   python main.py --selftest   只檢查東西齊不齊，印出結果就結束
   python main.py --trial 3    試跑：真的唸一句、出一張圖、拍 3 支，量速度和記憶體（見 trial.py）
   python main.py --exam 4     對照組：每顆抓好的靜圖模型都考同一組題目，每題 4 張，分數放在同一頁（見 exam.py）
+  python main.py --watch 影片檔 --from 12 --to 18 --want "要學它什麼" --name 打架那段    給副導看一段影片，寫成參考卡（見 watch.py）
   python main.py --backup     現在就備份一次。要動資料之前先跑，主機開著也可以
   python main.py --backups    有哪幾天的備份
   python main.py --restore    從備份救回來，用最近的一份。要指定哪一份就再加 20261229（--backups 印出來的 day）。主機要先停
@@ -31,6 +32,7 @@ import server                    # noqa: E402
 import trial                     # noqa: E402
 import tunnel                    # noqa: E402
 import voice                     # noqa: E402
+import watch                     # noqa: E402
 import writer                    # noqa: E402
 from check import Checker        # noqa: E402
 from store import Store          # noqa: E402
@@ -89,6 +91,9 @@ def main(parts=None):
         return trial.main(cfg, make, int(more[0]) if more and more[0].isdigit() else 3)
     if "--exam" in sys.argv:
         return exam.start(cfg, make, sys.argv[sys.argv.index("--exam") + 1:])
+    if "--watch" in sys.argv:
+        store = Store(cfg.path("data"))
+        return watch.start(cfg, store, make[2](cfg, store), sys.argv[sys.argv.index("--watch") + 1:])
     log_to(cfg.path("logs", "home.log"))
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "開始")
     store, over = Store(cfg.path("data")), threading.Event()

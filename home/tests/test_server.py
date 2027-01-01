@@ -87,6 +87,26 @@ class ServerTest(unittest.TestCase):
         with mock.patch.object(server.models.subprocess, "Popen", side_effect=OSError("沒有")):
             self.assertEqual(self.ask("POST", "/api/fetch", {})[:2], (400, {"say": "下載程式開不起來（沒有）"}))
 
+    def test_cards_from_clips(self):
+        """副導看影片學來的卡：看得到、改得到、刪得掉。名字不能指到別的資料夾。"""
+        self.assertEqual(self.ask("GET", "/api/cards", key=None)[0], 401)
+        self.assertEqual(self.ask("GET", "/api/cards")[1], {"cards": []})
+        code, got, _ = self.ask("PUT", "/api/cards", {"text": "# 雨中那段\n用在：雨中那段\n\n## 寫\n- 先聽到雨聲"})
+        self.assertEqual((code, [c["name"] for c in got["cards"]]), (200, ["雨中那段"]))
+        got = self.ask("PUT", "/api/cards", {"was": "雨中那段", "text": "# 下雨\n用在：下雨\n\n## 寫\n- 先聽到雨聲"})[1]
+        self.assertEqual([c["name"] for c in got["cards"]], ["下雨"])      # 改了標題，不會留下舊的那張
+        self.assertEqual(self.ask("PUT", "/api/cards", {"was": "../config", "text": ""})[0], 400)
+        self.assertEqual(self.ask("PUT", "/api/cards", {"was": "下雨", "text": ""})[1], {"cards": []})
+
+    def test_clip_job_is_checked(self):
+        """看影片的單子：編號、秒數亂寫的不收。"""
+        job = lambda **more: self.ask("POST", "/api/op", {"op": "job", "key": "k%d" % len(str(more)), "job": {"id": "w%d" % (100 + len(str(more))), "film": "F001", "kind": "watch", "scene": "SC01", **more}})[0]
+        self.assertEqual(job(ref="F001_Vabc", name="推一把", want="先停", **{"from": 2, "to": 8}), 200)
+        self.assertEqual([(j["ref"], j["from"], j["to"], j["want"]) for j in self.web.app.store.jobs() if j["kind"] == "watch"], [("F001_Vabc", 2, 8, "先停")])
+        self.assertEqual(job(ref="../../x"), 400)
+        self.assertEqual(job(ref="F001_Vabc", **{"from": "2; rm"}), 400)
+        self.assertEqual(job(ref="F001_Vabc", want="長" * 301), 400)
+
     def test_two_devices_cannot_overwrite_each_other(self):
         self.assertEqual(self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "手機"}})[1]["rev"], 1)
         code, body, _ = self.ask("PUT", "/api/doc/F001", {"base": 0, "doc": {"title": "電腦"}})

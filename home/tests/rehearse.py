@@ -113,7 +113,7 @@ class Voices(fakes.Voices):
 
 
 class Writer(fakes.Writer):
-    def script(self, idea, people=(), title="", place=None, taste=None, now=""):
+    def script(self, idea, people=(), title="", place=None, taste=None, now="", **more):
         self.up = True
         time.sleep(0.5)
         if now:                                             # 補齊：台詞照抄，前面加鏡頭

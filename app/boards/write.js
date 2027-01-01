@@ -163,6 +163,40 @@
     const l = SD.parseScript(x, A.lib.people, SD.camsOf(s)), say = l.filter((r) => r.type === "line" && r.kind === "say"), by = say.map((r) => r.who || r.name).filter(Boolean);
     return say.length > 1 && (l.some((r) => r.type === "cam") || say.filter((r) => r.who).length > 1 || new Set(by).size < by.length);
   };
+  /* ---------- 給副導看一段影片：整支，或第幾秒到第幾秒。看完寫成一張參考卡存在家裡，想法裡講到它的名字，就照它的節奏拍 ---------- */
+  const clip = (s) => A.jobs.filter((j) => j.kind === "watch" && j.scene === s.id).sort((a, b) => b.made - a.made)[0];
+  const putAway = (j) => { SD.dropJob(j.id); SD.box.del("blob", j.ref).catch(() => {}); };      /* 影片家裡有一份，這台的可以拿掉 */
+  const headOf = (text) => ((/^# (.+)$/m.exec(text || "") || [])[1] || "").trim();
+  const like = (s, name) => { if (!(s.idea || "").includes(name)) edit("照參考片段拍", (sc) => { sc.idea = `${(sc.idea || "").trim()}${/[。！？]$/.test((sc.idea || "").trim()) || !(sc.idea || "").trim() ? "" : "。"}照「${name}」的感覺。`; }); SD.say("寫進想法了，再按「交給副導」"); };
+  const choose = (s) => SD.file("video/*", false, ([f]) => {
+    const x = { url: URL.createObjectURL(f), name: f.name.replace(/\.[^.]*$/, "").slice(0, 24), from: null, to: null, want: "", el: null }, mb = Math.round(f.size / 1e6), far = on() && /^https:/.test(SD.home.base());
+    const bad = !SD.R.files[(f.type || "").toLowerCase()] ? "這種影片檔家裡不收，先存成 MP4 再傳" : mb > 400 || (far && mb > 95) ? `這支 ${mb} MB，太大了傳不回家。先在手機上剪出要的那一段` : "";
+    const sec = (k, label) => h("div", { class: "row", key: k }, h("span", { class: "dim" }, label), SD.num(x[k], (v) => { x[k] = Number.isFinite(v) ? v : null; SD.draw(); }, { min: 0, step: 0.1, label: label + "第幾秒" }), h("span", { class: "dim" }, "秒"), SD.btn("用現在這一格", () => { x[k] = Math.round((x.el ? x.el.currentTime : 0) * 10) / 10; SD.draw(); }, { txt: true }));
+    const go = async () => {
+      if (x.to !== null && x.to <= (x.from || 0)) return SD.say("「到」要在「從」的後面");
+      const old = clip(s); if (old) putAway(old);
+      const ref = await SD.putMedia({ id: `${A.film.id}_V${Math.random().toString(36).slice(2, 8)}`, kind: "ref", name: x.name }, f);
+      SD.addJob("watch", { scene: s.id, ref, name: x.name.trim(), want: x.want.trim(), ...(x.from ? { from: x.from } : {}), ...(x.to ? { to: x.to } : {}) }); SD.shut(); URL.revokeObjectURL(x.url);
+      SD.say(on() ? "影片傳回家之後，副導就開始看" : "記下來了，電腦接上後副導會看");
+    };
+    SD.ask(() => [h("h2", null, "給副導看一段影片"), h("video", { key: "v", src: x.url, controls: true, playsinline: true, style: "max-width:100%;max-height:38dvh;margin:0 auto", ref: (el) => { x.el = el; } }),
+      bad ? h("p", { class: "warn" }, bad) : h("p", { class: "sm dim" }, "只看一小段：播到那裡，按「用現在這一格」。都不填就是看整支。"), sec("from", "從"), sec("to", "到"),
+      SD.field("要學它的什麼", SD.text(x.want, (v) => { x.want = v; }, { area: 2, label: "要學它的什麼", place: "例：打之前先停一下，打到的瞬間聲音整個不見" })), SD.field("叫它什麼", SD.text(x.name, (v) => { x.name = v; }, { label: "叫它什麼", more: { maxlength: 24 } }), "之後在想法裡講到這個名字，副導就照它拍"),
+      h("div", { class: "row acts" }, h("span", { class: "grow" }), SD.btn("不要", SD.shut), SD.btn("給副導看", () => SD.guard(go()), { pri: true, off: !!bad }))]);
+  });
+  /* 整張卡打開來改。進階設定的清單也用這個 */
+  SD.cardBox = (was, text, done) => {
+    const x = { text }, send = async (t) => { const r = await SD.home.call("PUT", "/api/cards", { was, text: t }, { wait: 20000 }); A.cards = { ...r, at: Date.now() }; SD.shut(); if (done) done(t); };
+    SD.ask(() => [h("h2", null, was), h("p", { class: "sm dim" }, "秒數是量出來的；誰在做什麼是它看的，會看錯，直接改。「用在」那行多寫幾個字（例：打架、下雨），想法裡講到就會自己拿出來用。"), SD.text(x.text, (v) => { x.text = v; }, { area: 16, label: "參考卡" }),
+      h("div", { class: "row acts" }, SD.btn("刪掉", () => SD.guard(send("").then(() => SD.say(`「${was}」刪掉了`, { label: "復原", run: () => SD.guard(SD.home.call("PUT", "/api/cards", { text: x.text }).then((r) => { A.cards = { ...r, at: Date.now() }; SD.draw(); })) }))), { txt: true, off: !on() }), h("span", { class: "grow sm warn" }, on() ? "" : "電腦接上後才能改"), SD.btn("不改", SD.shut), SD.btn("存起來", () => SD.guard(send(x.text).then(() => SD.say("存好了"))), { pri: true, off: !on() }))]);
+  };
+  const watched = (s) => {
+    const j = clip(s); if (!j) return null;
+    if (j.state !== "done") return h("div", { class: "row wrap", key: "clip" }, h("span", { class: "sm grow" + (j.state === "failed" ? " bad" : "") }, j.state === "failed" ? `「${j.name}」沒看成：${j.say || "沒說原因"}` : j.state === "running" ? `副導正在看「${j.name}」` : on() ? `等影片傳回家，副導就看「${j.name}」` : `等電腦接上，副導會看「${j.name}」`), j.state !== "running" && SD.btn(j.state === "failed" ? "知道了" : "不要了", () => putAway(j), { txt: true }));
+    const name = headOf(j.result) || j.name, rows = j.result.split("\n").filter((x) => /^(?:這段在演|畫面|為什麼有感覺)：/.test(x));
+    return h("div", { class: "watched", key: "clip" }, h("p", null, h("b", null, `副導看完「${name}」了`)), rows.map((x, i) => h("p", { class: "sm", key: i }, x)),
+      h("div", { class: "row wrap" }, SD.btn("這場照它拍", () => { like(s, name); putAway(j); }), SD.btn("打開來改", () => SD.cardBox(name, j.result, () => putAway(j)), { txt: true }), SD.btn("先收著", () => { putAway(j); SD.say(`「${name}」存在家裡了。想法裡講到這個名字就會用`); }, { txt: true })));
+  };
   const down = (s) => { edit("搬到劇本", (sc) => { sc.script = (sc.script.trim() ? sc.script.replace(/\s+$/, "") + "\n\n" : "") + sc.idea.trim(); sc.idea = ""; }); SD.say("搬到下面的劇本了", { label: "復原", run: SD.undo }); };
   const idea = (s) => {
     const j = draft(s), busy = j && (j.state === "queued" || j.state === "running" || j.state === "wait"), had = !!s.script.trim();
@@ -170,7 +204,8 @@
       whole(s) && h("p", { class: "sm warn whole", key: "whole" }, "這看起來是整份劇本。留在這格，副導會重寫，台詞會變。", SD.btn(had ? "接到下面的劇本後面" : "搬到下面的劇本", () => down(s), { txt: true })),
       h("div", { class: "row wrap" }, busy ? [h("span", { class: "sm grow" }, j.state === "running" ? "副導正在寫，寫好會出現在這裡" : on() ? "排給副導了" : "等電腦接上，副導會先寫這場"), j.state !== "running" && SD.btn("不要了", () => SD.dropJob(j.id), { txt: true })]
         : [SD.btn(had ? "照想法寫一份新的" : "交給副導", () => ask(s), { title: "用你電腦裡的本地模型，把想法補成一整場：鏡頭、走位、動作、台詞" }), had && SD.btn("把下面這份補齊", () => ask(s, s.script), { title: "你寫好的台詞照抄，缺的鏡頭、走位、動作、停頓幫你補" }),
-          j && j.state === "failed" ? h("span", { class: "sm bad grow" }, "副導沒寫成：" + (j.say || "沒說原因")) : h("span", { class: "sm dim3" }, "它照", SD.btn("你的規則", () => SD.go({ board: "setup" }), { txt: true, title: "固定鏡位、有人衝進來、擋鏡頭這些，在進階設定改" }), "補，寫好先給你看，不會蓋掉你寫的。")]));
+          j && j.state === "failed" ? h("span", { class: "sm bad grow" }, "副導沒寫成：" + (j.say || "沒說原因")) : h("span", { class: "sm dim3" }, "它照", SD.btn("你的規則", () => SD.go({ board: "setup" }), { txt: true, title: "固定鏡位、有人衝進來、擋鏡頭這些，在進階設定改" }), "補，寫好先給你看，不會蓋掉你寫的。")]),
+      watched(s) || h("div", { class: "row", key: "clip" }, SD.btn("給副導看一段影片", () => choose(s), { txt: true, title: "整支，或第幾秒到第幾秒。它看完會記下節奏和拍法，這場可以照著拍" })));
   };
   const written = (s) => {
     const j = draft(s), had = s.script.trim();

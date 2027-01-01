@@ -701,6 +701,47 @@ class NightTest(unittest.TestCase):
         self.assertEqual((got["place"].tiny["A2"], got["place"].back["A2"], got["place"].clear({"id": "A"})), (["主播位"], ["桌子右邊"], ["主播位"]))
         self.assertEqual((got["taste"], got["place"].name, got["place"].sees["F"], got["place"].half["A"]), (None, "小新聞棚", ["化妝台前"], ["桌子前面"]))      # 沒改過規則就用規則表那份
 
+    def test_writer_remembers_what_he_changed(self):
+        """副導寫的那份，他改了哪一句，下一次寫之前先記下來；改過「想好的」那幾格，就照他的重寫。"""
+        import craft
+        self.film(self.cut(1, first=None, last=None, takes=1))
+        self.see.at = datetime.datetime(2026, 12, 30, 15, 0)
+        rows = "△ 老闆把鑰匙放在桌上。\n老闆：你到底想怎樣？\n客人：單子在這裡。\n備註：想好的｜東西：一串鑰匙。第一次放在桌上，最後被收走。\n備註：想好的｜最後：老闆把燈關掉。"
+        self.w.script = lambda idea, people=(), title="", **more: self.w.__dict__.update(wrote={"idea": idea, **more}) or rows
+
+        def write(script, idea):
+            rev, d = self.s.film("F001")[:2]
+            d["scenes"][0]["script"] = script
+            self.s.save_film(d, rev)
+            self.s.add_job("F001", "write", "r%d" % len(self.s.jobs()), scene="SC01", idea=idea)
+            self.go()
+            return self.w.wrote
+        self.assertEqual(write("", "收店")["had"], {})
+        self.assertEqual(write(rows, "收店")["had"], {})                  # 一個字都沒改：想看不一樣的，重新想
+        got = write(rows.replace("老闆：你到底想怎樣？", "老闆：打烊了。").replace("把燈關掉", "把鐵門拉到一半"), "收店")
+        self.assertEqual((got["had"]["最後"], len(got["had"])), ("老闆把鐵門拉到一半。", 2))
+        self.assertEqual(craft.Skill(self.s.path("learned")).fixes(), ["你寫「老闆：你到底想怎樣？」，他改成「老闆：打烊了。」。"])
+        self.assertIn("打烊了", got["skill"].brief({}, []))
+
+    def test_watches_a_clip(self):
+        """給副導看一段影片：還沒傳回來就等，看完存成一張卡，那段影片不會跟拍好的片子混在一起。"""
+        import test_watch
+        self.film(self.cut(1, first=None, last=None, takes=1))
+        self.see.at = datetime.datetime(2026, 12, 30, 15, 0)
+        self.s.add_job("F001", "watch", "v1", scene="SC01", ref="F001_Vabc", name="推一把", want="先停再推", **{"from": 2, "to": 8})
+        self.go()
+        self.assertEqual([(j["state"], j["say"]) for j in self.s.jobs()], [("queued", "影片還沒從手機傳回來")])
+        os.makedirs(self.s.path("films", "F001", "refs"))
+        self.s.add_media("F001_Vabc", "ref", test_watch.clip(self.s.path("films", "F001", "refs")))
+        self.s.patch_job("v1", after=0)
+        self.go()
+        j = self.s.jobs()[0]
+        self.assertEqual(j["state"], "done", j.get("say"))
+        self.assertIn("影片的 2.0 到 8.0 秒", j["result"])
+        with open(self.s.path("learned", "推一把.md"), encoding="utf-8-sig") as f:
+            self.assertEqual(f.read(), j["result"])
+        self.assertEqual(self.s.takes(), [])
+
     # ------------------------------------------------------------ 白天的小工作
     def test_small_jobs(self):
         self.film(self.cut(1, first=None, last=None, takes=1))

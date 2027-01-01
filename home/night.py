@@ -19,6 +19,7 @@ from PIL import Image
 import bed
 import body
 import core
+import craft
 import dress
 import engine as eng
 import fix
@@ -31,11 +32,12 @@ import parts as kit
 import proc
 import prompt
 import room
+import watch
 import writer
 from store import now
 
-SMALL = ("write", "voice", "still", "join")
-WHAT = {"write": "寫劇本", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
+SMALL = ("write", "watch", "voice", "still", "join")
+WHAT = {"write": "寫劇本", "watch": "看你給的影片", "voice": "唸台詞", "still": "出靜圖", "join": "接片"}
 NOTHING = "沒有料齊的 cut"
 QUICK = {"flash": "HyperFlow", "turbo": "加速外掛"}            # 快速預覽有這兩種，先用排前面的
 SPAN = {"idle": (0, 180), "takes": (1, 4), "tries": (1, 6), "steps": (8, 40)}       # 網頁送來的數字只收這個範圍
@@ -331,7 +333,27 @@ class Night:
         spec = None if pl.get("cams") is not None else core.set_of(pl.get("id") or "SET01")
         light = next((x for x in (spec or {}).get("states") or (spec or {}).get("lights") or [] if x.get("id") == (sc.get("light") or "L1")), {})
         where = writer.Place(pl, spec, j.get("sees"), "，".join(filter(None, [light.get("name"), (light.get("desc") or "").rstrip("。")])), j.get("half"), j.get("tiny"), j.get("back"))
-        return self.writer.script(j.get("idea") or "", lib.get("people") or [], sc.get("title") or "", place=where, taste=lib.get("taste").splitlines() if isinstance(lib.get("taste"), str) else None, now=j.get("text") or "")
+        skill, key, idea = craft.Skill(self.store.path("learned")), "draft:%s/%s" % (j["film"], j.get("scene")), j.get("idea") or ""
+        last, mine = self.store.get(key) or {}, craft.split(sc.get("script"))[1]
+        skill.remember(last.get("text"), sc.get("script"), last.get("his"))      # 上次那份你改了哪幾句，先記下來
+        text = self.writer.script(idea, lib.get("people") or [], sc.get("title") or "", place=where, taste=lib.get("taste").splitlines() if isinstance(lib.get("taste"), str) else None, now=j.get("text") or "",
+                                  skill=skill, had=craft.keep(mine, last, idea))
+        self.store.set(key, {"idea": idea, "text": text, "plan": craft.split(text)[1] or last.get("plan") or {}, "his": j.get("text") or ""})
+        return text
+
+    def do_watch(self, j):
+        """看一段影片，寫成參考卡。存進 learned，想法裡講到它的名字就會用上。"""
+        path = self.store.media_path(j.get("ref"))
+        if not path:
+            raise NotReady("影片還沒從手機傳回來", j.get("ref"))
+        self.able("writer")
+        self.only("writer")
+
+        def say(x):
+            self.info = "副導在看影片，" + x
+        text, _ = watch.card(self.writer.ask, path, j.get("name") or "", j.get("from"), j.get("to"), j.get("want") or "", self.cfg.path("models"), say)
+        watch.save(self.store.path("learned"), text)
+        return text
 
     def do_voice(self, j):
         if j.get("person"):                                  # 選角：編幾個聲音給他挑，不屬於哪支片

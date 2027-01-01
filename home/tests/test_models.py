@@ -351,7 +351,7 @@ class ModelsTest(unittest.TestCase):
             open(p, "w").close()
         self.assertEqual((models.installed(self.cfg), models.trouble(self.cfg, "writer")), (["gemma4:12b", "hf.co/someone/thing-GGUF:Q4_K_M", "someone/small:latest"], ""))
         r = next(r for r in models.options(self.cfg)["roles"] if r["key"] == "writer")
-        self.assertEqual([(x["v"], x["have"]) for x in r["list"]], [("gemma12", True), ("gemma26", False), ("hf.co/someone/thing-GGUF:Q4_K_M", True), ("someone/small:latest", True)])
+        self.assertEqual([(x["v"], x["have"]) for x in r["list"]], [("gemma12", True), ("gemma26", False), ("qwen9", False), ("hf.co/someone/thing-GGUF:Q4_K_M", True), ("someone/small:latest", True)])
 
     def test_wrong_in_file(self):
         """設定檔手動打錯：不會當掉，講得出是哪個位子、打了什麼，網頁上也看得到。"""

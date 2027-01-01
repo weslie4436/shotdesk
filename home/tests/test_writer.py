@@ -100,6 +100,16 @@ class Check(unittest.TestCase):
         w.script("稿子反了", CAST, place=self.place(), taste=[])
         self.assertIn("- 沒有特別的。", w.system)
 
+    def test_two_people_do_not_get_the_same_seat(self):
+        """12B 真的跑過：叫它把第二個人「派到拍得到的：靠牆的座位」，第一個人已經坐在那裡。"""
+        room = {"marks": [{"id": "wall", "name": "靠牆的座位", "sit": True}, {"id": "aisle", "name": "靠走道的座位", "sit": True}], "cams": [{"id": "A", "name": "對面的同事"}, {"id": "B", "name": "全景"}]}
+        p = writer.Place({"id": "SET31", "name": "辦公室"}, room, {"A": ["wall"], "B": ["wall", "aisle"]})
+        rows = "鏡頭：對面的同事，固定。\n△ 女主播坐在靠牆的座位，對齊報表。\n△ 小安坐在靠走道的座位，拿著紅筆。\n小安：對不起來。"
+        said = [t for _, t in writer.faults(rows, "", p, CAST) if "拍不到" in t]
+        self.assertEqual(said, ["「對面的同事」拍不到「靠走道的座位」。換成拍得到的機位（全景），或把人派到女主播旁邊。"])
+        said = [t for _, t in writer.faults(rows.replace("△ 女主播坐在靠牆的座位，對齊報表。\n", ""), "", p, CAST) if "拍不到" in t]
+        self.assertTrue(said[0].endswith("或把人派到「對面的同事」拍得到的：靠牆的座位。"), said)
+
     def test_catches_what_the_camera_cannot_see(self):
         """機位名字亂編、把人派到拍不到的地方、忘了寫鏡頭、演員不在名單上：講給它聽，請它重寫。"""
         for wrong, why in ((RUSH.replace("正面主鏡", "空拍機"), "「空拍機」不是這裡的機位"), (RUSH.replace("衝到桌子前面", "衝到桌子右邊"), "「正面主鏡」拍不到「桌子右邊」"),
@@ -211,6 +221,18 @@ class Check(unittest.TestCase):
         out = writer.calm(raw)
         self.assertEqual([x for x in ("（點點頭）", "（對小安）", "後退", "（把門關上）") if x not in out], [])
         self.assertEqual(writer.calm(raw.replace("（無奈）", "（無奈）")), raw, "七句才四句有語氣，不用減")
+
+    def test_stays_where_the_camera_sees(self):
+        """機位挑好了，想好的格子裡有人待在拍不到的地方，搬到拍得到的。他自己寫的格子不動。"""
+        room = {"cams": [{"id": "A", "name": "對桌"}], "marks": [{"id": "desk", "name": "主管桌前"}, {"id": "boss", "name": "主管的座位", "sit": True}, {"id": "tea", "name": "茶水櫃前"}, {"id": "sink", "name": "洗手台前"}, {"id": "side", "name": "洗手台旁邊"}]}
+        p = writer.Place({"id": "SET31", "name": "辦公室"}, room, {"A": ["desk", "boss"]})
+        plan = lambda: {"平常": "F001 站在茶水櫃旁，轉著一支筆。", "打斷": "F002 從茶水櫃前衝過來。", "停": "F002 坐在茶水櫃前面，三秒。", "最後": "F001 在主管桌前，F002 在茶水櫃前。"}
+        self.assertEqual(p.stay(plan(), ["主管桌前", "主管的座位"]), {"平常": "F001 站在主管桌前，轉著一支筆。", "打斷": "F002 從茶水櫃前衝過來。", "停": "F002 坐在主管的座位，三秒。", "最後": "F001 在主管桌前，F002 在主管的座位。"})
+        self.assertEqual(p.stay(plan(), ["主管桌前"], {"平常": 1})["平常"], "F001 站在茶水櫃旁，轉著一支筆。")
+        told = lambda row: [t for _, t in writer.faults("鏡頭：對桌，不動。\n" + row, "", p, [{"name": "F001"}]) if "拍不到" in t]
+        self.assertTrue(told("△ F001 站在茶水櫃旁，轉著一支筆。"))
+        self.assertEqual(told("△ F001 站在主管桌前，轉著一支筆。"), [])
+        self.assertEqual(p.call("洗手台前"), "洗手台前面?")          # 旁邊是另一個位置，不能混在一起
 
     def test_place_that_reads_like_a_person(self):
         """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""

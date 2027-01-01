@@ -36,6 +36,7 @@
     { "key": "qwen25", "when": "pick", "for": ["rough", "still"], "name": "Qwen-Image-Edit 2511", "like": "qwen25", "why": "裝加速外掛，4 步。放不進 16GB，會慢；一次只看得懂 3 張參考圖。", "looks": ["\"(model\\.diffusion_model\\.)?txt_norm\\.weight\""] },
     { "key": "gemma12", "when": "pick", "for": ["writer"], "name": "Gemma 4 12B", "why": "整顆放得進顯示卡。" },
     { "key": "gemma26", "when": "pick", "for": ["writer"], "name": "Gemma 4 26B", "why": "大一號，放不進顯示卡，會比較慢。" },
+    { "key": "qwen9", "when": "pick", "for": ["writer"], "name": "Qwen 3.5 9B", "why": "小一號，整顆放得進顯示卡。" },
     { "key": "acting", "when": "must", "name": "表演聲音", "why": "唸台詞的主力，你試聽六段都說像台灣人。聽得懂小聲、喘、嘆氣。只能非商用。" },
     { "key": "voice", "when": "must", "name": "基本聲音", "why": "可以用注音指定讀音，破音字唸錯時用它。聽不懂表演指示，你試聽五段只有一段像。" },
     { "key": "check", "when": "must", "name": "自動檢查", "why": "認臉、對嘴、找人、找手、找畫面上的字，聽台詞有沒有唸錯字。拍完要把字貼回去、把背景蓋回來，也要靠它把人圈出來。靜圖的臉不像，把臉換回本人也是靠它。" },
@@ -77,6 +78,7 @@
 
     { "set": "gemma12", "ollama": "gemma4:12b", "gb": 8.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 12B" },
     { "set": "gemma26", "ollama": "gemma4:26b", "gb": 18.0, "by": "Ollama 官方，模型是 Google", "lic": "apache", "what": "Gemma 4 26B" },
+    { "set": "qwen9", "ollama": "qwen3.5:9b", "gb": 6.6, "by": "Ollama 官方，模型是阿里", "lic": "apache", "what": "Qwen 3.5 9B" },
 
     { "set": "voice", "repo": "BricksDisplay/BreezyVoice-GGUF", "match": "*q8_0*.gguf", "place": "voice", "to": "breezy", "gb": 0.7, "by": "社群轉檔，原模型是聯發科", "lic": "apache", "what": "BreezyVoice，兩個檔一組" },
     { "set": "acting", "repo": "HoppouAI/Breeze-TTS-2.cpp", "match": "breeze-tts-2-q8_0.gguf", "place": "voice", "to": "acting", "gb": 3.6, "by": "社群轉檔，原模型是 BreezeBlue", "lic": "breeze2", "what": "Breeze TTS 2" },

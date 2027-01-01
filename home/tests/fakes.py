@@ -165,6 +165,11 @@ class Writer:
         self.up = True
         return [["講法%d" % k, "WAY%d(%s|%s)" % (k, want, story)] for k in range(1, 3)]
 
+    def ask(self, system, user, warm=0.3, wait=600, images=None, most=1600):
+        """看影片用的：有圖就一張一行，沒圖就寫總結。"""
+        self.up = True
+        return "\n".join("%d 秒｜左邊的人右手往前推" % k for k in range(len(images))) if images else "這段在演：一個人推了另一個人。\n畫面：全身，機器不動。\n為什麼有感覺：推之前停了一下。\n照著做：出手前先停 1 秒；推到的那一下切到近的；切過去之後安靜 2 秒。"
+
     def script(self, idea, people=(), title="", **more):
         self.up = True
         self.wrote = {"idea": idea, "title": title, **more}

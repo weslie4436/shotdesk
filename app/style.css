@@ -114,7 +114,7 @@ dialog .in > .acts:last-child { position: sticky; bottom: 0; background: var(--b
 .pen > textarea { flex: 1; border: 0; border-radius: 0; resize: none; padding: 12px 14px; font-size: var(--f2); line-height: 1.8; background: var(--bg); } .pen > textarea:focus-visible { outline-offset: -2px; }
 .seen { overflow: auto; padding: 12px 14px 24px; min-height: 0; } .seen .empty { padding: 28px 0; } .plan { display: grid; gap: 4px; margin: 8px -8px 0; } .plan li { padding: 6px 8px; border-radius: var(--r); } .plan li.go:hover { background: var(--hover); }
 .plan .pics { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; } .plan .two { display: flex; gap: 2px; } .plan .two .pic { width: 48px; height: 85px; } .plan.wide .two { flex-direction: column; } .plan.wide .two .pic { width: 72px; height: 40px; }
-.idea select { width: auto; max-width: 100%; } .tools { padding: 12px 14px 0; flex: none; } .tools select { width: 8em; } .odd { display: grid; gap: 4px; margin: 8px 0 0; }
+.idea select { width: auto; max-width: 100%; } .watched { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); } .watched > .row { margin-top: 4px; } .tools { padding: 12px 14px 0; flex: none; } .tools select { width: 8em; } .odd { display: grid; gap: 4px; margin: 8px 0 0; }
 .plan li .row { flex-wrap: wrap; row-gap: 0; } .plan li .row > * { white-space: nowrap; }
 .foot { padding: 8px 14px; border-top: 1px solid var(--line); flex: none; }
 

@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import core
 import models
 import proc
+import watch
 from store import MEDIA_ID, Conflict
 
 OPEN = ("app/", "specs/", "demo/", "docs/", "icons/", "templates/")          # 網頁本身。home/、setup/ 不給看，只有進階設定要的那兩份清單例外（GitHub 上本來就公開）
@@ -36,6 +37,13 @@ def script_ok(j):
     def table(t):
         return isinstance(t, dict) and len(t) <= 60 and all(isinstance(v, list) and len(v) <= 80 and all(re.match(r"^\w{1,16}$", str(x)) for x in [k, *v]) for k, v in t.items())
     return len(str(j.get("idea") or "")) <= 2000 and len(str(j.get("text") or "")) <= 4000 and all(table(j.get(k) or {}) for k in ("sees", "half", "tiny", "back"))
+
+
+def clip_ok(j):
+    """給副導看影片的單子：哪一支、第幾秒到第幾秒（沒寫就是整支）、要學它什麼。"""
+    def sec(x):
+        return x is None or isinstance(x, (int, float)) and not isinstance(x, bool) and 0 <= x <= 36000
+    return bool(MEDIA_ID.match(str(j.get("ref") or ""))) and sec(j.get("from")) and sec(j.get("to")) and len(str(j.get("name") or "")) <= 40 and len(str(j.get("want") or "")) <= 300
 
 
 def seen_ok(l, lib):
@@ -146,10 +154,10 @@ class App:
                 good = re.match(r"^ACT\d{2,3}$", str(j["person"])) and (j.get("kind") == "voice" and len(str(j.get("text") or "")) <= 200 or j.get("kind") == "still" and j.get("view") in CAST and len(str(j.get("text") or "")) <= 400 and re.match(r"^(W\d{2,3})?$", str(j.get("wear") or "")))
             else:
                 film = str(j.get("film"))
-                good = j.get("kind") in ("voice", "still", "write", "join") and re.match(r"^F\d{3}$", film) and (j["kind"] != "write" or script_ok(j))
+                good = j.get("kind") in ("voice", "still", "write", "join", "watch") and re.match(r"^F\d{3}$", film) and (j["kind"] != "write" or script_ok(j)) and (j["kind"] != "watch" or clip_ok(j))
             if not good or not re.match(r"^[A-Za-z0-9]{3,40}$", str(j.get("id"))):
                 raise Say("這件事主機不會做")
-            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "real", "rough", "like", "person", "view", "text", "wear", "sees", "half", "tiny", "back") if k in j}
+            keep = {k: j[k] for k in ("scene", "cut", "line", "which", "count", "idea", "layout", "real", "rough", "like", "person", "view", "text", "wear", "sees", "half", "tiny", "back", "ref", "from", "to", "want", "name") if k in j}
             s.add_job(film, j["kind"], j["id"], **keep)
         elif kind == "dropfilm":
             self.drop_doc(str(b.get("film")), b)
@@ -176,7 +184,7 @@ class App:
         ext = EXT.get(kind.split(";")[0].strip().lower())
         if not ext:
             raise Say("這種檔案不收：" + kind)
-        what = {"layout": "layout", "sign": "signs"}.get(meta.get("kind")) or ("stills" if kind.startswith("image/") else "takes" if kind.startswith("video/") else "sound")
+        what = {"layout": "layout", "sign": "signs", "ref": "refs"}.get(meta.get("kind")) or ("stills" if kind.startswith("image/") else "takes" if kind.startswith("video/") else "sound")
         if core.parse_name(p[0]):
             folder = self.store.path("films", *(p[:2] if len(p) > 2 else p[:1]), what)
         else:
@@ -190,9 +198,31 @@ class App:
         meta = {k: v for k, v in meta.items() if k in ("w", "h", "dur", "name", "made", "say") or k in ("said", "tone") and isinstance(v, str) and len(v) <= 300 or k == "place" and re.fullmatch(r"SET\d\d", str(v))}      # place：傳這張首尾幀的時候，這場在哪拍
         if at is not None:
             meta["seen"] = at
-        self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice", "signs": "sign"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
+        self.store.add_media(mid, {"stills": "still", "takes": "video", "sound": "voice", "signs": "sign", "refs": "ref"}.get(what, what), path, type=kind.split(";")[0], size=len(body), **meta)
         self.wake()
         return {"ok": True}
+
+    # ------------------------------------------------------------ 副導看影片學來的卡，也可以是你自己寫的
+    def cards(self):
+        at, out = self.store.path("learned"), []
+        for f in sorted(os.listdir(at)) if os.path.isdir(at) else ():
+            if f.endswith(".md"):
+                with open(os.path.join(at, f), encoding="utf-8-sig", errors="replace") as g:
+                    out.append({"name": f[:-3], "text": g.read()})
+        return {"cards": out}
+
+    def put_card(self, d):
+        """改一張。was 是原本的名字；text 空的就是刪掉。回傳改好之後的整份清單。"""
+        was, text, at = str(d.get("was") or ""), str(d.get("text") or ""), self.store.path("learned")
+        if len(text) > 8000 or was and not re.fullmatch(r'[^\\/:*?"<>|#\x00-\x1f]{1,80}', was):
+            raise Say("太長了，留重點就好" if len(text) > 8000 else "名字不對")
+        try:
+            name = watch.save(at, text) if text.strip() else ""
+            if was and was != name and os.path.isfile(os.path.join(at, was + ".md")):
+                os.remove(os.path.join(at, was + ".md"))
+        except OSError:
+            raise Say("檔案正在用，等一下再試", 503) from None
+        return self.cards()
 
     # ------------------------------------------------------------ 用哪幾顆模型
     def put_model(self, d):
@@ -297,6 +327,7 @@ class Handler(BaseHTTPRequestHandler):
         do = {("GET", "sync"): lambda: a.sync(q), ("PUT", "doc"): lambda: a.put_doc(parts[2], data()), ("POST", "op"): lambda: a.op(data()),
               ("GET", "trash"): lambda: {"films": a.store.trash()}, ("POST", "back"): lambda: a.back(data().get("name")), ("POST", "lack"): lambda: a.lack(data().get("ids")),
               ("PUT", "media"): lambda: a.put_media(parts[2], data(q.get("meta") or "{}"), read, self.headers.get("Content-Type") or ""),
+              ("GET", "cards"): a.cards, ("PUT", "cards"): lambda: a.put_card(data()),
               ("GET", "models"): lambda: models.options(a.cfg), ("PUT", "models"): lambda: a.put_model(data()), ("POST", "fetch"): lambda: a.fetch(data()),
               ("PUT", "night"): lambda: a.night.plan(data()) if a.night else {}, ("POST", "now"): lambda: a.night.go() if a.night else {}, ("POST", "quit"): lambda: a.quit() if a.quit else {}}
         f = do.get((method, parts[1] if len(parts) > 1 else ""))

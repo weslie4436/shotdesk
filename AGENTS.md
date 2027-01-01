@@ -69,7 +69,8 @@
 | 資料夾 | 內容 |
 |---|---|
 | `app/` | 分鏡桌的網頁，沒有打包步驟，改了就是改了。`rules.js` 是網頁和主機共用的規則表（進階設定的預設值叫 `tune`，副導的規則叫 `taste`），`core.js` 是算法，`stage.js` 照劇本的走位擺人 |
-| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，寫給模型看的句子 `prompt.py`，把參考圖推成這個人的身材 `body.py`（推多少要跟 `app/previz.js` 的 `PV.body` 一致），換衣服只重畫下巴以下 `dress.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
+| `home/` | 家裡的主機程式，只用 Python。入口 `main.py`，夜班 `night.py`，用哪顆模型 `models.py`（主機、「3 下載模型」、網頁都問它，規則只有這一份），副導 `writer.py`，副導寫戲的本領 `craft.py`（先想、照技巧寫、只改有毛病的那幾行、記得他改過什麼），看他給的影片 `watch.py`（程式量秒數，模型只講看到什麼），寫給模型看的句子 `prompt.py`，把參考圖推成這個人的身材 `body.py`（推多少要跟 `app/previz.js` 的 `PV.body` 一致），換衣服只重畫下巴以下 `dress.py`，自動檢查 `qa.py`（看片子）、`ear.py`（聽台詞），修片 `fix.py`（貼字、蓋回背景、對齊顏色），螢幕和招牌在畫面的哪裡 `signs.py`（要跟 `app/signs.js` 一致），算法 `core.py` 要跟 `app/core.js` 一致 |
+| `skills/` | 副導的本領，白話的文字檔，改了就生效。`play/` 寫戲（先想的格子 `plan.md`、每種戲的技巧和示範 `cards/`），`watch/` 看影片。**只寫怎麼寫、怎麼拍，不寫題材能不能寫**（他 2027-01-01 定的：那是他跟本地模型的事）。他自己加的、看影片學來的、他改過的句子，都在主機資料夾的 `learned`，不進 GitHub |
 | `setup/` | Windows 安裝腳本，還有啟動、停止、試跑、救回備份。`models.json`、`tools.json` 是清單，網頁說明和主機自檢都看同一份 |
 | `specs/` | 攝影棚規格（`studio.js`）、攝影棚以外九個場景的規格（`sets.js`）、驗證階梯的標準 |
 | `blender/` | 照規格蓋攝影棚和其他場景、算空景圖的腳本。算出來的圖、抓下來的材質都不進 GitHub |

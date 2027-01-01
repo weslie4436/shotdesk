@@ -20,7 +20,7 @@ window.SD_RULES = {
   "files": {
     "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
     "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
-    "video/mp4": ".mp4", "video/quicktime": ".mov"
+    "video/mp4": ".mp4", "video/quicktime": ".mov", "video/x-m4v": ".m4v", "video/webm": ".mkv", "video/x-matroska": ".mkv"
   },
   "guess_minutes": { "video": 8, "preview": 3, "still": 1.5, "rough": 0.5, "voice": 0.3 },
 
