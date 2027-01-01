@@ -991,16 +991,22 @@
   };
 
   /* 一個動作演多久，一小句一小句看。擺著的樣子（在主播位、手裡拿著稿子、還在翻）不花時間；走一段路一秒半；小動作 0.8 秒，
-     同一句後面跟著的幾乎是一起做的。talk：後面馬上有人講話，邊做邊講。照字數算會讓「林主播在主播位，雙手撐著桌子」空等三秒 */
+     同一句後面跟著的幾乎是一起做的。拍桌、打巴掌、摔東西（HIT）常常是整場最重的一下，接在後面也要完整的 0.8 秒；「拍在桌上」有個「在」，不是擺著的樣子。talk：後面馬上有人講話，邊做邊講。照字數算會讓「林主播在主播位，雙手撐著桌子」空等三秒 */
   const WALK = /[衝跑走闖追逃][進出到過回向近上開入離來掉]|往.{1,8}[衝跑走]|[站坐]起[來身]|坐下|離開|進來|出去/, HOLD = /著|正[在要準]|[還仍]在|繼續|一直|手[^，]{0,3}在|有(?!人)|擋[住到掉]/;
-  const actSec = (text, talk) => {
+  const HIT = /(?<![光燈影線雨風浪][^，,]{0,4})(拍|打|捶|搥|摔|砸|丟|扔|甩|撞|踢|踹|潑)在|巴掌|耳光|(拍|捶|搥|踢|踹)(了|一下|向)?[^，,]{0,2}(桌|門|牆)/;
+  const secOf = SD.secOf = (text) => {
     let t = 0;
-    for (const c of text.split(/[，,；;。、]/)) if (c.trim()) t += WALK.test(c) ? (t ? 1.2 : 1.6) : HOLD.test(c) || (/在/.test(c) && !/把|將|停在/.test(c)) ? 0 : t ? 0.4 : 0.8;
+    for (const c of text.split(/[，,；;。、]/)) if (c.trim()) t += WALK.test(c) ? (t ? 1.2 : 1.6) : HIT.test(c) ? 0.8 : HOLD.test(c) || (/在/.test(c) && !/把|將|停在/.test(c)) ? 0 : t ? 0.4 : 0.8;
+    return r2(t);
+  };
+  const actSec = (text, talk) => {
+    const t = secOf(text);
     return r2(talk ? Math.min(3.2, Math.max(0.5, t)) : Math.min(4.5, Math.max(1.2, t)));
   };
 
-  /* 照劇本順序排時間。回傳 { lines, acts, cams, total }。cams 是從第幾秒開始換成哪個機位 */
-  SD.layout = (items) => {
+  /* 照劇本順序排時間。回傳 { lines, acts, cams, total }。cams 是從第幾秒開始換成哪個機位。
+     heard(這一句, 第幾句)：聲音已經有了，回傳 { dur, audio, src }，就照真的長度排；沒有的照語速估。號碼 id 也可以一起給 */
+  SD.layout = (items, heard = () => null) => {
     const lines = [], acts = [], cams = [], said = [];     /* said：每一句在劇本裡寫的是誰的名字 */
     let t = 0.5, end = 0;                                /* end：前一件事做完的時間。換機位剪在中間的空檔 */
     items.forEach((it, i) => {
@@ -1012,12 +1018,13 @@
         t += sec; end = t;
         return;
       }
-      const dur = SD.lineSec(it), was = items.slice(0, i).filter((x) => x.kind !== "fx").pop(), prev = was && was.type === "line" && lines.filter((l) => l.kind !== "fx").pop();
+      const was = items.slice(0, i).filter((x) => x.kind !== "fx").pop(), prev = was && was.type === "line" && lines.filter((l) => l.kind !== "fx").pop();
       if (it.over && prev) t = Math.max(prev.at + 0.4, prev.at + prev.dur - 0.35);      /* 搶話：前一句的尾巴還沒講完 */
       said.push(it.name);
-      lines.push({ id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, ...(it.mood ? { mood: it.mood } : {}), face: it.face, ...(it.to && it.face === "mate" ? { to: it.to } : {}), at: r2(t), dur, src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) });
+      const l = { id: "L" + String((lines.length + 1) * 10).padStart(3, "0"), kind: it.kind, who: it.who, name: it.who ? "" : it.name, text: it.text, how: it.how, ...(it.mood ? { mood: it.mood } : {}), face: it.face, ...(it.to && it.face === "mate" ? { to: it.to } : {}), at: r2(t), dur: SD.lineSec(it), src: "est", audio: null, ...(it.lead ? { lead: it.lead } : {}) };
+      lines.push(Object.assign(l, heard(l, lines.length)));
       if (it.kind === "fx") return;                      /* 音效跟後面那件事一起響，不另外佔時間。位置在「聽聲音」拖 */
-      end = t + dur;
+      end = t + l.dur;
       t = end + (it.kind === "breath" ? 0.1 : /[。！？!?]$/.test(it.text) ? 0.4 : 0.25);
     });
     return { lines, acts, cams, said, total: r2(t + 0.4) };
@@ -1068,9 +1075,10 @@
   /* 劇本一次變成台詞的時間軸＋分鏡。已經有的場次會整個換掉，所以只在使用者按下去時才做。
      可能拍過的 cut（挑過尾幀或臉）和 used 裡的號碼不再發，新的分鏡跳過它們。
      hall 是這個場景（SD.hallOf）：劇本寫了「鏡頭」的，機位、運鏡、怎麼框、站位一起排好；沒寫的照舊，機位留著給你選。
-     排不出來的不會自己換成別的，記在 hall.odd：bad 是找不到的機位，mark 是走到這個機位拍不到的地方。 */
-  SD.buildScene = (scene, people, used = [], hall = null) => {
-    const plan = SD.layout(SD.parseScript(scene.script, people, (hall || {}).cams));
+     排不出來的不會自己換成別的，記在 hall.odd：bad 是找不到的機位，mark 是走到這個機位拍不到的地方。
+     heard：配好音之後再排一次，照真的聲音切（跟 SD.layout 同一個）。 */
+  SD.buildScene = (scene, people, used = [], hall = null, heard) => {
+    const plan = SD.layout(SD.parseScript(scene.script, people, (hall || {}).cams), heard);
     /* 剛換過來不到 1.2 秒又換走的，中間那顆不拍 */
     const shots = plan.cams.filter((x, i, l) => (i + 1 < l.length ? l[i + 1].at : plan.total) - x.at > 1.2), at = (t) => shots.filter((x) => x.at <= t + 0.05).pop();
     if (shots.length && plan.cams[0].at === 0) shots[0] = { ...shots[0], at: 0 };
@@ -1093,6 +1101,52 @@
       hall.odd.sort((a, b) => nth(a) - nth(b));
     }
     return scene;
+  };
+
+  /* 改過劇本再排一次：沒改到的句子，配好的聲音、標的破音字都留著。聲音檔是照號碼找的，所以號碼也不換；
+     改過的、新加的拿沒用過的號碼（taken 是已經有聲音檔、或正在唸的），才不會認到別句的聲音。給 SD.buildScene 的 heard 用。
+     同一句話出現兩次，照先後一個一個配。整場都還沒有聲音就不用留，重新編號 */
+  const sameLine = (l) => JSON.stringify([l.kind, l.who || "", l.name || "", l.text, l.how, l.mood || "", l.lead || ""]);
+  SD.keepSaid = (lines, taken = []) => {
+    if (!lines.some((l) => l.audio || taken.includes(l.id))) return () => null;
+    const left = new Map(), used = new Set([...taken, ...lines.map((l) => l.id)]); let top = Math.max(0, ...[...used].map(num));
+    for (const l of lines) left.set(sameLine(l), [...(left.get(sameLine(l)) || []), l]);
+    return (l) => {
+      const was = (left.get(sameLine(l)) || []).shift();
+      if (was) return { id: was.id, dur: was.audio ? was.dur : l.dur, audio: was.audio, src: was.audio ? was.src : "est", ...(was.spell ? { spell: was.spell } : {}) };
+      top = (Math.floor(top / 10) + 1) * 10;
+      return { id: "L" + String(top).padStart(3, "0") };
+    };
+  };
+
+  /* 配好音之後照真的聲音重切：got 是 [{ id, dur, audio, src }]。先用估的長度切、再把每句拉長縮短，cut 會跑出 3 到 5 秒；
+     重排一次，切點才真的照聲音走。他動過時間軸、改過哪一句、挑過首尾幀的，就不重排（回 false），照舊一句一句推，不能把他弄好的洗掉。
+     怎麼知道他動過：排好的時候記下那時的樣子（SD.seal），現在還一模一樣就是沒動過。不能用現在的程式再排一次來比：中間程式更新過，排出來會不一樣，
+     就會以為是他動的（真的發生過）。只有以前排的沒有記號，才用再排一次的來比 */
+  const plainCut = (c) => JSON.stringify([c.id, c.in, c.out, c.act, c.cam, c.move, c.who, c.link, c.first, c.last, c.refs, c.route, c.lock, c.on, c.note, c.takes || 0, c.block || null]), plainLine = (l) => JSON.stringify([l.id, l.kind, l.who, l.name, l.text, l.how, l.mood || "", l.face, l.to || "", l.lead || "", l.at, l.dur]);
+  const shape = (sc) => SD.hash([sc.place || "", ...sc.cuts.map(plainCut), ...sc.lines.map(plainLine)].join());
+  SD.seal = (scene) => { scene.laid = shape(scene); return scene; };
+  /* f 裡改的不算他動過分鏡（換燈光，空景參考圖自己跟著換）：本來沒動過的，改完還是沒動過 */
+  SD.still = (scene, f) => { const was = scene.laid && scene.laid === shape(scene); f(); if (was) SD.seal(scene); };
+  const asBuilt = (scene, people, used, hall, tidy) => {
+    if (!scene.built || scene.built !== SD.hash(scene.script) || !(scene.cuts || []).length) return null;
+    const again = (lines) => { const sc = SD.buildScene(JSON.parse(JSON.stringify(scene)), people, used, hall, (l, i) => { const x = lines[i]; return x && { id: x.id, dur: x.dur, audio: x.audio, src: x.src }; }); sc.cuts.forEach((c) => tidy(sc, c)); return sc; };
+    if (scene.laid) return scene.laid === shape(scene) ? again : null;
+    const same = again(scene.lines), all = (l, f) => l.map(f).join();
+    return all(same.lines, plainLine) === all(scene.lines, plainLine) && all(same.cuts, plainCut) === all(scene.cuts, plainCut) ? again : null;
+  };
+  SD.recut = (scene, got, people, used, hall, tidy = () => {}) => {
+    const again = asBuilt(scene, people, used, hall, tidy); if (!again) return false;
+    const by = new Map(got.map((x) => [x.id, x])), own = new Map(scene.lines.map((l) => [l.id, l])), sc = again(scene.lines.map((l) => ({ ...l, ...by.get(l.id) })));
+    sc.lines = sc.lines.map((l) => ({ ...own.get(l.id), ...l }));      /* 他標的破音字這些還在 */
+    Object.assign(scene, { lines: sc.lines, cuts: sc.cuts }, sc.gone ? { gone: sc.gone } : {}); SD.seal(scene);
+    return true;
+  };
+  /* 這場是照劇本排的、他還沒動過：哪幾個地方排不出來。動過就不算了，回 null */
+  SD.oddOf = (scene, people, used, hall, tidy = () => {}) => {
+    const again = asBuilt(scene, people, used, hall, tidy); if (!again) return null;
+    if (!hall.odd) again(scene.lines);
+    return hall.odd || [];
   };
 
   SD.linesIn = (lines, a, b) => (lines || []).filter((l) => l.at < b - 0.05 && l.at + l.dur > a + 0.05).sort((x, y) => x.at - y.at);

@@ -17,7 +17,7 @@
     const was = (k, f) => (same(k) ? "" : f(R.tune[k])), num = (list, unit) => list.map((x) => ({ key: x, label: x + unit }));
     const lack = quick && on() && !(A.home.fast || []).includes(quick), size = ((A.models || {}).later || []).find((x) => x.v === quick);
     return [
-      title("拍片", (!SHOOT.every(same) || n.fast) && SD.btn("恢復原本的", () => { const was2 = Object.fromEntries([...SHOOT, "fast", "by"].map((k) => [k, A.night[k]])); SD.setNight({ ...R.tune, fast: false }); SD.say("拍片這一組恢復原本的了", { label: "復原", run: () => SD.setNight(was2) }); }, { txt: true })),
+      title("拍片", (!SHOOT.every(same) || n.fast) && SD.btn("恢復原本的", () => { const was2 = Object.fromEntries([...SHOOT, "fast", "by"].map((k) => [k, A.night[k]])); SD.setNight({ ...Object.fromEntries(SHOOT.map((k) => [k, R.tune[k]])), fast: false }); SD.say("拍片這一組恢復原本的了", { label: "復原", run: () => SD.setNight(was2) }); }, { txt: true })),
       row({ key: "takes", name: "每個 cut 一晚拍幾支", say: n.takes + " 支", was: was("takes", (v) => `${v} 支`), edit: SD.seg(n.takes, num([1, 2, 3, 4], ""), (v) => SD.setNight({ takes: v }), { label: "每個 cut 一晚拍幾支" }), hint: "隔天並排挑一支。多拍一支，整晚就少拍一個別的 cut。",
         more: mine.length > 0 && h("p", { class: "sm" }, `這支片有 ${mine.length} 個 cut 自己設了支數，照它自己的。`, open() && SD.btn("全部照這裡", () => { SD.edit("支數都照進階設定", (f) => { for (const s of f.scenes) for (const c of s.cuts) if (!c.all) delete c.takes; }); SD.say("都照這裡了", { label: "復原", run: SD.undo }); }, { txt: true })) }),
       row({ key: "tries", name: "同樣的設定最多拍幾支", say: tries + " 支，滿了就停下來等你改", was: was("tries", (v) => `${v} 支`), edit: SD.seg(tries, num([1, 2, 3, 4, 5, 6].filter((x) => x >= n.takes), ""), (v) => SD.setNight({ tries: v }), { label: "同樣的設定最多拍幾支" }), hint: "都不行就停，等你改了首尾幀、動作或台詞再重新算。" }),
@@ -28,6 +28,13 @@
       row({ key: "cache", name: "省步驟加速", say: n.cache ? "開" : "關", was: was("cache", (v) => (v ? "開" : "關")), edit: SD.seg(n.cache, [{ key: true, label: "開" }, { key: false, label: "關" }], (v) => SD.setNight({ cache: v }), { label: "省步驟加速" }), hint: "前後兩步差不多就不重算。比較快，可能會糊一點細節，差多少要等電腦回來並排看。" }),
       row({ key: "steps", name: "每支走幾步", say: n.steps + " 步", was: was("steps", (v) => `${v} 步`), edit: SD.num(n.steps, (v) => SD.setNight({ steps: Math.round(v) }), { min: 8, max: 40, label: "每支走幾步" }), hint: "步數多就比較慢。8 到 40 都可以。快速預覽有自己的步數，不照這個。" })
     ];
+  };
+
+  /* ---------- 寫戲到分鏡：交給副導之後要不要一路做到底（app/auto.js） ---------- */
+  const chain = () => {
+    const yes = A.night.auto !== false, was = R.tune.auto === yes ? "" : "一路做到分鏡";
+    return [title("寫戲到分鏡"), row({ key: "auto", name: "交給副導之後", say: yes ? "一路做到有聲音的分鏡" : "每一步都等我按", was, edit: SD.seg(yes, [{ key: true, label: "一路做到分鏡" }, { key: false, label: "每一步都等我按" }], (v) => SD.setNight({ auto: v }), { label: "交給副導之後" }),
+      hint: "副導寫好就自己排時間、配音，照真的聲音切好，做完講一聲。你自己寫的劇本，按「照劇本排時間」也會接著配音。已經有劇本的那一場，副導新寫的還是先給你看。" })];
   };
 
   /* ---------- 副導的規則：你的品味寫一次，每一場都照這些補。存在選角庫裡，手機和電腦看到的是同一份 ---------- */
@@ -108,7 +115,7 @@
 
   const view = () => [
     h("div", { class: "head" }, h("h2", null, "進階設定"), h("span", { class: "end" }, SD.btn(open() ? "鎖起來" : "解鎖來改", () => { typed = {}; SD.go({ adv: !open() }); }, { icon: open() ? "lock" : "unlock" }))),
-    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), shoot(), rules(), cards(), models()))
+    h("div", { class: "body" }, h("div", { class: "opts" }, h("p", { class: "dim" }, open() ? "改了從下一支開始算。解鎖的時候，分鏡每個 cut 也會多出拍法、支數、聲音要不要鎖。" : "這裡是調好的一組，平常不用動。"), chain(), shoot(), rules(), cards(), models()))
   ];
   SD.boards.push({ key: "setup", label: "進階設定", icon: "gear", view, count: () => 0 });
 })();

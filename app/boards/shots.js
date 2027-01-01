@@ -62,10 +62,11 @@
   /* 換場景、機位、燈光，空場景參考圖跟著換。你自己另外選的那張不動 */
   const follow = SD.follow = (sc, x) => { const all = A.lib.places.flatMap((p) => [...Object.values(p.img || {}), ...(p.cams || []).map((k) => k.pic)]); if (all.includes(x.refs.plate) || (!x.refs.plate && (SD.placeOf(sc).cams || Object.keys(SD.placeOf(sc).img || {}).length))) x.refs.plate = SD.ladder.guess(sc, x, "plate", A.lib); };
   const move = (sc, x) => { if (x.block && !SD.placeOf(sc).cams) for (const k of ["first", "last"]) if (x.block[k]) x.block[k] = SD.fitPeople(x.cam || "A", x.block[k], SD.placeOf(sc)); };
-  const setPlace = (id) => SD.editScene("換場景", (sc) => { sc.place = id; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; move(sc, x); follow(sc, x); } });
+  /* guess：不是他挑的，是照想法先選的。他挑過的（placed）之後不會再自己換 */
+  const setPlace = (id, guess) => SD.editScene("換場景", (sc) => { sc.place = id; if (guess !== true) sc.placed = true; const l = cams(sc); for (const x of sc.cuts) { if (!l.some((k) => k.id === x.cam)) x.cam = SD.placeOf(sc).cams && l[0] ? l[0].id : ""; move(sc, x); follow(sc, x); } });
   SD.setPlace = setPlace;
   SD.placeSel = (s) => SD.pickOne(SD.placeOf(s).id, A.lib.places.map((x) => ({ key: x.id, label: x.name })), setPlace, { label: "場景（整場）" });
-  SD.lightSel = (s) => !SD.placeOf(s).cams && SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.editScene("換燈光", (sc) => { sc.light = v; for (const x of sc.cuts) follow(sc, x); }), { label: "燈光（整場）" });
+  SD.lightSel = (s) => !SD.placeOf(s).cams && SD.pickOne(s.light || "L1", SD.kit(SD.placeOf(s)).states.map((x) => ({ key: x.id, label: x.name })), (v) => SD.editScene("換燈光", (sc) => SD.still(sc, () => { sc.light = v; for (const x of sc.cuts) follow(sc, x); })), { label: "燈光（整場）" });
   /* 換了場景，之前選好的首尾幀不會跟著變，要講 */
   SD.placeLate = (s) => {
     const l = s.cuts.filter((c, i) => /場景/.test(SD.oldPics(s, i))).map((c) => c.id);

@@ -77,7 +77,7 @@ class Think(unittest.TestCase):
         rows = SHEET.splitlines()
         ask = ask_of("\n".join(rows[:6] + ["講話：很尷尬"]), "\n".join(rows[6:]))
         plan = craft.Skill().think(ask, "導演說：她要搬走了")
-        self.assertEqual(list(plan), list(craft.KEYS[3:]))      # 沒給演員、沒給機位，就不問那兩格
+        self.assertEqual(list(plan), list(craft.KEYS[4:]))      # 沒給演員、沒給機位，就不問那兩格。站位是機位挑好了才分，也不在這裡問
         self.assertIn("只要再寫這幾格，一格一行：講話、停、最後。", ask.asked[1][1])
 
     def test_who_and_where_come_first(self):
@@ -87,7 +87,7 @@ class Think(unittest.TestCase):
         plan = craft.Skill().think(ask, "她要搬走了", names=["F001", "F002", "M001"], menu=["客廳全景：…", "流理台旁邊：…"], idea="她要搬走了")
         self.assertIn("2. 流理台旁邊", ask.asked[1][0])
         self.assertIn("只要再寫這幾格，一格一行：秘密。", ask.asked[2][1])
-        self.assertEqual((list(plan), plan["機位"]), ([k for k in craft.KEYS if k != "經過"], "2"))      # 派人那一步沒問出來，就跟別格一起問
+        self.assertEqual((list(plan), plan["機位"]), ([k for k in craft.KEYS if k not in ("經過", "站位")], "2"))      # 派人那一步沒問出來，就跟別格一起問
 
     def test_casts_first_and_says_who_does_what(self):
         """真的跑過：「她把東西推過去就走」寫成另一個人走掉。先把每一件事換成誰做了什麼，再往下想。"""
@@ -360,7 +360,7 @@ class Shown(unittest.TestCase):
         k = craft.Skill()
         sheet, whole = k.sheet()[3:]
         plan, names = craft.read("\n".join(sheet)), ["甲", "乙"]
-        self.assertEqual(list(plan), [x for x in craft.KEYS if x != "經過"])      # 經過是導演講的，不是想出來的
+        self.assertEqual(list(plan), [x for x in craft.KEYS if x not in ("經過", "站位")])      # 經過是導演講的，不是想出來的
         self.assertEqual(craft.faults("\n".join(whole), plan, (), "乙來拿錶", names=names), [])
         self.assertEqual(craft.tidy("\n".join(whole), names), "\n".join(whole))
         say = k.brief(craft.read(SHEET), k.pick("她來拿錶"), "她來拿錶")

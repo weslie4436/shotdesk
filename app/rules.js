@@ -6,7 +6,7 @@ window.SD_RULES = {
     "fps": 24, "min_frames": 124, "max_frames": 362, "tail_frames": 22,
     "cut_min": 3, "cut_max": 5, "max_refs": 9
   },
-  "tune": { "takes": 2, "tries": 3, "again": true, "cache": true, "steps": 20, "mend": "all" },
+  "tune": { "takes": 2, "tries": 3, "again": true, "cache": true, "steps": 20, "mend": "all", "auto": true },
   "taste": [
     "固定鏡位：機器架好就不動，事情自己走進畫面。",
     "人在做普通的日常事，做到一半，有人突然衝進來。",
@@ -20,7 +20,7 @@ window.SD_RULES = {
   "files": {
     "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp",
     "audio/wav": ".wav", "audio/x-wav": ".wav", "audio/wave": ".wav", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/x-m4a": ".m4a", "audio/m4a": ".m4a", "audio/aac": ".aac", "audio/webm": ".webm", "audio/ogg": ".ogg",
-    "video/mp4": ".mp4", "video/quicktime": ".mov", "video/x-m4v": ".m4v", "video/webm": ".mkv", "video/x-matroska": ".mkv"
+    "video/mp4": ".mp4", "video/quicktime": ".mov", "video/x-m4v": ".m4v", "video/webm": ".mkv", "video/x-matroska": ".mkv", "video/x-motion-jpeg": ".mjpg"
   },
   "guess_minutes": { "video": 8, "preview": 3, "still": 1.5, "rough": 0.5, "voice": 0.3 },
 

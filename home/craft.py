@@ -15,7 +15,7 @@ import random
 import re
 
 HOME = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skills", "play")
-KEYS = ("誰", "經過", "機位", "玩法", "平常", "打斷", "秘密", "露餡", "東西", "講話", "停", "最後")
+KEYS = ("誰", "經過", "機位", "站位", "玩法", "平常", "打斷", "秘密", "露餡", "東西", "講話", "停", "最後")
 PARTS = tuple("第%s段" % x for x in "一 二 三 四 五 六 七 八 九 十 十一 十二".split())      # 要寫好幾分鐘的才有：先分段，再一段一段寫
 ROW = 1.7                                                  # 一行平均演幾秒。拿 20 份寫好的戲用網頁排時間量的：1.4 到 2.4 秒
 MARK = "備註：想好的｜"                                    # 想好的那幾格放在劇本最後面，不拍不唸，他看得到、改得到
@@ -304,7 +304,7 @@ class Skill:
         if names and not {"誰", "經過"} & set(plan):
             plan.update(self.cast(ask, told, idea, names, sex))
         must = steps(plan) or events(idea)
-        keys = [k for k in KEYS if k != "經過" and (k != "誰" or names) and (k != "機位" or menu)]
+        keys = [k for k in KEYS if k not in ("經過", "站位") and (k != "誰" or names) and (k != "機位" or menu)]      # 站位：人比位子多的時候才有，機位挑好了才分（writer.py 的 seat）
         more = [x for c in cards for x in c.think]
         system = PLAN.format(ways="\n".join(some(ways, 4, [x for c in cards for x in ways if x.strip("- ").split("：")[0] in " ".join(c.think)])), secrets="\n".join(some(secrets, 4)),
                              menu="\n機位有這幾個：\n%s\n" % "\n".join("%d. %s" % (i + 1, x) for i, x in enumerate(menu)) if menu else "",
@@ -336,7 +336,7 @@ class Skill:
         if "最後" in plan and "最後" not in (had or {}) and not out and not END.search(told):      # 導演沒講要走，它又在後面接一句「然後轉身走掉」：前面已經收完了，那半句不要
             tail = re.sub("[，。；](?:隨後|然後|接著)?[^，。；「」]{0,6}(?:%s)[^，。；]*[。]?$" % END.pattern, "。", plan["最後"])
             plan["最後"] = tail if len(bare(tail)) >= 8 else plan["最後"]
-        return {k: plan[k] for k in KEYS if k in plan} if len(plan) - ("經過" in plan) >= 5 else {}
+        return {k: plan[k] for k in KEYS if k in plan} if len(set(plan) - {"經過", "站位"}) >= 5 else {}
 
     def acts(self, ask, told, plan, much, had=None, idea=""):
         """好幾分鐘的戲先分段：{第一段: 發生什麼}。had 是他留著或改過的，照用。分不出來就是空的，當一場寫。"""

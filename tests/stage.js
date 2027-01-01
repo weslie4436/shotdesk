@@ -1,7 +1,8 @@
 /* 檢查「讀劇本、照劇本排機位和站位」（app/core.js 讀劇本、切 cut，app/stage.js 擺人）。別的地方寫好、貼進來的劇本也在這裡測。
    node tests/stage.js        有不對的才列出來
-   node tests/stage.js -v     把每一場排出來的樣子印出來 */
-const assert = require("assert").strict, path = require("path"), R = path.join(__dirname, ".."), loud = process.argv.includes("-v");
+   node tests/stage.js -v     把每一場排出來的樣子印出來
+   node tests/stage.js 看分鏡   只跑名字對得上的那幾題 */
+const assert = require("assert").strict, path = require("path"), R = path.join(__dirname, ".."), loud = process.argv.includes("-v"), only = new RegExp(process.argv.slice(2).find((x) => x !== "-v") || "");
 global.window = global;
 for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js", "app/stage.js"]) require(path.join(R, f));
 const { PV, ST } = SD, S = SD_STUDIO;
@@ -56,6 +57,50 @@ const tests = {
   "兩個人被派到同一個位置，後面那個站旁邊": () => {
     const s = run("鏡頭：大廳全景，固定。\n△ 小安站在三號窗口的客人的位子，低頭看手機。\n△ 阿德也站在三號窗口的客人的位子，抱著胸。\n阿德：小姐，後面有人在排隊。", "SET21"), l = s.cuts[s.cuts.length - 1].block.last;
     assert.equal(l.length, 2); assert.equal(l.find((p) => p.who === "ACT02").mark, "cust2");
+  },
+  "坐在前面的人只擋到別人的身體：後來的人站他那一邊，不會被擠到畫面外面只剩半個人，兩個人還要對看": () => {
+    const s = run("鏡頭：從座位看講台，固定。\n△ 林主播站在講台上，小安坐在第一排的座位。\n△ 阿德從前門口走到講台上。\n阿德：考卷呢？\n林主播：還沒改完。", "SET11"), K = ST.kit("SET11"), A = K.S.cams.find((c) => c.id === "A"), l = s.cuts[s.cuts.length - 1].block.last;
+    assert.deepEqual(l.map((p) => name(p.who) + "@" + p.mark).sort(), ["林主播@teach", "小安@front", "阿德@teach"].sort());
+    const at = Object.fromEntries(K.scene(l.map((p) => ({ ...p, who: { height: 168, sex: "F" } })), A, "L1").spots.map((q, i) => [l[i].who, PV.project(A, 480, 864, q.head).x / 480]));
+    for (const id of ["ACT01", "ACT03"]) assert(at[id] > 0.12 && at[id] < 0.88, `${name(id)} 被切在畫面邊邊：${at[id].toFixed(2)}`);
+    const look = (id) => l.find((p) => p.who === id).pose, left = at.ACT01 < at.ACT03 ? "ACT01" : "ACT03", right = left === "ACT01" ? "ACT03" : "ACT01";
+    assert.match(look(left), /_l$/, "站在畫面左邊的要往畫面右邊看（自己的左邊）：" + look(left)); assert.match(look(right), /_r$/, look(right));
+  },
+  "一個畫面最多放三個人：第四個才開口的，要拍得到他": () => {
+    const s = run("鏡頭：從講台看全班，固定。\n△ 林主播坐在第一排的座位。\n△ 小安坐在中間的座位。\n△ 阿德坐在隔壁排的座位。\n△ 蒙面男坐在最後一排的座位。\n蒙面男：老師，這題我不會。\n蒙面男：上禮拜就不會了。", "SET11"), K = ST.kit("SET11");
+    for (const c of s.cuts) { assert(c.who.length <= 3 && c.block.last.length <= 3); for (const x of SD.linesIn(s.lines, c.in, c.out)) assert(c.who.includes(x.who) && c.block.last.some((p) => p.who === x.who), `${c.id} 拍不到正在講話的 ${name(x.who)}`); }
+    assert(K.sees("D", "last"));
+  },
+  "看分鏡：房間只畫一次、人一張一張疊上去，跟整張重畫的一模一樣；背景和網頁自己畫的是同一份": () => {
+    require(path.join(R, "app/gray.js")); const who = { height: 165, sex: "F", hair: "long", build: {} }, man = { height: 178, sex: "M", hair: "short", build: {} }, W = 90, H = 160; let n = 0;
+    for (const [set, cam, l] of [["", "A", [[who, "seat", "sit_read"], [man, "deskR", "stand_talk"]]], ["", "C", [[man, "deskL", "stand"]]], ["SET11", "A", [[who, "teach", "stand_talk"], [man, "front", "sit"]]], ["SET21", "A", [[who, "teller", "sit"], [man, "cust", "reach"]]], ["SET11", "D", []]]) {
+      const K = set ? ST.kit(set) : hall, C = K.S.cams.find((c) => c.id === cam), cast = l.map(([who, mark, pose]) => ({ who, mark, pose })), whole = set ? K.render(cast, C, "L1", W, H, 2) : PV.render(PV.scene(S, cast, C, "L1"), C, W, H, { ss: 2, light: "L1" }), spots = (set ? K.scene(cast, C, "L1", true) : PV.scene(S, cast, C, "L1")).spots;
+      const got = [...SD.drawGray({ set, cam, light: "L1", w: W, h: H, frames: [{ id: "空的", cast: [] }, { id: "有人", cast: cast.map((p, i) => ({ who: p.who, mark: p.mark, as: spots[i].as })) }] })]; assert.deepEqual(got.map((x) => x.id), ["空的", "有人"]);
+      for (let i = 0; i < W * H; i++) if (got[1].gray[i] !== whole.data[i * 4]) { assert.fail(`${set || "攝影棚"} ${cam} 第 ${i} 點不一樣：${got[1].gray[i]} 和 ${whole.data[i * 4]}`); } else n++;
+      assert.equal(got[1].heads.length, cast.length); got[1].heads.forEach((p) => assert(p && p.every(Number.isFinite)));
+      if (l.length) assert(got[0].gray.some((v, i) => v !== got[1].gray[i]), `${set} ${cam}：有人沒人畫出來一樣`);
+    }
+    assert(n > 50000);
+  },
+  "配好音，照真的長度重切：切點重算、詞和號碼不變；他動過一個切點就不重切，東西原封不動": () => {
+    const text = "鏡頭：正面主鏡，固定。\n△ 林主播坐在主播位，低頭看稿。\n林主播：這張稿子是誰寫的？\n小安（畫面外右邊）：我寫的。\n林主播：第三行少一個字。\n鏡頭：正面全景，固定。\n△ 小安站在桌子右邊，抱著胸。\n小安：那我等一下改。\n林主播：現在改。";
+    const own = (stage) => ({ cams: S.cams, stage: stage || ((s, acts, alias) => SD.stage(s, acts, P, hall, alias)) }), make = (heard) => SD.seal(SD.buildScene({ script: text, cuts: [], gone: [] }, P, [], own(), heard)), copy = (x) => JSON.parse(JSON.stringify(x));
+    const was = make(), got = was.lines.map((l, i) => ({ id: l.id, dur: SD.r2(l.dur * (i % 2 ? 2.2 : 1.7)), audio: "聲音" + l.id, src: "tts" })), s = copy(was);
+    assert.equal(SD.recut(s, got, P, [], own()), true); assert.deepEqual(s.lines.map((l) => [l.id, l.text, l.dur, l.audio, l.src]), was.lines.map((l, i) => [l.id, l.text, got[i].dur, got[i].audio, "tts"]));
+    assert(s.cuts.every((c) => c.out - c.in <= 5.3), "還是照估的長度切：" + s.cuts.map((c) => (c.out - c.in).toFixed(1))); assert(s.cuts.length > was.cuts.length); assert(s.cuts.every((c, i) => !i || c.in === s.cuts[i - 1].out)); assert.equal(s.cuts.filter((c) => c.cam === "B" || c.cam === "A2").length > 0, was.cuts.filter((c) => c.cam === "B" || c.cam === "A2").length > 0);
+    const again = copy(s); assert.equal(SD.recut(again, [{ ...got[0], dur: 1.1, audio: "換一句" }], P, [], own()), true, "放過一次聲音之後，再換一句還是會重切"); assert.deepEqual([again.lines[0].audio, again.lines[1].audio], ["換一句", got[1].audio], "別句的聲音要留著");
+    const moved = copy(was); SD.moveEdge(moved, 0, moved.cuts[0].out - 0.4); const before = JSON.stringify(moved); assert.equal(SD.recut(moved, got, P, [], own()), false); assert.equal(JSON.stringify(moved), before); assert.equal(SD.oddOf(moved, P, [], own()), null);
+    const pic = copy(was); pic.cuts[1].last = "圖"; assert.equal(SD.recut(pic, got, P, [], own()), false, "挑過首尾幀的不能洗掉"); const other = copy(was); other.place = "SET21"; assert.equal(SD.recut(other, got, P, [], own()), false, "換了場景");
+    /* 排好之後程式更新過，排出來會不一樣：那不是他動的，照樣重切。以前排的沒有記號，只能再排一次來比 */
+    const newer = own((s, acts, alias) => { const odd = SD.stage(s, acts, P, hall, alias); for (const c of s.cuts) c.block.first = []; return odd; }), up = copy(was); assert.equal(SD.recut(up, got, P, [], newer), true); const old = copy(was); delete old.laid; assert.equal(SD.recut(copy(old), got, P, [], own()), true); assert.equal(SD.recut(old, got, P, [], newer), false);
+    const lit = copy(was); SD.still(lit, () => { lit.light = "L2"; for (const c of lit.cuts) c.refs.plate = "另一張空景"; }); assert.equal(SD.recut(lit, got, P, [], own()), true, "換燈光不算他動過"); SD.still(moved, () => { moved.light = "L2"; }); assert.equal(SD.recut(moved, got, P, [], own()), false);
+  },
+  "改過劇本再排一次：沒改到的句子，聲音和號碼都留著；改過的、新加的拿新號碼；一樣的話照先後配": () => {
+    const l = (id, text, more = {}) => ({ id, kind: "say", who: "ACT01", name: "", text, how: "norm", dur: 2, audio: null, src: "est", ...more }), now = (text, more) => ({ ...l("L999", text), dur: 1.5, ...more });
+    const was = [l("L010", "好。", { audio: "a1", dur: 0.9, src: "tts" }), l("L020", "你先坐。", { audio: "a2", dur: 1.2, src: "rec", spell: { 坐: "作" } }), l("L030", "好。", { audio: "a3", dur: 1.1, src: "tts" }), l("L040", "等一下。")], f = SD.keepSaid(was, ["L010", "L050"]);
+    assert.deepEqual(f(now("好。")), { id: "L010", dur: 0.9, audio: "a1", src: "tts" }); assert.deepEqual(f(now("你先坐下。")), { id: "L060" }, "改過一個字就是新的一句，不能拿到 L050，那一號正在唸"); assert.deepEqual(f(now("好。")), { id: "L030", dur: 1.1, audio: "a3", src: "tts" });
+    assert.deepEqual(f(now("等一下。")), { id: "L040", dur: 1.5, audio: null, src: "est" }, "還沒有聲音的，號碼留著、長度照現在估的"); assert.deepEqual(f(now("好。")), { id: "L070" }, "第三個「好」是新的");
+    const g = SD.keepSaid(was, []); assert.deepEqual(g(now("你先坐。")).spell, { 坐: "作" }); assert.deepEqual(g(now("好。", { how: "loud" })), { id: "L050" }, "講法不一樣就要重唸"); assert.equal(SD.keepSaid([l("L010", "好。")], [])(now("好。")), null, "整場都還沒有聲音，就照順序重新編號");
   },
   "這個機位只拍得到一個空位：插隊的人站在他旁邊，不會疊成一團": () => {
     const s = run("鏡頭：櫃檯正面，固定。\n△ 小安坐在二號窗口的行員的位子。\n△ 阿德站在二號窗口的客人的位子，把一個大提包放在桌上。\n阿德：我要換存摺。\n△ 蒙面男從大門口走到二號窗口的客人的位子，擋在阿德旁邊。\n小安（尷尬客套）：不好意思，請先排隊。", "SET21"), l = s.cuts[s.cuts.length - 1].block.last;
@@ -124,6 +169,19 @@ const tests = {
   "走出畫面的人，尾幀就沒有他": () => {
     const s = run("鏡頭：正面全景，固定。\n△ 小安站在桌子右邊，抱著胸。\n林主播：妳先下去吧，這邊我來處理就好。\n△ 小安嘆了一口氣，跑出畫面。"), k = s.cuts.length - 1;
     assert(s.at(0, "first").some((x) => x.startsWith("小安@桌子右邊"))); assert(!s.at(k, "last").some((x) => x.startsWith("小安")));
+  },
+  "站在講台上、收好東西、從門口走出去：是走出去，不是從門口走進來；看著別人走的人不會跟著不見": () => {
+    const at = (act, tail = "") => { const s = run("鏡頭：從座位看講台，固定。\n△ 小安坐在第一排的座位。\n" + act + tail, "SET11"), on = (i, k) => s.at(i, k).map((x) => x.split(":")[0]).filter((x) => x.startsWith("阿德")).join(); return [on(0, "first"), on(s.cuts.length - 1, "last")]; };
+    for (const act of ["△ 阿德站在講台上，把考卷收好，從前門口走出去。", "△ 阿德站在講台上。\n阿德：下課。\n△ 阿德站在講台上，收好考卷，從前門口離開。", "△ 阿德站在講台上，收起考卷，走出教室。", "△ 阿德站在講台上，瞪了小安一眼離開。", "△ 阿德站在講台上。\n阿德：下課。\n△ 阿德不等小安回答就走出去。"]) assert.deepEqual(at(act, "\n小安：老師再見。"), ["阿德@講台上", ""], act);
+    for (const act of ["△ 阿德站在講台上，看著小安離開。", "△ 阿德站在講台上，叫小安走出去。", "△ 阿德站在講台上，叫小安過來。", "△ 阿德站在講台上。\n阿德：下課。\n△ 阿德看著小安走出去。"]) assert.deepEqual(at(act, "\n阿德：走那麼快。"), ["阿德@講台上", "阿德@講台上"], act);
+    assert.deepEqual(at("△ 阿德從前門口走進來，站在講台上。", "\n阿德：上課。"), ["", "阿德@講台上"]);
+    assert(at("△ 阿德站在講台上。\n阿德：下課。\n△ 阿德離開講台，走到小安旁邊。", "\n阿德：站起來。")[1], "離開講台是要走到她旁邊，人還在");
+  },
+  "拍桌、打巴掌：一開場是還沒打的樣子，打完才是手放在桌上；這一下有完整的 0.8 秒": () => {
+    const at = (act) => { const s = run("鏡頭：從座位看講台，固定。\n△ 小安坐在第一排的座位。\n" + act, "SET11"), on = (k) => s.cuts[0].block[k].filter((p) => p.who === "ACT03").map((p) => p.pose.replace(/_[lr]$/, ""))[0]; return [on("first"), on("last")]; };
+    assert.deepEqual([at("△ 阿德站在講台上，一掌拍在講桌上。"), at("△ 阿德站在講台上，甩了她一巴掌。")].map(([a, b]) => [/^stand|^look/.test(a), b]), [[true, "slam"], [true, "slap"]]);
+    assert(!/^slap/.test(at("△ 阿德站在講台上，被她打了一巴掌。")[1]), "被打的人不是動手的那個");
+    assert.deepEqual(["一掌拍在講桌上", "走到講台上，一掌拍在講桌上", "把考卷摔在桌上", "甩了她一巴掌", "陽光打在臉上", "在主播位，雙手撐著桌子", "把單子收好，走出畫面"].map(SD.secOf), [0.8, 2.4, 0.8, 0.8, 0, 0, 2]);
   },
   "「二號窗口的行員」是位置也像在講人": () => {
     const s = run("鏡頭：櫃檯正面，手持。前面客人的肩膀擋一角。\n△ 林主播坐在二號窗口的行員的位子，低頭數鈔票。\n△ 阿德站在二號窗口的客人的位子，手撐著櫃檯。\n阿德：我要領錢。\n△ 警衛走過來看了一眼。\n林主播（強裝鎮定）：先生，請您先抽號碼牌。", "SET21");
@@ -332,6 +390,8 @@ const tests = {
     assert.deepEqual(at("△ 林主播坐在那邊發呆。", ...shop), { 主: "eat" }, "坐著的人一定給椅子，不會站到老闆的位子");
     assert.deepEqual(at("△ 林主播坐在主播位，伸手在桌子邊比劃。", null, "正面主鏡"), { 主: "seat" }, "手伸過去，人沒有過去"); assert.deepEqual(at("△ 林主播坐在主播位。小安跟林主播要手機。", null, "正面主鏡"), { 主: "seat" }, "「跟」不一定是一起");
     const odd = run("鏡頭：辦公室全景，不動。\n△ 林主播坐在沙發上，低頭看手機。\n林主播：好。", "SET13").odd; assert.deepEqual(odd.map((x) => [x.mark, x.try]), [["guest", ["C"]]], "拍不到沙發要講，也要講得出哪個機位拍得到坐著的人");
+    /* 站的地方前面沒有桌子，拍桌也要看得到，只撐那一個 cut。坐著的手放桌上 */
+    const slap = run("鏡頭：從座位看講台，固定。\n△ 阿德站在講台上，一掌拍在講桌上，筆筒倒了。\n阿德：通通不准講話！\n（停 2 秒）\n△ 阿德把單子收好。\n阿德：我走了。", "SET11").cuts; assert.deepEqual([slap[0].block.last[0].pose, slap[slap.length - 1].block.last[0].pose.startsWith("slam")], ["slam", false]); assert.doesNotMatch(run("鏡頭：從座位看講台，固定。\n△ 阿德站在講台上，兩手放在桌上。\n阿德：好。", "SET11").cuts[0].block.first[0].pose, /slam/); assert.match(run("鏡頭：從講台看學生，不動。\n△ 小安坐在第一排的座位，一掌拍在桌上。\n小安：你說什麼！", "SET11").cuts[0].block.last[0].pose, /^sit_hands/);
     const boss = run("鏡頭：攤頭的老闆，不動。\n△ 阿德站在攤子後面煮麵。\n阿德：等一下。", "SET71").cuts[0].block.first[0]; assert.deepEqual([boss.mark, boss.pose], ["boss", "counter"]);
     assert.equal(run("鏡頭：洗碗的地方，不動。\n△ 阿德在水槽前洗碗。\n阿德：等一下。", "SET71").cuts[0].block.first[0].pose, "wash");
   },
@@ -616,5 +676,5 @@ const tests = {
   }
 };
 let bad = 0;
-for (const [t, f] of Object.entries(tests)) { if (loud) console.log("\n== " + t); try { f(); if (!loud) console.log("✓ " + t); } catch (e) { bad++; console.log("✗ " + t + "\n  " + String(e.message).split("\n").slice(0, 14).join("\n  ") + "\n  " + (e.stack || "").split("\n").find((x) => x.includes("stage.js:"))); } }
+for (const [t, f] of Object.entries(tests).filter(([t]) => only.test(t))) { if (loud) console.log("\n== " + t); try { f(); if (!loud) console.log("✓ " + t); } catch (e) { bad++; console.log("✗ " + t + "\n  " + String(e.message).split("\n").slice(0, 14).join("\n  ") + "\n  " + (e.stack || "").split("\n").find((x) => x.includes("stage.js:"))); } }
 console.log(bad ? `${bad} 項沒過` : "全部通過"); process.exit(bad ? 1 : 0);

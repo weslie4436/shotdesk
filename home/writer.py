@@ -65,6 +65,19 @@ TAGGED = "PERSON1, PERSON2 and so on stand for people's names. Keep each one exa
 PLAIN = 'Call people "she", "he" or "they", the same way the source does. Never invent a name or a label.'
 
 
+SEATS = """你是台灣短片的副導。人派好了，機器也架好了，現在只做一件事：替每個人分位子。不要寫劇本，不要解釋。
+一個人一行，名字和位子都照抄，從這三種寫法挑一種：
+名字：坐在位子
+名字：站在位子
+名字：從門口走到位子
+
+- 一開始就在場的寫「坐在」或「站在」。戲到一半才從外面進來的那個，寫「從……走到……」。
+- 一個位子一個人。從外面進來、走到誰旁邊的，就寫那個人的位子。
+- 聽課、等候、吃東西、辦公的坐著，挑可以坐的。上課、服務、走動做事的站著。
+- 同一群的人（學生、客人、同事）挑同一台機器一次拍得到的，開場才看得出誰在哪裡。
+- 要傳東西、碰到彼此的，挑伸手碰得到的兩個位子。"""
+
+
 REACH = 1.6      # 兩個人離這麼近（公尺），伸手就碰得到。隔一張桌子、一個櫃檯也算
 ONAIR = re.compile("主播|記者|播報|新聞|連線|開播|播出|攝影棚")
 LIVE = re.compile("播報|連線|開播|播出|攝影棚|唸稿|讀稿")      # 在別的地方：主播去銀行辦事不是在播報，行員更不會用播報的語氣講話
@@ -107,6 +120,7 @@ class Place:
         for m in (spec or {}).get("marks") or []:
             self.marks[m["id"]] = re.split("[，,]", m["name"])[0]
         self.sit = {self.marks[m["id"]] for m in (spec or {}).get("marks") or [] if m.get("sit")}
+        self.room = {self.marks[m["id"]]: m.get("room") or "" for m in (spec or {}).get("marks") or []}
         self.at = {}                                # 每個位置在地上的哪裡（公尺）。同一個名字有兩個點的都記
         for m in (spec or {}).get("marks") or []:
             self.at.setdefault(self.marks[m["id"]], []).append(m.get("at"))
@@ -202,12 +216,114 @@ class Place:
         return max(hit, key=lambda m: len(m[1])) if hit else menu[int(n.group(0)) - 1] if n and 0 < int(n.group(0)) <= len(menu) else menu[0] if menu else None
 
     def doors(self, at):
-        """人從哪裡走進來：門口、走道那種地方，不在 at 裡的。"""
-        return [n for n in dict.fromkeys(self.marks.values()) if n not in at and re.search("門口|走道|出入口|電梯|騎樓|人行道|入口", n)][:3]
+        """人從哪裡走進來：門口、走道那種地方，不在 at 裡的。真的是門的先，有機器拍得到他進門的先（真的跑過：教室第一個找到「走道上」，老師就從教室中間冒出來）。"""
+        out = [n for n in dict.fromkeys(self.marks.values()) if n not in at and re.search("門口|走道|出入口|電梯|騎樓|人行道|入口", n)]
+        return sorted(out, key=lambda n: (self.room[n] != self.room.get(at[0], "") if at else 0, not re.search("門口|出入口|電梯|入口", n), not any(n in self.clear(c) for c in self.cams)))[:3]
 
-    def brief(self, pick):
-        """機位挑好了，只講那一、兩台，和人能待的地方。講太多它反而會寫錯。"""
+    # ------------------------------------------------------------ 人比位子多：先替每個人分位子
+    def choices(self, pick):
+        """分位子的時候給它挑的。回傳 (講給它聽的, [能待的地方], [門口])：近的在前面，最多十二個；哪一台看得到臉、伸手碰得到哪裡，程式先算好。"""
+        at, doors = pick[2], self.doors(pick[2])
+        seen = lambda n, c: n in (self.sees.get(c["id"]) or []) and self.dim(c, n) != "看不到臉"      # noqa: E731
+        rest = [n for n in dict.fromkeys(self.marks.values()) if n not in at and n not in doors and self.room[n] == self.room.get(at[0], "") and any(seen(n, c) for c in self.cams)]
+        may = at + sorted(rest, key=lambda n: min(self.gap(n, a) for a in at))[:12 - len(at)]
+        rows = []
+        for n in may:
+            good, tiny = ["「%s」" % c["name"] for c in self.cams if n in self.clear(c)][:3], ["「%s」" % c["name"] for c in self.cams if seen(n, c) and self.dim(c, n) == "臉太小"][:2]
+            near = [self.there(m) for m in may if m != n and self.gap(m, n) <= REACH]
+            rows.append("- %s（%s）：%s%s" % (self.there(n), "可以坐" if n in self.sit else "站著", "%s看得到臉。" % "".join(good) if good else "%s拍得到，臉很小。" % "".join(tiny) if tiny else "只拍得到背影。", "伸手碰得到%s。" % "、".join(near[:3]) if near else ""))
+        wide = self.wide(may)
+        return "\n".join(rows + (["「%s」一次拍得到：%s。" % (wide[0]["name"], "、".join(map(self.there, wide[1])))] if wide else []) + (["從外面進來的門口：%s。" % "、".join(map(self.there, doors))] if doors else [])), may, doors
+
+    def wide(self, at):
+        """哪一台一次拍得到最多個這些位子，臉朝著鏡頭的才算。回傳 (機位, [位子])，不到三個就不算。"""
+        c, n = max(((c, [n for n in at if n in (self.sees.get(c["id"]) or []) and self.dim(c, n) in ("", "臉太小")]) for c in self.cams), key=lambda x: len(x[1]), default=(None, []))
+        return (c, n) if len(n) > 2 else None
+
+    def deal(self, text, names, may, doors, come=()):
+        """它分好的位子 → {名字: (從哪裡進來, 待在哪裡)}。漏掉的、兩個人坐同一張椅子的、寫了這裡沒有的，程式挑還空著的補上。come 是中途才進來的人。"""
+        word, got = re.compile("|".join(map(re.escape, sorted({*may, *doors}, key=len, reverse=True)))), {}
+        for x in re.split("[；;\n]", text or ""):
+            who = next((n for n in sorted(names, key=len, reverse=True) if re.match(r"[\s*\-•\d.、]*%s" % re.escape(n), x)), "")
+            hit = word.findall(x)
+            if who and who not in got and hit:
+                got[who] = (hit[0] if len(hit) > 1 and "從" in x and hit[0] in doors else "", hit[-1])
+        out = {}
+        for who in names:
+            way, to = got.get(who) or (doors[0] if who in come and doors else "", "")
+            used = [t for w, t in out.values() if not w] + [t for n, (w, t) in got.items() if n not in out and n != who and not w]
+            if not to or (not way and to in [t for w, t in out.values() if not w]):
+                free = [n for n in may if n not in used] or may
+                to = next((n for n in free if (n in self.sit) == (bool(out) and not way)), free[0])      # 第一個多半是主角，站著；其他人坐著
+            out[who] = (way, to)
+        return out
+
+    def told(self, seats):
+        """分好的位子寫成一句一句的，放在想好的那幾格裡給他看，他可以改。"""
+        return "；".join("%s從%s走到%s" % (who, self.there(way), self.there(to)) if way else "%s%s%s" % (who, "坐在" if to in self.sit else "站在", self.there(to)) for who, (way, to) in seats.items())
+
+    def cover(self, cams, seats):
+        """位子分好了，機器跟著補：每個人的臉都要有一台拍得到；三個人以上再一台一次拍得到最多人的，開場交代誰在哪裡；有人從外面進來，再一台拍門口。"""
+        cams, spots = list(cams), list(dict.fromkeys(to for _, to in seats.values()))
+        for n in spots + [way for way, _ in seats.values() if way]:
+            for good in (self.clear, lambda c: [n for n in self.sees.get(c["id"]) or [] if self.dim(c, n) == "臉太小"]):
+                if any(n in good(c) for c in cams):
+                    break
+                more = [c for c in self.cams if n in good(c)]
+                if more:
+                    cams.append(max(more, key=lambda c: len(set(spots) & set(self.clear(c)))))
+                    break
+        wide = self.wide(spots)
+        return cams + [wide[0]] if wide and wide[0] not in cams else cams
+
+    def seated(self, text, seats, before=()):
+        """每個人第一次出現那行，要看得出他在哪裡，網頁才排得出來。它忘了寫的，照分好的位子補上，寫在他看得到的劇本裡。before 是前面幾段寫過的。"""
+        out, cam, done = [], None, {n for n in seats if any(n in x for x in before)}
+        mark = lambda x: any(re.search(self.call(n), x) for n in {*self.marks.values()}) or re.search("旁邊|身邊|身旁|門口|走道", x)      # noqa: E731
+        for x in text.splitlines():
+            lens, say, add = LENS.match(x), SAY.match(x), []
+            cam = (self.cam(lens.group(1)) or cam) if lens else cam
+            if say and not lens and say.group(1) in seats and say.group(1) not in done and "畫面外" not in (say.group(2) or "") and not mind(say.group(2), say.group(3)):
+                out.append("△ %s。" % self.first(say.group(1), seats))
+                done.add(say.group(1))
+            elif x.startswith("△"):
+                for who in sorted((n for n in seats if n in x and n not in done), key=x.index):
+                    own = re.split("[。；]|(?<=[，,])(?=%s)" % "|".join(re.escape(n) for n in seats if n != who), x[x.index(who):])[0]      # 從他的名字到下一個人之前
+                    doer = re.search(r"(?:^△\s*|[，,。；、和跟與]\s*)%s" % re.escape(who), x)
+                    if not doer and cam and seats[who][1] not in (self.sees.get(cam["id"]) or []):      # 只是被看到、被講到，這台又拍不到他：等他自己出現再說
+                        continue
+                    done.add(who)
+                    if not (mark(own) or (seats[who][0] and re.search("進來|走進|衝進|進門|推門|走到", own))):
+                        add.append(who)
+                if len(add) == 1 and re.match(r"△\s*%s(?![和跟與、的])" % re.escape(add[0]), x):
+                    x = re.sub(r"^△\s*%s[，,]?" % re.escape(add[0]), lambda m: "△ %s，" % self.first(add[0], seats), x)
+                elif add:
+                    x = "△ %s。%s" % ("，".join(self.first(n, seats) for n in add), x[1:].strip())
+            out.append(x)
+        return "\n".join(out)
+
+    def first(self, who, seats):
+        way, to = seats[who]
+        return "%s從%s走進來" % (who, self.there(way)) if way else "%s%s%s" % (who, "坐在" if to in self.sit else "站在", self.there(to))
+
+    def brief(self, pick, seats=None):
+        """機位挑好了，只講那一、兩台，和人能待的地方。講太多它反而會寫錯。seats 是分好的位子：改成一台一台講拍得到誰。"""
         _, cams, at = pick
+        if seats:
+            wide, rows = self.wide([to for _, to in seats.values()]), []
+            for c in cams:
+                here = ["%s（%s%s）" % (who, self.there(to), self.dim(c, to, "，%s")) for who, (_, to) in seats.items() if to in (self.sees.get(c["id"]) or [])]
+                come = [who for who, (way, _) in seats.items() if way and way in (self.sees.get(c["id"]) or []) and way not in [to for _, to in seats.values()]]
+                rows.append("- %s：%s%s" % (c["name"], "拍得到 %s。" % "、".join(here) if here else "", "拍 %s 從這裡進來，進來了就換下一台，寫他走到%s。" % ("、".join(come), self.there(seats[come[0]][1])) if come and not here else ""))
+                if wide and wide[0] is c:
+                    rows[-1] += "一次拍得到最多人，適合開場，交代誰在哪裡。"
+            stand = [to for _, to in seats.values() if to not in self.sit]
+            return "\n".join(filter(None, [
+                "這場在「%s」%s。機器有這幾個地方，名字照寫。誰在講話、在做事，就換到拍得到他的那一台；拍不到的人不要寫他的動作：" % (self.name, "，現在是" + self.light if self.light else "")] + rows + [
+                "運鏡只有：%s。" % "、".join(m["label"] for m in R["moves"]),
+                "每個人的位子分好了。第一次寫到他，就照這樣把位子寫出來：%s。" % self.told(seats),
+                "沒有人叫他動，就一直待在那裡。要站到別人旁邊，就寫「小芬走到阿明旁邊」。一個畫面裡最多三個人。",
+                "可以坐的只有：%s。其他地方都是站著。" % "、".join(self.there(n) for n in dict.fromkeys(to for _, to in seats.values()) if n in self.sit) if stand and len(stand) < len(seats) else ""]))
         doors, stand = self.doors(at), [n for n in at if n not in self.sit]
         return "\n".join(filter(None, [
             "這場在「%s」%s。機器架在%s，名字照寫：" % (self.name, "，現在是" + self.light if self.light else "", "這個地方，從頭到尾不換" if len(cams) < 2 else "這兩個地方，誰講重要的話就換到看得到他的那一台")] + [
@@ -448,7 +564,7 @@ class Writer:
         told = "\n".join([idea, title, now] + notes)
         names = "、".join("%s（%s）" % (p["name"], "，".join(filter(None, ["男" if p.get("sex") == "M" else "女", "%s 歲" % p["age"] if p.get("age") else "", "%s 公分" % p["height"] if p.get("height") else "", "長相代號「%s」" % p["alias"] if p.get("alias") else ""]))) for p in sorted(cast, key=lambda p: 0 if any(n in told for n in (p["name"], p.get("alias")) if n) else 2 if (p.get("story") or "").strip() else 1))      # 它多半從最前面挑：點到名的先，再來是沒寫背景的。寫了「主播」的人不會被派去當別人的同事
         tales = stories(cast, told)
-        make = lambda pick=None: SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.brief(pick) if pick else place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
+        make = lambda pick=None, seats=None: SCRIPT.format(taste="\n".join("- " + x.strip() for x in (R["taste"] if taste is None else taste) if x.strip()) or "- 沒有特別的。", where=place.brief(pick, seats) if pick else place.say(), how="、".join(h["label"] for h in how), air="「播報」只有主播對著鏡頭唸稿才用。" if air else "", straight="，對著鏡頭唸稿也不用寫" if air else "",
                                                cast_line="最前面先寫一行「演員：誰演誰」，想好了再往下寫。後面" if cast else "", tale_rule=TALES if tales else "",
                                                lens_line="鏡頭：機位，運鏡。前面被什麼擋到、畫面邊邊有什麼。\n" if place.cams else "", scene="、".join(h["label"] for h in how if h.get("group") == "情境") + "，", example=place.example(pick),
                                                lens_rule="- 劇本從「鏡頭」那行開始。整場 1 到 3 個機位，換了才再寫一行「鏡頭」，一個機位至少拍 4 秒。\n" if place.cams else "")
@@ -497,11 +613,17 @@ class Writer:
         mute, example = any(map(craft.silent, cards)), [x for y in skill.sheet()[3:] for x in y] + [x for c in cards for x in c.demo + (c.pace + c.beat().splitlines() + c.write if c.pace else [])]
         heard = lambda *a, **k: self.ask(*a, **k).translate(BACK)      # 想好的那幾格他在劇本最後面看得到，漏了簡體字也要換
         plan = skill.think(heard, ask, "" if menu else place.spots(), cards, had, [m[0] for m in menu], names, idea, {p["name"]: p.get("sex") for p in cast})      # 有機位可以挑，位子就寫在機位後面，不用再整串列給它看
-        pick = place.picked(plan.get("機位"), menu)
+        pick, seats = place.picked(plan.get("機位"), menu), {}
         if plan and pick:
+            seats = self.seat(heard, plan, place, pick, [n for n in names if n in plan.get("誰", "")], (had or {}).get("站位"), idea)
+            if seats:
+                plan["站位"] = place.told(seats)
+                pick = (pick[0], place.cover(pick[1], seats), list(dict.fromkeys(n for way, to in seats.values() for n in (to, way) if n)))
             plan["機位"] = "＋".join(c["name"] for c in pick[1])
             plan = place.stay(plan, pick[2], had or ())
-        system, brief, much = make(pick), skill.brief(plan, cards, idea), craft.minutes(idea)
+        system, brief, much = make(pick, seats), skill.brief(plan, cards, idea), craft.minutes(idea)
+        if seats:
+            system = system.replace("整場 1 到 3 個機位，換了才再寫", "機位就是上面那幾個。換了才再寫").replace("用 1 到 3 個人，不要再牽扯別人進來", "場上就這 %d 個人，不要再加別人" % len(seats))
         if fast:
             system = system.replace("換了才再寫一行「鏡頭」，一個機位至少拍 4 秒", "多久換一次照後面那段參考片段")
         here = "|".join(re.escape(x) + "(?:的位子)?" for x in sorted(place.marks.values(), key=len, reverse=True))
@@ -517,6 +639,7 @@ class Writer:
                 if got and pick and not (head and place.cam(head.group(1))):      # 第一行漏了機位，或寫了這裡沒有的：放想好的那個
                     got = "鏡頭：%s，不動。\n" % pick[1][0]["name"] + (got.split("\n", 1)[-1] if head else got)
                 got = place.turns(got, pick[1] if pick else (), fast)
+                got = place.seated(got, seats, before) if seats else got
                 if before:                                       # 前面那幾段寫過的，不要整段再來一次
                     first, *rest = got.splitlines() or [""]
                     got = "\n".join([first] + craft.again(list(before) + rest)[len(before):]) if LENS.match(first) else "\n".join(craft.again(list(before) + [first] + rest)[len(before):])
@@ -526,7 +649,7 @@ class Writer:
             def look(got):
                 """（毛病有多重, 要改的那幾行, 講給它聽的話）"""
                 at, flaws = {}, craft.faults(got, plan, (), told, mute, example, idea, names, hard)
-                bad = faults(got, ask, place, cast, "", air, at) if got else [(1000, "沒有寫出東西。")]
+                bad = faults(got, ask, place, cast, "", air, at, len(seats)) if got else [(1000, "沒有寫出東西。")]
                 return 3 * sum(n for n, _ in bad) + sum(1 + ("還沒有拍到" in x) for _, x in flaws), sorted([(at[k], x) for k, (_, x) in enumerate(bad) if k in at] + flaws), [x for _, x in bad] + [x for _, x in flaws]
 
             best, least, more = "", 1e9, ""
@@ -567,6 +690,19 @@ class Writer:
         if not best:
             raise RuntimeError("副導沒有寫出東西")
         return "\n".join(filter(None, [best, craft.notes({**plan, **acts})]))
+
+    def seat(self, ask, plan, place, pick, who, his="", idea=""):
+        """人比位子多的時候，先替每個人分位子：{名字: (從哪裡進來, 待在哪裡)}。位子夠就是空的，照以前那樣寫。
+        真的跑過：教室那場五個人，只跟它講了講台和第一排兩個位子，另外兩個學生就站到黑板前面去了。his 是他自己改過的那格，照用。"""
+        text = "；".join([idea] + [plan[k] for k in ("經過", "打斷") if k in plan])
+        come = [n for n in who if re.search(re.escape(n) + "[^，。；]{0,8}(?:%s|推門)" % craft.COME[0].pattern, text)]
+        if not his and len(who) - bool(come or craft.COME[0].search(idea)) <= len(pick[2]):
+            return {}
+        told, may, doors = place.choices(pick)
+        if his:
+            return place.deal(his, who, may, doors, come)
+        say = "人：%s\n發生的事：%s\n\n位子有這些：\n%s\n" % (plan["誰"], "\n".join(plan[k] for k in ("經過", "平常", "打斷", "停", "最後") if k in plan), told)
+        return place.deal(ask(SEATS, say, 0.4, most=60 + 40 * len(who)), who, may, doors, come)
 
     def ways(self, want="", story="", man=False, n=4):
         """他寫的「想要怎樣的聲音」、背景和個性 → 幾種不一樣的講法 [[中文說明, 給機器的英文]]，編聲音的時候一個候選照一種。想不出來就是空的。"""
@@ -928,8 +1064,9 @@ def faint(rows, place, known, told=""):
     return ["「%s」拍過去，%s，整場看不到表情，不行。%s" % (cam["name"], "、".join(w + ("的臉太小" if y == "臉太小" else "背對鏡頭") for w, (_, y) in bad.items()), how)]
 
 
-def faults(got, ask, place, cast, now="", air=True, at=None):
-    """挑錯：[(多嚴重, 講給它聽的話)]。只挑會害網頁排不出來、或跟導演講的對不上的，寫得好不好給導演看。at 給了就記下第幾個毛病在第幾行。"""
+def faults(got, ask, place, cast, now="", air=True, at=None, most=3):
+    """挑錯：[(多嚴重, 講給它聽的話)]。只挑會害網頁排不出來、或跟導演講的對不上的，寫得好不好給導演看。at 給了就記下第幾個毛病在第幾行。
+    most 是位子分給了幾個人，那幾個都算該在的。"""
     out, rows = [], got.splitlines()
     away = re.compile(r"△\s*(%s)[^，,。看聽]{0,4}在(畫面|鏡頭)外" % "|".join([re.escape(p["name"]) for p in cast] + ["[她他]"]))
     if not usable(got):
@@ -1009,7 +1146,7 @@ def faults(got, ask, place, cast, now="", air=True, at=None):
         if words(x) not in [t for _, t in said]:
             out.append((2, "%s這句沒寫是誰講的，挑一個在場的人講，前面寫他的名字，字不要改。" % x))
     on = {p["name"] for p in cast if any(p["name"] in x for x in rows)}
-    if len(on) > 3 and len(on) > len({n for n in known if n in told}):
+    if len(on) > max(3, most) and len(on) > len({n for n in known if n in told}):
         out.append((1, "人太多，畫面裡一次放不下，留 3 個以內：%s。" % "、".join(sorted(on))))
     if len(rows) > 32 and len(rows) > 1.6 * len(now.splitlines()):
         out.append((1, "太長了，刪到 18 行以內。"))

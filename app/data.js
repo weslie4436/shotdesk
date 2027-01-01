@@ -189,7 +189,7 @@
   /* ---------- 圖、聲音、影片 ---------- */
   const urls = new Map(), asked = new Set(), away = new Set();      /* away：這台沒有存、只有家裡有的。網址每次現算，通道換了才跟得上 */
   const rand = () => Math.random().toString(36).slice(2, 6).padEnd(4, "0");
-  const fresh = (head) => { let id = head + rand(); while (A.media.has(id)) id += "0"; return id; };      /* 撞到用過的號碼，舊的那張會被蓋掉 */
+  const fresh = SD.fresh = (head) => { let id = head + rand(); while (A.media.has(id)) id += "0"; return id; };      /* 撞到用過的號碼，舊的那張會被蓋掉 */
   SD.putMedia = async (rec, blob) => {
     rec.made = rec.made || Date.now();
     if (A.film.demo) rec.demo = true;
@@ -239,6 +239,8 @@
     if (!b || !b.size) throw new Error("這張圖還沒載到這台，連上家裡再試一次");
     return b;
   };
+  /* 用完就丟的檔案（存成影片時暫放的畫面），這台的拿掉 */
+  SD.forget = async (id) => { A.media.delete(id); const u = urls.get(id); if (u) URL.revokeObjectURL(u); urls.delete(id); await box.del("blob", id); await box.del("media", id); };
   /* 家裡重新匯入過，同一個檔名換了內容：手上的舊圖丟掉，下次重拿 */
   SD.renew = async (m) => { A.media.set(m.id, m); urls.delete(m.id); asked.delete(m.id); await box.del("blob", m.id); await box.put("media", m.id, m); };
   SD.mediaOf = (owner, kind) => [...A.media.values()].filter((m) => m.id.startsWith(owner + "_") && (!kind || m.kind === kind)).sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1));
@@ -281,6 +283,15 @@
   SD.camsOf = (scene) => SD.placeOf(scene).cams || SD.kit(SD.placeOf(scene)).S.cams;
   /* 照劇本排分鏡的時候用：這個場景有哪些機位，還有照劇本把人擺好的方法 */
   SD.hallOf = (scene) => { const pl = SD.placeOf(scene); return { cams: SD.camsOf(scene), stage: (sc, acts, alias) => SD.stage(sc, acts, A.lib.people, pl.cams ? null : SD.kit(pl), alias, A.film && A.film.ratio) }; };
+  /* 劇本裡的動作各在第幾秒（acts），誰在什麼時候動、從哪裡來（log）。看分鏡的時候，人才會在對的時間走過去（reel.js）。
+     只讀，不改這一場。台詞被拖過的，動作跟著它前面那一句一起移 */
+  SD.beatsOf = (scene) => {
+    const pl = SD.placeOf(scene), is = (x, l) => !!x && x.text === l.text && (x.who || "") === (l.who || ""), plan = SD.layout(SD.parseScript(scene.script, A.lib.people, SD.camsOf(scene)), (l, i) => (is(scene.lines[i], l) ? { dur: scene.lines[i].dur } : null));
+    const late = (t) => { const k = plan.lines.reduce((n, l, i) => (l.at <= t + 0.01 ? i : n), -1), x = scene.lines[k]; return k >= 0 && is(x, plan.lines[k]) ? x.at - plan.lines[k].at : 0; }, log = [];
+    const acts = plan.acts.map((a) => ({ ...a, at: SD.r2(a.at + late(a.at)) })), alias = Object.fromEntries(plan.lines.flatMap((l, i) => (l.who && plan.said[i] ? [[plan.said[i], l.who]] : [])));
+    if (scene.cuts.length) SD.stage(JSON.parse(JSON.stringify(scene)), acts, A.lib.people, pl.cams ? null : SD.kit(pl), alias, A.film && A.film.ratio, true, log);
+    return { acts, log };
+  };
   /* 每個機位拍得到哪些位置 { 機位: [位置的代號] }。副導要看這張表，才不會把人派到拍不到的地方。
      half 是裡面看不到臉的：只拍得到身體或手，頭在畫面外。tiny 是臉太小、back 是背對鏡頭的：拍得到人，看不到表情 */
   const looks = new Map();                                    /* 人要一個一個擺進去量，一個場景量一次就記著：手機上按下去才不會頓 */
@@ -348,6 +359,8 @@
     return c;
   };
   const toFile = (c, type) => new Promise((ok) => c.toBlob(ok, type, 0.9));
+  /* 站位表上的人，換成畫灰模要的樣子：身高體型從選角拿。id 是角色編號 */
+  SD.castOf = (spec) => (spec.people || []).map((p) => ({ ...p, id: p.who, who: body(p.who) }));
   /* 站位板上可以拖的那個人：高 2.2 公尺的框，腳離下緣 0.1 公尺 */
   SD.figure = (p, h = 420) => { const who = body(p.who), yaw = yawOf(p), w = Math.round(h * 0.8); return later2(SD.hash(JSON.stringify(["solo", who, p.pose, yaw, h])), () => SD.PV.solo(who, { pose: p.pose, yaw, x: 0.5, y: 2.1 / 2.2, m: 1 / 2.2 }, w, h).draw(1), true); };
   /* spec: {cam, light, ratio, people:[{who, mark, pose}]}；who 用角色編號，身高體型從選角資料拿 */
@@ -414,20 +427,20 @@
     const c = scene.cuts[i], at = eye(scene, c.cam), people = (c.block || {})[which] || c.who.slice(0, 2).map((who) => ({ who, pose: "sit_read" }));
     return { ...at, place: SD.placeOf(scene).id, light: scene.light || "L1", ratio: film.ratio, people: at.photo ? people.map((p, k) => onPhoto(p, k, people.length)) : SD.fitPeople(at.cam, people, SD.placeOf(scene)) };
   };
+  /* 首幀或尾幀是什麼：選好的圖（id），還沒選的就是站位（spec） */
+  SD.lookAt = (scene, i, which) => {
+    const c = scene.cuts[i], f = SD.firstOf(scene, i), first = which === "first";
+    let id = first ? f.id : c.last;
+    if (!id && first && (f.from === "take" || f.from === "motion")) { const t = SD.source(A.takes, scene, c, f.prev), k = t && SD.tailId(t, f.prev); if (t) id = A.media.get(k) ? k : t.tail || ""; }
+    if (id && A.media.get(id)) return { id };
+    const spec = first && f.prev ? SD.block(A.film, scene, i - 1, "last") : SD.block(A.film, scene, i, which);
+    if (first && f.prev && c.cam) Object.assign(spec, eye(scene, c.cam));
+    return { id: "", spec };
+  };
   /* 首幀或尾幀要顯示哪張：有選好的圖就用圖，沒有就用灰模（回傳會註明是哪一種） */
   SD.frameOf = (scene, i, which, size) => {
-    const c = scene.cuts[i];
-    let id = which === "last" ? c.last : SD.firstOf(scene, i).id;
-    if (!id && which === "first") {
-      const f = SD.firstOf(scene, i);
-      if (f.from === "take" || f.from === "motion") { const t = SD.source(A.takes, scene, c, f.prev), k = t && SD.tailId(t, f.prev); if (t) id = A.media.get(k) ? k : t.tail || ""; }
-    }
-    const m = id && A.media.get(id);
-    if (m) return { id, src: SD.url(id, size), gray: !!m.gray, set: true };
-    const f = SD.firstOf(scene, i);
-    const from = which === "first" && f.prev ? SD.block(A.film, scene, i - 1, "last") : SD.block(A.film, scene, i, which);
-    if (which === "first" && f.prev && scene.cuts[i].cam) Object.assign(from, eye(scene, scene.cuts[i].cam));
-    return { id: "", src: SD.gray(from, size), gray: true, real: !!SD.realOf(from), set: false };
+    const { id, spec } = SD.lookAt(scene, i, which);
+    return id ? { id, src: SD.url(id, size), gray: !!A.media.get(id).gray, set: true } : { id: "", src: SD.gray(spec, size), gray: true, real: !!SD.realOf(spec), set: false };
   };
 
   /* ---------- 判定和工作單：先在這台記下，再送回家 ---------- */

@@ -19,6 +19,8 @@
     if (ctx.state !== "running") ctx.resume();                /* iPhone 接完電話是 interrupted，不是 suspended */
     return ctx;
   };
+  /* 手指按下去的當下先把聲音打開，晚一點才播也行（iPhone 只認按下去那一刻） */
+  S.wake = () => { if (!mic) session("playback"); audio(); };
   S.decode = (ab) => { const c = ctx || audio(); return new Promise((ok, no) => { const p = c.decodeAudioData(ab, ok, () => no(new Error("這個聲音檔瀏覽器讀不懂，換成 wav、mp3 或 m4a"))); if (p && p.catch) p.catch(() => {}); }); };
   /* 單聲道 16 位元的 wav */
   S.wav = (b) => {

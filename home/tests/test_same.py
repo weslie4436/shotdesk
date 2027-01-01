@@ -258,13 +258,13 @@ console.log(JSON.stringify(out));""")
         web = self.page("""const out = []; let n = 0;
 for (const S of [w.SD_STUDIO, ...w.SD.ST.all()]) { const K = w.SD.kit({ id: S.id, studio: S.id }); for (const c of S.cams) for (const m of K.marks(c.id)) { const l = K.poses(m).map((p) => p.key).filter((k) => k !== "lean_in"), pose = l[n % l.length], tall = [158, 170, 185][n++ % 3]; if (!K.sees(c.id, m.id)) continue;
   const s = K.scene([{ who: { height: tall, sex: "F", hair: "long", build: {}, tone: 0.4 }, mark: m.id, pose }], c, "L1").spots[0], q = w.SD.PV.project(c, 480, 864, s.head);
-  out.push([S.id, c.id, m.id, pose, tall, q.x / 480, q.y / 864, q.z, w.SD.PV.toward(c, s.chest, s.yaw), w.SD.PV.toward(c, s.head, s.look), !!m.sit && !/^sit/.test(pose)]); } }
+  out.push([S.id, c.id, m.id, pose, tall, q.x / 480, q.y / 864, q.z, w.SD.PV.toward(c, s.chest, s.yaw), w.SD.PV.toward(c, s.head, s.look), !!m.sit && !/^sit/.test(pose), Math.abs(K.pose(pose).lean || 0)]); } }
 const turn = {}; for (const l of [w.SD.PV.POSE, w.SD.ST.POSE]) for (const [k, p] of Object.entries(l)) if ((p.hy || 0) + (p.twist || 0)) turn[k] = p.hy + p.twist;
 console.log(JSON.stringify({ out, turn }));""")
         import prompt
         self.assertEqual(web["turn"], prompt.HEAD, "哪些姿勢會轉頭、轉幾度")
         near, off, gap = 0, [], lambda a, b: abs((a - b + 180) % 360 - 180)
-        for sid, cam, mark, pose, tall, x, y, far, body, look, up in web["out"]:
+        for sid, cam, mark, pose, tall, x, y, far, body, look, up, lean in web["out"]:
             sc = {"id": "SC01", "place": sid, "lines": [], "cuts": [{"id": "C010", "in": 0, "out": 4, "cam": cam, "who": ["ACT01"], "block": {"first": [{"who": "ACT01", "mark": mark, "pose": pose}]}}]}
             r = prompt.Script({"id": "F001", "ratio": "9:16", "scenes": [sc]}, sc, 0, {"people": [{"id": "ACT01", "height": tall}], "places": []}, {"head": 0, "keep": 96, "length": 124, "hold": False}).view("first")["ACT01"]
             if up and not (0 <= x <= 1 and 0 <= y <= 1) and "x" not in r:                                         # 在位子上站起來：拍坐著的人的機位，頭會跑出畫面
@@ -273,7 +273,8 @@ console.log(JSON.stringify({ out, turn }));""")
             if far < 1.5 or not (0 <= x <= 1 and 0 <= y <= 1):                                                    # 太近的、頭在畫面外的，差一點點角度就差很多
                 continue
             near += 1
-            if abs(r["x"] - x) > (0.25 if pose in ("bow", "sit_head", "sit_nap") else 0.15) or abs(r["y"] - y) > 0.16 or gap(r["body"], body) > 9 or gap(r["look"], look) > 9 or abs(r["far"] - far) > 0.45:
+            # 身體彎超過 12 度的，頭離腳站的地方遠，主機不算彎腰，所以放寬一點
+            if abs(r["x"] - x) > (0.25 if lean > 12 else 0.15) or abs(r["y"] - y) > 0.16 or gap(r["body"], body) > 9 or gap(r["look"], look) > 9 or abs(r["far"] - far) > 0.45:
                 off.append((sid, cam, mark, pose, tall, r, (round(x, 2), round(y, 2), round(far, 2), body, look)))
         self.assertGreater(near, 150)
         self.assertEqual(off, [])

@@ -237,8 +237,8 @@ def join(parts, sound, out, size, up=None):
     up = lift(load(sound, ch=2)) if up is None else up
     even = ["-af", "volume=%.2fdB,alimiter=level=0:limit=0.84:attack=5:release=80:latency=1" % up] if up else []
     for k, (p, n) in enumerate(parts):
-        still = p.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
-        args += (["-loop", "1", "-framerate", core.FPS] if still else ["-threads", 1]) + ["-i", p]       # 每支只用一條線解，幾百支一起開才不會吃光記憶體
+        still, board = p.lower().endswith((".png", ".jpg", ".jpeg", ".webp")), p.lower().endswith(".mjpg")      # mjpg：分鏡的畫面，網頁一秒畫 12 張（app/reel.js 的 FPS）
+        args += (["-loop", "1", "-framerate", core.FPS] if still else ["-f", "mjpeg", "-framerate", 12] if board else ["-threads", 1]) + ["-i", p]       # 每支只用一條線解，幾百支一起開才不會吃光記憶體
         chain.append("[%d:v]fps=%d,trim=end_frame=%d,setpts=PTS-STARTPTS,scale=%d:%d:force_original_aspect_ratio=increase:%s,crop=%d:%d,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=%d,trim=end_frame=%d[v%d]"
                      % (k, core.FPS, n, size[0], size[1], SHADE, size[0], size[1], n, n, k))
     chain.append("".join("[v%d]" % k for k in range(len(parts))) + "concat=n=%d:v=1:a=0[v]" % len(parts))

@@ -281,6 +281,9 @@ class NightTest(unittest.TestCase):
             was = self.n.settings()
             self.n.plan(bad)
             self.assertEqual({**self.n.settings(), "off_at": None}, {**was, "off_at": None}, bad)
+        self.assertTrue(self.n.settings()["auto"])                                   # 寫戲一路做到看得到分鏡：主機只幫忙記著，讓每一台一樣
+        self.n.plan({"auto": False})
+        self.assertFalse(self.n.settings()["auto"])
         self.n.plan({"takes": 99, "tries": 0, "steps": 1})
         self.assertEqual([self.n.settings()[k] for k in ("takes", "tries", "steps")], [4, 1, 8])
 
@@ -1432,6 +1435,47 @@ class NightTest(unittest.TestCase):
         self.assertEqual((b < -80, bare), (True, ["SC02"]))
         a, _, b, _ = out(hall, bank, say=False)                 # 沒人講話的片：底聲一樣聽得到，不是轟一聲
         self.assertTrue(-50 < a < -34, a)
+
+    def test_board_film(self):
+        """「看分鏡」存成影片：畫面是網頁畫好的那一串，聲音照配，長度一格都不差。還沒傳回來就等，聲音還沒到畫面不能先丟；接完就清掉，不佔地方。"""
+        at, ref, cut = self.s.scene_dir("F001", "SC01", "sound"), "F001_SC01_Babcd", {**self.cut(1), "in": 0, "out": 4}
+        p = os.path.join(at, "F001_SC01_L010_R0abc.wav")
+        line = {"id": "L010", "kind": "say", "who": "", "text": "好", "how": "chat", "face": "cam", "at": 2, "dur": 1, "audio": "F001_SC01_L010_R0abc"}
+        self.s.save_film({"id": "F001", "title": "測試", "ratio": "9:16", "look": {}, "scenes": [{"id": "SC01", "place": "SET01", "lines": [line], "cuts": [cut]}]}, self.s.film("F001")[0])
+        films = lambda: [(m["id"], m.get("board"), m["dur"]) for m in self.s.media("F001_", "film")]
+
+        def go():
+            while self.n.step():
+                pass
+            return films(), [j["state"] for j in self.s.jobs() if j["kind"] == "join"]
+        self.s.add_job("F001", "join", "j1", scene="SC01", ref=ref)
+        self.assertEqual(go(), ([], ["queued"]), "畫面還沒傳回來，等")
+        frames = []
+        for k in range(48):
+            b = io.BytesIO()
+            Image.new("L", (480, 864), 40 if k < 24 else 200).save(b, "JPEG")
+            frames.append(b.getvalue())
+        pics = os.path.join(self.s.scene_dir("F001", "SC01", "stills"), ref + ".mjpg")
+        with open(pics, "wb") as f:
+            f.write(b"".join(frames))
+        self.s.add_media(ref, "ref", pics, type="video/x-motion-jpeg")
+        self.see.at += datetime.timedelta(minutes=10)
+        self.assertEqual(go(), ([], ["queued"]), "聲音還沒到")
+        self.assertTrue(os.path.exists(pics) and self.s.media_path(ref), "畫面不能先丟，等一下還要用")
+        media.save(p, (np.random.default_rng(1).normal(0, 0.08, media.SR)).astype(np.float32))
+        self.s.add_media("F001_SC01_L010_R0abc", "voice", p)
+        self.see.at += datetime.timedelta(minutes=10)
+        self.assertEqual(go(), ([("F001_SC01_X01", True, 4.0)], []))
+        out = self.s.media_path("F001_SC01_X01")
+        light = media.pixels(out, 48, 86).mean((1, 2, 3))
+        self.assertEqual(len(light), 96)
+        self.assertTrue(light[:47].max() < 80 < 160 < light[49:].min(), "前兩秒暗、後兩秒亮，換的地方不能歪掉：%s" % light[44:52])
+        x = media.load(out)
+        loud = lambda a, b: 20 * np.log10(np.sqrt((x[int(a * media.SR):int(b * media.SR)] ** 2).mean()) + 1e-9)
+        self.assertGreater(loud(2.1, 2.9), loud(0.2, 1.8) + 12, "聲音要在第 2 秒")
+        self.assertEqual((os.path.exists(pics), self.s.media_path(ref)), (False, None), "用完就清掉")
+        self.s.add_job("F001", "join", "j2", scene="SC01")                          # 平常的輸出不受影響
+        self.assertEqual([x[:2] for x in go()[0]], [("F001_SC01_X01", True), ("F001_SC01_X02", None)])
 
     def test_thoughts_never_reach_the_lips(self):
         """旁白、心裡的話：給影片模型聽的那一軌一定沒有，不然畫面裡的人會跟著動嘴；整支片裡聽得到、在正中間。聲音讓模型自己生的 cut，也是後製才疊上去。"""

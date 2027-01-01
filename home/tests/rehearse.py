@@ -121,6 +121,20 @@ class Writer(fakes.Writer):
         return "鏡頭：%s，手持。%s\n%s" % (place.cams[0]["name"], (taste or [""])[-1], RUSH) if "衝進來" in idea else SCRIPT
 
 
+def lent(cfg, folder):
+    """沒有聲音引擎的電腦：單子包出去、別台（這裡是假的聲音）錄、收回來。走的是 home/lend.py 真的那三步，主機開著的時候跑，跟他那台一樣。"""
+    import engine
+    import lend
+    import writer
+    from store import Store
+    s, there = Store(cfg.path("data")), {k: v for k, v in cfg["voice"].items() if k != "borrow"}
+    pack, n = lend.out(cfg, s, os.path.join(folder, "box"))
+    cfg["voice"] = there
+    packs = lend.do(cfg, pack, os.path.join(folder, "back"), (engine.Engine, lambda c, x: Voices(c, x, folder), writer.Writer), lambda x: None)
+    print(json.dumps([n, *lend.into(cfg, s, packs, lambda x: None)]))
+    return 0
+
+
 def main(folder):
     folder = os.path.abspath(folder)
     os.makedirs(os.path.join(folder, "backup"), exist_ok=True)
@@ -148,6 +162,8 @@ def main(folder):
         return real(a, b, **k)
     os.replace = replace
     core.R["sizes"].update({"9:16": [96, 160], "16:9": [160, 96]})      # 小圖，排演才跑得快
+    if "--lend" in sys.argv:
+        return lent(cfg, folder)
     print(json.dumps({"url": "http://127.0.0.1:%d/?k=%s" % (cfg["server"]["port"], KEY), "folder": folder}), flush=True)
     return host.main({"key": KEY, "sense": Sense(folder), "engine": lambda c, s: Engine(c.path("work", "engine"), folder), "voices": lambda c, s: Voices(c, s, folder), "writer": lambda c, s: Writer()})
 

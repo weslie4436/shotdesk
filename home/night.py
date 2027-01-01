@@ -138,7 +138,7 @@ class Night:
         for k, (low, high) in SPAN.items():
             if isinstance(d.get(k), (int, float)) and not isinstance(d[k], bool):
                 s[k] = max(low, min(high, int(d[k])))
-        for k in ("fast", "on", "again", "cache"):
+        for k in ("fast", "on", "again", "cache", "auto"):
             if isinstance(d.get(k), bool):
                 s[k] = d[k]
         if d.get("by") in QUICK:
@@ -1097,7 +1097,22 @@ class Night:
 
     # ------------------------------------------------------------ 接成一支
     def do_join(self, j):
-        """通過的照順序接起來。還沒通過的 cut 先用首幀靜圖頂著，讓你先看節奏。"""
+        """通過的照順序接起來。還沒通過的 cut 先用首幀靜圖頂著，讓你先看節奏。
+        ref：網頁的「看分鏡」畫好的畫面（一張一張的 JPG 接在一起），聲音照配，畫面整段用它。用完就丟，那是暫放的。"""
+        board = self.store.media_path(j.get("ref"))
+        if j.get("ref") and not board:
+            raise NotReady("分鏡的畫面還沒傳回來", j["ref"])
+        try:
+            self.join(j, board)
+        except NotReady:                                     # 聲音還在路上，等一下會再接一次：畫面留著
+            board = None
+            raise
+        finally:
+            if board:
+                self.store.drop_media(j["ref"])
+                proc.wipe(board)
+
+    def join(self, j, board=None):
         film, _ = self.film(j["film"])
         scenes = [s for s in film["scenes"] if s.get("cuts") and (not j.get("scene") or s["id"] == j["scene"])]
         size = tuple(core.R["sizes"][film.get("ratio") or "9:16"])
@@ -1105,7 +1120,10 @@ class Night:
         for sc in scenes:
             takes, t0, t1 = self.store.takes(film["id"], sc["id"]), sc["cuts"][0]["in"], sc["cuts"][-1]["out"]
             own, said = [], sc.get("lines") or []
-            for i, c in enumerate(sc["cuts"]):
+            if board:
+                self.audio_ready(said, t0, t1)               # 手機錄的還沒傳回來就等，不要少一句又不講
+                parts.append((board, max(1, core.rnd(t1 * core.FPS) - core.rnd(t0 * core.FPS))))
+            for i, c in enumerate([] if board else sc["cuts"]):
                 n, t = core.rnd(c["out"] * core.FPS) - core.rnd(c["in"] * core.FPS), core.passed(takes, sc, c)
                 p = (self.store.media_path(core.clip_id(t, c)) or self.store.media_path(t["id"])) if t else None
                 if p and t.get("shift"):
@@ -1143,7 +1161,7 @@ class Night:
         media.join(parts, wav, out, size, up)
         proc.wipe(wav)
         held = {m["id"] for m in self.store.media(film["id"] + "_", "voice") if m.get("nc")}
-        self.store.add_media(mid, "film", out, type="video/mp4", size=os.path.getsize(out), w=size[0], h=size[1], dur=round(sum(n for _, n in parts) / core.FPS, 1), hole=hole, nc=len(held & soft), **({"bare": bare} if bare else {}))
+        self.store.add_media(mid, "film", out, type="video/mp4", size=os.path.getsize(out), w=size[0], h=size[1], dur=round(sum(n for _, n in parts) / core.FPS, 1), hole=hole, nc=len(held & soft), **({"bare": bare} if bare else {}), **({"board": True} if board else {}))
 
     def beds(self, rows, more):
         """整支片的底聲。rows：[[哪一種（core.bed_of）, 幾格]]，換地方的時候淡出淡入 0.05 秒，才不會「啪」一聲。more：整支沒人講話的片不會調大聲，底聲自己補那幾 dB。"""

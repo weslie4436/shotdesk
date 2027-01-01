@@ -176,14 +176,16 @@
     hands_up: { label: "雙手舉高", lean: 0, lh: [0.19, 0.04, 1.02], rh: [0.19, 0.04, 1.02] },
     sit_arms: { label: "坐著，雙手抱胸", sit: 1, lean: -2, lh: [-0.075, 0.13, 0.395], rh: [-0.075, 0.155, 0.42], el: [1, 0.5] },
     fwd: { label: "身體往前傾", lean: 17, hp: -5, lh: [0.12, 0.12, 0.46], rh: [0.12, 0.12, 0.46] },
-    sit_fwd: { label: "坐著，身體往前傾", sit: 1, lean: 22, hp: -8, lh: [0.09, 0.24, 0.33], rh: [0.09, 0.24, 0.33] }
+    sit_fwd: { label: "坐著，身體往前傾", sit: 1, lean: 22, hp: -8, lh: [0.09, 0.24, 0.33], rh: [0.09, 0.24, 0.33] },
+    slam: { label: "站著，一手拍在桌上", lean: 15, hp: -3, lh: [0.15, 0.06, 0.47], rh: [0.06, 0.34, 0.53] },
+    slap: { label: "站著，一巴掌打過去", lean: 9, hp: 2, lh: [0.15, 0.02, 0.48], rh: [-0.03, 0.33, 0.84] }
   });
   /* 哪裡都做得出來的姿勢，給自己拍的場景用。其他的要有主播台 */
-  PV.ANY = ["stand", "stand_talk", "stand_phone", "phone_up", "walk", "wave", "carry", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd", "sit", "sit_phone", "sit_phone_up", "sit_eat", "sit_reach", "sit_hold", "sit_cover", "sit_wipe", "sit_mic", "sit_belly", "sit_fwd", "sit_wave", "sit_drink", "sit_arms", "arms", "phone_ear", "drink", "eat", "bow", "hands_up", "jacket_a", "jacket_b", "roll"];
+  PV.ANY = ["stand", "stand_talk", "stand_phone", "phone_up", "walk", "wave", "carry", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd", "slam", "slap", "sit", "sit_phone", "sit_phone_up", "sit_eat", "sit_reach", "sit_hold", "sit_cover", "sit_wipe", "sit_mic", "sit_belly", "sit_fwd", "sit_wave", "sit_drink", "sit_arms", "arms", "phone_ear", "drink", "eat", "bow", "hands_up", "jacket_a", "jacket_b", "roll"];
   for (const k in POSE) POSE[k] = { ...P0, ...POSE[k], key: k };
   /* 手上有事、又要看旁邊的人：同一個姿勢，頭多轉過去。代號後面加 _l（自己的左邊）或 _r（自己的右邊），of 是原本那個 */
   PV.both = (list, keys) => { for (const k of keys) for (const [e, s, w] of [["_l", 1, "左"], ["_r", -1, "右"]]) list[k + e] = { ...list[k], key: k + e, of: k, label: list[k].label + "，頭轉向自己的" + w + "邊", hy: (list[k].sit ? 42 : 50) * s, twist: (list[k].sit ? 8 : 10) * s }; };
-  PV.both(POSE, ["wave", "sit_wave", "stand_desk", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd"]);
+  PV.both(POSE, ["wave", "sit_wave", "stand_desk", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd", "slam", "slap"]);
   /* 這個位置做得出來的姿勢：要有椅子才能坐，要有桌子手才有地方放 */
   PV.posesAt = (m) => Object.values(POSE).filter((p) => (m.sit || !p.sit) && (!p.at || p.at.includes(m.id)));
   /* 同一間的位置。在更衣室拍的機位，人只能在更衣室 */
@@ -382,15 +384,16 @@
     return b.at[2] - b.size[2] / 2 < floor + 1.5 && b.at[2] + b.size[2] / 2 > floor + 0.25 && Math.max(Math.abs(dx * c - dy * s) - b.size[0] / 2, Math.abs(dx * s + dy * c) - b.size[1] / 2) < 0.17;
   });
   /* 兩個站著的人派到同一個位置會疊成一團：後面那個讓開半步。撞到東西的不要；在這個機位不擋到別人最重要，再來是整個人都在畫面裡。
-     一樣好的看其他機位哪一邊好拍，換機位才不會跳到另一邊。way 是劇本有說從哪一邊來（棚裡的方向，幾度），看得到臉就站那一邊。done 是已經站好的人，cams 是這個場景全部的機位，parts 是家具和牆，inside(x, y) 是還在不在房間裡 */
+     一樣好的看其他機位哪一邊好拍，換機位才不會跳到另一邊。way 是劇本有說從哪一邊來（棚裡的方向，幾度），看得到臉就站那一邊。done 是已經站好的人 [x, y, 頭頂多高]，cams 是這個場景全部的機位，parts 是家具和牆，inside(x, y) 是還在不在房間裡 */
   PV.aside = (at, yaw, done, cam, cams, parts, inside, floor = 0, way) => {
     const gap = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]), hit = PV.hits(parts, floor);
     if (!done.some((q) => gap(at, q) < 0.4)) return at;
     /* 在一個機位看起來好不好：跟最近的人在畫面上隔幾公尺、離畫面邊幾公尺 */
     const rate = (c, p) => {
-      const on = (q) => PV.project(c, 480, 864, [q[0], q[1], floor + 1.3]), s = on(p), m = PV.scale(c, 480, 864) / s.z;
+      const on = (q, z = floor + 1.3) => PV.project(c, 480, 864, [q[0], q[1], z]), s = on(p), m = PV.scale(c, 480, 864) / s.z, neck = on(p, floor + 1.4).y;
       if (s.z < 0.3) return 0;
-      const apart = Math.min(0.3, ...done.map((q) => Math.abs(on(q).x - s.x) / m)), edge = Math.min(s.x, 480 - s.x) / m;
+      /* 隔一段距離、坐在前面的人，頭頂比他的脖子低：只擋到身體，臉還看得到，不用讓。（真的跑過：第一排學生的後腦勺讓老師不肯站左邊，被擠到畫面外面只剩半個人） */
+      const apart = Math.min(0.3, ...done.filter((q) => gap(p, q) < 1.2 || !(on(q, q[2]).y > neck)).map((q) => Math.abs(on(q).x - s.x) / m)), edge = Math.min(s.x, 480 - s.x) / m;
       return (apart === 0.3 ? 20 : apart * 10) + 10 * Math.min(1, Math.max(0, (edge + 0.12) / 0.32));
     }, others = cams.filter((c) => { const s = PV.project(c, 480, 864, [at[0], at[1], floor + 1.3]); return s.z > 0.35 && s.x > 0 && s.x < 480 && s.y > 0 && s.y < 864; });
     let best = at, most = -1;
@@ -438,7 +441,7 @@
     M.z = 0;
     if (main && real) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
     const done = [], solid = set.parts.filter((x) => !x.extra), hit = PV.hits(solid, 0), roomy = (x, y) => [set.room, set.side].some((r) => r && x > r.x[0] + 0.2 && x < r.x[1] - 0.2 && y > r.y[0] + 0.2 && y < r.y[1] - 0.2);
-    const poseOf = (q) => (typeof q.pose === "string" ? POSE[q.pose] : q.pose) || POSE.stand;
+    const poseOf = (q) => (q.as ? q.as.pose : typeof q.pose === "string" ? POSE[q.pose] : q.pose) || POSE.stand;
     for (const i of PV.order(people, (q) => !q.at && poseOf(q).sit > 0.5, (q) => !!poseOf(q).near)) {
       const q = people[i], m = q.at ? { at: q.at, yaw: 0, sit: false } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = poseOf(q);
       const yaw = q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw;
@@ -448,10 +451,11 @@
       const up = m.sit ? 1 - pose.sit : 0, k = up * 0.42, to = m.up || [m.at[0], m.at[1] + 0.1];      // 站起來的時候人往後讓一點，椅子往後滑
       M.o = 255;
       if (m.sit && !m.seat && !seated.has(m.id)) { PV.chair(M, set, q.who, [m.at[0] + Math.sin(m.yaw * D) * k, m.at[1] - Math.cos(m.yaw * D) * k], m.yaw); seated.add(m.id); }
-      const spot = [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], p = q.at || pose.sit > 0.5 ? spot : PV.aside(spot, m.yaw, done, cam, set.cams.filter((c) => (c.room || "") === (m.room || "")), solid, roomy, 0, q.way);
-      const as = pose.near ? PV.toEar(q.who, pose, p, yaw, here, M.spots.filter(Boolean), (x) => roomy(...x) && !hit(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: p, yaw };
-      done.push(as.at); M.o = i + 1;
-      M.spots[i] = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : yaw, here);
+      const spot = [mix(m.at[0], to[0], up), mix(m.at[1], to[1], up)], p = q.as || q.at || pose.sit > 0.5 ? spot : PV.aside(spot, m.yaw, done, cam, set.cams.filter((c) => (c.room || "") === (m.room || "")), solid, roomy, 0, q.way);
+      const as = q.as || (pose.near ? PV.toEar(q.who, pose, p, yaw, here, M.spots.filter(Boolean), (x) => roomy(...x) && !hit(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: p, yaw: q.yaw === undefined || q.yaw === null ? m.yaw : yaw });
+      M.o = i + 1;
+      M.spots[i] = { ...PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : yaw, here), as: { ...as, z: 0 } };
+      done.push([as.at[0], as.at[1], M.spots[i].top]);
     }
     M.z = 0; M.o = 0;
     if (main && !seated.has("seat")) PV.chair(M, set, EMPTY, main.at, main.yaw + EMPTY.turn);
@@ -472,10 +476,13 @@
     return { x: w / 2 + (dot(q, B.r) / z) * F, y: h / 2 - (dot(q, B.u) / z) * F, z };
   };
 
-  /* ---------- 畫出來。回傳灰階畫面和深度。only：只留人，被棚裡東西擋住的地方也是透明的，拿去貼在空景圖上 ---------- */
+  /* ---------- 畫出來。回傳灰階畫面和深度。only：只留人，被棚裡東西擋住的地方也是透明的，拿去貼在空景圖上 ----------
+     同一個機位連著畫很多張（看分鏡的走位）：先用 empty 畫一次只有房間的，再把它放進 base，之後每張只畫人、只補人旁邊那一圈，
+     比整張重畫快三倍，畫出來一模一樣（tests/stage.js 有比） */
   PV.render = (M, cam, w, h, opt = {}) => {
+    const base = opt.base || null; let px0 = Infinity, py0 = Infinity, px1 = -1, py1 = -1;      /* 人佔到的範圍 */
     const ss = opt.ss || 2, W = w * ss, Hh = h * ss, F = PV.scale(cam, W, Hh), B = PV.basis(cam, opt.shake);
-    const zb = new Float32Array(W * Hh), lum = new Float32Array(W * Hh).fill(0.3), own = opt.only || opt.ids ? new Uint8Array(W * Hh) : null, near = 0.06;
+    const zb = base ? base.zb.slice() : new Float32Array(W * Hh), lum = base ? base.lum.slice() : new Float32Array(W * Hh).fill(0.3), own = opt.only || opt.ids ? new Uint8Array(W * Hh) : null, near = 0.06;
     const L1 = unit([-0.62, -0.62, 0.62]), L2 = unit([0.7, -0.6, 0.35]), L3 = unit([0.1, 0.85, 0.5]);
     const lit = opt.light === "L3" ? [0.12, 0.3, 0.1, 0.32] : opt.light === "L2" ? [0.34, 0.26, 0.14, 0.44] : [0.56, 0.2, 0.18, 0.36];
     /* 更衣室：頭上一片平板燈，鏡子旁一排燈泡。不跟著棚燈變，只有收工的時候燈泡關掉 */
@@ -493,6 +500,7 @@
       if (Math.abs(area) < 1e-6) return;
       const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx))), y0 = Math.max(0, Math.floor(Math.min(ay, by, cy))), y1 = Math.min(Hh - 1, Math.ceil(Math.max(ay, by, cy)));
       if (x0 > x1 || y0 > y1) return;
+      if (base) { if (x0 < px0) px0 = x0; if (x1 > px1) px1 = x1; if (y0 < py0) py0 = y0; if (y1 > py1) py1 = y1; }
       const ia = 1 / a[2], ib = 1 / b[2], ic = 1 / c[2], inv = 1 / area;
       for (let y = y0; y <= y1; y++) {
         const py = y + 0.5;
@@ -508,6 +516,7 @@
       }
     };
     for (let i = 0, t = 0; i < vv.length; i += 3, t++) {
+      if (base ? !M.own[t] : opt.empty && M.own[t]) continue;
       const tone = M.tone[t], flat = M.flat[t], P = [];
       let out = 0;
       for (let j = 0; j < 3; j++) {
@@ -528,8 +537,9 @@
     }
     if (opt.ids) return { w: W, h: Hh, own, zb };
     /* 縫隙變暗（看得出東西有貼在一起），邊緣加細線（縮圖也看得清楚） */
-    const out = new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = new Float32Array(w * h);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const out = base ? new Uint8ClampedArray(base.data) : new Uint8ClampedArray(w * h * 4), depth = opt.depth ? new Float32Array(w * h) : null, ao = base ? base.ao.slice() : new Float32Array(w * h);
+    const part = (m) => (!base ? [0, 0, w, h] : px1 < 0 ? [0, 0, 0, 0] : [Math.max(0, Math.floor(px0 / ss) - m), Math.max(0, Math.floor(py0 / ss) - m), Math.min(w, Math.ceil((px1 + 1) / ss) + m), Math.min(h, Math.ceil((py1 + 1) / ss) + m)]), [ax0, ay0, ax1, ay1] = part(28), [ox0, oy0, ox1, oy1] = part(31);      /* 變暗最遠看到 26 點以外 */
+    for (let y = ay0; y < ay1; y++) for (let x = ax0; x < ax1; x++) {
       const cx = x * ss + (ss >> 1), cy = y * ss + (ss >> 1), zi = zb[cy * W + cx];
       if (!zi) continue;
       const z = 1 / zi, spin = (((x & 3) * 4 + (y & 3) * 7) % 16) / 16;      // 每格轉一點角度，再抹平，才不會有一圈一圈的假影
@@ -547,7 +557,7 @@
       }
       ao[y * w + x] = seen ? (occ * 10) / seen : 0;
     }
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    for (let y = oy0; y < oy1; y++) for (let x = ox0; x < ox1; x++) {
       let s = 0, zi = 0, hit = 0, o = 0, m = 0;
       for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) { const k = (y * ss + j) * W + x * ss + i; if (zb[k] && (!own || own[k])) { s += lum[k]; hit++; } zi += zb[k]; }
       s = hit ? s / hit : 0; zi /= ss * ss;
@@ -559,7 +569,15 @@
       const q = Math.pow(Math.max(0, s * (1 - Math.min(0.5, (o / m) * 0.115)) * (1 - line)), 0.92) * 255, i4 = (y * w + x) * 4;
       out[i4] = q; out[i4 + 1] = q; out[i4 + 2] = q * 1.004; out[i4 + 3] = opt.clear || own ? (255 * hit) / (ss * ss) : 255;
     }
-    return { w, h, data: out, depth };
+    return { w, h, data: out, depth, ...(opt.empty ? { zb, lum, ao } : {}) };
+  };
+  /* 攝影棚同一個機位連著畫很多張：回傳 (cast) => 圖。主播的椅子跟著坐的人，有人坐、沒人坐，房間各畫一張。其他場景是 sets.js 的 kit.film */
+  PV.film = (set, cam, light, w, h, ss) => {
+    const rooms = new Map();
+    return (cast) => {
+      const M = PV.scene(set, cast, cam, light), key = cast.some((q) => q.mark === "seat"); if (!rooms.has(key)) rooms.set(key, PV.render(M, cam, w, h, { ss, light, empty: true }));
+      const img = PV.render(M, cam, w, h, { ss, light, base: rooms.get(key) }); img.spots = M.spots; return img;
+    };
   };
   /* 站位圖裡每個人在畫面的哪裡。跟著圖一起交給機器，它才不用猜左邊那個灰模是誰。一個人一列，順序跟 people 一樣，整個人都拍不到的是 null：
      x、y 頭在哪裡（0 到 1；頭沒入鏡，就是看得到的那一塊的中間），far 離鏡頭幾公尺，m 他那裡一公尺佔畫面高的幾成（要把他從圖裡裁出來用），size 佔畫面幾成，head 頭看得到幾成（在畫面外、被東西或別人擋住都會變少），out 頭是不是在畫面外，torso 看不看得到胸口，

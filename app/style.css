@@ -253,3 +253,10 @@ th:first-child, td:first-child { padding-left: 14px; } th:last-child, td:last-ch
 }
 .digits { display: inline-flex; overflow: hidden; }
 @media (prefers-reduced-motion: no-preference) { button { transition: background-color .12s; } .digits > span { transition: transform .18s ease-out, opacity .18s; } @starting-style { .digits.live > span { transform: translateY(60%); opacity: 0; } } .cells .run b { transition: height .4s linear; } .side.open { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .4; } } }
+
+/* ---------- 看分鏡：整個畫面，圖越大越好 ---------- */
+dialog.show-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; overflow: hidden; } .show-box > .in { padding: 0; height: 100%; display: block; }
+.show { height: 100%; display: flex; flex-direction: column; } .show-pic { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; background: #111110; } .show-pic canvas { display: block; touch-action: manipulation; }
+.show-bar { flex: none; background: var(--bar); border-top: 1px solid var(--line); padding: 8px 14px calc(8px + env(safe-area-inset-bottom)); display: grid; gap: 6px; }
+@media (max-width: 719px) { .show-bar { padding-left: 10px; padding-right: 10px; } .show-bar > .row { gap: 3px; } }
+.show-line { position: relative; height: 16px; display: flex; align-items: center; } .show-line i { position: absolute; top: 1px; width: 1px; height: 14px; background: var(--ink3); pointer-events: none; }

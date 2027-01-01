@@ -1156,6 +1156,8 @@ POSE = {
     "sit_arms": "sits with the arms crossed over the chest",
     "fwd": "stands leaning the upper body forward",
     "sit_fwd": "sits leaning the upper body forward",
+    "slam": "stands leaning forward with one palm slammed down flat on the desk",
+    "slap": "stands with one arm swung across at face height, palm open",
     # 學校、銀行、辦公室、店面才有的
     "write_board": "stands writing on the blackboard with a raised arm",
     "lean_rail": "stands leaning on the railing with both hands, looking out",
@@ -1194,7 +1196,7 @@ POSE = {
     "sit_turn": "sits with the upper body turned around, talking to someone behind",
 }
 # 手上有事、頭轉向旁邊：代號後面多 _l、_r，跟網頁的 PV.both 同一份。做的事一樣，臉朝哪邊由 facing() 寫
-for _k in ("wave", "sit_wave", "stand_desk", "counter", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd"):
+for _k in ("wave", "sit_wave", "stand_desk", "counter", "reach", "sit_reach", "hold", "sit_hold", "phone_up", "sit_phone_up", "mic", "sit_mic", "belly", "sit_belly", "fwd", "sit_fwd", "slam", "slap"):
     for _e, _s in (("_l", 1), ("_r", -1)):
         POSE[_k + _e], HEAD[_k + _e] = POSE[_k], (50 if _k.startswith("sit") else 60) * _s
 # 沒有空景照片的時候，每個場景是什麼地方、三種燈光是什麼樣子（specs/ 的 lights）。"" 是整個場景，前面寫機位的是裡面另外一間

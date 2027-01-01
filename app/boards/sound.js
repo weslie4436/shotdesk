@@ -11,11 +11,17 @@
   SD.now = (t) => { const s = SD.scene(); if (!s) return ""; const l = s.lines.filter((x) => t >= x.at && t < x.at + x.dur).map((x) => x.id), c = s.cuts.find((x) => t >= x.in && t < x.out); return l.join() + "/" + (c ? c.id : ""); };
   const hot = (id) => SD.sound.playing && (SD.sound.now || "").split("/")[0].split(",").includes(id);
 
+  /* 放進聲音：list 是 [{ id 哪一句, dur, audio, src }]。排好之後沒動過的，照真的長度重切一次（SD.recut），cut 才會在 3 到 5 秒；動過的只把後面整串推開 */
+  const give = SD.giveSounds = (s, list, label) => SD.edit(label, (f) => {
+    const sc = f.scenes.find((x) => x.id === s.id), of = (g) => sc.lines.find((y) => y.id === g.id), all = list.filter(of);
+    if (!SD.recut(sc, all, A.lib.people, SD.usedCuts(sc), SD.hallOf(sc), SD.follow)) for (const g of all) { const x = of(g); x.audio = g.audio; x.src = g.src; if (Math.abs(g.dur - x.dur) > 0.01) SD.setDur(sc, g.id, g.dur); }
+    for (const g of all) SD.ladder.sameVoice(A.film, of(g));
+  });
   /* 換掉一句的聲音：長度跟著真的聲音走，後面整串一起推 */
   const useSound = (s, l, id, dur, src) => {
     const now = (A.film.scenes.find((x) => x.id === s.id) || s).lines.find((x) => x.id === l.id), d = dur - (now || l).dur;
     if (!now) return SD.say("錄好了，但那一句已經刪掉，就沒有放進去");
-    SD.edit("換聲音", (f) => { const sc = f.scenes.find((x) => x.id === s.id), x = sc.lines.find((y) => y.id === l.id); x.audio = id; x.src = src; if (Math.abs(d) > 0.01) SD.setDur(sc, l.id, dur); SD.ladder.sameVoice(A.film, x); });
+    give(s, [{ id: l.id, dur, audio: id, src }], "換聲音");
     if (Math.abs(d) > 0.05) SD.say(`這句${d > 0 ? "變長" : "變短"} ${Math.abs(d).toFixed(1)} 秒，後面的台詞和切點一起跟著移了`);
   };
   SD.useSound = useSound;
@@ -73,14 +79,19 @@
   /* 往哪邊講。平常兩個人互相看不用寫；劇本指定了「（對小安）」就寫出來 */
   const toWho = (l) => (!l.to || l.to === l.who ? "" : SD.who(l.to) ? SD.nameOf(l.to) : l.to), way = (l) => (l.kind !== "say" ? "" : l.face !== "mate" ? SD.FACE[l.face].label : toWho(l) && "對" + toWho(l));
   const stale = (l) => !!l.audio && !same(l, l.audio);
-  const readFor = (s, l) => SD.mediaOf(full(s, l), "voice").filter((m) => /_V\d+$/.test(m.id) && same(l, m.id));
+  const readFor = SD.readsOf = (s, l) => SD.mediaOf(full(s, l), "voice").filter((m) => /_V\d+$/.test(m.id) && same(l, m.id));
+  /* 好幾個版本先用哪一個：機器聽過一遍，沒標「可能唸錯」的先用，都有標就用標最少的，一樣多用先唸的。其他版本都留著，點那一句可以換 */
+  const best = SD.bestRead = (list) => { const n = (m) => [...(m.off || "")].length; return list.reduce((a, m) => (a && n(a) <= n(m) ? a : m), null); };
+  /* 還沒有聲音、或詞改過的那幾句 */
+  const unsaid = SD.unsaid = (s) => s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l)) && (l.text || "").trim());
   const putVoices = (s, list) => {
-    edit("放進機器唸的聲音", (sc) => { for (const { l, m } of list) { const x = sc.lines.find((y) => y.id === l.id); if (!x) continue; x.audio = m.id; x.src = "tts"; if (Math.abs(m.dur - x.dur) > 0.01) SD.setDur(sc, x.id, m.dur); SD.ladder.sameVoice(A.film, x); } });
+    give(s, list.map(({ l, m }) => ({ id: l.id, dur: m.dur, audio: m.id, src: "tts" })), "放進機器唸的聲音");
     SD.say(`放進 ${list.length} 句，切點跟著聲音移了`, { label: "復原", run: SD.undo });
   };
   const voices = (s) => {
+    if (SD.auto.busy(s)) return null;                       /* 自動接下去的時候，上面那一行在講 */
     const need = s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l))), jobs = A.jobs.filter((j) => j.kind === "voice" && j.scene === s.id && going(j));
-    const ready = need.map((l) => ({ l, m: readFor(s, l)[0] })).filter((x) => x.m), rest = need.filter((l) => !readFor(s, l).length && !jobs.some((j) => j.line === l.id) && (l.text || "").trim()), old = rest.filter(stale).length;
+    const ready = need.map((l) => ({ l, m: best(readFor(s, l)) })).filter((x) => x.m), rest = need.filter((l) => !readFor(s, l).length && !jobs.some((j) => j.line === l.id) && (l.text || "").trim()), old = rest.filter(stale).length;
     if (!ready.length && !jobs.length && !rest.length) return null;
     const words = [ready.length && `機器唸好 ${ready.length} 句，還沒放進去`, jobs.length && (SD.home && SD.home.on() ? (jobs.every((j) => j.away) ? `${jobs.length} 句${jobs.every((j) => j.sent) ? "交給雲端錄了，錄好會出現在這裡" : "等交給雲端錄（這台沒有聲音引擎）"}` : `還在唸 ${jobs.length} 句`) : `${jobs.length} 句等電腦接上再唸`), rest.length && `${rest.length} 句還沒有聲音${old ? `（${old} 句是詞改過了）` : ""}`].filter(Boolean).join("，");
     return h("div", { class: "row wrap bar", key: "voices" }, h("span", { class: "grow sm" }, words), ready.length > 0 && SD.btn("放進去", () => putVoices(s, ready), { pri: true }), rest.length > 0 && SD.btn(`請機器唸 ${rest.length} 句`, () => { for (const l of rest) SD.addJob("voice", { scene: s.id, line: l.id }); SD.say(SD.home && SD.home.on() ? "排進去了，唸好會在這裡問你" : "記下來了，電腦接上後會唸"); }));
@@ -95,7 +106,7 @@
       h("tbody", null, [...s.lines].sort((a, b) => a.at - b.at).map((l) => {
         const who = l.name || (l.who ? SD.nameOf(l.who) : ""), kind = l.kind === "say" ? null : KIND[l.kind];
         const play = SD.btn("", (e) => { e.stopPropagation(); if (SD.sound.solo === l.id) SD.sound.stop(); else SD.guard(SD.sound.one(l)); }, { icon: "play", bare: true, title: "只聽這句" });
-        const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) ? "warn" : "dim") }, aged(l, l.audio) || SRC[l.src] || "")) : h("span", { class: "dim3 sm nw" }, l.kind === "say" ? "還沒有" : "可不放");
+        const sound = l.audio ? h("span", { class: "row g4" }, play, !A.film.demo && h("span", { class: "sm nw " + (stale(l) || (A.media.get(l.audio) || {}).off ? "warn" : "dim") }, aged(l, l.audio) || ((A.media.get(l.audio) || {}).off ? "可能唸錯" : SRC[l.src]) || "")) : h("span", { class: "dim3 sm nw" }, l.kind === "say" ? "還沒有" : "可不放");
         const pick = { class: "pickable" + (hot(l.id) ? " now" : ""), "aria-selected": String(A.ui.line === l.id), key: l.id, onclick: () => { SD.go({ line: l.id, sheet: small }); if (!SD.sound.playing) { SD.sound.seek(l.at); SD.draw(); } } };
         if (slim) return h("tr", pick, h("td", { class: "dim sm nw" }, SD.tc(l.at)), h("td", { style: "width:100%" }, h("span", { class: "dim sm" }, [kind || who, l.kind === "say" && (l.how !== "chat" || l.mood) && tell(l), way(l)].filter(Boolean).join("，")), h("br"), SD.saidText(l)), h("td", null, l.audio ? play : h("span", { class: "dim3 sm nw" }, l.dur.toFixed(1) + " 秒")));
         return h("tr", pick, h("td", { class: "dim nw" }, SD.tc(l.at)), h("td", { class: "nw" }, kind ? h("span", { class: "dim" }, kind) : who), h("td", { style: "width:100%" }, SD.saidText(l)), h("td", { class: "dim" }, h("div", { class: "tell" }, l.kind === "say" ? tell(l) : "")), h("td", { class: "nw dim" }, way(l)), h("td", { class: "r nw" + (l.audio ? "" : " dim3") }, l.audio ? "" : "約 ", l.dur.toFixed(1)), h("td", null, sound));
@@ -107,7 +118,7 @@
     return [
       h("div", { class: "head" }, SD.sceneName(s),
         !small && s.cuts.length > 0 && h("span", { class: "dim" }, `${s.cuts.length} 個 cut，${SD.sceneEnd(s).toFixed(1)} 秒`), notes.length > 0 && SD.btn(notes.length + " 個提醒", () => SD.ask(() => [h("h2", null, "提醒"), h("ul", { class: "col" }, notes.map((n) => h("li", null, n.text))), h("p", { class: "dim" }, "都只是提醒，不會擋你。"), h("div", { class: "acts" }, SD.btn("知道了", SD.shut, { pri: true }))]), { icon: "warn", bare: true }),
-        h("span", { class: "end row" }, add)),
+        h("span", { class: "end row" }, s.cuts.length > 0 && SD.btn(small ? "" : "看分鏡", () => SD.reel(s), { icon: "film", title: "大畫面看這一場：灰模跟著聲音走" }), add)), SD.auto.bar(s),
       h("div", { class: "sound" }, list(s), timeline(s))
     ];
   };
@@ -153,7 +164,7 @@
   const waiting = () => {
     const read = new Map();
     for (const m of A.media.values()) if (m.kind === "voice" && /_V\d+$/.test(m.id)) { const k = m.id.replace(/_V\d+$/, ""); read.set(k, [...(read.get(k) || []), m.id]); }
-    return read.size ? A.film.scenes.reduce((n, s) => n + s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l)) && (read.get(full(s, l)) || []).some((id) => same(l, id))).length, 0) : 0;
+    return read.size ? A.film.scenes.filter((s) => !SD.auto.busy(s)).reduce((n, s) => n + s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l)) && (read.get(full(s, l)) || []).some((id) => same(l, id))).length, 0) : 0;
   };
   SD.boards.push({ key: "sound", label: "聽聲音", icon: "sound", view, side, count: waiting });
 })();

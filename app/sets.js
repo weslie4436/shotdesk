@@ -43,7 +43,7 @@
   PV.both(ST.POSE, ["counter"]);
   ST.poseOf = (key) => ST.POSE[key] || PV.POSE[key] || PV.POSE.stand;
   /* 這個站位做得出來的姿勢。有桌面才有「手放桌上」那幾種，站在櫃檯、欄杆、機器前面才有那幾種 */
-  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "phone_up", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry", "stand_paper", "stand_down", "eat", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd"];
+  const FREE = ["stand", "stand_talk", "lean_in", "look_l", "look_r", "stand_phone", "phone_up", "walk", "arms", "phone_ear", "bow", "hands_up", "hold_box", "reach_up", "drink", "wave", "carry", "stand_paper", "stand_down", "eat", "reach", "hold", "cover", "wipe", "mic", "belly", "fwd", "slam", "slap"];
   const SIT = ["sit", "sit_phone", "sit_phone_up", "sit_back", "sit_turn", "sit_rest", "sit_look_l", "sit_look_r", "sit_head", "sit_eat", "sit_drink", "sit_reach", "sit_hold", "sit_cover", "sit_wipe", "sit_mic", "sit_belly", "sit_fwd", "sit_wave", "sit_arms"], DESK = ["sit_hands", "sit_write", "sit_type", "sit_cup", "sit_chin", "sit_call", "sit_nap", "sit_desk_l", "sit_desk_r", "sit_down", "sit_sip"];
   ST.posesAt = (m) => [...(m.does || []), ...(m.sit ? [...(m.top ? DESK : []), ...SIT] : []), ...FREE].flatMap((k, i, l) => (l.indexOf(k) === i ? [k] : [])).flatMap((k, i, l) => (i < l.length - 1 ? [k] : [k, ...l.flatMap((x) => [x + "_l", x + "_r"]).filter((x) => (ST.POSE[x] || PV.POSE[x] || {}).of)])).map(ST.poseOf);
 
@@ -134,17 +134,16 @@
       else M.box(b.at, b.size, tone, b.turn || 0, own || b.light === true || (b.light || []).includes(light) ? 1 : 0);
     }
     const done = [], solid = ST.open(set).filter((b) => !b.only), roomy = (x, y) => set.rooms.some((r) => x > r.x[0] + 0.15 && x < r.x[1] - 0.15 && y > r.y[0] + 0.15 && y < r.y[1] - 0.15);
-    const pick = (q) => (typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand);
+    const pick = (q) => (q.as ? q.as.pose : typeof q.pose === "string" ? ST.poseOf(q.pose) : q.pose || PV.POSE.stand);
     for (const i of PV.order(people, (q) => !q.at && pick(q).sit > 0.5, (q) => !!pick(q).near)) {
       const q = people[i], m = q.at ? { at: q.at, yaw: 0 } : set.marks.find((x) => x.id === q.mark) || set.marks[0], pose = pick(q);
-      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, solid, roomy, m.z || 0, q.way), from = M.v.length;
-      const as = pose.near ? PV.toEar(q.who, pose, up, m.yaw, here, M.spots.filter(Boolean).map((s) => ({ yaw: s.yaw, head: [s.head[0], s.head[1], s.head[2] - (m.z || 0)] })), (x) => roomy(...x) && !PV.hits(solid, m.z || 0)(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: up, yaw: m.yaw };
-      done.push(as.at);
+      const here = { seat: { min: m.seat || 0.45, max: m.seat || 0.45 }, desk: { top: m.top || 0.74 } }, spot = m.sit && !pose.sit ? m.up || [m.at[0], m.at[1]] : m.at, up = q.as || q.at || pose.sit ? spot : PV.aside(spot, m.yaw, done, cam, set.cams, solid, roomy, m.z || 0, q.way), from = M.v.length;
+      const as = q.as || (pose.near ? PV.toEar(q.who, pose, up, m.yaw, here, M.spots.filter(Boolean).map((s) => ({ yaw: s.yaw, head: [s.head[0], s.head[1], s.head[2] - (m.z || 0)] })), (x) => roomy(...x) && !PV.hits(solid, m.z || 0)(...x) && !done.some((d) => Math.hypot(d[0] - x[0], d[1] - x[1]) < 0.4)) : { pose, at: up, yaw: q.yaw === undefined || q.yaw === null ? m.yaw : q.yaw }), z = q.as ? q.as.z : m.z || 0;      /* as：已經算好站哪裡、擺什麼姿勢（看分鏡的中間格，reel.js） */
       M.o = i + 1;                                           // 第幾個人。貼到空景圖上的時候只留人
       const s = PV.figure(M, q.top ? { ...q.who, top: q.top } : q.who, as.pose, as.at, q.yaw === undefined || q.yaw === null ? as.yaw : q.yaw, here);
-      lift(M, from, m.z);
-      if (m.z) { s.top += m.z; for (const k of ["head", "chest"]) s[k] = [s[k][0], s[k][1], s[k][2] + m.z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + m.z]); }
-      M.spots[i] = { ...s, foot: [as.at[0], as.at[1], m.z || 0], mark: m.id };
+      lift(M, from, z);
+      if (z) { s.top += z; for (const k of ["head", "chest"]) s[k] = [s[k][0], s[k][1], s[k][2] + z]; s.hands = s.hands.map((h) => [h[0], h[1], h[2] + z]); }
+      M.spots[i] = { ...s, foot: [as.at[0], as.at[1], z], mark: m.id, as: { ...as, z } }; done.push([as.at[0], as.at[1], s.top]);
     }
     M.o = 0;
     return M;
@@ -153,9 +152,10 @@
   const GRAY = { L1: [1, "L1", 1.6], L2: [0, "L1", 0.95], L3: [1, "L3", 0.8] };
   /* 窗外和沒有東西的地方補上天色。opt.only：只要人，其他地方留透明，拿去貼在空景圖上 */
   ST.render = (set, people, cam, light, w, h, opt = {}) => {
-    const [zone, as, lift] = GRAY[light] || GRAY.L1, M = ST.scene(set, people, cam, light);
+    const [zone, as, lift] = GRAY[light] || GRAY.L1, M = ST.scene(set, people, cam, light, !!opt.base);
     M.zone.fill(zone);
-    const img = PV.render(M, cam, w, h, { ss: 2, light: as, ...opt, clear: true }), sky = 255 * (both(set.sky, light) || 0.1), d = img.data;
+    const img = PV.render(M, cam, w, h, { ss: 2, light: as, ...opt, clear: true }); if (opt.empty) return img;
+    const sky = 255 * (both(set.sky, light) || 0.1), d = img.data;
     const curve = Array.from({ length: 256 }, (_, v) => 255 * (lift >= 1 ? 1 - Math.pow(1 - v / 255, lift) : Math.pow(v / 255, 1 / lift)));
     for (let i = 0; i < d.length; i += 4) { const a = opt.only ? 1 : d[i + 3] / 255; for (let j = 0; j < 3; j++) d[i + j] = curve[d[i + j]] * a + sky * (1 - a); if (!opt.only) d[i + 3] = 255; }
     img.spots = M.spots;
@@ -213,9 +213,10 @@
       S: set, states: set.lights, pose: ST.poseOf, poses: ST.posesAt, marks: (cam) => ST.marksOf(set, cam), fits: () => true,
       sees: (cam, id) => ST.marksOf(set, cam).some((m) => m.id === id && !m.out), head: (cam, id, tall) => { const key = [set.id, cam, id, tall || 0].join("|"); if (heads.has(key)) return heads.get(key); const c = set.cams.find((x) => x.id === cam), m = set.marks.find((x) => x.id === id), ok = !!c && !!m && ST.look(set, c, "L1", { who: tall ? { ...MID, height: tall } : MID, mark: id, pose: m.sit && !tall ? "sit" : "stand" }).in; heads.set(key, ok); return ok; }, side: (cam, id) => PV.side(set, cam, id),
       spare: (cam) => { const c = set.cams.find((x) => x.id === cam) || set.cams[0], show = c.show || []; return [...show.map((q) => [q[1], q[2]]), ...ST.marksOf(set, cam).filter((m) => !show.some((q) => q[1] === m.id)).map((m) => [m.id])]; },
-      scene: (cast, cam, light) => ST.scene(set, cast, cam, light),
+      scene: (cast, cam, light, bare) => ST.scene(set, cast, cam, light, bare),      /* bare：只要人站哪裡，不搭房間 */
       render: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss }),
-      over: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss, only: true })
+      over: (cast, cam, light, w, h, ss) => ST.render(set, cast, cam, light, w, h, { ss, only: true }),
+      film: (cam, light, w, h, ss) => { const base = ST.render(set, [], cam, light, w, h, { ss, empty: true }); return (cast) => ST.render(set, cast, cam, light, w, h, { ss, base }); }
     });
     return kits.get(id);
   };

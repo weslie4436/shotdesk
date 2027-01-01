@@ -303,6 +303,58 @@ class Check(unittest.TestCase):
         self.assertIn(["對面的同事", "座位"], calm)                    # 沒有要動手的（打電話不算），照原本的挑
         self.assertEqual([[c["name"] for c in m[1]] for m in p.menu("他推她一把，用「對面的同事」拍", 99)], [["對面的同事", "座位"]])      # 導演自己講了用哪一台，就照他的
 
+    def classroom(self):
+        """教室的表（網頁在 9:16 算出來的那一份，只留用得到的）。"""
+        sees = {"A": ["teach", "front", "board", "mid"], "A3": ["front", "win", "aisle"], "B": ["win"], "C": ["midr", "cwin"], "D": ["bdoor", "midr", "mid", "front", "last"], "H": ["fdoor"]}
+        return writer.Place({"id": "SET11", "name": "高中教室"}, core.set_of("SET11"), sees, "白天", {"A": ["mid"]}, {"A3": ["win"], "D": ["bdoor", "midr", "mid", "last"]}, {"A": ["front", "board"], "A3": ["aisle"], "C": ["cwin"]})
+
+    def test_everybody_gets_a_seat(self):
+        """真的跑過：教室那場五個人，副導只拿到講台和第一排兩個位子，另外兩個學生站到黑板前面，老師從教室中間冒出來。
+        人比位子多就先分位子：它分得好照它的，漏掉的、坐同一張椅子的程式補；機器跟著補到每張臉都有人拍，再一台拍全部的人、一台拍門口。"""
+        p = self.classroom()
+        pick = next(m for m in p.menu("老師在上課，學生在聊天", 99) if [c["id"] for c in m[1]] == ["A3", "A"])
+        told, may, doors = p.choices(pick)
+        self.assertEqual(doors[0], "前門口", "有機器拍得到他進門的那扇門排第一個，不是走道")
+        for x in ("- 第一排的座位（可以坐）：「從講台看學生」「從講台看全班」看得到臉。伸手碰得到中間的座位。", "- 中間的座位（可以坐）：「從講台看全班」拍得到，臉很小。", "「從講台看全班」一次拍得到：", "從外面進來的門口：前門口、"):
+            self.assertIn(x, told)
+        who = ["F001", "F002", "F003", "F004", "M001"]
+        good = {"F001": ("", "講台上"), "F002": ("", "第一排的座位"), "F003": ("", "中間的座位"), "F004": ("", "隔壁排的座位"), "M001": ("前門口", "講台上")}
+        text = "F001：站在講台上\nF002：坐在第一排的座位\nF003：坐在中間的座位\nF004：坐在隔壁排的座位\n- M001：從前門口走到講台上"
+        self.assertEqual(p.deal(text, who, may, doors, ["M001"]), good)
+        self.assertEqual(p.deal(p.told(good), who, may, doors, ["M001"]), good, "寫給他看的那一句，他改過再讀回來要一樣")
+        for bad in ("", text.replace("中間的座位", "第一排的座位").replace("坐在隔壁排的座位", "坐在樹上")):
+            got = p.deal(bad, who, may, doors, ["M001"])
+            here = [to for way, to in got.values() if not way]
+            self.assertEqual((len(set(here)), got["M001"][0], got["F001"]), (4, "前門口", ("", "講台上")), got)
+            self.assertTrue(all(to in p.sit for to in here[1:]), got)
+        self.assertEqual([c["id"] for c in p.cover(pick[1], good)], ["A3", "A", "D", "C", "H"])
+
+    def test_the_seat_is_written_where_they_first_appear(self):
+        """位子要寫在他看得到的劇本裡，網頁才排得出來。它忘了寫就補上，寫過的不動；只是被看一眼、這台又拍不到的人先不補。"""
+        p, seats = self.classroom(), {"F001": ("", "講台上"), "F002": ("", "第一排的座位"), "F003": ("", "中間的座位"), "F004": ("", "隔壁排的座位"), "M001": ("前門口", "講台上")}
+        got = p.seated("鏡頭：從講台看學生，不動。\n△ F002撥瀏海，看了F001一眼。\n鏡頭：從座位看講台，不動。\n△ F001在講台上寫黑板。\nF003（畫面外左邊）：好無聊。\n鏡頭：從講台看全班，不動。\n△ F003把一包餅乾遞給F004。\nF004：好吃。\n鏡頭：前門口，不動。\n△ M001推門，手上拿著點名簿。", seats)
+        self.assertEqual(got.splitlines()[1::2][:2] + got.splitlines()[6:7], ["△ F002坐在第一排的座位，撥瀏海，看了F001一眼。", "△ F001在講台上寫黑板。", "△ F003坐在中間的座位，F004坐在隔壁排的座位。F003把一包餅乾遞給F004。"])
+        self.assertEqual(got.splitlines()[-1], "△ M001推門，手上拿著點名簿。")
+        self.assertEqual(p.seated(got, seats), got, "補過一次就不會再補")
+        self.assertEqual(p.seated("鏡頭：從講台看學生，不動。\nF002：老師好。", seats).splitlines()[1], "△ F002坐在第一排的座位。", "一開口就是第一次出現：前面補一行")
+        self.assertEqual(p.seated("△ M001瞪著大家。", seats), "△ M001從前門口走進來，瞪著大家。")
+        self.assertEqual(p.seated("△ F002舉手。", seats, ["△ F002坐在第一排的座位。"]), "△ F002舉手。", "前面幾段寫過的不用再寫")
+
+    def test_only_a_crowd_is_seated_first(self):
+        """位子夠就照以前那樣寫，不多問一次。有人是中途才進來的，站到別人旁邊就好，不用多一個位子。"""
+        p = self.classroom()
+        pick, asked = next(m for m in p.menu("老師在上課", 99) if [c["id"] for c in m[1]] == ["A3", "A"]), []
+        seat = lambda who, idea, his="", **plan: self.go().seat(lambda *a, **k: asked.append(a) or "", {"誰": "、".join(who), **plan}, p, pick, who, his, idea)      # noqa: E731
+        self.assertEqual(seat(["F001", "F002"], "老師在上課"), {})
+        self.assertEqual(seat(["F001", "F002", "M001"], "老師在上課，校長走進來"), {})
+        self.assertEqual(asked, [])
+        self.assertEqual(list(seat(["F001", "F002", "F003"], "老師在上課")), ["F001", "F002", "F003"])
+        self.assertEqual(seat(["F001", "F002", "F003", "M001"], "老師在上課", 經過="1. F001 上課；2. M001 走進教室")["M001"][0], "前門口")
+        self.assertEqual(len(asked), 2)
+        self.assertIn("人：F001、F002、F003", asked[0][1])
+        self.assertEqual(seat(["F001", "F002"], "老師在上課", "F001站在黑板前；F002坐在靠窗的座位"), {"F001": ("", "黑板前"), "F002": ("", "靠窗的座位")}, "他自己改過的那格照用")
+        self.assertEqual(len(asked), 2)
+
     def test_place_that_reads_like_a_person(self):
         """銀行的「二號窗口的行員」是位置。寫進句子要加「的位子」，不然它會以為在講人。"""
         bank = core.set_of("SET21")

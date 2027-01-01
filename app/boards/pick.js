@@ -144,7 +144,7 @@
   };
 
   /* ---------- 輸出：家裡的電腦照順序接成一支，還沒通過的 cut 用靜圖頂著 ---------- */
-  const filmName = (m) => `${A.film.title || "還沒取名"}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""} ${m.id.split("_").pop()}`;
+  const filmName = (m) => `${A.film.title || "還沒取名"}${/_SC\d{2}_/.test(m.id) ? " " + m.id.split("_")[1] : ""}${m.board ? " 分鏡" : ""} ${m.id.split("_").pop()}`;      /* board：灰模的分鏡，不是拍好的片 */
   const flaws = (m) => [m.hole && m.hole.length > 0 && `${m.hole.length} 個 cut 還沒通過，先用靜圖頂著：${m.hole.slice(0, 6).join("、")}${m.hole.length > 6 ? "…" : ""}`, m.bare && m.bare.length > 0 && `${m.bare.join("、")} 自己錄的底聲還沒傳到家裡，那幾場先沒有鋪，等一下再接一次`, m.nc > 0 && `有 ${m.nc} 句用了「只准非商用」的聲音，要拿去賺錢的話先換掉`].filter(Boolean);
   /* iPhone、iPad：先整支拿到手上，再交給「分享」。關掉視窗就不拿了 */
   let got = "";
@@ -157,7 +157,7 @@
       SD.save(new Blob(parts, { type: "video/mp4" }), filmName(m) + ".mp4");
     } finally { got = ""; SD.draw(); }
   };
-  const watch = (m) => SD.ask(() => { const src = SD.home.on() ? SD.home.media(m.id) : ""; return [h("h2", null, filmName(m)), src ? h("video", { src, controls: true, playsinline: true, style: "max-width:100%;max-height:66dvh;margin:0 auto;background:#000" }) : h("p", { class: "dim" }, "片子放在家裡的電腦，連上才看得到。"), flaws(m).map((t) => h("p", { key: t, class: "sm warn" }, t)), h("p", { class: "sm dim" }, "放上網的時候要標明是 AI 生成的。"), h("div", { class: "acts" }, src && (SD.apple ? SD.btn(got || "存到這台裝置", () => SD.guard(grab(m, src)), { off: !!got }) : h("a", { class: "btn", href: src + "&save=" + encodeURIComponent(filmName(m) + ".mp4") }, "存到這台裝置")), SD.btn("關掉", SD.shut, { pri: true }))]; });
+  const watch = SD.watchFilm = (m) => SD.ask(() => { const src = SD.home.on() ? SD.home.media(m.id) : ""; return [h("h2", null, filmName(m)), src ? h("video", { src, controls: true, playsinline: true, style: "max-width:100%;max-height:66dvh;margin:0 auto;background:#000" }) : h("p", { class: "dim" }, "片子放在家裡的電腦，連上才看得到。"), flaws(m).map((t) => h("p", { key: t, class: "sm warn" }, t)), h("p", { class: "sm dim" }, "放上網的時候要標明是 AI 生成的。"), h("div", { class: "acts" }, src && (SD.apple ? SD.btn(got || "存到這台裝置", () => SD.guard(grab(m, src)), { off: !!got }) : h("a", { class: "btn", href: src + "&save=" + encodeURIComponent(filmName(m) + ".mp4") }, "存到這台裝置")), SD.btn("關掉", SD.shut, { pri: true }))]; });
   const output = (s) => {
     const done = SD.mediaOf(A.film.id, "film").reverse(), jobs = A.jobs.filter((j) => j.kind === "join" && (j.state === "queued" || j.state === "running")), ask = (scene) => { SD.addJob("join", scene ? { scene } : {}); SD.say(SD.home && SD.home.on() ? "開始接了，好了會出現在這裡" : "記下來了，電腦接上後會接"); };
     return h("div", { class: "out", key: "out" }, h("div", { class: "row wrap" }, h("h3", { class: "grow" }, "輸出"), jobs.length > 0 && h("span", { class: "dim" }, jobs.some((j) => j.state === "running") ? "正在接" : "排進去了"), SD.btn("接這一場", () => ask(s.id), { off: A.film.demo || jobs.some((j) => j.scene === s.id) }), SD.btn("接整支片", () => ask(""), { off: A.film.demo || jobs.some((j) => !j.scene) })),

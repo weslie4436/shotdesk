@@ -205,7 +205,7 @@ step("前半段好、後半段壞：留下前面，後面變成新的 cut 接著
 });
 step("開新片：寫劇本，排時間，切成 3 到 5 秒", async (p) => {
   await p.click('.topbar button[title="換片、開新片、匯出"]'); await p.fill('dialog input[aria-label="片名"]', "測試片"); await p.click("dialog >> text=開始"); await waitDraw(p);
-  await p.waitForFunction(() => SD.app.film.id === "F001");
+  await p.waitForFunction(() => SD.app.film.id === "F001"); await app(p, () => SD.setNight({ auto: false }));      /* 這裡考的是一步一步自己按；一路自己做到底的在後面 */
   await p.fill('.pen > textarea', "△ 她把門推開，探頭看了一下。\n小美（小聲）：有人在嗎？我是來拿昨天忘記的外套。\n老闆（畫面外左邊）：在後面，自己進來拿就好。\n（嘆一口氣）\n小美（累）：好，謝謝，那我自己找喔。");
   await p.waitForFunction(() => /^會拍成/.test(document.querySelector(".seen").innerText)); const plan = await p.locator(".plan li").count(); assert.equal(await app(p, () => SD.scene().cuts.length), 0, "還沒按之前只是先看看"); await p.click("text=照劇本排時間"); await waitDraw(p); assert.equal(await app(p, () => SD.app.ui.board), "sound");
   const s = await app(p, () => { const x = SD.scene(); return { lines: x.lines.length, cuts: x.cuts.map((c) => c.out - c.in), face: x.lines[1].face, how: x.lines[0].how }; }); assert.equal(s.cuts.length, plan, "看到幾個就要排成幾個");
@@ -719,6 +719,92 @@ step("手機：下面只有四件事，其他收在「更多」；在裡面的�
   });
 });
 
+/* 副導和聲音引擎的替身：主機會做的那半，直接把結果放回來。真的主機在 tests/together.js */
+const cast = (q) => app(q, () => SD.editLib("加人", (l) => { for (const [id, name, sex] of [["ACT01", "小美", "F"], ["ACT02", "阿德", "M"]]) if (!l.people.some((x) => x.id === id)) l.people.push({ id, name, sex, age: 30, height: sex === "F" ? 163 : 178, hair: "short", build: {}, img: {}, outfits: [], voice: {} }); }));
+const wrote = (q, text) => app(q, (text) => { const j = SD.app.jobs.find((x) => x.kind === "write"); Object.assign(j, { state: "done", result: text }); SD.app.jobRev++; SD.draw(); }, text);
+const asked = (q) => app(q, () => SD.app.jobs.filter((j) => j.kind === "voice").map((j) => j.line));
+const read = (q, ids, k = 1.6) => app(q, ([ids, k]) => { const s = SD.scene(); for (const id of ids) { const l = s.lines.find((x) => x.id === id), m = SD.full(SD.app.film.id, s.id, id) + "_V01"; SD.app.media.set(m, { id: m, kind: "voice", dur: SD.r2(l.dur * k), text: SD.saidText(l), how: l.how, made: Date.now() }); for (const j of SD.app.jobs.filter((x) => x.kind === "voice" && x.line === id)) SD.dropJob(j.id); } SD.draw(); }, [ids, k]);
+const CLASS = "鏡頭：從座位看講台，固定。\n△ 小美站在講台上，翻開點名簿。\n小美：今天講第三章。\n△ 阿德從前門口走到講台上，手上拿著一張單子。\n阿德：妳這張還沒簽。\n小美（輕聲）：下課再簽，好嗎？\n阿德：現在簽。";
+step("一句話做到底：按一次「交給副導」，場景、時間、配音、照聲音重切都自己接著做；中途關掉再開會接著做，復原回得去", async (p) => {
+  await other(p, "", {}, async (q) => {
+    const step = () => app(q, () => (SD.auto.of(SD.scene()) || {}).step || ""), bar = () => q.innerText(".bar"); await begin(q, "一句話"); await cast(q);
+    await q.fill(".idea textarea", "小美在教室上課，阿德進來要她簽名"); await waitDraw(q); assert.match(await q.innerText(".idea"), /寫完自己接著排時間、配音，做到看得到分鏡/); await q.click("text=交給副導"); await waitDraw(q);
+    assert.deepEqual([await step(), await app(q, () => SD.placeOf(SD.scene()).id)], ["write", "SET11"], "想法講到教室，還沒挑過場景就先選好"); assert.match(await q.innerText(".idea"), /寫好會自己排時間、配音/); assert.match(await q.innerText(".toast"), /場景照想法選了「高中教室/);
+    await wrote(q, CLASS); await q.waitForFunction(() => SD.app.jobs.filter((j) => j.kind === "voice").length === 4); assert.deepEqual([await step(), await app(q, () => [SD.app.jobs.filter((j) => j.kind === "write").length, SD.scene().lines.length, SD.scene().cuts.every((c) => c.cam === "A")])], ["voice", [0, 4, true]]); await waitDraw(q); assert.match(await bar(), /還有 4 句，等電腦接上再配音/);
+    const l = await asked(q), was = await app(q, () => SD.sceneEnd(SD.scene())); await read(q, l.slice(0, 2)); await q.waitForTimeout(1200); assert.deepEqual([await step(), await app(q, () => SD.scene().lines.filter((x) => x.audio).length)], ["voice", 0], "還沒到齊就不放，不然每來一句就重切一次");
+    await q.waitForTimeout(700); await q.reload(); await q.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".bar")); assert.deepEqual([await step(), (await asked(q)).length], ["voice", 2], "關掉再開，接著做"); await read(q, l, 1.9);      /* 聲音檔的紀錄是替身放的，重開就沒了，再放一次 */
+    await q.waitForFunction(() => (SD.auto.of(SD.scene()) || {}).step === "done"); const r = await app(q, () => { const s = SD.scene(); return { voiced: s.lines.every((x) => x.audio && x.src === "tts"), long: s.cuts.map((c) => SD.r2(c.out - c.in)), end: SD.sceneEnd(s), step: SD.app.jobs.length }; });
+    assert(r.voiced && r.end > was + 2); assert(r.long.every((x) => x <= 5.3), "要照真的聲音重切：" + r.long); assert.equal(r.step, 0); await waitDraw(q); assert.match(await bar(), /做好了：\d+ 個 cut，\d+ 秒/); assert.match(await q.innerText(".toast"), /有聲音的分鏡做好了[^]*看分鏡/);
+    await nav(q, "聽聲音"); await waitDraw(q); assert.match(await bar(), /做好了/); await q.click('.bar >> text=知道了'); await waitDraw(q); assert.equal(await q.locator(".bar").count(), 0);
+    await q.keyboard.press("Control+z"); await waitDraw(q); assert.equal(await app(q, () => SD.scene().lines.some((x) => x.audio)), false); await q.waitForTimeout(1000); assert.deepEqual(await asked(q), [], "按了復原，不能又自己開始唸");
+  });
+});
+step("一句話做到底，他中途插手：自己動筆就不蓋、改劇本就停下來等、自己錄的那句就用他的、按「先停」就停；開關在進階設定", async (p) => {
+  await other(p, "", {}, async (q) => {
+    const step = () => app(q, () => (SD.auto.of(SD.scene()) || {}).step || ""); await begin(q, "插手"); await cast(q); await q.fill(".idea textarea", "小美在教室上課，阿德進來要她簽名"); await q.click("text=交給副導"); await waitDraw(q);
+    await q.fill(".pen > textarea", "小美：我自己寫。"); await wrote(q, CLASS); await see(q, ".draft"); await q.waitForFunction(() => !SD.auto.of(SD.scene())); assert.deepEqual([await step(), await app(q, () => SD.scene().script)], ["", "小美：我自己寫。"], "等的時候他自己動筆了，副導那份放旁邊");
+    await q.locator(".draft").getByText("不要", { exact: true }).click(); await q.fill(".pen > textarea", ""); await q.click("text=交給副導"); await wrote(q, CLASS); await q.waitForFunction(() => SD.app.jobs.filter((j) => j.kind === "voice").length === 4);
+    await q.click('.topbar button[title^="復原"]'); await q.waitForFunction(() => !SD.app.jobs.length); assert.deepEqual([await step(), await app(q, () => [SD.scene().script, SD.scene().cuts.length])], ["", ["", 0]], "按一次復原就回到還沒寫，排隊中的配音也收回來");
+    await q.click("text=交給副導"); await q.fill(".pen > textarea", "小美：我自己寫。"); await wrote(q, CLASS); await q.click("text=換掉原本的"); await q.waitForFunction(() => SD.app.jobs.filter((j) => j.kind === "voice").length === 4); assert.equal(await step(), "voice", "按了放進去，後面一樣自己接著做"); const l = await asked(q);
+    await nav(q, "寫戲"); await q.fill(".pen > textarea", CLASS.replace("現在簽。", "現在就簽，我等妳。")); await read(q, l); await q.waitForTimeout(1200); await waitDraw(q); assert.deepEqual([await step(), await app(q, () => SD.scene().lines.some((x) => x.audio))], ["voice", false], "劇本改到一半，不能拿舊的往下做"); assert.match(await q.innerText(".bar"), /劇本改過了/); assert.equal(await q.locator("text=照劇本重排").count(), 1); await nav(q, "聽聲音");
+    await q.click('.bar >> text=照劇本重排'); await q.waitForFunction(() => SD.app.jobs.filter((j) => j.kind === "voice").length === 1); const [last] = await asked(q); assert(!l.includes(last), "改過的那句拿新號碼，不會認到舊的聲音"); assert.equal(await app(q, (id) => SD.scene().lines.find((x) => x.id === id).text, last), "現在就簽，我等妳。"); await waitDraw(q); assert.match(await q.innerText(".bar"), /還有 1 句/);
+    /* 自己錄了那一句 */
+    await app(q, async (id) => { const s = SD.scene(), a = await SD.putMedia({ id: SD.full(SD.app.film.id, s.id, id) + "_R01", kind: "voice", dur: 2.2, name: "我錄的" }, new Blob([new Uint8Array(64)], { type: "audio/wav" })); SD.useSound(s, s.lines.find((x) => x.id === id), a, 2.2, "rec"); }, last);
+    await q.waitForFunction(() => (SD.auto.of(SD.scene()) || {}).step === "done"); assert.deepEqual([await asked(q), await app(q, () => SD.scene().lines.map((x) => x.src))], [[], ["tts", "tts", "tts", "rec"]], "他錄的不用再請機器唸，也不會被換掉");
+    /* 先停 */
+    await nav(q, "寫戲"); await q.fill(".pen > textarea", CLASS.replace("今天講第三章。", "翻到第三章。")); await q.click(".foot >> text=照劇本重排"); await see(q, "dialog"); assert.match(await q.innerText("dialog"), /1 句是你自己錄的，詞改過了/); await q.locator("dialog button", { hasText: /^重排$/ }).click(); await q.waitForFunction(() => SD.app.jobs.some((j) => j.kind === "voice")); await q.click(".bar >> text=先停"); await waitDraw(q); assert.deepEqual([await step(), await asked(q)], ["", []]);
+    await nav(q, "進階設定"); await waitDraw(q); assert.match(await q.innerText(".main"), /寫戲到分鏡/); await app(q, () => SD.setNight({ auto: false })); await app(q, () => { SD.edit("清空", (f) => { const s = f.scenes[0]; s.script = ""; s.lines = []; s.cuts = []; }); }); await nav(q, "寫戲"); await q.click("text=交給副導"); await wrote(q, CLASS); await see(q, ".draft"); await q.waitForTimeout(1000); assert.deepEqual([await step(), await app(q, () => SD.scene().script)], ["", ""], "關掉就是以前那樣，寫好先給他看");
+  });
+});
+step("看分鏡：圖好了自己開始播，人真的走過來，講話的那個名牌反白；開著又按一次不會卡住；手機那排按鈕看得全；存成影片一格都不少", async (p) => {
+  const open = async (q) => { await begin(q, "看分鏡"); await cast(q); await app(q, (text) => { SD.setNight({ auto: false }); SD.setPlace("SET11"); SD.edit("寫", (f) => { f.scenes[0].script = text; }); }, CLASS + "\n△ 阿德把單子收好，從前門口走出去。\n小美（輕聲）：好。\n△ 小美走到黑板前，擦掉一行字。\n小美：我們再來一次。"); await q.click("text=照劇本排時間"); await waitDraw(q); await app(q, () => SD.reel(SD.scene())); await q.waitForFunction(() => SD.sound.playing, null, { timeout: 30000 }); };
+  const pic = (q) => app(q, () => { const c = document.querySelector(".show-pic canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = new Set(); let h = 0; for (let i = 0; i < d.length; i += 404) { n.add(d[i]); h = (h * 31 + d[i]) >>> 0; } return [n.size > 30, h, c.width]; });
+  await other(p, "", {}, async (q) => {
+    await open(q); await q.waitForTimeout(500); const a = await pic(q); assert(a[0], "畫面是空的"); await q.keyboard.press(" "); await waitDraw(q); assert.equal(await app(q, () => SD.sound.playing), false, "空白鍵要停得住");
+    /* 走進來：一開始不在，中間在路上越走越近，最後站好。腳會動，不是用飄的 */
+    const walk = await app(q, () => { const P = SD.reel.test.planOf(SD.scene()), x = P.list.find((y) => y.people.some((m) => !m.a && m.b)), m = x.people.find((y) => !y.a), far = (t) => { const d = SD.reel.test.during(m, t); return d && [Math.hypot(d.as.at[0] - m.b.as.at[0], d.as.at[1] - m.b.as.at[1]), d.as.pose.step || 0]; }; const [t0, t1] = m.go, l = [0.02, 0.25, 0.5, 0.75, 0.98].map((k) => far(t0 + (t1 - t0) * k)); return { before: t0 > x.c.in + 0.1 ? far(x.c.in) : null, l, after: far(x.c.out - 0.02), who: SD.nameOf(m.id), secs: t1 - t0 }; });
+    assert.equal(walk.who, "阿德"); assert.equal(walk.before, null); assert(walk.l[0][0] > 1, "要從門口那邊走過來"); for (let i = 1; i < 5; i++) assert(walk.l[i][0] < walk.l[i - 1][0]); assert(new Set(walk.l.map((x) => x[1].toFixed(2))).size > 2, "腳沒有動"); assert(walk.after[0] < 0.01); assert(walk.secs > 0.8);
+    /* 走出去、畫面上沒人了：走完剛好切，不要留一段空門。走了之後還有人在畫面外講話，就照劇本的時間先走 */
+    const gone = await app(q, () => { const was = SD.scene().script, one = (tail) => { SD.edit("寫", (f) => { const s = f.scenes[0]; s.script = "鏡頭：前門口，不動。\n△ 阿德站在前門口，翻了一頁單子。\n阿德：老師在嗎？\n△ 阿德收起筆，往講台走。" + tail; SD.buildScene(s, SD.app.lib.people, [], SD.hallOf(s)); }); const x = SD.reel.test.planOf(SD.scene()).list.find((y) => y.people.some((m) => m.a && !m.b)), m = x.people.find((y) => !y.b); return [+(x.c.out - SD.reel.test.gone(m)).toFixed(2), SD.scene().lines.filter((l) => l.at > m.go[0] && l.at < x.c.out).length]; }; const r = [one("\n鏡頭：從座位看講台，固定。\n△ 小美站在講台上。\n小美：在。"), one("\n小美（畫面外左邊）：我在這裡，你先進來坐一下。")]; SD.edit("還回去", (f) => { const s = f.scenes[0]; s.script = was; SD.buildScene(s, SD.app.lib.people, [], SD.hallOf(s)); }); return r; });
+    assert(gone[0][0] < 0.12 && gone[0][1] === 0, `走光了還留 ${gone[0][0]} 秒的空畫面`); assert(gone[1][0] > 1 && gone[1][1] === 1, "他走了之後才有人講話，不能等講完才走：" + gone[1]); await waitDraw(q);
+    /* 走過去再拍桌：到了先把手舉起來，再拍下去。本來就站在那裡的也一樣 */
+    const slam = await app(q, () => { const was = SD.scene().script, one = (text) => { SD.edit("寫", (f) => { const s = f.scenes[0]; s.script = "鏡頭：從座位看講台，固定。\n△ 小美坐在第一排。" + text + "\n阿德：通通坐好。"; SD.buildScene(s, SD.app.lib.people, [], SD.hallOf(s)); }); const P = SD.reel.test.planOf(SD.scene()), h = []; for (const x of P.list) for (const m of x.people) if (SD.nameOf(m.id) === "阿德") for (const q of m.post.filter((q) => /^sl/.test(q.to.as.pose.key))) for (let k = 0; k <= 20; k++) { const d = SD.reel.test.during(m, q.t[0] + ((q.t[1] - q.t[0]) * k) / 20); if (d) h.push([...d.as.pose.rh, q.t[0]]); } const z = h.map((x) => x[2]); return [Math.max(...z), z[z.length - 1], Math.max(...h.map((x) => x[0])) - h[h.length - 1][0], SD.scene().lines.slice(-1)[0].at - h[0][3]].map((x) => +x.toFixed(2)); }; const r = [one("\n△ 阿德從前門口走到講台上，一掌拍在講桌上。"), one("\n△ 阿德站在講台上，翻了一頁單子。\n阿德：安靜。\n△ 阿德一掌拍在講桌上。"), one("\n△ 阿德走到小美旁邊，一巴掌打在她臉上。")]; SD.edit("還回去", (f) => { const s = f.scenes[0]; s.script = was; SD.buildScene(s, SD.app.lib.people, [], SD.hallOf(s)); }); return r; });
+    slam.forEach(([up, down, swing, left], i) => assert(up > 0.9 && (i < 2 ? down < 0.6 : down > 0.8 && swing > 0.25) && left > 0.3 && left < 2.2, "先舉手再打下去，打完才開口：" + JSON.stringify(slam))); await waitDraw(q);
+    await q.keyboard.press("Home"); await waitDraw(q); await q.keyboard.press("ArrowRight"); await waitDraw(q); assert(Math.abs(await app(q, () => SD.sound.at - SD.scene().cuts[1].in)) < 0.05); await app(q, () => SD.sound.seek(SD.scene().lines[0].at + 0.3)); await q.waitForFunction(() => SD.reel.test.made.size > 20); await q.waitForTimeout(300); const on = await pic(q); await q.click('.show-bar >> text=字'); await q.waitForTimeout(200); assert.notEqual((await pic(q))[1], on[1], "字關得掉"); await q.click('.show-bar >> text=字');
+    /* 開著又按一次（配好音的提示） */
+    await app(q, () => SD.reel(SD.scene())); await q.waitForFunction(() => SD.sound.playing); const t = await pic(q); await q.waitForTimeout(1500); assert.notEqual((await pic(q))[1], t[1], "再按一次，畫面卡住了");
+    /* 看到一半聲音到了：不用關掉重開 */
+    await app(q, () => { window.runs = 0; const was = SD.sound.play; SD.sound.play = (...x) => { window.runs++; return was(...x); }; const s = SD.scene(); SD.giveSounds(s, [{ id: s.lines[0].id, dur: 3, audio: null, src: "tts" }], "聲音到了"); }); await q.waitForFunction(() => window.runs === 1 && SD.sound.playing);
+    /* 存成影片：沒連電腦也先畫好、先記著 */
+    await q.click("text=存成影片"); await q.waitForFunction(() => SD.app.jobs.some((j) => j.kind === "join" && j.ref), null, { timeout: 60000 }); const r = await app(q, async () => { const j = SD.app.jobs.find((x) => x.kind === "join"), b = new Uint8Array(await (await SD.box.get("blob", j.ref)).arrayBuffer()); let n = 0; for (let i = 0; i < b.length - 2; i++) if (b[i] === 255 && b[i + 1] === 216 && b[i + 2] === 255) n++; return [n, Math.ceil(SD.scene().cuts.slice(-1)[0].out * 12), j.scene, SD.app.media.get(j.ref).type]; });
+    assert.deepEqual(r, [r[1], r[1], "SC01", "video/x-motion-jpeg"]); assert.match(await q.innerText(".show-bar"), /等電腦接上，配上聲音就好了/);
+    /* 沒接成要講原因，再試一次就重畫一份。很長的戲放不下那麼多張（這裡把放得下的張數改小）：畫完眼前這一段就停，不會一直重畫；存出來的每一格都跟放得下的時候一樣 */
+    const sum = () => app(q, async () => { const j = SD.app.jobs.filter((x) => x.kind === "join").pop(), b = new Uint8Array(await (await SD.box.get("blob", j.ref)).arrayBuffer()); let h = 7; for (const x of b) h = (Math.imul(h, 31) + x) >>> 0; return [b.length, h]; }), full = await sum();
+    const [need, big] = await app(q, () => { const s = SD.scene(), n = SD.reel.test.planOf(s).list.map((x) => SD.reel.test.wants(s, x).length), j = SD.app.jobs.find((x) => x.kind === "join"); Object.assign(j, { state: "failed", say: "還沒安裝 ffmpeg" }); SD.app.jobRev++; const big = Math.max(...n) + 6; SD.reel.test.room(big); SD.reel.test.made.clear(); SD.sound.seek(0); SD.draw(); return [n.reduce((a, b) => a + b, 0), big]; }); assert(need > big * 1.3, `這場要夠長才考得到：要 ${need} 張，放得下 ${big} 張`);
+    await q.waitForFunction(() => /影片沒接成：還沒安裝 ffmpeg/.test(document.querySelector(".show-bar").innerText) && !/還有 \d+ 張/.test(document.querySelector(".show-bar").innerText) && SD.reel.test.made.size > 0); await q.waitForTimeout(500); const still = () => app(q, () => [...SD.reel.test.made.keys()].join()), was = await still(); await q.waitForTimeout(700); assert.equal(await still(), was, "該畫的都畫好了還一直在重畫"); assert((await app(q, () => SD.reel.test.made.size)) <= big);
+    await q.click("text=再試一次"); await q.waitForFunction(() => SD.app.jobs.some((j) => j.kind === "join" && j.state === "queued"), null, { timeout: 60000 }); assert.deepEqual(await sum(), full, "放不下的時候，存出來的影片要一模一樣"); await app(q, () => SD.reel.test.room(400)); await q.keyboard.press("Escape"); await q.waitForFunction(() => !document.querySelector(".show")); await q.waitForTimeout(200); assert.equal(await app(q, () => SD.sound.playing), false, "關掉就不能還在播");
+  });
+  await other(p, "iPhone 13", {}, async (q) => { await open(q); await waitDraw(q); const [w, over, n] = await app(q, () => [innerWidth, [...document.querySelectorAll(".show-bar button, .show-pic canvas")].filter((b) => { const r = b.getBoundingClientRect(); return r.left < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5; }).map((b) => b.title || b.tagName), document.querySelectorAll(".show-bar button").length]); assert.deepEqual([over, n], [[], 6], `螢幕寬 ${w}，有東西被切掉`); });
+});
+
+step("看分鏡的動作：做完就收手的中間演得到；先收好東西再走出去，往門口那邊走；拍桌從還沒拍的時候開始", async (p) => {
+  await other(p, "", {}, async (q) => {
+    await begin(q, "看動作"); await cast(q); await app(q, () => { SD.setNight({ auto: false }); SD.setPlace("SET11"); });
+    /* 阿德在每個 cut 裡變成哪些樣子 [姿勢, 幾秒, 幾秒]，開頭和結尾是什麼樣子，什麼時候走、往哪邊走 */
+    const run = (text) => app(q, (text) => {
+      SD.edit("寫", (f) => { const s = f.scenes[0]; s.script = "鏡頭：從座位看講台，固定。\n△ 小美坐在第一排。\n" + text; SD.buildScene(s, SD.app.lib.people, [], SD.hallOf(s)); });
+      const s = SD.scene(), T = SD.reel.test;
+      return T.planOf(s).list.map((x) => [x, x.people.find((m) => SD.nameOf(m.id) === "阿德")]).filter(([, m]) => m).map(([x, m]) => ({ a: m.a && m.a.as.pose.key, b: m.b && m.b.as.pose.key, go: m.go, way: m.gate && Math.sign(m.gate.as.at[0] - (m.a || m.b).as.at[0]), does: [...m.pre, ...m.post].map((d) => [d.to.as.pose.key, ...d.t]), said: s.lines.filter((l) => SD.nameOf(l.who) === "阿德" && l.at >= x.c.in && l.at < x.c.out).map((l) => l.at), cut: [x.c.in, x.c.out] }));
+    }, text);
+    const give = (await run("△ 阿德站在講台上。\n阿德：拿去。\n△ 阿德把考卷遞給小美。\n阿德：看清楚。")).find((x) => x.does.some((d) => /^reach/.test(d[0]))), k = give ? give.does.findIndex((d) => /^reach/.test(d[0])) : -1;
+    assert(give && !/^reach/.test(give.a) && !/^reach/.test(give.b) && give.does[k + 1] && give.does[k + 1][1] <= give.said.pop() + 0.01 && give.does[k + 1][1] > give.does[k][2], "遞過去、收回來、再開口：" + JSON.stringify(give));
+    const left = (await run("△ 阿德站在講台上。\n阿德：下課。\n△ 阿德把考卷夾到腋下，走出畫面。\n小美：老師再見。")).pop(); assert(!left.b && left.does[0][0] === "stand" && left.go[0] - left.cut[0] > 0.7 && left.go[1] < left.cut[1], "先夾好再走：" + JSON.stringify(left));
+    const door = (await run("△ 阿德站在講台上，把考卷收好，從前門口走出去。\n小美：老師再見。")).pop(); assert(door.a && !door.b && door.way === 1, "前門在講台的右手邊，往那邊走出去：" + JSON.stringify(door));
+    const turn = (await run("△ 阿德站在講台上。\n阿德：下課。\n△ 阿德把考卷遞給小美，走到黑板前。\n阿德：看黑板。")).find((x) => x.go); assert(/^reach/.test(turn.does[0][0]) && turn.does[0][2] <= turn.go[0] + 0.01, "遞完才走：" + JSON.stringify(turn));
+    const [slam] = await run("△ 阿德一掌拍在講桌上。\n阿德：通通坐好。"); assert(!/^slam/.test(slam.a) && /^slam/.test(slam.b) && slam.does[0][2] - slam.does[0][1] > 0.7, "從還沒拍的時候開始：" + JSON.stringify(slam));
+  });
+});
+
 step("說明頁：現算的數字都算得出來，該填字的格子都有字", async (p) => {
   const q = await p.context().newPage(), bad = []; q.on("pageerror", (e) => bad.push(e.message));
   try {
@@ -738,7 +824,7 @@ step("說明頁：現算的數字都算得出來，該填字的格子都有字",
   await p.goto(`http://localhost:${srv.address().port}/`); await p.waitForFunction(() => window.SD && SD.app.ready && document.querySelector(".nav button"));
   let fail = 0;
   const run = steps.filter(([name]) => new RegExp(process.argv[2] || "").test(name));
-  for (const [name, f] of run) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 40).join("\n    ")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }
+  for (const [name, f] of run) { try { await f(p); console.log("過", name); } catch (e) { fail++; console.log("沒過", name, "\n   ", e.message.split("\n").slice(0, 40).join("\n    "), "\n   ", ((e.stack || "").match(/ui\.js:\d+:\d+/g) || []).join("、")); if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT }); } }
   if (bad.length) { fail++; console.log("網頁錯誤：\n" + bad.slice(0, 10).join("\n")); }
   await b.close(); srv.close(); console.log(fail ? `有 ${fail} 項沒過` : `${run.length} 項都過`); process.exit(fail ? 1 : 0);
 })();

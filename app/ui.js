@@ -43,9 +43,9 @@
   SD.sceneName = (s) => h("input", { type: "text", value: s.title, placeholder: "這場叫什麼", "aria-label": "場次名稱", class: "name", style: `width:${Math.max(5.6, (s.title || "").length + 1)}em`, oninput: (e) => SD.editScene("改場名", (sc) => { sc.title = e.target.value; }, "title" + s.id) });
 
   /* ---------- 對話框：原生 dialog，Esc 可以關。stay 的一定要選一個才會關（兩個版本要留哪份） ---------- */
-  SD.ask = (make, stay) => { A.dialog = make; A.stay = !!stay; SD.draw(); };
+  SD.ask = (make, stay, cls) => { A.dialog = make; A.stay = !!stay; A.dlg = cls || null; SD.draw(); };      /* cls：整個畫面那種（看分鏡）才給 */
   SD.shut = () => { A.dialog = null; A.stay = false; SD.draw(); };
-  SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), oncancel: (e) => { if (A.stay) e.preventDefault(); }, onclose: (e) => { if (!A.dialog) return; if (A.stay) e.target.showModal(); else SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG" && !A.stay) SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
+  SD.dialogs = () => A.dialog && h("dialog", { key: "dlg", class: A.dlg || null, ref: (el) => queueMicrotask(() => { if (el.isConnected && !el.open) el.showModal(); }), oncancel: (e) => { if (A.stay) e.preventDefault(); }, onclose: (e) => { if (!A.dialog) return; if (A.stay) e.target.showModal(); else SD.shut(); }, onclick: (e) => { if (e.target.tagName === "DIALOG" && !A.stay) SD.shut(); } }, h("div", { class: "in", tabindex: -1, autofocus: true }, A.dialog()));
 
   /* iPhone、iPad。iPad 會說自己是 Mac，要再看有沒有觸控。pinned：從主畫面的圖示打開的 */
   SD.apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/^Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
