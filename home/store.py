@@ -45,7 +45,7 @@ class Store:
             proc.swap(self.root + ".new", self.root, 75)
         for d in ("library", "films", "inbox", "trash", "tmp"):
             os.makedirs(os.path.join(self.root, d), exist_ok=True)
-        self.lock, self._pace = threading.RLock(), (None, 0)
+        self.lock, self._pace, self.nth = threading.RLock(), (None, 0), 0
         self.db = sqlite3.connect(os.path.join(self.root, "studio.db"), check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript("""
@@ -312,10 +312,12 @@ class Store:
     def add_job(self, film, kind, jid=None, **more):
         """jid 是手機先編好的號碼；同一張重送不會變兩張。"""
         with self.lock:
-            jid = jid or "h%x%s" % (now(), os.urandom(2).hex())
-            r = self.db.execute("SELECT doc FROM jobs WHERE id=?", (jid,)).fetchone()
+            r = self.db.execute("SELECT doc FROM jobs WHERE id=?", (jid,)).fetchone() if jid else None
             if r:
                 return json.loads(r[0])
+            if not jid:                               # 一口氣排好幾張，同一毫秒也不能撞號：撞到的話後面那張會不見，那個 cut 就少拍一支
+                self.nth += 1
+                jid = "h%x%04x%s" % (now(), self.nth % 65536, os.urandom(2).hex())
             j = {**more, "id": jid, "film": film, "kind": kind, "state": "queued", "made": now()}
             self.db.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?)", (jid, film, kind, "queued", j["made"], json.dumps(j, ensure_ascii=False)))
             self.db.commit()
