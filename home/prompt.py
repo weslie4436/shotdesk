@@ -822,8 +822,9 @@ class Script:
             out.insert(0, cap(join(["%s is %s" % (self.who(w), t[1]) for w, t in side.items()])) + ".")
         if "plate" not in dict(self.pictures()) and self.setting():
             out.append(self.setting())
-        if out and open_desk(self.cut, not self.hall):
-            out.append(open_desk(self.cut, not self.hall))
+        desk = open_desk(self.cut, not self.hall, self.sits("first") or self.sits("last"))
+        if out and desk:
+            out.append(desk)
         return " ".join(out) if "first" not in dict(self.pictures()) else ""
 
     def pictures(self):

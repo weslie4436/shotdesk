@@ -712,7 +712,7 @@
     for (const [k, m] of x.media.entries()) { const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec); }
     for (const t of x.takes) await box.put("take", t.id, { ...t, film: id });
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: x.film });
-    await SD.open(id);
+    await SD.open(id); if (SD.home) SD.home.push();          /* 不講一聲的話，要等你再改一個字才會存進家裡 */
     return { lost: x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length, differ: SD.unlike(A.lib, j.library || {}, map) };
   };
 

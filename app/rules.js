@@ -126,6 +126,14 @@ window.SD_RULES = {
     { "key": "in", "label": "慢慢靠近", "words": ["靠近", "推近", "推進", "拉近"], "en": "The camera pushes in with small amplitude at slow speed." },
     { "key": "follow", "label": "跟著人", "words": ["跟著", "跟拍", "跟人"], "en": "The camera follows the subject handheld." }
   ],
+  "lens": [
+    { "as": "臉部特寫", "say": "^(?:鏡頭)?只?(?:大?特寫|近拍|拍|對[著準]|帶到).{0,8}(?:臉|表情|眼睛|眼神|嘴巴|嘴唇)上?$|(?:臉|表情|眼睛|眼神|嘴巴|嘴唇)的?大?特寫$|.的臉部大?特寫$" },
+    { "as": "特寫", "say": "^(?:鏡頭)?只?(?:大?特寫|近拍|拍|對[著準]|帶到).{0,8}(?:手|手部|手上|手指|指尖|手背)$|(?:手|手上|手指|指尖|手背)的?大?特寫$|.的手部大?特寫$" },
+    { "as": "特寫", "keep": true, "say": "^大?特寫.{0,8}(?:手機|稿子|稿紙|紙|紙條|桌上|桌面|筆|杯子|杯|瓶|鍵盤|螢幕|信封|錢|證件|碗|盤子|便當|包包|鑰匙)$|(?:手機|稿子|稿紙|紙條|桌上|筆|杯子|鍵盤|信封|錢|證件|碗|盤子|便當|鑰匙)的?大?特寫$" },
+    { "as": "過肩", "say": "^從.{0,8}(?:後面|背後|身後|肩膀)(?:往前)?[拍看照]" },
+    { "as": "俯拍", "say": "^從.{0,4}上[面方](?:往下)?[拍看照]" },
+    { "as": "同上", "say": "^(?:同上|同前|一樣|不變|不換|照舊|延續|維持(?:不變|原本|原樣)?|(?:同一|同樣)的?個?(?:機位|鏡頭|鏡位|角度)|(?:機位|鏡頭|鏡位|角度)(?:一樣|不變|不換)|[跟和]?(?:上一?個|前一?個|剛剛|剛才|上一?鏡|前一?鏡)的?(?:機位|鏡頭|鏡位|角度)?(?:一樣|相同)?)$" }
+  ],
   "look": {
     "en": "Live-action, unpolished everyday footage. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center.",
     "still": "An unpolished everyday photo taken on a phone. Real skin with visible pores and small blemishes, ordinary clutter in the room, uneven practical light, slight sensor noise, the framing a little off-center."

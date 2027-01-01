@@ -462,6 +462,14 @@ step("圖和影片剛好載到一半斷線：恢復之後自己補出來，不�
   await q.context().route(cut, (r) => r.abort()); await app(q, () => { const t = SD.app.takes.find((x) => x.state === "done"); SD.go({ board: "pick", scene: t.scene, cut: t.cut, take: "", tab3: "cmp" }); }); const all = (f) => until(q, f); await all(() => { const v = [...document.querySelectorAll(".takes video")]; return v.length && v.every((x) => x.error); }); await shot(q, "27-載到一半斷線");
   await q.context().unroute(cut); await all(() => { const v = [...document.querySelectorAll(".takes video")]; return v.length && v.every((x) => x.readyState >= 1 && !x.error); }); await shot(q, "28-自己補出來");
 });
+step("線上寫好、帶回來的片：匯入完什麼都不碰，家裡和手機就都有了", async (p, two) => {
+  const q = await two(); await pull(p); await until(p, async () => SD.app.home.state === "on" && !!(await SD.box.get("doc", "F001"))); await app(p, () => SD.open("F001")); await app(p, () => SD.flush());
+  const file = await app(p, async () => { const j = JSON.parse(await (await SD.exportFilm()).file.text()); j.film.title = "帶回來的"; j.media = []; j.takes = []; return JSON.stringify(j); });
+  await p.click('.topbar button[title="換片、開新片、匯出"]'); const [box] = await Promise.all([p.waitForEvent("filechooser"), p.click("dialog >> text=匯入")]); await box.setFiles({ name: "帶回來的.json", mimeType: "application/json", buffer: Buffer.from(file) });
+  await until(p, () => SD.app.film.title === "帶回來的"); const id = await app(p, () => SD.app.film.id);
+  for (const end = Date.now() + 8000; !(await api("GET", "/api/sync?film=" + id)).docs.some((d) => d.id === id && d.doc.title === "帶回來的"); await p.waitForTimeout(100)) assert(Date.now() < end, "匯入的片沒有存進家裡");
+  await pull(q); await until(q, (x) => SD.app.films.some((f) => f.id === x && f.title === "帶回來的"), id);
+});
 
 (async () => {
   fs.mkdirSync(path.join(dir, "home"), { recursive: true }); if (SHOT) fs.mkdirSync(SHOT, { recursive: true }); tell({ at: "14:00" }); await start();

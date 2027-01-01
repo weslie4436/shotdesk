@@ -587,6 +587,14 @@ class PromptTest(unittest.TestCase):
             text = s.still("first")[0]
             self.assertEqual(("the person sitting there are visible under it" in text, "the floor behind it is visible under it" in text), (sits, not sits), pose)
 
+    def test_reference_route_knows_if_somebody_sits(self):
+        """看參考圖拍影片也一樣：整個 cut 都站著，就不要講「坐著的那個人」的腿。頭或尾有人坐著才講。"""
+        at = lambda pose: [{"who": "ACT01", "mark": "seat" if pose == "sit" else "deskL", "pose": pose}]
+        for first, last, sits in (("sit", "sit", True), ("stand", "stand", False), ("stand", "sit", True), ("sit", "stand", True)):
+            s = self.cut([who(1)], "ref", {"face": "ACT01_anchor_head"})
+            s.cut["block"] = {"first": at(first), "last": at(last)}
+            self.assertEqual(("the person sitting there are visible under it" in s.text(), "the floor behind it is visible under it" in s.text()), (sits, not sits), (first, last))
+
     def test_nobody_in_the_picture_yet(self):
         """空的門口：站位排過、是空的，就是沒人，不能當成沒排過把人放回去。沒排過的照舊，人都在。"""
         s = self.rush(who=["ACT02"], act="演員2推門走進來。", block={"first": [], "last": [{"who": "ACT02", "mark": "front", "pose": "stand"}]})

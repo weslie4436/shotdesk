@@ -4,6 +4,7 @@
 
 | 檔案 | 什麼時候翻 |
 |---|---|
+| [handover.md](handover.md) | **換了新對話先看這份**：做到哪、東西放在哪、還在等他決定什麼 |
 | [h3.md](h3.md) | 改拍法、工作單、記憶體設定；MiniMax H3、ComfyUI |
 | [models.md](models.md) | 換模型：認檔頭、靜圖模型四家的接法、要登入的檔、Ollama、模型清單 |
 | [voice.md](voice.md) | 台灣腔、氣音、注音、演戲、自己演再換聲音、唸完自動聽一遍 |

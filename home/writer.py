@@ -78,6 +78,15 @@ CLOSE = re.compile(r"\s*(?:大?特寫|E?CU|CLOSE[- ]?UP)(?=$|[，,。\s])", re.I
 NOHAND = re.compile("手持|對手(?![機上裡])|[歌助選新高水兇殺幫]手(?![機上裡])|分手|住手|手忙腳亂|手足無措|指[導責示望揮]|桌[前邊旁]|包[圍容括含]")      # 有「手」「桌」，可是不是在拍手和東西
 HAND, FACE = re.compile("手|指|稿|紙|桌|筆|杯|鍵盤|螢幕|信封|錢|證件|袋|盒|包"), re.compile("臉|表情|眼|嘴|淚|眉|笑|哭|抬頭|低頭|看|盯|瞪|愣|[：:]")
 
+# 平常怎麼講鏡頭：「特寫她的手」「從她後面拍」「同上」，換成拍片的人講的大小。跟 app/core.js 的 plain 一樣，表在 rules.js 的 lens
+FRAMES = [(re.compile(x["say"]), x["as"]) for x in R["lens"]]
+FROMWHERE = re.compile("^(從.{2,}?)(?:往.{1,3})?[拍看照](?:過去|過來|進來|進去|出去)?$")
+ROLL = re.compile("^(鏡頭|機器|運鏡|慢慢|緩緩|輕輕|稍微|微微|一直)+")
+
+
+def frame(x):
+    return next((to for word, to in FRAMES if word.search(x)), "")
+
 
 class Place:
     """這場戲在哪裡拍：機器能架在哪、每個機位拍得到哪些位置。副導只能從這裡挑，網頁才排得出來。
@@ -110,12 +119,17 @@ class Place:
             held = same or sorted((c for c in self.cams if c["name"] in head), key=lambda c: -len(c["name"])) or sorted((c for c in self.cams if len(head) > 1 and head in c["name"]), key=lambda c: len(c["name"]))
             if held:
                 return held[0]
+            at, size = FROMWHERE.match(head), frame(head)
+            for word in (at and at.group(1), size):
+                like = sorted((c for c in self.cams if word and word in c["name"]), key=lambda c: len(c["name"]))
+                if like:
+                    return like[0]
         for x in parts if self.cams else ():                                      # 「手持，近景」：運鏡先拿掉，再看大小
-            if not moved and len(x) < 9 and re.sub("^(鏡頭|機器|運鏡|慢慢|輕輕|稍微|微微|一直)+", "", x).startswith(tuple(w for m in R["moves"] for w in m.get("words") or [])):
+            if not moved and len(x) < 9 and re.sub("^推[到向往]", "推近", ROLL.sub("", x)).startswith(tuple(w for m in R["moves"] for w in m.get("words") or [])):
                 moved = True
             else:
                 rest.append(x)
-        for x in filter(SIZE.fullmatch, rest[:2]):
+        for x in filter(SIZE.fullmatch, (frame(x) or x for x in rest[:2])):
             if re.fullmatch("中景|MS|MLS|中遠景", x, re.I):
                 return self.cams[0]
             hit = next((name for word, name in SIZES if re.search(word, x, re.I)), None)

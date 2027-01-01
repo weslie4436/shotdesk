@@ -416,7 +416,8 @@ console.log(JSON.stringify(JSON.parse(process.argv[3]).map(SD.bedOf)));"""
         js = """global.window = global; for (const f of ["app/rules.js", "specs/studio.js", "specs/sets.js", "app/core.js", "app/previz.js", "app/sets.js"]) require(process.argv[1] + "/" + f);
 const sets = [SD_STUDIO, ...SD.ST.all()], say = JSON.parse(process.argv[2]);
 console.log(JSON.stringify(sets.map((s) => [s.id, say.concat(s.cams.flatMap((c) => [c.name, c.id + " 機位", c.id.toLowerCase(), c.name + "那邊", c.name.slice(0, -1)])).map((t) => [t, SD.parseScript("鏡頭：" + t + "，不動。", [], s.cams)[0].cam])])));"""
-        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(["空拍機", "主鏡", "全景", "門口", "特寫", "Z", "正面", "看得到手", "近景", "中近景", "中景", "MS", "遠景", "全身", "過肩", "反打", "俯拍", "側拍", "CU", "空鏡", "手持，近景", "慢慢靠近，全景", "近景，手持"])], capture_output=True, text=True, encoding="utf-8")
+        out = subprocess.run(["node", "-e", js, core.ROOT, json.dumps(["空拍機", "主鏡", "全景", "門口", "特寫", "Z", "正面", "看得到手", "近景", "中近景", "中景", "MS", "遠景", "全身", "過肩", "反打", "俯拍", "側拍", "CU", "空鏡", "手持，近景", "慢慢靠近，全景", "近景，手持",
+                "手的特寫", "特寫她的手", "特寫F001的臉", "F001的臉部特寫", "只拍她的手", "拍她的臉", "特寫手機", "特寫她手上的稿子", "從她後面拍", "從老闆後面拍", "從門口拍", "從騎樓拍過去", "從櫃檯裡往外拍", "從裡面拍", "從側面拍", "從上面往下拍", "同上", "跟剛剛一樣", "機位不變", "手持，特寫她的手", "慢慢推到她的臉", "看得到手", "拍兩個人"])], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
         import writer
         n = 0
