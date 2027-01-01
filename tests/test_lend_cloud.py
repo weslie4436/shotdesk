@@ -135,6 +135,15 @@ class LendCloudTest(unittest.TestCase):
         self.assertEqual(self.run_it(), (code, text[text.index("=== 可以交了"):]), "再跑一次不會重錄，講的是同一份")
         self.assertEqual(self.calls(), 1)
 
+        # 同一台接著錄下一趟：上一趟留下的單子和聲音清掉
+        old, self.oid = self.at, "20270101_130000"
+        self.pack = os.path.join(self.root, "got", "order_%s.zip" % self.oid)
+        shutil.copy(os.path.join(old, "order_20270101_120000.zip"), self.pack)
+        self.want(files=["order/order_%s.zip" % self.oid])
+        self.at = os.path.join(self.root, "out", "lend", self.oid)
+        self.assertEqual(self.run_it()[0], 0)
+        self.assertEqual(os.listdir(os.path.join(self.root, "out", "lend")), [self.oid])
+
     def test_keeps_waiting_in_short_turns(self):
         code, text = self.run_it("slow", wait=2)
         self.assertEqual(code, 3)

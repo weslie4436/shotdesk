@@ -1,24 +1,29 @@
 # -*- coding: utf-8 -*-
 """郵差：這台沒有聲音引擎（home/lend.py）的時候，主機自己把聲音單子送去雲端錄、錄好自己收回來，不用再跟 Claude 說一聲。
 
-這台自己的 home/config.json 要有這幾項才會動，預設是關的。信箱頁和雲端工作都在他的 Claude 帳號裡、只有他看得到，
+這台自己的 home/config.json 要有這幾項才會動，預設是關的。信箱頁和雲端的錄音室都在他的 Claude 帳號裡、只有他看得到，
 號碼只寫在這台，不進 GitHub（這個專案是公開的）：
-  "voice": {"borrow": "cloud", "post": "claude", "mailbox": "<信箱頁的 slug>", "routine": "<雲端工作的號碼 trig_…>"}
+  "voice": {"borrow": "cloud", "post": "claude", "mailbox": "<信箱頁的 slug>", "room": "<雲端錄音室那一場的號碼 cse_…>"}
   另外可以寫 "post_model"（背景那個 Claude 用哪一顆，預設 sonnet）。改了要重開主機。
+  錄音室是一場固定的雲端工作階段，每一趟都叫同一場：裝過的引擎留著，不用每趟重裝。它不見了怎麼重開，寫在 knowledge/lend.md。
 
 一趟怎麼走（一次只走一趟，走到一半主機被關掉，重開會接著走）：
   1. 出發  排著的聲音單子 30 秒沒有新的進來，就用 lend.out 包成一包，放在 work/post/<單號>/
-  2. 送    在背景開一個這台的 Claude（claude --bg）。它只准做三件事：把那一包放上信箱頁、叫雲端工作起來、跑下面那支小程式回報
-  3. 等    雲端那台照 setup/lend_cloud.md 錄。先估一個時間，到了才去看，之後每隔兩分半看一次（看了 4 次還沒有就改成 5 分鐘）
-  4. 收    再開一個背景的 Claude 把錄好的拿回這台。大小和檢查碼對過才用 lend.into 收進資料庫、單子劃掉，網頁就會自己接下去
-送不出去、等太久、拿回來的檔壞了，都不會自己再送一次：那幾張單子記成失敗、寫原因，等他再按一次。
+  2. 送    在背景開一個這台的 Claude（claude --bg）把那一包放上信箱頁。它只准碰信箱頁，和跑下面那支小程式回報
+  3. 叫    主機自己傳話給錄音室（claude --cloud <號碼> -p）：先 /clear 把上一趟的對話清掉，再請它照 setup/lend_cloud.md 錄
+  4. 等    先估一個時間，到了才去看，之後每隔兩分半看一次（看了 4 次還沒有就改成 5 分鐘）
+  5. 收    再開一個背景的 Claude 把錄好的拿回這台。大小和檢查碼對過才用 lend.into 收進資料庫、單子劃掉，網頁就會自己接下去
+送不出去、叫不起來、等太久、拿回來的檔壞了，都不會自己再送一次：那幾張單子記成失敗、寫原因，等他再按一次。
 
 背景的 Claude 碰不到資料庫，也沒有別的工具。它只能跑 work/post/post（就是這個檔）留下記號檔，主機看到記號才動手：
   ./post look <單號>                     這一包裡有什麼、要放上信箱頁的是哪幾個檔
-  ./post sent <單號> <雲端那一場的號碼>  送出去了
+  ./post sent <單號>                     放上信箱頁了
   ./post none <單號>                     雲端還沒錄好
   ./post take <單號> <檔案…>             錄好的拿回來了（這支會先對一次大小和檢查碼）
   ./post fail <單號> <哪一步> <原因…>    做不成
+
+2027-01-01 實測過、所以才這樣做的兩件事：背景的 Claude 不能自己啟動雲端工作（那個動作沒辦法事先放行，只能查）；
+沒有視窗的程式也開不了新的雲端工作階段，只能傳話給已經有的那一場。
 """
 import hashlib
 import json
@@ -44,10 +49,12 @@ MOST = 6                                              # 一小時最多出發幾
 HAND_WAIT = 8 * 60                                    # 秒：背景那個 Claude 一次最多給它這麼久
 AGAIN = 150                                           # 秒：雲端還沒錄好，隔多久再看一次（看了 4 次還沒有，之後隔兩倍）
 KEEP = 5                                              # work/post 裡留最近幾趟的包，再舊的清掉
+PAUSE = 3                                             # 秒：/clear 和交代之間隔一下
 STALE = 3 * 3600                                      # 秒：交出去這麼久、又不在現在這一趟裡的單子，就是回不來了
 ID = re.compile(r"^\d{8}_\d{6}$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
-SEND_TOOLS = ("Bash(./post *)", "mcp__claude-artifacts__get_artifact", "mcp__claude-artifacts__publish_files", "RemoteTrigger")
+WARM = 3 * 3600                                       # 秒：上一趟收回來之後這麼久以內，當作錄音室的引擎還裝著（估時間用，猜錯只是多看一次）
+SEND_TOOLS = ("Bash(./post *)", "mcp__claude-artifacts__get_artifact", "mcp__claude-artifacts__publish_files")
 TAKE_TOOLS = ("Bash(./post *)", "mcp__claude-artifacts__list_files", "mcp__claude-artifacts__read_file")
 
 HEAD = """你是 Shotdesk 主機叫起來的郵差。沒有人在看：不要問問題，不要做這裡沒寫的事，做完就結束。
@@ -57,18 +64,24 @@ HEAD = """你是 Shotdesk 主機叫起來的郵差。沒有人在看：不要問
 TAIL = """
 哪一步做不成，就用 Bash 跑：./post fail {oid} <第幾步> <錯誤訊息，只用中英文、數字和空白，不要引號和括號>
 然後結束，不要自己想別的辦法。"""
-SEND = HEAD + """雲端工作的號碼：{routine}
-
+SEND = HEAD + """
 照順序做：
-1. 用 ToolSearch 載入工具，query 是 "select:mcp__claude-artifacts__get_artifact,mcp__claude-artifacts__publish_files,RemoteTrigger"。
+1. 用 ToolSearch 載入工具，query 是 "select:mcp__claude-artifacts__get_artifact,mcp__claude-artifacts__publish_files"。
 2. 用 Bash 跑：./post look {oid}
-   它會印這一包裡有什麼，還有要照抄的 files 和 remove。
+   它會印這一包的內容（哪幾句台詞、帶去哪幾段參考錄音），還有要照抄的 files 和 remove。要放上去的就是它印的這些，不用再自己打開檔案看。
 3. 呼叫 get_artifact（slug）。read 不是 owner 就跑 ./post fail {oid} 3 shared 然後結束：信箱頁被分享出去了，他的東西不能放上去。
 4. 呼叫 publish_files：slug、base_version 用剛拿到的 version、files 和 remove 照第 2 步印的（它說 remove 不用給就不要給），其他參數都不要給。
    說版本對不上（conflict）就重做第 3 步再交一次。
-5. 呼叫 RemoteTrigger：action 是 "run"，trigger_id 是上面那個雲端工作的號碼，不要給 body。記下回來的 session_id。
-6. 用 Bash 跑：./post sent {oid} <第 5 步的 session_id>
+5. 用 Bash 跑：./post sent {oid}
 """ + TAIL
+WORK = """你是 Shotdesk 的雲端代錄工人，是 Shotdesk 主機叫你起來的。沒有人在看：不要問問題，不要做沒寫的事。
+
+1. 先在這個 repo 的最上層用 Bash 跑：git pull --ff-only origin main
+   （拿最新的說明和程式。失敗就照實寫一句，繼續做。）
+2. 打開 repo 裡的 setup/lend_cloud.md，從頭照它一步一步做完。
+
+信箱頁的 slug 是 {slug}。這個 slug 不要寫進任何檔案；不要 commit、不要 push。
+主機這一趟要錄的單號是 {oid}（信箱頁的 order/next.json 寫的應該也是它）。"""
 TAKE = HEAD + """
 照順序做：
 1. 用 ToolSearch 載入工具，query 是 "select:mcp__claude-artifacts__list_files,mcp__claude-artifacts__read_file"。
@@ -85,9 +98,10 @@ def on(cfg):
     return lend.away(cfg) and (cfg.get("voice") or {}).get("post") == "claude"
 
 
-def guess(n):
-    """雲端那一段大概要幾秒。2027-01-01 實測：開機加裝引擎約 4 分鐘，一張單子約 50 秒（10 張 8 分鐘）。"""
-    return 240 + 50 * n
+def guess(n, warm=False):
+    """雲端那一段大概要幾秒。2027-01-01 實測：開機加裝引擎約 4 分鐘，一張單子約 50 秒（10 張 8 分鐘）。
+    錄音室剛用過（引擎還裝著）就不用等裝引擎那一段。"""
+    return (90 if warm else 240) + 50 * n
 
 
 def limit(n):
@@ -179,6 +193,12 @@ class Hand:
             raise proc.Dead("這台的 Claude 還不認得 Shotdesk 放資料的資料夾。在那個資料夾開一次 claude、選信任就好" if "not trusted" in text else text[:200] or "沒說原因")
         return m.group(1)
 
+    def tell(self, room, text):
+        """傳一句話給雲端那一場，傳到就回來，不等它做完。傳不到丟 proc.Dead，講原因。"""
+        rc, out, err = self.call("--cloud", room, "-p", text, wait=90)
+        if rc or "Sent to cloud session" not in out:
+            raise proc.Dead(" ".join(ANSI.sub("", err + " " + out).split())[:200] or "沒說原因")
+
     def alive(self, sid):
         """還在做事嗎。問不到就當作還在，下一圈再問，不因為一次沒問到就當它死了。"""
         try:
@@ -240,8 +260,8 @@ class Post:
 
     def lack(self):
         v = self.cfg.get("voice") or {}
-        if not (v.get("mailbox") and v.get("routine")):
-            return "主機還不會自己送：這台的設定少了信箱頁或雲端工作的號碼"
+        if not (v.get("mailbox") and v.get("room")):
+            return "主機還不會自己送：這台的設定少了信箱頁或雲端錄音室的號碼"
         return "" if self.hand.exe() else "主機沒辦法自己送：找不到 claude 這支程式，先裝好 Claude Code 並登入"
 
     def awake(self, on):
@@ -353,7 +373,7 @@ class Post:
         """開一個背景的 Claude 去做這一步。開不起來回原因。"""
         v = self.cfg.get("voice") or {}
         try:
-            t["hand"] = self.hand.start("Shotdesk %s %s" % (what, t["id"]), prompt.format(slug=v.get("mailbox"), routine=v.get("routine"), oid=t["id"]), tools, self.base)
+            t["hand"] = self.hand.start("Shotdesk %s %s" % (what, t["id"]), prompt.format(slug=v.get("mailbox"), oid=t["id"]), tools, self.base)
         except proc.Dead as e:
             t["hand"] = ""
             return str(e)
@@ -361,16 +381,32 @@ class Post:
         self.store.set(KEY, st)
         return ""
 
+    def ring(self, t):
+        """叫錄音室起來錄這一趟：先把上一趟的對話清掉（環境和裝好的引擎會留著），再交代。叫不起來回原因。"""
+        v = self.cfg.get("voice") or {}
+        try:
+            self.hand.tell(v["room"], "/clear")
+            self.over.wait(PAUSE)
+            self.hand.tell(v["room"], WORK.format(slug=v.get("mailbox"), oid=t["id"]))
+        except proc.Dead as e:
+            return str(e)
+        return ""
+
     def send(self, st, t, at, bad):
         sent = self.mark(at, "sent", t["hand_at"]) if t["hand"] else None
         if sent:
             self.hand.stop(t["hand"])
-            t.update(step="wait", hand="", cloud=sent.get("session") or "", due=now() + guess(t["n"]) * 1000)
+            t["hand"] = ""
+            why = self.ring(t)
+            if why:
+                return self.fail(st, t, "單子放上信箱頁了，但雲端的錄音室叫不起來：%s。跟這台的 Claude 說「重開雲端錄音室」" % why)
+            warm = now() - (st.get("warm") or 0) < WARM * 1000
+            t.update(step="wait", cloud=(self.cfg.get("voice") or {}).get("room"), due=now() + guess(t["n"], warm) * 1000)
             box = st.get("box") or {}                 # 舊檔已經跟著這次一起清掉了。沒收回來的那幾趟多記兩趟：雲端晚了才放回來的，之後出發一樣清得到
             st["box"] = {**{k: box[k] for k in sorted(k for k, v in box.items() if k != t["id"] and not took(v))[-2:]}, t["id"]: box.get(t["id"]) or []}
             self.store.set(KEY, st)
             self.note(set(t["jobs"]), "交給雲端錄了，大約 %s 收回來" % clock(t["due"] + 60000))
-            print(time.strftime("%H:%M:%S"), "郵差：%s 送到了，雲端那一場是 %s" % (t["id"], t["cloud"] or "（沒回報號碼）"))
+            print(time.strftime("%H:%M:%S"), "郵差：%s 送到了，叫錄音室開始錄（%s）" % (t["id"], "剛用過，引擎應該還在" if warm else "可能要先裝引擎"))
         elif bad:
             self.hand.stop(t["hand"])
             self.fail(st, t, "單子沒送到雲端：%s" % (bad.get("say") or "沒說原因"))
@@ -439,6 +475,7 @@ class Post:
         for j in left:                                # 單子上有、回來的包裡沒有的
             self.store.patch_job(j["id"], state="failed", say=why)
         st["box"] = {**(st.get("box") or {}), oid: (st.get("box") or {}).get(oid, []) + ["back/done_%s.json" % oid] + ["back/" + f for _, files, _, _ in names for f in files]}
+        st["warm"] = now()                            # 錄音室剛用過：下一趟不用等它裝引擎
         self.close(st, t, "收回來 %d 段聲音，%d 張沒錄成，從出發到收好 %d 分鐘，去看了 %d 次" % (got, bad + len(left), (now() - t["since"]) // 60000, t.get("looks", 0)))
 
     def fail(self, st, t, say):
@@ -482,6 +519,14 @@ def look(at, oid):
     scenes = sorted({"%s %s" % (j["film"], j.get("scene")) for j in lines})
     print("單號 %s：%d 張聲音單子（台詞 %d 句%s，編角色聲音 %d 張），帶去的參考錄音 %d 段，共 %d 位元組。" % (
         oid, len(o["jobs"]), len(lines), "，在 " + "、".join(scenes) if scenes else "", len(cast), sum(n.startswith("media/") for n in names), nxt["size"]))
+    rows = []                                         # 這一包的內容攤開來印：放上去之前，放的那個 Claude 要看過自己放的是什麼
+    for j in o["jobs"]:
+        sc = next((x for x in (o["films"].get(j.get("film")) or {}).get("scenes", []) if x["id"] == j.get("scene")), None)
+        l = next((x for x in (sc or {}).get("lines", []) if x["id"] == j.get("line")), None) or {}
+        rows.append("編聲音 %s：%s" % (j["person"], (j.get("text") or "（沒寫要怎樣的聲音）")[:80]) if j.get("person") else
+                    "台詞 %s %s %s（%s）：%s" % (j["film"], j.get("scene"), j.get("line"), l.get("who") or "旁邊的人", (l.get("text") or "（%s）" % l.get("kind"))[:80]))
+    rows += ["參考錄音 %s（%s 秒）%s" % (m["id"], m.get("dur", "?"), "：" + str(m["said"])[:60] if m.get("said") else "") for m in o.get("media") or []]
+    print("內容：\n" + "\n".join("  " + r for r in rows[:80]) + ("\n  …還有 %d 筆" % (len(rows) - 80) if len(rows) > 80 else ""))
     files = [{"as": f, "path": os.path.join(at, os.path.basename(f))} for f in nxt["files"]] + [{"as": "order/next.json", "path": os.path.join(at, "next.json")}]
     lost = [f["path"] for f in files if not os.path.isfile(f["path"])]
     if lost:
@@ -538,8 +583,7 @@ def main(*args):
         return look(at, oid)
     if what == "take":
         return take(at, oid, more)
-    words = " ".join(more)[:300]
-    write(os.path.join(at, what + ".json"), {"at": now(), **({"session": words.split(" ")[0][:80]} if what == "sent" else {"say": "第 %s 步，%s" % (more[0], " ".join(more[1:])[:240] or "沒說原因")} if what == "fail" and more else {})})
+    write(os.path.join(at, what + ".json"), {"at": now(), **({"say": "第 %s 步，%s" % (more[0], " ".join(more[1:])[:240] or "沒說原因")} if what == "fail" and more else {})})
     print("記下了")
     return 0
 

@@ -39,7 +39,12 @@ class Hand:
     """假的背景 Claude：只記下主機叫它做什麼。它該做的事，測試自己照著做。"""
 
     def __init__(self):
-        self.made, self.up, self.stopped, self.dead = [], set(), [], ""
+        self.made, self.up, self.stopped, self.dead, self.told, self.deaf = [], set(), [], "", [], ""
+
+    def tell(self, room, text):
+        if self.deaf:
+            raise proc.Dead(self.deaf)
+        self.told.append((room, text))
 
     def exe(self):
         return "claude"
@@ -69,7 +74,7 @@ class PostTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.cfg = config.load("沒有這個檔")
         self.cfg["base"] = os.path.join(self.tmp.name, "home")
-        self.cfg["voice"] = {**self.cfg["voice"], "borrow": "cloud", "post": "claude", "mailbox": "BOX-SLUG", "routine": "trig_TEST"}
+        self.cfg["voice"] = {**self.cfg["voice"], "borrow": "cloud", "post": "claude", "mailbox": "BOX-SLUG", "room": "cse_ROOM"}
         self.s = Store(self.cfg.path("data"))
         self.addCleanup(self.s.db.close)
         p = self.s.path("library", "ACT01", "ACT01_M01.wav")
@@ -86,9 +91,9 @@ class PostTest(unittest.TestCase):
         self.p.awake = lambda on: None                # 測試不要真的叫電腦不睡
         self.p.tool()
         self.box = os.path.join(self.tmp.name, "mailbox")          # 假的信箱頁：一個資料夾
-        for name, was in (("now", post.now), ("SETTLE", post.SETTLE), ("CHUNK", lend.CHUNK)):
+        for name, was in (("now", post.now), ("SETTLE", post.SETTLE), ("PAUSE", post.PAUSE), ("CHUNK", lend.CHUNK)):
             self.addCleanup(setattr, lend if name == "CHUNK" else post, name, was)
-        post.now, post.SETTLE = lambda: store_.now() + self.skew, 0
+        post.now, post.SETTLE, post.PAUSE = lambda: store_.now() + self.skew, 0, 0
 
     # -------------------------------------------------------- 測試扮演的幾個角色
     def ask(self, *lines):
@@ -115,8 +120,8 @@ class PostTest(unittest.TestCase):
     def lists(self, text):
         return [json.loads(x) for x in text.splitlines() if x.startswith("[")]
 
-    def deliver(self, session="cse_TEST"):
-        """扮演送單的那個 Claude：看這一包、放上信箱頁、（叫雲端起來）、回報。回傳它看到的字。"""
+    def deliver(self):
+        """扮演送單的那個 Claude：看這一包、放上信箱頁、回報。回傳它看到的字。"""
         oid = self.trip()["id"]
         code, text = self.tool("look", oid)
         self.assertEqual(code, 0, text)
@@ -126,7 +131,7 @@ class PostTest(unittest.TestCase):
             shutil.copyfile(f["path"], os.path.join(self.box, f["as"]))
         for f in got[1] if len(got) > 1 else []:
             proc.wipe(os.path.join(self.box, f))
-        self.assertEqual(self.tool("sent", oid, session)[0], 0)
+        self.assertEqual(self.tool("sent", oid)[0], 0)
         return text
 
     def cloud(self, bad=(), dead=0):
@@ -190,17 +195,24 @@ class PostTest(unittest.TestCase):
         self.assertEqual((t["step"], t["jobs"], t["n"], t["hand"]), ("send", ["vL010", "vL020"], 2, "h1"))
         h = self.hand.made[0]
         self.assertEqual((h["tools"], h["cwd"]), (post.SEND_TOOLS, self.p.base), "它只拿得到這幾樣工具，而且待在只有包的那個資料夾")
-        for word in ("BOX-SLUG", "trig_TEST", oid, "./post look %s" % oid, "./post sent %s" % oid):
+        for word in ("BOX-SLUG", oid, "./post look %s" % oid, "./post sent %s" % oid):
             self.assertIn(word, h["prompt"])
+        self.assertNotIn("RemoteTrigger", h["prompt"] + " ".join(h["tools"]), "背景的 Claude 不碰雲端工作：2027-01-01 實測它啟動不了，也不用給它這個權限")
         self.assertEqual({j["say"] for j in self.s.jobs()}, {"正在送去雲端"})
 
         text = self.deliver()
         self.assertIn("2 張聲音單子（台詞 2 句，在 F001 SC01", text)
+        self.assertIn("  台詞 F001 SC01 L010（ACT01）：第 1 句", text)
+        self.assertIn("  參考錄音 ACT01_M01（1 秒）：大家好", text)
         self.assertIn("remove 不用給", text)
         self.assertEqual(sorted(os.listdir(os.path.join(self.box, "order"))), ["next.json", "order_%s.zip" % oid])
+        self.assertEqual(self.hand.told, [], "放上信箱頁之前不叫錄音室")
         self.steps()
         t = self.trip()
-        self.assertEqual((t["step"], t["cloud"], t["hand"], self.hand.stopped), ("wait", "cse_TEST", "", ["h1"]))
+        self.assertEqual((t["step"], t["cloud"], t["hand"], self.hand.stopped), ("wait", "cse_ROOM", "", ["h1"]))
+        self.assertEqual([(r, x[:6]) for r, x in self.hand.told], [("cse_ROOM", "/clear"), ("cse_ROOM", "你是 Sho")], "主機自己叫錄音室：先清掉上一趟的對話，再交代")
+        for word in ("BOX-SLUG", oid, "git pull --ff-only origin main", "setup/lend_cloud.md"):
+            self.assertIn(word, self.hand.told[1][1])
         self.assertTrue(all(j["say"].startswith("交給雲端錄了，大約 ") and j["sent"] == oid for j in self.s.jobs()))
 
         self.steps(3)
@@ -209,7 +221,6 @@ class PostTest(unittest.TestCase):
         self.steps()
         h = self.hand.made[1]
         self.assertEqual((h["tools"], self.trip()["hand"]), (post.TAKE_TOOLS, "h2"))
-        self.assertNotIn("trig_TEST", h["prompt"])
         self.assertIn("./post take %s" % oid, h["prompt"])
         self.assertEqual(self.fetch().strip(), "記下了")          # 雲端還沒錄好
         self.steps()
@@ -244,6 +255,8 @@ class PostTest(unittest.TestCase):
         self.assertEqual((sorted(os.listdir(os.path.join(self.box, "order"))), os.listdir(os.path.join(self.box, "back"))), (["next.json", "order_%s.zip" % new], []))
         self.steps()
         self.assertEqual(list(self.s.get(post.KEY)["box"]), [new])
+        self.assertLess(self.trip()["due"] - post.now(), post.guess(1) * 1000, "錄音室剛用過，引擎還裝著：早一點去看")
+        self.assertEqual(self.trip()["due"] - post.now() > (post.guess(1, True) - 5) * 1000, True)
 
     def test_what_comes_back_half_done(self):
         """有一句唸不出來、錄到一半引擎又掛了：錄好的收進來，其他的講原因，等他再按一次。"""
@@ -309,6 +322,15 @@ class PostTest(unittest.TestCase):
         self.hand.dead = "這台的 Claude 還不認得 Shotdesk 放資料的資料夾"
         self.steps(2)
         self.assertEqual(self.failed()[0][2], "單子沒送到雲端：這台的 Claude 還不認得 Shotdesk 放資料的資料夾")
+
+    def test_the_room_does_not_answer(self):
+        self.hand.deaf = "Session not found"
+        self.ask("L010")
+        self.steps(2)
+        self.deliver()
+        self.steps()
+        self.assertEqual(self.failed(), [("vL010", "failed", "單子放上信箱頁了，但雲端的錄音室叫不起來：Session not found。跟這台的 Claude 說「重開雲端錄音室」")])
+        self.assertEqual((self.trip(), self.hand.stopped), (None, ["h1"]))
 
     def test_never_comes_back(self):
         self.ask("L010")
@@ -411,11 +433,11 @@ class PostTest(unittest.TestCase):
         self.assertEqual(self.trip()["jobs"], ["vL010", "vL020"])
 
     def test_speaks_up_when_it_cannot_go(self):
-        self.cfg["voice"].pop("routine")
+        self.cfg["voice"].pop("room")
         self.ask("L010")
         self.steps(2)
-        self.assertEqual((self.trip(), self.failed()), (None, [("vL010", "queued", "主機還不會自己送：這台的設定少了信箱頁或雲端工作的號碼")]))
-        self.cfg["voice"]["routine"] = "trig_TEST"
+        self.assertEqual((self.trip(), self.failed()), (None, [("vL010", "queued", "主機還不會自己送：這台的設定少了信箱頁或雲端錄音室的號碼")]))
+        self.cfg["voice"]["room"] = "cse_ROOM"
         self.s.set(post.KEY, {"log": [post.now() - 1000] * post.MOST})
         self.p.quiet = 0
         self.steps(2)
@@ -484,6 +506,8 @@ case "$1" in
   --bg) if [ -f "%s/untrusted" ]; then echo "Workspace not trusted. Run claude in this directory once" >&2; exit 1; fi
         echo "Starting background service…" >&2; echo "backgrounded · 2555a40b · $3"; echo "  claude agents             list sessions";;
   agents) cat "%s/agents.json";;
+  --cloud) if [ "$2" = "cse_GONE" ]; then echo "Error: session not found" >&2; exit 1; fi
+           echo "Sent to cloud session."; echo "Session ID: $2";;
   logs) printf '\\033[1mAPI Error\\033[0m: usage limit reached\\n';;
   stop) echo "stopped $2";;
   rm) echo "removed $2";;
@@ -527,6 +551,14 @@ esac
         self.hand.stop(sid)
         self.hand.stop("")
         self.assertEqual([c[4] for c in self.calls()[-2:]], ["stop " + sid, "rm " + sid], "只關自己開的那一個")
+
+    def test_tell_the_room(self):
+        self.hand.tell("cse_ROOM", "/clear")
+        self.hand.tell("cse_ROOM", "照 setup/lend_cloud.md 錄")
+        self.assertEqual([c[4] for c in self.calls()], ["--cloud cse_ROOM -p /clear", "--cloud cse_ROOM -p 照 setup/lend_cloud.md 錄"], "傳到就回來，不等它做完")
+        with self.assertRaises(proc.Dead) as e:
+            self.hand.tell("cse_GONE", "/clear")
+        self.assertIn("session not found", str(e.exception))
 
     def test_says_why_it_cannot_start(self):
         open(os.path.join(self.tmp.name, "untrusted"), "w").close()

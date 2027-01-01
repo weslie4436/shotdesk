@@ -11,6 +11,7 @@
   === 沒錄成 ===      最後一行也是 files：一張寫著原因的結果單（加上已經錄好的），一樣要交回去，主機才知道不用再等
 
 東西都放在 out/lend/<單號>/（out/ 不會進 git）。單子和聲音是他的台詞和角色的聲音，不能 commit，也不能放到信箱頁以外的地方。
+雲端那台是同一場重複用的（主機每一趟都叫同一場）：裝好的引擎和模型留著，下一趟不用重裝；前幾趟的 out/lend/<單號>/ 會在下一趟開始的時候清掉。
 """
 import ctypes.util
 import glob
@@ -246,6 +247,9 @@ def main(nxt="", *packs):
         return 1
     at = folder(oid)
     os.makedirs(at, exist_ok=True)
+    for d in glob.glob(os.path.join(os.path.dirname(at), "*")):      # 這台會被重複使用：前幾趟留下的單子和聲音已經交回去了，不留在這裡
+        if os.path.isdir(d) and os.path.basename(d) != oid:
+            shutil.rmtree(d, ignore_errors=True)
     pack = os.path.join(at, "order_%s.zip" % oid)
     if not os.path.isfile(pack):                      # 照 next.json 寫的順序，把拿到的那幾塊接回一包
         import lend
