@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -566,6 +567,11 @@ def take(at, oid, paths):
         print("少了：%s" % "、".join(lack) if lack else "壞了（大小或檢查碼對不上），再拿一次：%s" % "、".join(bad))
         return 1
     write(os.path.join(at, "got.json"), {"at": now()})
+    tmp = {os.path.realpath(x) for x in ("/tmp", tempfile.gettempdir())}
+    for p in paths:                                   # 都收好了：Claude 自己存在暫存資料夾的那一份不留（裡面是他的聲音）。別的地方的檔不動
+        real = os.path.realpath(p)
+        if ok.fullmatch(os.path.basename(real)) and "artifact-files" in real.split(os.sep) and any(real.startswith(t + os.sep) for t in tmp):
+            proc.wipe(real)
     print("OK，%d 包都到了" % len(names))
     return 0
 

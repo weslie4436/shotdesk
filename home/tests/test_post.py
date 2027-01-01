@@ -173,7 +173,11 @@ class PostTest(unittest.TestCase):
         names = sorted(f for f in (os.listdir(back) if os.path.isdir(back) else []) if f == "done_%s.json" % oid or f.startswith("back_%s_" % oid))
         if "done_%s.json" % oid not in names:
             return self.tool("none", oid)[1]
-        return self.tool("take", oid, *[os.path.join(back, f) for f in names])[1]
+        self.saved = os.path.join(self.tmp.name, "claude", "scratchpad", "artifact-files", "BOX-SLUG", "back")      # Claude 把拿回來的檔存在它自己的暫存資料夾
+        os.makedirs(self.saved, exist_ok=True)
+        for f in names:
+            shutil.copyfile(os.path.join(back, f), os.path.join(self.saved, f))
+        return self.tool("take", oid, *[os.path.join(self.saved, f) for f in names])[1]
 
     def steps(self, n=1):
         for _ in range(n):
@@ -234,6 +238,7 @@ class PostTest(unittest.TestCase):
         self.steps()
         self.assertEqual(self.trip()["hand"], "h3")
         self.assertIn("OK，1 包都到了", self.fetch())
+        self.assertEqual((os.listdir(self.saved), len(os.listdir(os.path.join(self.box, "back")))), ([], 2), "收好了，Claude 暫存的那一份不留；信箱頁的不是它管的")
         self.steps(2)                                 # 看到記號 → 對過、收進來
         self.assertIsNone(self.trip())
         self.assertEqual(self.s.jobs(), [], "單子都劃掉了，網頁那邊就會自己接下去")
@@ -396,6 +401,7 @@ class PostTest(unittest.TestCase):
         self.later(post.guess(1) + 1)
         self.steps()
         self.assertIn("壞了（大小或檢查碼對不上），再拿一次：back/back_%s_01.zip" % oid, self.fetch())
+        self.assertEqual(len(os.listdir(self.saved)), 2, "還沒收成，暫存的先留著")
         self.steps()
         self.assertEqual((self.trip()["step"], self.sounds("L010")), ("wait", []), "沒對過的不收")
         code, text = self.tool("take", oid, os.path.join(self.tmp.name, "home", "data", "studio.db"), "/etc/hosts")
