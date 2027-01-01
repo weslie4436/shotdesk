@@ -1,6 +1,8 @@
 # 接手：換了對話、換了機器，從這裡開始
 
-2027-01-01，總管寫的。當時的狀態：**電腦還沒回來，能先做的都做完了，在等電腦。**
+2027-01-01，總管寫的。當時的狀態：**電腦還沒回來，能先做的都做完了，在等電腦。** 總管那個對話他說封存了，手上沒有做到一半的東西；還在做的只有副導訓練師（看影片的本領、聲音戲）。
+
+**沒有總管在線上的時候**，推上去之後「大家的東西合起來從頭跑一次」，由推的人自己跑（`AGENTS.md` 的「測試」，會動到網頁和主機怎麼接的，一定要跑 `tests/together.js`）。要動到總管那一塊，沒有人可以先講，就先讀完這一份再動。
 
 **他只說「接手」、沒講哪一組，你就是總管**：管全部的那一個，他平常都找你講。另外幾組的對話可能還在（雲端的話用 `list_sessions` 找，照名字認），在就照 `AGENTS.md` 的分工傳訊息；不在，就連他們那份一起接：場景組的在 [scenes.md](scenes.md) 開頭，角色組的在 [casting.md](casting.md) 的「換人接手」，副導訓練師的在 [writer.md](writer.md) 的「小顆模型怎麼寫得出戲」、[voice.md](voice.md) 的「動作戲的聲音」和 `skills/README.md`。
 
@@ -33,7 +35,7 @@ GitHub 上的網站（Pages）到 2027-01-01 還沒開，只有他按得到：�
 ## 線上分鏡桌怎麼更新
 它就是這個專案的 `app/`，加上幾個只放線上的檔（存檔 `desk.js`、接線 `cloud.js`、代寫 `director.js`、角色 `cast.js`、縮過的圖）。那幾個檔的原稿在「帶回家的檔案」那一頁的 `work/`，不在這個專案裡。片子已經搬回家的話，就不用再更新它。
 1. 把 `work/tools.json` 攤開，照旁邊的 README 做：線上那一頁的圖先抓回來，再跑 `mkonline.py`。它會從這個專案抄最新的網頁，接上只放線上的那幾個檔，列出「要上傳的」和「要拿掉的」。
-2. 先考再上傳：`smoke.js`、`director_try.js`、`craft_try.js`（再用 `craft_try.py` 跟家裡的比）、`fuzz_two.js`、`fuzz_merge.js`、`bigreal.sh`。
+2. 先考再上傳：`smoke.js`、`director_try.js`、`craft_try.js`（再用 `craft_try.py` 跟家裡的比）、`fuzz_two.js`、`fuzz_merge.js`。動過存檔那兩個檔（`desk.js`、`cloud.js`），先跑 `badones.sh`（以前真的壞過的那幾次，不到一分鐘）、`loser_try.js`，都過了再跑 `longrun.sh`（四種網路狀況亂按，約二十分鐘）。
 3. **一個網頁最多 512 個檔**，現在 495。多一個就整批不收，所以圖是好幾張包成一個檔。
 4. 更新會讓他正開著的那頁重新載入。先用 `db_list` 看 `desk`，十分鐘內有動過就晚一點再換。
 5. 副導的規矩每次都從 `home/writer.py` 抽（`mkonline.py` 會自己叫 `brief.py` 去抽），所以 `SCRIPT`、`TALES`、`STORY` 這三個名字不要改。「先想清楚再寫」那一套也是抽的（`skills/play` 的格子和卡、`home/craft.py` 的 `PLAN`、`CASTING`、`WRITE`、`ACTS`），加一張卡、改一條寫法，重做一次線上就有；改到對不上的句子，`brief.py` 會停下來說是哪一句。
