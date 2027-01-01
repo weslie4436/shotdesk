@@ -91,6 +91,8 @@ node tests/stage.js                   讀劇本（別處貼進來的也算）、
 node tests/together.js                網頁和主機一起排演一整天（約 4 分鐘，要 playwright 和 ffmpeg）
 python tests/safari.py                用 Safari 同一家的核心走一遍（只能在 Linux 跑，要先裝的寫在檔頭）
 python tests/test_setup.py            安裝、啟動、停止的腳本
+python home/tests/test_post.py        郵差：主機自己把聲音單子送去雲端錄、自己收回來（背景的 Claude 和雲端都用假的，約 15 秒）
+python tests/test_lend_cloud.py       雲端代錄的那個指令：裝、錄、寫結果單、中途斷掉再接（用假的引擎，約 50 秒）
 python tests/test_studio.py           空景圖：機位跟網頁對得上、材料清單、手機照片的效果
 node tests/sets.js                    其他九個場景：站位、機位、有沒有被擋、剪起來會不會跳軸
 python tests/test_places.py           其他九個場景：尺寸表裡的東西是不是都有人教怎麼蓋

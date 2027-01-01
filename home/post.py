@@ -55,7 +55,7 @@ GONE = "找不到那一場雲端工作階段（被刪掉了，或號碼寫錯）
 STALE = 3 * 3600                                      # 秒：交出去這麼久、又不在現在這一趟裡的單子，就是回不來了
 ID = re.compile(r"^\d{8}_\d{6}$")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07")
-WARM = 3 * 3600                                       # 秒：上一趟收回來之後這麼久以內，當作錄音室的引擎還裝著（估時間用，猜錯只是多看一次）
+WARM = 40 * 60                                        # 秒：上一趟收回來之後這麼久以內，當作錄音室的引擎還裝著。2027-01-01 實測隔 14 分鐘引擎還在、隔 41 分鐘檔案還在，再久沒試過
 SEND_TOOLS = ("Bash(./post *)", "mcp__claude-artifacts__get_artifact", "mcp__claude-artifacts__publish_files")
 TAKE_TOOLS = ("Bash(./post *)", "mcp__claude-artifacts__list_files", "mcp__claude-artifacts__read_file")
 
@@ -101,9 +101,9 @@ def on(cfg):
 
 
 def guess(n, warm=False):
-    """雲端那一段大概要幾秒。2027-01-01 實測：開機加裝引擎約 4 分鐘，一張單子約 50 秒（10 張 8 分鐘）。
-    錄音室剛用過（引擎還裝著）就不用等裝引擎那一段。"""
-    return (90 if warm else 240) + 50 * n
+    """雲端那一段大概要幾秒：從叫它到放回信箱頁。估早了要多看一次（多開一個背景的 Claude，算他的用量），所以寧可晚一點。
+    2027-01-01 實測：要裝引擎的那一趟 2 張 267 秒；引擎還在的那一趟 1 張 154 秒（不用抓 4.5 GB，但引擎還是要重新開起來）；一張單子平均約 50 秒（10 張 8 分鐘）。"""
+    return (120 if warm else 240) + 50 * n
 
 
 def limit(n):

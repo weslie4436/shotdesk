@@ -11,7 +11,7 @@
 | [casting.md](casting.md) | 角色匯入、身材、服裝庫、認臉用哪張圖 |
 | [studio.md](studio.md) | 攝影棚、更衣室、空景圖；Blender、布料 |
 | [scenes.md](scenes.md) | 攝影棚以外的場景：機位、站位、玻璃、漏光、晚上怎麼打燈、照真的店擺 |
-| [lend.md](lend.md) | 代錄：沒有聲音引擎的電腦把聲音單子交給別台錄，再收回來 |
+| [lend.md](lend.md) | 代錄：沒有聲音引擎的電腦把聲音單子交給別台錄，再收回來；主機自己送、自己收，雲端的錄音室不見了怎麼重開 |
 | [board.md](board.md) | 一句話一路做到有聲音的分鏡：什麼時候停下來、看分鏡、存成影片、站位踩到的 |
 | [writer.md](writer.md) | 本地副導：Ollama，寫劇本、中翻英；小顆模型怎麼寫得出戲、看影片 |
 | [checks.md](checks.md) | 自動檢查片子、對嘴、讓 AI 看圖 |
