@@ -31,6 +31,7 @@ from store import Store
 # 考試用的假人，不是他選角庫裡的
 CAST = [{"name": "F001", "sex": "F", "age": 30, "height": 166}, {"name": "F002", "sex": "F", "age": 27, "height": 160}, {"name": "F003", "sex": "F", "age": 23, "height": 158},
         {"name": "M001", "sex": "M", "age": 45, "height": 170}, {"name": "M002", "sex": "M", "age": 28, "height": 176}]
+CARDS = os.path.join(HERE, "cards")      # 兩張參考卡，小模型看開源動畫寫的：Sintel 的打鬥、Caminandes 3 的預告（都是 Blender 基金會，CC BY）
 # 題目：（在哪裡, 想法, 寫出來看什麼）。寫得怎樣，拿 plays.md 那幾份對
 IDEAS = {
     "news": ("SET01", "主播播到一半，發現稿子拿反了，她硬撐著笑，助理衝進來要換稿子。", "稿子反了拍得到；助理真的衝進來；主播一直撐著沒講破"),
@@ -40,6 +41,8 @@ IDEAS = {
     "tea": ("SET31", "加班到很晚，她在茶水間泡麵，同事走進來說了一句話，她就不吃了。", "那句話講完她就不吃了；沒有人解釋為什麼"),
     "quiet": ("SET51", "整場沒有人講話。一個女生在咖啡店等人，等的人來了，她把東西推過去就走。", "一句台詞都沒有；推東西、走掉的都是等人的那個"),
     "pudding": ("SET31", "整場沒有人講話。辦公室冰箱只剩最後一個布丁，兩個同事都想拿，每次快拿到就出事。", "一句台詞都沒有；至少出事兩三次，一次比一次糟"),
+    "fight": ("SET31", "兩個女同事在辦公室搶一個紙箱，一直被推的那個突然反撲。照「雪地打鬥」的感覺。", "切得比 push 那題快，兩台機器輪著切；反撲之前至少被推兩次；卡片上的句子沒有照抄進來"),
+    "llama": ("SET31", "整場沒有人講話。辦公室冰箱只剩最後一個布丁，兩個同事都想拿，每次快拿到就出事。照「駱馬」的味道。", "一句台詞都沒有；前面慢、後面快；卡片上的動物和雪地沒有跑進來"),
     "long": ("SET51", "一段三分鐘的戲：兩個很久沒見的朋友在咖啡店碰面，一個是來借錢的，另一個以為她是來還東西的。", "大約演 150 到 200 秒；誰弄錯了要到後面才知道；中間沒有整段重複"),
 }
 
@@ -101,7 +104,7 @@ def main(args):
                 with open(note, encoding="utf-8") as f:
                     had = json.load(f)
                 w.rows, seed = had["rows"], had["seed"]
-            text, sec = play(w, key, cfg.path("data", "learned"), seed)
+            text, sec = play(w, key, CARDS if "照「" in IDEAS[key][1] else cfg.path("data", "learned"), seed)
             with open(os.path.join(box, "play.txt"), "w", encoding="utf-8") as f:
                 f.write(text + "\n")
             print("%s\n\n看什麼：%s\n大約演 %d 秒，%s。存在 %s" % (text, IDEAS[key][2], sec, "拿上次的回答重走" if "--again" in more else "問了 %d 次，共 %d 秒" % (len(w.rows), sum(r["sec"] for r in w.rows)), box))
