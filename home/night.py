@@ -25,6 +25,7 @@ import engine as eng
 import fix
 import graph
 import heads
+import lend
 import machine
 import media
 import models
@@ -309,6 +310,8 @@ class Night:
         except NotReady as e:
             n = j.get("waits", 0) + 1
             self.store.patch_job(j["id"], state="queued" if n < 40 else "failed", waits=n, after=now() + 15000, say=str(e), need=e.need)
+        except lend.Away:                             # 這台沒有聲音引擎：單子留著等交出去錄（home/lend.py），錄好收進來才劃掉
+            self.store.patch_job(j["id"], state="queued", after=now() + 3600000, away=True, say=lend.SENT if j.get("sent") else lend.WAIT)
         except Exception as e:
             again = isinstance(e, proc.Dead) and not j.get("again")
             if not isinstance(e, (proc.Dead, eng.Refused, RuntimeError, KeyError)):
@@ -356,6 +359,8 @@ class Night:
         return text
 
     def do_voice(self, j):
+        if lend.away(self.cfg):
+            raise lend.Away()
         if j.get("person"):                                  # 選角：編幾個聲音給他挑，不屬於哪支片
             p = next((x for x in self.store.library()[1].get("people") or [] if x["id"] == j["person"]), None)
             if p:

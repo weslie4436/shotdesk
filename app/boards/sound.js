@@ -82,7 +82,7 @@
     const need = s.lines.filter((l) => VOICED.includes(l.kind) && (!l.audio || stale(l))), jobs = A.jobs.filter((j) => j.kind === "voice" && j.scene === s.id && going(j));
     const ready = need.map((l) => ({ l, m: readFor(s, l)[0] })).filter((x) => x.m), rest = need.filter((l) => !readFor(s, l).length && !jobs.some((j) => j.line === l.id) && (l.text || "").trim()), old = rest.filter(stale).length;
     if (!ready.length && !jobs.length && !rest.length) return null;
-    const words = [ready.length && `機器唸好 ${ready.length} 句，還沒放進去`, jobs.length && (SD.home && SD.home.on() ? `還在唸 ${jobs.length} 句` : `${jobs.length} 句等電腦接上再唸`), rest.length && `${rest.length} 句還沒有聲音${old ? `（${old} 句是詞改過了）` : ""}`].filter(Boolean).join("，");
+    const words = [ready.length && `機器唸好 ${ready.length} 句，還沒放進去`, jobs.length && (SD.home && SD.home.on() ? (jobs.every((j) => j.away) ? `${jobs.length} 句${jobs.every((j) => j.sent) ? "交給雲端錄了，錄好會出現在這裡" : "等交給雲端錄（這台沒有聲音引擎）"}` : `還在唸 ${jobs.length} 句`) : `${jobs.length} 句等電腦接上再唸`), rest.length && `${rest.length} 句還沒有聲音${old ? `（${old} 句是詞改過了）` : ""}`].filter(Boolean).join("，");
     return h("div", { class: "row wrap bar", key: "voices" }, h("span", { class: "grow sm" }, words), ready.length > 0 && SD.btn("放進去", () => putVoices(s, ready), { pri: true }), rest.length > 0 && SD.btn(`請機器唸 ${rest.length} 句`, () => { for (const l of rest) SD.addJob("voice", { scene: s.id, line: l.id }); SD.say(SD.home && SD.home.on() ? "排進去了，唸好會在這裡問你" : "記下來了，電腦接上後會唸"); }));
   };
 
