@@ -463,6 +463,22 @@ step("選角：新角色接下一個流水號，拿掉的不重發；別名、�
   assert.deepEqual(r.who, [["F001", "", "您稍等。電視在播 F1 喔。"], ["M001", "", "院長室在哪？"]]); assert(/F001坐在/.test(r.acts) && /M001衝到/.test(r.acts) && !/值班店長|f1/.test(r.acts) && r.typed && r.in, JSON.stringify(r));
   await nav(p, "寫戲"); await waitDraw(p); await p.locator(".idea button", { hasText: "把下面這份補齊" }).click(); await waitDraw(p); const j = await app(p, () => { const j = SD.app.jobs.find((x) => x.kind === "write"); return [j.idea, j.text]; }); assert.equal(j[0], "F001在數鈔票，M001衝進來"); assert.match(j[1], /△ F001 坐在[^]*\nF001：您稍等。電視在播 F1 喔。\n△ M001衝到[^]*\nM001（急）：院長室在哪？$/, "交給副導的寫號碼，台詞照抄"); await p.click("text=不要了"); await waitDraw(p);
 });
+step("匯入：這裡已經有的照片和聲音，不會被檔案裡的舊檔蓋掉；同一個檔名、內容不同又真的有用到的，換個檔名兩張都留；只有名字沒內容的才補", async (p) => {
+  const r = await app(p, async () => {
+    if (SD.app.film.demo) await SD.newFilm("搬回家"); if (!SD.app.lib.people.length) SD.editLib("加人", (l) => { l.people = window.SD_DEMO.library().people.slice(0, 4); }); await SD.flush();
+    const A = SD.app, was = A.film.id, one = SD.copy(A.lib.people[0]), put = async (id, text, more) => { if (text) return SD.putMedia({ id, kind: "still", w: 9, h: 16 }, new Blob([text], { type: "image/png" })); const m = { id, kind: "still", w: 9, h: 16, made: 7, ...more }; A.media.set(id, m); await SD.box.put("media", id, m); };
+    const read = async (id) => { const b = id && (await SD.box.get("blob", id)); return b ? b.text() : ""; }, N = (n) => `${one.id}_S${n}`, FAR = "F880_SC01_C010_S09", keys = Object.keys(one.img || {}), extra = () => [...A.media.keys()].filter((id) => id.startsWith(one.id + "_U")).length, before = extra();
+    await put(N(71), "newer"); await put(N(72), "", { sent: true, size: 999 }); await put(N(73), ""); await put(N(75), "mine"); await put(N(76), "same"); await put(FAR, "my other film");      /* 72 的內容在家裡；73 哪裡都沒有內容；FAR 是我另一支片的圖 */
+    const media = [71, 72, 73, 74, 75, 76].map((n) => [N(n), n === 76 ? "same" : "older" + n]).concat([["F901_SC01_C010_S01", "film"], [FAR, "their other film"]]).map(([id, text]) => ({ id, kind: "still", w: 9, h: 16, made: 1, data: "data:image/png;base64," + btoa(text) }));
+    const film = { ...SD.copy(A.film), id: "F901", title: "搬回家的", scenes: [{ id: "SC01", title: "", place: "SET01", light: "L1", script: "", lines: [], cuts: [SD.newCut("C010", 0, 4, { who: [one.id], first: "F901_SC01_C010_S01", last: FAR })] }] };
+    /* 檔案裡的那個人多選了兩張這裡沒選過的：75 同一個檔名、內容不同；76 一模一樣 */
+    const x = await SD.importFilm(new File([JSON.stringify({ kind: "shotdesk", v: 1, film, library: { v: 1, people: [{ ...one, img: { ...one.img, extra: N(75), twin: N(76) } }], places: [], wardrobe: [] }, takes: [], media })], "x.shotdesk"));
+    const c = A.film.scenes[0].cuts[0], now = A.lib.people.find((q) => q.id === one.id).img, out = { lost: x.lost, film: [await read(c.first), await read(c.last), c.last !== FAR, await read(FAR)], picks: [await read(now.extra), now.extra !== N(75), now.twin === N(76)], rest: keys.every((k) => now[k] === one.img[k]), had: [], more: extra() - before };
+    for (const n of [71, 72, 73, 74, 75, 76]) { const m = await SD.box.get("media", N(n)); out.had.push([await read(m.id), !!m.sent]); }
+    await SD.open(was); SD.editLib("收尾", (l) => { for (const k of ["extra", "twin"]) delete l.people.find((q) => q.id === one.id).img[k]; }); return out;
+  });
+  assert.deepEqual(r, { lost: 0, film: ["film", "their other film", true, "my other film"], picks: ["older75", true, true], rest: true, had: [["newer", false], ["", true], ["older73", false], ["older74", false], ["mine", false], ["same", false]], more: 1 });
+});
 step("匯入：兩邊各有一位 F001，不是同一個人就換號碼，劇本裡寫的一起換；是同一個人就對到他身上", async (p) => {
   const r = await app(p, async () => {
     const was = { id: SD.app.film.id, lib: SD.copy(SD.app.lib) }, one = (id, name, more) => ({ id, name, alias: "", story: "", sex: "F", age: 30, height: 160, hair: "long", build: {}, marks: "", note: "", img: {}, outfits: [], voice: {}, local: false, ...more });

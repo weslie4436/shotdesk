@@ -714,21 +714,33 @@
     if (!j || !j.film) throw new Error("這不是從這裡匯出的檔案，或是檔案壞了");
     const was = j.film.id, taken = was === "F000" || (await box.get("doc", was)) || numOf(was) <= (await SD.usedFilm());
     const bytes = (j.media || []).map((m) => m.data);          /* 圖和聲音的內容很大，換號碼的時候不用跟著抄 */
-    const first = { film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] };
+    /* 選角的照片和聲音，這裡已經有同一個檔名的：內容一樣就用這裡的；不一樣的換一個新檔名，這裡的不動。
+       檔案可能是很久以前匯出的，直接放下去，這裡和家裡比較新的那張就被舊的蓋掉了，而且不會有人發現 */
+    const here = new Set(), other = {}, sizeOf = (d) => { const s = d.slice(d.indexOf(",") + 1); return (s.length * 3) / 4 - (s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0); };
+    for (const [k, m] of (j.media || []).entries()) {
+      const h = m.id.startsWith(was + "_") ? null : await box.get("media", m.id), b = h && (await box.get("blob", m.id)); if ((!b && !(h && h.sent)) || h.demo) continue;      /* 只有名字、哪裡都沒有內容的，用檔案裡的補；示範片的圖不算 */
+      if (!bytes[k] || (b ? b.size === sizeOf(bytes[k]) && (await b64(b)).split(",")[1] === bytes[k].split(",")[1] : !h.size || h.size === sizeOf(bytes[k]))) here.add(m.id); else other[m.id] = fresh(m.id.replace(/_[^_]*$/, m.kind === "voice" ? "_R" : "_U"));
+    }
+    const apart = (v) => JSON.parse(JSON.stringify(v).replace(/"([A-Z]+\d+(?:_[A-Za-z0-9]+)+)"/g, (s, q) => (other[q] ? `"${other[q]}"` : s))), library = apart(j.library || {});
+    const first = apart({ film: j.film, media: (j.media || []).map(({ data: _, ...m }) => m), takes: j.takes || [] });
     delete first.film.demo; delete first.film.stamp; first.film.born = mark();      /* 匯進來的是另外一份，不是原本那支 */
     let x = first, map = {}, coded = {};
     /* 同一個號碼、名字不同，就是兩個人：匯進來的換號碼，片子裡寫到的一起改 */
-    await SD.changeLib(async (lib) => { x = first; map = {}; coded = {}; Object.assign(map, await addPeople(lib, copy(j.library || {}), async (a, b) => { map[a] = b; x = swapId(x, a, b); }, coded)); });
+    const lib = await SD.changeLib(async (lib) => { x = first; map = {}; coded = {}; Object.assign(map, await addPeople(lib, copy(library), async (a, b) => { map[a] = b; x = swapId(x, a, b); }, coded)); });
     if (Object.keys(coded).length) SD.recodeFilm((x = x === first ? copy(first) : x).film, coded);
     (first.film.scenes || []).forEach((s, k) => { if (s.wear) x.film.scenes[k].wear = rewear(s.wear, map); });
     first.media.forEach((m, k) => { if (m.suit) x.media[k].suit = rewear(m.suit, map); if (m.wear) x.media[k].wear = map[m.wear] || m.wear; });
     if (taken) x = swapId(x, was, await nextFilm()); else await SD.usedFilm(was);
-    const id = x.film.id;
-    for (const [k, m] of x.media.entries()) { const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec); }
+    const id = x.film.id, text = JSON.stringify([x.film, lib]), moved = new Set(Object.values(other)); let lost = 0;
+    for (const [k, m] of x.media.entries()) {
+      if (here.has(m.id) || (moved.has(first.media[k].id) && !text.includes(`"${m.id}"`))) continue;      /* 換了檔名、但是這裡已經挑了別張的，不用放進來 */
+      if (!bytes[k] && !m.url && !m.gray) lost++;
+      const rec = { ...m }; for (const q of ["sent", "refused", "demo"]) delete rec[q]; if (bytes[k]) await box.put("blob", rec.id, await (await fetch(bytes[k])).blob()); await box.put("media", rec.id, rec);
+    }
     for (const t of x.takes) await box.put("take", t.id, { ...t, film: id });
     await box.put("doc", id, { id, rev: 0, dirty: true, updated: Date.now(), doc: x.film });
     await SD.open(id); if (SD.home) SD.home.push();          /* 不講一聲的話，要等你再改一個字才會存進家裡 */
-    return { lost: x.media.filter((m, k) => !bytes[k] && !m.url && !m.gray).length, differ: SD.unlike(A.lib, j.library || {}, map) };
+    return { lost, differ: SD.unlike(A.lib, j.library || {}, map) };
   };
 
   /* was：預覽頁換版時留下來的東西，正式網址用不到 */
